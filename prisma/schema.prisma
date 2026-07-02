@@ -1,0 +1,107 @@
+// Farm Manager — data model.
+// Plain tables + integrity constraints only. NO stored procedures, NO triggers,
+// NO business logic. All logic lives in the NestJS service layer.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Tenant root ────────────────────────────────────────────
+model Farm {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String   @unique
+  timezone  String   @default("Asia/Kolkata")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  memberships FarmMembership[]
+  crops       Crop[]
+  harvests    Harvest[]
+
+  @@map("farms")
+}
+
+// ── Global identity: one row per person who has logged in ──
+model Profile {
+  id          String    @id @db.Uuid // equals the Supabase auth user id
+  email       String?
+  fullName    String?   @map("full_name")
+  avatarUrl   String?   @map("avatar_url")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  lastLoginAt DateTime? @map("last_login_at")
+  loginCount  Int       @default(0) @map("login_count")
+
+  memberships FarmMembership[]
+  loginEvents LoginEvent[]
+
+  @@map("profiles")
+}
+
+// ── Which farm(s) a person belongs to + their role there ──
+// Future home of per-farm authorization (role is reserved, unused in MVP).
+model FarmMembership {
+  id        BigInt   @id @default(autoincrement())
+  userId    String   @map("user_id") @db.Uuid
+  farmId    String   @map("farm_id") @db.Uuid
+  role      String   @default("supervisor")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  farm Farm    @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, farmId])
+  @@map("farm_memberships")
+}
+
+// ── Login history / audit trail (the MVP feature) ─────────
+model LoginEvent {
+  id         BigInt   @id @default(autoincrement())
+  userId     String   @map("user_id") @db.Uuid
+  email      String?
+  loggedInAt DateTime @default(now()) @map("logged_in_at")
+  userAgent  String?  @map("user_agent")
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, loggedInAt(sort: Desc)])
+  @@map("login_events")
+}
+
+// ── Future features (defined now for multi-tenant readiness) ──
+model Crop {
+  id         BigInt   @id @default(autoincrement())
+  farmId     String   @map("farm_id") @db.Uuid
+  name       String
+  baselineKg Decimal  @default(0) @map("baseline_kg") @db.Decimal(10, 2)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@unique([farmId, name])
+  @@map("crops")
+}
+
+model Harvest {
+  id          BigInt   @id @default(autoincrement())
+  farmId      String   @map("farm_id") @db.Uuid
+  harvestDate DateTime @map("harvest_date") @db.Date
+  crop        String
+  weightKg    Decimal  @map("weight_kg") @db.Decimal(10, 2)
+  quality     String?
+  photoUrl    String?  @map("photo_url")
+  notes       String?
+  createdBy   String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId, harvestDate(sort: Desc)])
+  @@map("harvests")
+}
