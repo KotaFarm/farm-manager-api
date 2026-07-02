@@ -11,4 +11,8 @@ export class FarmsRepository {
       include: { farm: true },
     });
   }
+
+  findBySlug(slug: string) {
+    return this.prisma.farm.findUnique({ where: { slug } });
+  }
 }
