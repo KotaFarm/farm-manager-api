@@ -1,14 +1,47 @@
 /**
- * Seed: create the Kovana farm. Optionally link the owner as admin.
+ * Seed: the Kovana farm, (optionally) the owner membership, and the crop master
+ * list with vernacular aliases. Safe to re-run — everything upserts.
  *
- *   1. Run once:  npm run prisma:seed   → creates the farm.
- *   2. Log in via the app once so your Supabase user exists.
- *   3. Put your Supabase user id in OWNER_USER_ID (.env) and run the seed again
- *      to link yourself to the farm as admin.
+ *   npm run prisma:seed
+ *
+ * Set OWNER_USER_ID in .env to also link that user to the farm as admin.
  */
-import { PrismaClient } from '@prisma/client';
+import { CropCategory, PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
+
+// Canonical crop + local aliases (so "Dhaniya", "Kheera", etc. resolve to one).
+const CROPS: {
+  name: string;
+  category: CropCategory;
+  baselineKg: number;
+  aliases: string[];
+}[] = [
+  { name: 'Tomato', category: 'VEGETABLE', baselineKg: 91.95, aliases: ['Tamatar'] },
+  { name: 'Palak', category: 'VEGETABLE', baselineKg: 66.5, aliases: ['Spinach'] },
+  { name: 'Cauliflower', category: 'VEGETABLE', baselineKg: 60, aliases: ['Phool Gobhi'] },
+  { name: 'Green Peas', category: 'LEGUME', baselineKg: 27, aliases: ['Matar', 'Peas'] },
+  { name: 'Carrot', category: 'VEGETABLE', baselineKg: 17, aliases: ['Gajar'] },
+  { name: 'Potato', category: 'VEGETABLE', baselineKg: 15, aliases: ['Aloo'] },
+  { name: 'Radish', category: 'VEGETABLE', baselineKg: 15, aliases: ['Mooli'] },
+  { name: 'Chana', category: 'LEGUME', baselineKg: 14, aliases: ['Chickpea', 'Gram'] },
+  { name: 'Cabbage', category: 'VEGETABLE', baselineKg: 10, aliases: ['Patta Gobhi'] },
+  { name: 'Methi leaves', category: 'HERB', baselineKg: 10, aliases: ['Fenugreek Leaves', 'Methi'] },
+  { name: 'Kalibatli', category: 'OTHER', baselineKg: 10, aliases: [] },
+  { name: 'Wild Spinach', category: 'HERB', baselineKg: 8, aliases: ['Bathua'] },
+  { name: 'Brinjal', category: 'VEGETABLE', baselineKg: 7, aliases: ['Eggplant', 'Baingan'] },
+  { name: 'Coriander', category: 'HERB', baselineKg: 5, aliases: ['Dhaniya'] },
+  { name: 'Beetroot', category: 'VEGETABLE', baselineKg: 4.2, aliases: ['Chukandar'] },
+  { name: 'Methi seeds', category: 'SPICE', baselineKg: 2, aliases: ['Fenugreek Seeds'] },
+  { name: 'Cowpea', category: 'LEGUME', baselineKg: 2, aliases: ['Cow Pea', 'Lobia'] },
+  { name: 'Okra', category: 'VEGETABLE', baselineKg: 1.25, aliases: ['Bhindi', 'Lady Finger'] },
+  { name: 'Garlic', category: 'SPICE', baselineKg: 0, aliases: ['Lehsun'] },
+  { name: 'Corn', category: 'GRAIN', baselineKg: 0, aliases: ['Maize', 'Bhutta'] },
+  { name: 'Urad Dal', category: 'LEGUME', baselineKg: 0, aliases: ['Black Gram'] },
+  { name: 'Guava', category: 'FRUIT', baselineKg: 0, aliases: ['Amrood'] },
+  { name: 'Capsicum', category: 'VEGETABLE', baselineKg: 0, aliases: ['Shimla Mirch', 'Green Pepper', 'Bell Pepper'] },
+  { name: 'Cucumber', category: 'VEGETABLE', baselineKg: 0, aliases: ['Kheera'] },
+];
 
 async function main() {
   const farm = await prisma.farm.upsert({
@@ -18,21 +51,33 @@ async function main() {
   });
   console.log(`✓ Farm ready: ${farm.name} (${farm.id})`);
 
+  for (const c of CROPS) {
+    const crop = await prisma.crop.upsert({
+      where: { farmId_name: { farmId: farm.id, name: c.name } },
+      update: { category: c.category, baselineKg: c.baselineKg },
+      create: { farmId: farm.id, name: c.name, category: c.category, baselineKg: c.baselineKg },
+    });
+    for (const alias of c.aliases) {
+      await prisma.cropAlias.upsert({
+        where: { cropId_alias: { cropId: crop.id, alias } },
+        update: {},
+        create: { cropId: crop.id, alias },
+      });
+    }
+  }
+  console.log(`✓ Seeded ${CROPS.length} crops with aliases`);
+
   const ownerId = process.env.OWNER_USER_ID?.trim();
   if (ownerId) {
-    await prisma.profile.upsert({
-      where: { id: ownerId },
-      update: {},
-      create: { id: ownerId },
-    });
+    await prisma.profile.upsert({ where: { id: ownerId }, update: {}, create: { id: ownerId } });
     await prisma.farmMembership.upsert({
       where: { userId_farmId: { userId: ownerId, farmId: farm.id } },
       update: { role: 'admin' },
       create: { userId: ownerId, farmId: farm.id, role: 'admin' },
     });
-    console.log(`✓ Linked owner ${ownerId} as admin of ${farm.name}`);
+    console.log(`✓ Linked owner ${ownerId} as admin`);
   } else {
-    console.log('… OWNER_USER_ID not set — skipped owner link (see comments).');
+    console.log('… OWNER_USER_ID not set — skipped owner link.');
   }
 }
 
