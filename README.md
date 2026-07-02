@@ -8,14 +8,40 @@ Stack: **NestJS (Fastify) · Prisma · PostgreSQL · Supabase Auth (Google) · T
 
 > Full design rationale lives in the website repo at `docs/backend-architecture.md`.
 
-## Architecture (layers)
+## Architecture
 
-```
-HTTP (controller)  →  Service (all business logic)  →  Repository (data access)  →  Postgres
+The frontend logs the user in with Google (via Supabase) and gets a JWT. Every
+protected request carries that token to the API, which verifies it and runs all
+business logic. Requests flow **controller → service → repository**; the database
+holds no logic.
+
+```mermaid
+flowchart TD
+    subgraph Client["Browser · static site"]
+      FE["Login + Account pages<br/>(Supabase JS — login only)"]
+    end
+
+    SA["Supabase Auth<br/>Google OAuth · issues JWT"]
+
+    subgraph API["Backend API — NestJS (Fastify) · TypeScript"]
+      direction TB
+      C["1 · HTTP layer<br/>controllers · JwtAuthGuard · validation"]
+      S["2 · Service layer<br/>ALL business logic"]
+      R["3 · Repository layer<br/>data access only"]
+      C --> S --> R
+    end
+
+    DB[("PostgreSQL<br/>plain tables + constraints<br/>NO procedures · NO triggers")]
+
+    FE -- "login" --> SA
+    SA -- "JWT" --> FE
+    FE -- "API call + Bearer JWT" --> C
+    R -- "Prisma · parameterized SQL" --> DB
 ```
 
-Dependencies point downward only. Controllers hold no logic; repositories hold no
-rules; the database holds no logic at all.
+Dependencies point downward only: controllers hold no logic, repositories hold no
+rules, the database holds no logic at all. Adding a feature = adding a module
+under `src/modules/` with the same three layers.
 
 ## Endpoints (MVP)
 
