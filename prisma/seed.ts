@@ -45,9 +45,10 @@ const CROPS: {
 ];
 
 // Farms to seed. Every record in the system belongs to exactly one farm.
+// active: false hides a farm everywhere without deleting its data.
 const FARMS = [
-  { name: 'Kovana Natural Farm', slug: 'kovana' },
-  { name: 'Miyawaki', slug: 'miyawaki' },
+  { name: 'Kovana Natural Farm', slug: 'kovana', active: true },
+  { name: 'Miyawaki', slug: 'miyawaki', active: false },
 ];
 
 async function main() {
@@ -59,8 +60,8 @@ async function main() {
   for (const f of FARMS) {
     const farm = await prisma.farm.upsert({
       where: { slug: f.slug },
-      update: {},
-      create: { name: f.name, slug: f.slug, timezone: 'Asia/Kolkata' },
+      update: { isActive: f.active },
+      create: { name: f.name, slug: f.slug, timezone: 'Asia/Kolkata', isActive: f.active },
     });
     console.log(`✓ Farm ready: ${farm.name} (${farm.id})`);
 

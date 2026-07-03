@@ -47,7 +47,7 @@ export class AuthRepository {
   }
 
   listAllFarms() {
-    return this.prisma.farm.findMany();
+    return this.prisma.farm.findMany({ where: { isActive: true } });
   }
 
   createMembership(userId: string, farmId: string, role: string) {

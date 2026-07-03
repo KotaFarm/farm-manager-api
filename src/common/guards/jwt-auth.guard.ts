@@ -4,7 +4,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { jwtVerify } from 'jose';
+import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify } from 'jose';
 
 export interface AuthUser {
   id: string;
@@ -14,6 +14,13 @@ export interface AuthUser {
 /**
  * Verifies the Supabase-issued (Google) JWT on every protected request.
  * This is the ONLY authentication boundary — the frontend is never trusted.
+ *
+ * Two verification paths, chosen by the token's algorithm:
+ *  - Asymmetric (ES256/RS256): real Supabase logins. Verified against the
+ *    project's public keys, fetched from SUPABASE_URL/auth/v1/.well-known/
+ *    jwks.json (cached by jose). No shared secret needed.
+ *  - HS256: local dev tokens (scripts/dev-token.mjs), verified with
+ *    SUPABASE_JWT_SECRET. Also covers legacy Supabase projects.
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -21,6 +28,11 @@ export class JwtAuthGuard implements CanActivate {
     process.env.SUPABASE_JWT_SECRET ?? '',
   );
   private readonly audience = process.env.SUPABASE_JWT_AUD ?? 'authenticated';
+  private readonly jwks = process.env.SUPABASE_URL
+    ? createRemoteJWKSet(
+        new URL(`${process.env.SUPABASE_URL}/auth/v1/.well-known/jwks.json`),
+      )
+    : null;
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest();
@@ -29,9 +41,13 @@ export class JwtAuthGuard implements CanActivate {
     if (!token) throw new UnauthorizedException('Missing bearer token');
 
     try {
-      const { payload } = await jwtVerify(token, this.secret, {
-        audience: this.audience,
-      });
+      const { alg } = decodeProtectedHeader(token);
+      const { payload } =
+        alg === 'HS256'
+          ? await jwtVerify(token, this.secret, { audience: this.audience })
+          : await jwtVerify(token, this.requireJwks(), {
+              audience: this.audience,
+            });
       req.user = {
         id: payload.sub as string,
         email: (payload as { email?: string }).email,
@@ -40,5 +56,14 @@ export class JwtAuthGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
+  }
+
+  private requireJwks() {
+    if (!this.jwks) {
+      throw new UnauthorizedException(
+        'Server missing SUPABASE_URL — cannot verify Supabase tokens',
+      );
+    }
+    return this.jwks;
   }
 }

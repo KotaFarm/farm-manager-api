@@ -17,6 +17,9 @@ model Farm {
   name      String
   slug      String   @unique
   timezone  String   @default("Asia/Kolkata")
+  // Inactive farms are hidden everywhere: no switcher entry, no API access,
+  // no public feed. Flip to re-enable — data is kept.
+  isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at")
 
   memberships FarmMembership[]
