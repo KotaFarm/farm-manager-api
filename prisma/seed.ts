@@ -41,6 +41,7 @@ const CROPS: {
   { name: 'Guava', category: 'FRUIT', baselineKg: 0, aliases: ['Amrood'] },
   { name: 'Capsicum', category: 'VEGETABLE', baselineKg: 0, aliases: ['Shimla Mirch', 'Green Pepper', 'Bell Pepper'] },
   { name: 'Cucumber', category: 'VEGETABLE', baselineKg: 0, aliases: ['Kheera'] },
+  { name: 'Peanuts', category: 'LEGUME', baselineKg: 0, aliases: ['Groundnut', 'Moongphali', 'Peanut'] },
 ];
 
 async function main() {
