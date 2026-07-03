@@ -44,42 +44,53 @@ const CROPS: {
   { name: 'Peanuts', category: 'LEGUME', baselineKg: 0, aliases: ['Groundnut', 'Moongphali', 'Peanut'] },
 ];
 
+// Farms to seed. Every record in the system belongs to exactly one farm.
+const FARMS = [
+  { name: 'Kovana Natural Farm', slug: 'kovana' },
+  { name: 'Miyawaki', slug: 'miyawaki' },
+];
+
 async function main() {
-  const farm = await prisma.farm.upsert({
-    where: { slug: 'kovana' },
-    update: {},
-    create: { name: 'Kovana Natural Farm', slug: 'kovana', timezone: 'Asia/Kolkata' },
-  });
-  console.log(`✓ Farm ready: ${farm.name} (${farm.id})`);
-
-  for (const c of CROPS) {
-    const crop = await prisma.crop.upsert({
-      where: { farmId_name: { farmId: farm.id, name: c.name } },
-      update: { category: c.category, baselineKg: c.baselineKg },
-      create: { farmId: farm.id, name: c.name, category: c.category, baselineKg: c.baselineKg },
-    });
-    for (const alias of c.aliases) {
-      await prisma.cropAlias.upsert({
-        where: { cropId_alias: { cropId: crop.id, alias } },
-        update: {},
-        create: { cropId: crop.id, alias },
-      });
-    }
-  }
-  console.log(`✓ Seeded ${CROPS.length} crops with aliases`);
-
   const ownerId = process.env.OWNER_USER_ID?.trim();
   if (ownerId) {
     await prisma.profile.upsert({ where: { id: ownerId }, update: {}, create: { id: ownerId } });
-    await prisma.farmMembership.upsert({
-      where: { userId_farmId: { userId: ownerId, farmId: farm.id } },
-      update: { role: 'admin' },
-      create: { userId: ownerId, farmId: farm.id, role: 'admin' },
-    });
-    console.log(`✓ Linked owner ${ownerId} as admin`);
-  } else {
-    console.log('… OWNER_USER_ID not set — skipped owner link.');
   }
+
+  for (const f of FARMS) {
+    const farm = await prisma.farm.upsert({
+      where: { slug: f.slug },
+      update: {},
+      create: { name: f.name, slug: f.slug, timezone: 'Asia/Kolkata' },
+    });
+    console.log(`✓ Farm ready: ${farm.name} (${farm.id})`);
+
+    for (const c of CROPS) {
+      const crop = await prisma.crop.upsert({
+        where: { farmId_name: { farmId: farm.id, name: c.name } },
+        update: { category: c.category, baselineKg: c.baselineKg },
+        create: { farmId: farm.id, name: c.name, category: c.category, baselineKg: c.baselineKg },
+      });
+      for (const alias of c.aliases) {
+        await prisma.cropAlias.upsert({
+          where: { cropId_alias: { cropId: crop.id, alias } },
+          update: {},
+          create: { cropId: crop.id, alias },
+        });
+      }
+    }
+    console.log(`  ✓ Seeded ${CROPS.length} crops with aliases`);
+
+    if (ownerId) {
+      await prisma.farmMembership.upsert({
+        where: { userId_farmId: { userId: ownerId, farmId: farm.id } },
+        update: { role: 'admin' },
+        create: { userId: ownerId, farmId: farm.id, role: 'admin' },
+      });
+      console.log(`  ✓ Linked owner ${ownerId} as admin`);
+    }
+  }
+
+  if (!ownerId) console.log('… OWNER_USER_ID not set — skipped owner link.');
 }
 
 main()

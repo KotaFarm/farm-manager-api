@@ -1,5 +1,5 @@
-import { Controller, ForbiddenException, Get, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Headers, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../common/guards/jwt-auth.guard';
@@ -16,11 +16,15 @@ export class CropsController {
     private readonly farms: FarmsService,
   ) {}
 
-  /** List all active crops for the current user's farm. */
+  /** List all active crops for the selected farm (X-Farm-Id, or primary). */
   @Get()
-  async list(@CurrentUser() user: AuthUser) {
-    const membership = await this.farms.getPrimaryFarm(user.id);
-    if (!membership) throw new ForbiddenException('User has no farm membership');
+  @ApiHeader({
+    name: 'X-Farm-Id',
+    required: false,
+    description: 'Farm this request is for. Defaults to your primary farm.',
+  })
+  async list(@CurrentUser() user: AuthUser, @Headers('x-farm-id') farmId?: string) {
+    const membership = await this.farms.resolveFarmForUser(user.id, farmId);
     return this.crops.list(membership.farmId);
   }
 }

@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { HarvestsRepository } from './harvests.repository';
 import { CropsService } from '../crops/crops.service';
 import { FarmsService } from '../farms/farms.service';
@@ -13,10 +13,13 @@ export class HarvestsService {
     private readonly farms: FarmsService,
   ) {}
 
-  /** Add a harvest for the current user's farm. Resolves the crop by name/alias. */
-  async create(user: AuthUser, dto: CreateHarvestDto) {
-    const membership = await this.farms.getPrimaryFarm(user.id);
-    if (!membership) throw new ForbiddenException('User has no farm membership');
+  /**
+   * Add a harvest. The farm comes from the X-Farm-Id header (validated
+   * against the user's memberships), falling back to the primary farm.
+   * Resolves the crop by name/alias within that farm.
+   */
+  async create(user: AuthUser, dto: CreateHarvestDto, requestedFarmId?: string) {
+    const membership = await this.farms.resolveFarmForUser(user.id, requestedFarmId);
     const farmId = membership.farmId;
 
     const crop = await this.crops.resolveOrCreate(farmId, dto.crop);
@@ -35,9 +38,8 @@ export class HarvestsService {
     });
   }
 
-  async listForCurrentFarm(user: AuthUser, limit?: number) {
-    const membership = await this.farms.getPrimaryFarm(user.id);
-    if (!membership) throw new ForbiddenException('User has no farm membership');
+  async listForFarm(user: AuthUser, requestedFarmId?: string, limit?: number) {
+    const membership = await this.farms.resolveFarmForUser(user.id, requestedFarmId);
     return this.repo.listForFarm(membership.farmId, limit);
   }
 

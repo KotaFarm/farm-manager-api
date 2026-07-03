@@ -9,6 +9,22 @@ export class FarmsRepository {
     return this.prisma.farmMembership.findFirst({
       where: { userId },
       include: { farm: true },
+      orderBy: { farmId: 'asc' },
+    });
+  }
+
+  listMembershipsByUser(userId: string) {
+    return this.prisma.farmMembership.findMany({
+      where: { userId },
+      include: { farm: true },
+      orderBy: { farmId: 'asc' },
+    });
+  }
+
+  findMembership(userId: string, farmId: string) {
+    return this.prisma.farmMembership.findUnique({
+      where: { userId_farmId: { userId, farmId } },
+      include: { farm: true },
     });
   }
 

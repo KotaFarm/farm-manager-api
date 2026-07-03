@@ -23,6 +23,7 @@ async function bootstrap() {
   app.enableCors({
     origin: process.env.CORS_ORIGIN?.split(',').map((s) => s.trim()) ?? true,
     credentials: true,
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Farm-Id'],
   });
 
   const swagger = new DocumentBuilder()
