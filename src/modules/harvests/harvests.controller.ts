@@ -2,6 +2,7 @@ import { Body, Controller, Get, Headers, Post, Query, UseGuards } from '@nestjs/
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import type { AuthUser } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { HarvestsService } from './harvests.service';
 import { CreateHarvestDto } from './dto/create-harvest.dto';
@@ -15,7 +16,7 @@ const FARM_HEADER = {
 
 @ApiTags('harvests')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('harvests')
 export class HarvestsController {
   constructor(private readonly harvests: HarvestsService) {}

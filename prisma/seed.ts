@@ -41,7 +41,7 @@ const CROPS: {
   { name: 'Guava', category: 'FRUIT', baselineKg: 0, aliases: ['Amrood'] },
   { name: 'Capsicum', category: 'VEGETABLE', baselineKg: 0, aliases: ['Shimla Mirch', 'Green Pepper', 'Bell Pepper'] },
   { name: 'Cucumber', category: 'VEGETABLE', baselineKg: 0, aliases: ['Kheera'] },
-  { name: 'Peanuts', category: 'LEGUME', baselineKg: 0, aliases: ['Groundnut', 'Moongphali', 'Peanut'] },
+  { name: 'Peanuts', category: 'LEGUME', baselineKg: 0, aliases: [] },
 ];
 
 // Farms to seed. Every record in the system belongs to exactly one farm.
@@ -91,6 +91,20 @@ async function main() {
   }
 
   if (!ownerId) console.log('… OWNER_USER_ID not set — skipped owner link.');
+
+  // Email allowlist — membership is created automatically on first login.
+  const INVITES = [
+    { email: 'gaganmani90@gmail.com', role: 'admin' },
+    { email: 'ajaykumardostiya@gmail.com', role: 'supervisor' },
+  ];
+  for (const inv of INVITES) {
+    await prisma.userInvite.upsert({
+      where: { email: inv.email },
+      update: { role: inv.role },
+      create: inv,
+    });
+  }
+  console.log(`✓ Seeded ${INVITES.length} user invites`);
 }
 
 main()

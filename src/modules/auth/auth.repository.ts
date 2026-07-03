@@ -35,4 +35,26 @@ export class AuthRepository {
       take,
     });
   }
+
+  findInviteByEmail(email: string) {
+    return this.prisma.userInvite.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+    });
+  }
+
+  countMemberships(userId: string) {
+    return this.prisma.farmMembership.count({ where: { userId } });
+  }
+
+  listAllFarms() {
+    return this.prisma.farm.findMany();
+  }
+
+  createMembership(userId: string, farmId: string, role: string) {
+    return this.prisma.farmMembership.upsert({
+      where: { userId_farmId: { userId, farmId } },
+      update: { role },
+      create: { userId, farmId, role },
+    });
+  }
 }

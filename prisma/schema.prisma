@@ -59,6 +59,18 @@ model FarmMembership {
   @@map("farm_memberships")
 }
 
+// ── Email allowlist: who may log in, and with what role ───
+// Membership is created automatically on first Google login.
+// Emails not in this table are rejected (403).
+model UserInvite {
+  id        BigInt   @id @default(autoincrement())
+  email     String   @unique
+  role      String   @default("supervisor")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("user_invites")
+}
+
 // ── Login history / audit trail (the MVP feature) ─────────
 model LoginEvent {
   id         BigInt   @id @default(autoincrement())
