@@ -1,0 +1,90 @@
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { ROLES_KEY } from '../../common/decorators/roles.decorator';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import type { AuthUser } from '../../common/guards/jwt-auth.guard';
+import { WorkerTokenService } from '../../common/auth/worker-token.service';
+import { WORKER_ROLE, type FarmContext } from '../../common/auth/principal';
+import { FarmsService } from '../farms/farms.service';
+import { AccessRepository } from './access.repository';
+
+/**
+ * One guard for endpoints that both workers and members use.
+ *  1. Authenticate: a worker PIN-login token, or a member's Google token.
+ *  2. Resolve the farm: a worker's farm is fixed by their login; a member's
+ *     comes from X-Farm-Id (must be a member) or their primary farm.
+ *  3. Enforce @Roles(...) — 'worker' is a role like 'admin' / 'supervisor'.
+ * Puts the result on req.farmContext (read it with @CurrentFarm()).
+ */
+@Injectable()
+export class FarmAccessGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly farms: FarmsService,
+    private readonly workerTokens: WorkerTokenService,
+    private readonly access: AccessRepository,
+    private readonly memberGuard: JwtAuthGuard,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest();
+    const header: string = req.headers?.['authorization'] ?? '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    const requestedFarmId: string | undefined = req.headers?.['x-farm-id'];
+
+    const farmContext =
+      token && this.workerTokens.isWorkerToken(token)
+        ? await this.workerContext(token, requestedFarmId)
+        : await this.memberContext(context, req, requestedFarmId);
+
+    const required = this.reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (required?.length && !required.includes(farmContext.role)) {
+      throw new ForbiddenException(
+        `Requires role: ${required.join(' or ')} (you are ${farmContext.role})`,
+      );
+    }
+
+    req.farmContext = farmContext;
+    return true;
+  }
+
+  private async workerContext(token: string, requestedFarmId?: string): Promise<FarmContext> {
+    const claims = await this.workerTokens.verify(token);
+    const worker = await this.access.findActiveWorker(claims.workerId);
+    if (!worker || worker.farmId !== claims.farmId || worker.tokenVersion !== claims.version) {
+      throw new UnauthorizedException('Login expired — please log in again');
+    }
+    if (requestedFarmId && requestedFarmId !== worker.farmId) {
+      throw new ForbiddenException('Workers can only use their own farm');
+    }
+    return {
+      farmId: worker.farmId,
+      role: WORKER_ROLE,
+      principal: { kind: 'worker', workerId: worker.id, name: worker.name },
+    };
+  }
+
+  private async memberContext(
+    context: ExecutionContext,
+    req: { user?: AuthUser },
+    requestedFarmId?: string,
+  ): Promise<FarmContext> {
+    await this.memberGuard.canActivate(context); // throws 401, else sets req.user
+    const user = req.user as AuthUser;
+    const membership = await this.farms.resolveFarmForUser(user.id, requestedFarmId);
+    return {
+      farmId: membership.farmId,
+      role: membership.role,
+      principal: { kind: 'member', userId: user.id, email: user.email },
+    };
+  }
+}

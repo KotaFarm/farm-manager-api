@@ -1,0 +1,114 @@
+import { Transform } from 'class-transformer';
+import {
+  IsBoolean,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
+import { ID_MESSAGE, ID_PATTERN, IdString } from '../../../common/utils/id.dto';
+
+export class CreateZoneDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  name!: string;
+
+  /** The main crop grown in this zone (optional). */
+  @IsOptional()
+  @IdString()
+  @Matches(ID_PATTERN, { message: `cropId ${ID_MESSAGE}` })
+  cropId?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  sortOrder?: number;
+}
+
+export class UpdateZoneDto {
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  name?: string;
+
+  /** null removes the crop link. */
+  @IsOptional()
+  @ValidateIf((_o, value) => value !== null)
+  @IdString()
+  @Matches(ID_PATTERN, { message: `cropId ${ID_MESSAGE}` })
+  cropId?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  sortOrder?: number;
+}
+
+export class CreateActivityTypeDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  name!: string;
+
+  /** Label in the workers' language, e.g. "निराई". */
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  localName?: string;
+
+  /** Icon key the app understands, e.g. "weeding". */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  icon?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  sortOrder?: number;
+}
+
+export class UpdateActivityTypeDto {
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  localName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  icon?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  sortOrder?: number;
+}
+
+export class CatalogQueryDto {
+  /** ?includeInactive=true also returns hidden entries (owner screens). */
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  includeInactive?: boolean;
+}

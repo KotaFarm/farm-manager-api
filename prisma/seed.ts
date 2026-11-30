@@ -44,6 +44,29 @@ const CROPS: {
   { name: 'Peanuts', category: 'LEGUME', baselineKg: 0, aliases: [] },
 ];
 
+// Work-log pick-lists. Owners can rename / hide / add more in the app later;
+// re-running the seed never overwrites their edits (update: {}).
+const ACTIVITY_TYPES = [
+  { name: 'Irrigation', localName: 'सिंचाई', icon: 'irrigation' },
+  { name: 'Weeding', localName: 'निराई', icon: 'weeding' },
+  { name: 'Harvesting', localName: 'कटाई', icon: 'harvesting' },
+  { name: 'Planting', localName: 'रोपाई', icon: 'planting' },
+  { name: 'Land Prep', localName: 'खेत तैयारी', icon: 'land-prep' },
+  { name: 'Pest Control', localName: 'कीट नियंत्रण', icon: 'pest-control' },
+  { name: 'Construction', localName: 'निर्माण', icon: 'construction' },
+  { name: 'Other', localName: 'अन्य', icon: 'other' },
+];
+
+// Zones as named in the Daily Work log (crop = main crop grown there, if seeded).
+const ZONES: { name: string; crop?: string }[] = [
+  { name: 'Vegetable Beds' },
+  { name: 'Okra Field', crop: 'Okra' },
+  { name: 'Turmeric Field' },
+  { name: 'Broccoli & Tomato' },
+  { name: 'Gourds' },
+  { name: 'New Forest' },
+];
+
 // Farms to seed. Every record in the system belongs to exactly one farm.
 // active: false hides a farm everywhere without deleting its data.
 const FARMS = [
@@ -80,6 +103,25 @@ async function main() {
       }
     }
     console.log(`  ✓ Seeded ${CROPS.length} crops with aliases`);
+
+    for (const [i, t] of ACTIVITY_TYPES.entries()) {
+      await prisma.activityType.upsert({
+        where: { farmId_name: { farmId: farm.id, name: t.name } },
+        update: {},
+        create: { farmId: farm.id, ...t, sortOrder: i },
+      });
+    }
+    for (const [i, z] of ZONES.entries()) {
+      const crop = z.crop
+        ? await prisma.crop.findUnique({ where: { farmId_name: { farmId: farm.id, name: z.crop } } })
+        : null;
+      await prisma.zone.upsert({
+        where: { farmId_name: { farmId: farm.id, name: z.name } },
+        update: {},
+        create: { farmId: farm.id, name: z.name, cropId: crop?.id, sortOrder: i },
+      });
+    }
+    console.log(`  ✓ Seeded ${ACTIVITY_TYPES.length} activity types and ${ZONES.length} zones`);
 
     if (ownerId) {
       await prisma.farmMembership.upsert({

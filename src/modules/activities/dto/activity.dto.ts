@@ -1,0 +1,154 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsDateString,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUrl,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import { PhotoSource } from '@prisma/client';
+import { ID_MESSAGE, ID_PATTERN, IdString } from '../../../common/utils/id.dto';
+
+/** One line: what was done, where, by how many people, how many hours each. */
+export class ActivityLineInput {
+  @IdString()
+  @Matches(ID_PATTERN, { message: `activityTypeId ${ID_MESSAGE}` })
+  activityTypeId!: string;
+
+  @IsOptional()
+  @IdString()
+  @Matches(ID_PATTERN, { message: `zoneId ${ID_MESSAGE}` })
+  zoneId?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  workerCount?: number;
+
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.25)
+  @Max(24)
+  hoursEach!: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  notes?: string;
+}
+
+export class ActivityPhotoInput {
+  @IsUrl({ require_tld: false })
+  url!: string;
+
+  @IsOptional()
+  @IsEnum(PhotoSource)
+  source?: PhotoSource;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  caption?: string;
+}
+
+/**
+ * A work-log entry. Either a free-text description (the existing web app)
+ * or structured lines (the worker app) — or both.
+ */
+export class CreateActivityDto {
+  /** ISO date, e.g. "2026-11-29". */
+  @IsDateString()
+  activityDate!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
+
+  /**
+   * Made by the phone when the entry is first saved. If the same entry is
+   * sent twice (offline retry), the API keeps just one.
+   */
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9_-]{8,64}$/, { message: 'clientId must be 8–64 letters, digits, - or _' })
+  clientId?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  latitude?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  longitude?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => ActivityLineInput)
+  lines?: ActivityLineInput[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => ActivityPhotoInput)
+  photos?: ActivityPhotoInput[];
+}
+
+class DateRangeDto {
+  /** Inclusive, ISO date. */
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  /** Inclusive, ISO date. */
+  @IsOptional()
+  @IsDateString()
+  to?: string;
+}
+
+export class ActivityQueryDto extends DateRangeDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  limit?: number;
+
+  @IsOptional()
+  @Matches(ID_PATTERN, { message: `zoneId ${ID_MESSAGE}` })
+  zoneId?: string;
+
+  @IsOptional()
+  @Matches(ID_PATTERN, { message: `activityTypeId ${ID_MESSAGE}` })
+  activityTypeId?: string;
+
+  @IsOptional()
+  @Matches(/^[0-9a-f-]{36}$/i, { message: 'workerId must be a worker id' })
+  workerId?: string;
+}
+
+export const REPORT_GROUPS = ['zone', 'crop', 'activityType', 'worker', 'month'] as const;
+export type ReportGroup = (typeof REPORT_GROUPS)[number];
+
+export class LabourReportQueryDto extends DateRangeDto {
+  @IsIn(REPORT_GROUPS)
+  groupBy!: ReportGroup;
+}
+
+export class ExportQueryDto extends DateRangeDto {}

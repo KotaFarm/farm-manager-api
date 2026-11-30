@@ -1,7 +1,7 @@
 {
   "name": "farm-manager-api",
   "version": "0.1.0",
-  "description": "Farm management API — authentication + business logic. Database is storage only.",
+  "description": "Farm management API \u2014 authentication + business logic. Database is storage only.",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
@@ -14,7 +14,11 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "ts-node prisma/seed.ts",
-    "db:reset": "prisma migrate reset"
+    "db:reset": "prisma migrate reset",
+    "postinstall": "prisma generate",
+    "test:cov": "vitest run --coverage",
+    "prisma:deploy": "prisma migrate deploy",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
@@ -38,6 +42,7 @@
     "@nestjs/cli": "^10.4.5",
     "@nestjs/testing": "^10.4.4",
     "@types/node": "^22.7.4",
+    "@vitest/coverage-v8": "^2.1.9",
     "prisma": "^5.20.0",
     "ts-node": "^10.9.2",
     "typescript": "^5.6.2",

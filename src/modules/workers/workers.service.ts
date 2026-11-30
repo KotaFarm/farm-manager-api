@@ -1,0 +1,145 @@
+import {
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { WorkerTokenService } from '../../common/auth/worker-token.service';
+import {
+  generateJoinCode,
+  hashJoinCode,
+  hashPin,
+  verifyPin,
+} from '../../common/auth/secrets';
+import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { WorkersRepository } from './workers.repository';
+import type { CreateWorkerDto, UpdateWorkerDto, WorkerLoginDto } from './dto/worker.dto';
+
+/** Wrong PINs allowed before the worker is locked out for a while. */
+export const MAX_FAILED_PINS = 5;
+export const LOCK_MINUTES = 15;
+
+const DUPLICATE_NAME = 'A worker with this name already exists on this farm';
+
+/** All rules for farm workers: managing them, and their PIN login. */
+@Injectable()
+export class WorkersService {
+  constructor(
+    private readonly repo: WorkersRepository,
+    private readonly tokens: WorkerTokenService,
+  ) {}
+
+  // ── Owner side ───────────────────────────────────────────
+
+  async list(farmId: string) {
+    const now = Date.now();
+    const workers = await this.repo.list(farmId);
+    return workers.map((w) => ({
+      id: w.id,
+      name: w.name,
+      active: w.active,
+      lastLoginAt: w.lastLoginAt,
+      locked: !!w.lockedUntil && w.lockedUntil.getTime() > now,
+    }));
+  }
+
+  async create(farmId: string, dto: CreateWorkerDto) {
+    try {
+      const worker = await this.repo.create(farmId, dto.name.trim(), await hashPin(dto.pin));
+      return { id: worker.id, name: worker.name, active: worker.active };
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new ConflictException(DUPLICATE_NAME);
+      throw e;
+    }
+  }
+
+  /**
+   * Rename, reset the PIN, or (de)activate. A new PIN or deactivation
+   * logs the worker out of every phone (their old tokens stop working).
+   */
+  async update(farmId: string, id: string, dto: UpdateWorkerDto) {
+    const existing = await this.repo.findInFarm(farmId, id);
+    if (!existing) throw new NotFoundException('Worker not found');
+
+    const pinHash = dto.pin ? await hashPin(dto.pin) : undefined;
+    try {
+      const worker = await this.repo.update(id, {
+        name: dto.name?.trim(),
+        pinHash,
+        active: dto.active,
+        bumpTokenVersion: !!pinHash || dto.active === false,
+        clearLock: !!pinHash,
+      });
+      return { id: worker.id, name: worker.name, active: worker.active };
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new ConflictException(DUPLICATE_NAME);
+      throw e;
+    }
+  }
+
+  /**
+   * Make a new join code for setting up farm phones. Shown once; only a
+   * hash is stored. Phones already logged in keep working.
+   */
+  async regenerateJoinCode(farmId: string) {
+    const code = generateJoinCode();
+    await this.repo.upsertJoinCode(farmId, hashJoinCode(code));
+    return { code };
+  }
+
+  // ── Worker side (no Google account) ──────────────────────
+
+  /** Phone setup: farm code → farm name + the workers to pick from. */
+  async deviceSetup(joinCode: string) {
+    const farm = await this.farmForCode(joinCode);
+    const workers = await this.repo.listActive(farm.id);
+    return { farm: { id: farm.id, name: farm.name, slug: farm.slug }, workers };
+  }
+
+  /** Tap your name, enter your PIN → a login token for this phone. */
+  async login(dto: WorkerLoginDto) {
+    const farm = await this.farmForCode(dto.joinCode);
+    const worker = await this.repo.findInFarm(farm.id, dto.workerId);
+    if (!worker || !worker.active) throw new UnauthorizedException('Unknown worker');
+
+    if (worker.lockedUntil && worker.lockedUntil.getTime() > Date.now()) {
+      throw this.lockedError(worker.lockedUntil);
+    }
+
+    if (!(await verifyPin(dto.pin, worker.pinHash))) {
+      const updated = await this.repo.incrementFailedPin(worker.id);
+      if (updated.failedPinAttempts >= MAX_FAILED_PINS) {
+        const until = new Date(Date.now() + LOCK_MINUTES * 60 * 1000);
+        await this.repo.lock(worker.id, until);
+        throw this.lockedError(until);
+      }
+      const left = MAX_FAILED_PINS - updated.failedPinAttempts;
+      throw new UnauthorizedException(`Wrong PIN — ${left} ${left === 1 ? 'try' : 'tries'} left`);
+    }
+
+    await this.repo.recordLogin(worker.id);
+    const { token, expiresAt } = await this.tokens.sign(worker);
+    return {
+      token,
+      expiresAt,
+      worker: { id: worker.id, name: worker.name },
+      farm: { id: farm.id, name: farm.name, slug: farm.slug },
+    };
+  }
+
+  private async farmForCode(joinCode: string) {
+    const farm = await this.repo.findFarmByJoinCode(hashJoinCode(joinCode));
+    if (!farm) throw new UnauthorizedException('Unknown farm code');
+    return farm;
+  }
+
+  private lockedError(until: Date) {
+    const minutes = Math.max(1, Math.ceil((until.getTime() - Date.now()) / 60000));
+    return new HttpException(
+      `Too many wrong PINs. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+  }
+}

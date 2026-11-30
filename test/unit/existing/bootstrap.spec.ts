@@ -1,0 +1,86 @@
+import { describe, expect, it, vi } from 'vitest';
+import { PrismaService } from '../../../src/prisma/prisma.service';
+
+// Stand-ins so importing main.ts boots nothing real.
+const nest = vi.hoisted(() => {
+  const app = {
+    setGlobalPrefix: vi.fn(),
+    useGlobalPipes: vi.fn(),
+    useGlobalFilters: vi.fn(),
+    enableCors: vi.fn(),
+    listen: vi.fn(async () => undefined),
+  };
+  return { app, create: vi.fn(async () => app), setup: vi.fn(), createDocument: vi.fn(() => ({})) };
+});
+vi.mock('@nestjs/core', async (orig) => ({
+  ...(await orig<typeof import('@nestjs/core')>()),
+  NestFactory: { create: nest.create },
+}));
+vi.mock('@nestjs/swagger', async (orig) => ({
+  ...(await orig<typeof import('@nestjs/swagger')>()),
+  SwaggerModule: { setup: nest.setup, createDocument: nest.createDocument },
+}));
+
+async function boot() {
+  vi.resetModules();
+  Object.values(nest.app).forEach((fn) => fn.mockClear());
+  await import('../../../src/main');
+  await vi.waitFor(() => expect(nest.app.listen).toHaveBeenCalled());
+}
+
+describe('main.ts bootstrap', () => {
+  it('configures prefix, validation, errors, CORS, docs and listens', async () => {
+    vi.stubEnv('CORS_ORIGIN', 'https://a.com, https://b.com');
+    vi.stubEnv('PORT', '4321');
+    await boot();
+    expect(nest.app.setGlobalPrefix).toHaveBeenCalledWith('v1');
+    expect(nest.app.useGlobalPipes).toHaveBeenCalled();
+    expect(nest.app.useGlobalFilters).toHaveBeenCalled();
+    expect(nest.app.enableCors).toHaveBeenCalledWith(expect.objectContaining({
+      origin: ['https://a.com', 'https://b.com'],
+    }));
+    expect(nest.setup).toHaveBeenCalledWith('docs', nest.app, {});
+    expect(nest.app.listen).toHaveBeenCalledWith(4321, '0.0.0.0');
+  });
+
+  it('defaults: any origin, port 3000', async () => {
+    delete process.env.CORS_ORIGIN;
+    delete process.env.PORT;
+    await boot();
+    expect(nest.app.enableCors).toHaveBeenCalledWith(expect.objectContaining({ origin: true }));
+    expect(nest.app.listen).toHaveBeenCalledWith(3000, '0.0.0.0');
+  });
+
+  it('serialises BigInt ids as strings', async () => {
+    await boot();
+    expect(JSON.stringify({ id: 42n })).toBe('{"id":"42"}');
+  });
+});
+
+describe('PrismaService', () => {
+  it('connects when the module starts', async () => {
+    const svc = new PrismaService();
+    const connect = vi.spyOn(svc, '$connect').mockResolvedValue(undefined);
+    await svc.onModuleInit();
+    expect(connect).toHaveBeenCalled();
+  });
+});
+
+describe('modules', () => {
+  it('all module files load (wiring is checked end-to-end separately)', async () => {
+    const mods = await Promise.all([
+      import('../../../src/app.module'),
+      import('../../../src/prisma/prisma.module'),
+      import('../../../src/modules/access/access.module'),
+      import('../../../src/modules/activities/activities.module'),
+      import('../../../src/modules/auth/auth.module'),
+      import('../../../src/modules/catalog/catalog.module'),
+      import('../../../src/modules/crops/crops.module'),
+      import('../../../src/modules/farms/farms.module'),
+      import('../../../src/modules/harvests/harvests.module'),
+      import('../../../src/modules/uploads/uploads.module'),
+      import('../../../src/modules/workers/workers.module'),
+    ]);
+    for (const m of mods) expect(Object.values(m)[0]).toBeTypeOf('function');
+  });
+});

@@ -22,9 +22,14 @@ model Farm {
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at")
 
-  memberships FarmMembership[]
-  crops       Crop[]
-  harvests    Harvest[]
+  memberships    FarmMembership[]
+  crops          Crop[]
+  harvests       Harvest[]
+  zones          Zone[]
+  activityTypes  ActivityType[]
+  workers        Worker[]
+  activities     Activity[]
+  workerJoinCode WorkerJoinCode?
 
   @@map("farms")
 }
@@ -39,9 +44,10 @@ model Profile {
   lastLoginAt DateTime? @map("last_login_at")
   loginCount  Int       @default(0) @map("login_count")
 
-  memberships     FarmMembership[]
-  loginEvents     LoginEvent[]
-  harvestsEntered Harvest[]
+  memberships       FarmMembership[]
+  loginEvents       LoginEvent[]
+  harvestsEntered   Harvest[]
+  activitiesEntered Activity[]
 
   @@map("profiles")
 }
@@ -101,6 +107,7 @@ model Crop {
   farm     Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
   aliases  CropAlias[]
   harvests Harvest[]
+  zones    Zone[]
 
   @@unique([farmId, name])
   @@map("crops")
@@ -157,6 +164,145 @@ model HarvestPhoto {
 
   @@index([harvestId])
   @@map("harvest_photos")
+}
+
+// ── Work log ──────────────────────────────────────────────
+// Workers record what they did; owners analyse it. One Activity is one
+// entry from one person (often one per day). Each ActivityLine says
+// WHAT (activity type) was done WHERE (zone), by HOW MANY people, for
+// HOW LONG — so labour can be added up per zone, crop or activity.
+
+// A named part of the farm: "Okra Field", "Vegetable Beds", …
+model Zone {
+  id        BigInt   @id @default(autoincrement())
+  farmId    String   @map("farm_id") @db.Uuid
+  name      String
+  cropId    BigInt?  @map("crop_id") // optional: the main crop grown here
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  farm  Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  crop  Crop?          @relation(fields: [cropId], references: [id], onDelete: SetNull)
+  lines ActivityLine[]
+
+  @@unique([farmId, name])
+  @@map("zones")
+}
+
+// A kind of work: "Irrigation", "Weeding", … with a local-language label.
+model ActivityType {
+  id        BigInt   @id @default(autoincrement())
+  farmId    String   @map("farm_id") @db.Uuid
+  name      String // English, e.g. "Weeding"
+  localName String?  @map("local_name") // e.g. "निराई"
+  icon      String? // icon key the app understands, e.g. "weeding"
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  farm  Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  lines ActivityLine[]
+
+  @@unique([farmId, name])
+  @@map("activity_types")
+}
+
+// A farm worker who logs in with a PIN (no email / Google account needed).
+model Worker {
+  id                String    @id @default(uuid()) @db.Uuid
+  farmId            String    @map("farm_id") @db.Uuid
+  name              String
+  pinHash           String    @map("pin_hash") // scrypt; the PIN itself is never stored
+  active            Boolean   @default(true)
+  failedPinAttempts Int       @default(0) @map("failed_pin_attempts")
+  lockedUntil       DateTime? @map("locked_until")
+  // Bumped on PIN change / deactivation: older login tokens stop working.
+  tokenVersion      Int       @default(0) @map("token_version")
+  lastLoginAt       DateTime? @map("last_login_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  farm       Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  activities Activity[]
+
+  @@unique([farmId, name])
+  @@map("workers")
+}
+
+// The code a farm phone is set up with, so workers can pick their name.
+// Only a hash is stored; the owner sees the code once when generating it.
+// Separate table (not a farms column) so existing farm queries are untouched.
+model WorkerJoinCode {
+  farmId    String   @id @map("farm_id") @db.Uuid
+  codeHash  String   @unique @map("code_hash")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@map("worker_join_codes")
+}
+
+// One work-log entry. Entered by a worker (PIN login) or a member (Google).
+model Activity {
+  id           BigInt   @id @default(autoincrement())
+  farmId       String   @map("farm_id") @db.Uuid
+  activityDate DateTime @map("activity_date") @db.Date
+  description  String?
+  // Set by the phone so a retried offline upload is saved only once.
+  clientId     String?  @map("client_id")
+  workerId     String?  @map("worker_id") @db.Uuid
+  createdBy    String?  @map("created_by") @db.Uuid
+  latitude     Decimal? @db.Decimal(9, 6)
+  longitude    Decimal? @db.Decimal(9, 6)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  farm      Farm            @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  worker    Worker?         @relation(fields: [workerId], references: [id], onDelete: SetNull)
+  enteredBy Profile?        @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+  lines     ActivityLine[]
+  photos    ActivityPhoto[]
+
+  @@unique([farmId, clientId])
+  @@index([farmId, activityDate(sort: Desc)])
+  @@index([workerId])
+  @@map("activities")
+}
+
+// One line of an entry: what, where, how many people, how many hours each.
+model ActivityLine {
+  id             BigInt  @id @default(autoincrement())
+  activityId     BigInt  @map("activity_id")
+  activityTypeId BigInt  @map("activity_type_id")
+  zoneId         BigInt? @map("zone_id")
+  workerCount    Int     @default(1) @map("worker_count")
+  hoursEach      Decimal @map("hours_each") @db.Decimal(5, 2)
+  notes          String?
+  sortOrder      Int     @default(0) @map("sort_order")
+
+  activity     Activity     @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  activityType ActivityType @relation(fields: [activityTypeId], references: [id])
+  zone         Zone?        @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+
+  @@index([activityId])
+  @@index([activityTypeId])
+  @@index([zoneId])
+  @@map("activity_lines")
+}
+
+model ActivityPhoto {
+  id         BigInt      @id @default(autoincrement())
+  activityId BigInt      @map("activity_id")
+  url        String
+  source     PhotoSource @default(EXTERNAL)
+  caption    String?
+  sortOrder  Int         @default(0) @map("sort_order")
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([activityId])
+  @@map("activity_photos")
 }
 
 // ── Enums (stable, controlled vocabularies) ───────────────
