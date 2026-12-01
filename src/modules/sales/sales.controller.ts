@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseBoolPipe, Patch, Post, Query, UseGuards, DefaultValuePipe } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Can } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
 import { IdParamPipe } from '../../common/utils/id-param.pipe';
@@ -21,12 +21,12 @@ const FARM_HEADER = {
   description: 'Members: farm this request is for (defaults to your primary farm).',
 };
 
-/** Sales. Money: Admins and Managers only. */
+/** Sales. Needs the sales permission; reading the list also allows reports. */
 @ApiTags('sales')
 @ApiBearerAuth()
 @ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
-@Roles('admin', 'supervisor')
+@Can('sales')
 @Controller('sales')
 export class SalesController {
   constructor(private readonly sales: SalesService) {}
@@ -36,6 +36,7 @@ export class SalesController {
     return this.sales.create(farm, dto);
   }
 
+  @Can('sales', 'reports')
   @Get()
   list(@CurrentFarm() farm: FarmContext, @Query() q: SaleQueryDto) {
     return this.sales.list(farm, q);
@@ -52,12 +53,12 @@ export class SalesController {
   }
 }
 
-/** Buyers. Admins and Managers only. */
+/** Buyers. Needs the sales permission. */
 @ApiTags('sales')
 @ApiBearerAuth()
 @ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
-@Roles('admin', 'supervisor')
+@Can('sales')
 @Controller('customers')
 export class CustomersController {
   constructor(private readonly sales: SalesService) {}
@@ -85,7 +86,7 @@ export class CustomersController {
 @ApiBearerAuth()
 @ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
-@Roles('admin', 'supervisor')
+@Can('reports')
 @Controller('reports')
 export class SalesReportsController {
   constructor(private readonly sales: SalesService) {}

@@ -1,5 +1,6 @@
 import { API_URL } from './config';
 import type {
+  AccessInput,
   ActivityType,
   ActivityView,
   CreateActivityPayload,
@@ -14,6 +15,8 @@ import type {
   LabourReport,
   ManagedWorker,
   MemberFarm,
+  PeopleList,
+  Permission,
   Session,
   SignedUpload,
   WorkerPatch,
@@ -129,8 +132,8 @@ export const api = {
 
   workers: (token: string, farmId: string) => request<ManagedWorker[]>('/workers', { token, farmId }),
 
-  addWorker: (token: string, farmId: string, name: string, pin: string) =>
-    request<ManagedWorker>('/workers', { method: 'POST', body: { name, pin }, token, farmId }),
+  addWorker: (token: string, farmId: string, name: string, pin: string, permissions?: Permission[]) =>
+    request<ManagedWorker>('/workers', { method: 'POST', body: { name, pin, permissions }, token, farmId }),
 
   updateWorker: (token: string, farmId: string, id: string, patch: WorkerPatch) =>
     request<ManagedWorker>(`/workers/${id}`, { method: 'PATCH', body: patch, token, farmId }),
@@ -139,6 +142,25 @@ export const api = {
 
   newJoinCode: (token: string, farmId: string) =>
     request<JoinCode>('/workers/join-code', { method: 'POST', token, farmId }),
+
+  // ── People with Google access (needs people.manage) ──
+
+  people: (token: string, farmId: string) => request<PeopleList>('/people', { token, farmId }),
+
+  invitePerson: (token: string, farmId: string, email: string, access: AccessInput) =>
+    request<unknown>('/people/invites', { method: 'POST', body: { email, ...access }, token, farmId }),
+
+  updateInvite: (token: string, farmId: string, id: string, access: AccessInput) =>
+    request<unknown>(`/people/invites/${id}`, { method: 'PATCH', body: access, token, farmId }),
+
+  removeInvite: (token: string, farmId: string, id: string) =>
+    request<void>(`/people/invites/${id}`, { method: 'DELETE', token, farmId }),
+
+  updatePerson: (token: string, farmId: string, id: string, access: AccessInput) =>
+    request<unknown>(`/people/${id}`, { method: 'PATCH', body: access, token, farmId }),
+
+  removePerson: (token: string, farmId: string, id: string) =>
+    request<void>(`/people/${id}`, { method: 'DELETE', token, farmId }),
 };
 
 /** Send a local photo (file:// or blob: URI) to a signed storage URL. */

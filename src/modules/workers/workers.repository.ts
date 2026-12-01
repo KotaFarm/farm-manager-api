@@ -26,8 +26,8 @@ export class WorkersRepository {
     return this.prisma.worker.findFirst({ where: { id, farmId } });
   }
 
-  create(farmId: string, name: string, pinHash: string) {
-    return this.prisma.worker.create({ data: { farmId, name, pinHash } });
+  create(farmId: string, name: string, pinHash: string, permissions?: string[]) {
+    return this.prisma.worker.create({ data: { farmId, name, pinHash, permissions } });
   }
 
   update(
@@ -36,6 +36,7 @@ export class WorkersRepository {
       name?: string;
       pinHash?: string;
       active?: boolean;
+      permissions?: string[];
       bumpTokenVersion?: boolean;
       clearLock?: boolean;
     },
@@ -46,6 +47,7 @@ export class WorkersRepository {
         name: data.name,
         pinHash: data.pinHash,
         active: data.active,
+        permissions: data.permissions,
         tokenVersion: data.bumpTokenVersion ? { increment: 1 } : undefined,
         ...(data.clearLock ? { failedPinAttempts: 0, lockedUntil: null } : {}),
       },

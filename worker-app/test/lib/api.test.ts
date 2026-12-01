@@ -37,6 +37,25 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[2][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
   });
 
+  test('people calls go to /people with the farm id', async () => {
+    fetchMock.mockResolvedValue(reply(200, {}));
+    await api.people('gtok', 'f1');
+    await api.invitePerson('gtok', 'f1', 'a@b.co', { role: 'manager' });
+    await api.updateInvite('gtok', 'f1', '8', { role: 'admin', permissions: ['reports'] });
+    await api.removeInvite('gtok', 'f1', '8');
+    await api.updatePerson('gtok', 'f1', '2', { role: 'manager' });
+    await api.removePerson('gtok', 'f1', '2');
+    expect(fetchMock.mock.calls.map((c) => [c[0], c[1].method, c[1].body])).toEqual([
+      ['http://localhost:3000/v1/people', 'GET', undefined],
+      ['http://localhost:3000/v1/people/invites', 'POST', JSON.stringify({ email: 'a@b.co', role: 'manager' })],
+      ['http://localhost:3000/v1/people/invites/8', 'PATCH', JSON.stringify({ role: 'admin', permissions: ['reports'] })],
+      ['http://localhost:3000/v1/people/invites/8', 'DELETE', undefined],
+      ['http://localhost:3000/v1/people/2', 'PATCH', JSON.stringify({ role: 'manager' })],
+      ['http://localhost:3000/v1/people/2', 'DELETE', undefined],
+    ]);
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
+  });
+
   test('sends JSON with the token and returns the body', async () => {
     fetchMock.mockResolvedValue(reply(201, { id: '1' }));
     const payload = { activityDate: '2026-11-29', clientId: 'c', lines: [] };

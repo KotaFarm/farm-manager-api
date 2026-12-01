@@ -6,11 +6,12 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ROLES_KEY } from '../../common/decorators/roles.decorator';
+import { PERMISSIONS_KEY } from '../../common/decorators/can.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import type { AuthUser } from '../../common/guards/jwt-auth.guard';
 import { WorkerTokenService } from '../../common/auth/worker-token.service';
 import { WORKER_ROLE, type FarmContext } from '../../common/auth/principal';
+import { memberPermissions, memberRole, workerPermissions, type Permission } from '../../common/auth/permissions';
 import { FarmsService } from '../farms/farms.service';
 import { AccessRepository } from './access.repository';
 
@@ -19,7 +20,8 @@ import { AccessRepository } from './access.repository';
  *  1. Authenticate: a worker PIN-login token, or a member's Google token.
  *  2. Resolve the farm: a worker's farm is fixed by their login; a member's
  *     comes from X-Farm-Id (must be a member) or their primary farm.
- *  3. Enforce @Roles(...) — 'worker' is a role like 'admin' / 'supervisor'.
+ *  3. Enforce @Can(...): the caller needs one of the listed permissions.
+ *     Everyone gets their ticked list, or their role's preset.
  * Puts the result on req.farmContext (read it with @CurrentFarm()).
  */
 @Injectable()
@@ -43,14 +45,12 @@ export class FarmAccessGuard implements CanActivate {
         ? await this.workerContext(token, requestedFarmId)
         : await this.memberContext(context, req, requestedFarmId);
 
-    const required = this.reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+    const required = this.reflector.getAllAndOverride<Permission[]>(PERMISSIONS_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
-    if (required?.length && !required.includes(farmContext.role)) {
-      throw new ForbiddenException(
-        `Requires role: ${required.join(' or ')} (you are ${farmContext.role})`,
-      );
+    if (required?.length && !required.some((p) => farmContext.permissions.includes(p))) {
+      throw new ForbiddenException(`You don't have permission for this (needs ${required.join(' or ')})`);
     }
 
     req.farmContext = farmContext;
@@ -69,6 +69,7 @@ export class FarmAccessGuard implements CanActivate {
     return {
       farmId: worker.farmId,
       role: WORKER_ROLE,
+      permissions: workerPermissions(worker.permissions),
       principal: { kind: 'worker', workerId: worker.id, name: worker.name },
     };
   }
@@ -83,7 +84,8 @@ export class FarmAccessGuard implements CanActivate {
     const membership = await this.farms.resolveFarmForUser(user.id, requestedFarmId);
     return {
       farmId: membership.farmId,
-      role: membership.role,
+      role: memberRole(membership.role),
+      permissions: memberPermissions(membership.role, membership.permissions),
       principal: { kind: 'member', userId: user.id, email: user.email },
     };
   }

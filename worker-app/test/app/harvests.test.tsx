@@ -75,6 +75,16 @@ describe('Harvests screen', () => {
     expect(router.replace).toHaveBeenCalledWith('/owner');
   });
 
+  test('hides add, delete and totals from people without those permissions', async () => {
+    ownerState.farm = { ...ownerFarm, permissions: [] };
+    Object.assign(mockData, { recent: [okra] });
+    await render(<HarvestsScreen />);
+    expect(screen.getByText(/Okra/)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Delete Okra 2026-11-29' })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Add harvest · तुड़ाई जोड़ें' })).not.toBeOnTheScreen();
+    expect(screen.queryByText('Totals by crop')).not.toBeOnTheScreen();
+  });
+
   test('delete asks first; cancel, then delete, showing any error', async () => {
     const user = userEvent.setup();
     Object.assign(mockData, { recent: [okra] });

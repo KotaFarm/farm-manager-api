@@ -1,0 +1,60 @@
+import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+
+/** A JSON column value: the list, or Prisma.DbNull to store NULL (use the preset). */
+export type JsonList = Prisma.InputJsonValue | Prisma.NullTypes.DbNull;
+import { PrismaService } from '../../prisma/prisma.service';
+
+/** Members (Google sign-in) and pending invites of a farm. Data access only. */
+@Injectable()
+export class PeopleRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  listMembers(farmId: string) {
+    return this.prisma.farmMembership.findMany({
+      where: { farmId },
+      include: { user: { select: { email: true, fullName: true, lastLoginAt: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  listInvites(farmId: string) {
+    return this.prisma.userInvite.findMany({ where: { farmId }, orderBy: { createdAt: 'asc' } });
+  }
+
+  findMember(farmId: string, id: bigint) {
+    return this.prisma.farmMembership.findFirst({ where: { farmId, id } });
+  }
+
+  updateMember(id: bigint, role: string, permissions: JsonList) {
+    return this.prisma.farmMembership.update({ where: { id }, data: { role, permissions } });
+  }
+
+  deleteMember(id: bigint) {
+    return this.prisma.farmMembership.delete({ where: { id } });
+  }
+
+  findInviteByEmail(email: string) {
+    return this.prisma.userInvite.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
+  }
+
+  findInvite(farmId: string, id: bigint) {
+    return this.prisma.userInvite.findFirst({ where: { farmId, id } });
+  }
+
+  upsertInvite(farmId: string, email: string, role: string, permissions: JsonList) {
+    return this.prisma.userInvite.upsert({
+      where: { email },
+      update: { farmId, role, permissions },
+      create: { farmId, email, role, permissions },
+    });
+  }
+
+  updateInvite(id: bigint, role: string, permissions: JsonList) {
+    return this.prisma.userInvite.update({ where: { id }, data: { role, permissions } });
+  }
+
+  deleteInvite(id: bigint) {
+    return this.prisma.userInvite.delete({ where: { id } });
+  }
+}

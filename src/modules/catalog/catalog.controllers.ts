@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Can } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
 import { IdParamPipe } from '../../common/utils/id-param.pipe';
@@ -28,13 +28,13 @@ export class ZonesController {
   }
 
   @Post()
-  @Roles('admin', 'supervisor')
+  @Can('setup.manage')
   create(@CurrentFarm() farm: FarmContext, @Body() dto: CreateZoneDto) {
     return this.catalog.createZone(farm.farmId, dto);
   }
 
   @Patch(':id')
-  @Roles('admin', 'supervisor')
+  @Can('setup.manage')
   update(
     @CurrentFarm() farm: FarmContext,
     @Param('id', IdParamPipe) id: string,
@@ -58,13 +58,13 @@ export class ActivityTypesController {
   }
 
   @Post()
-  @Roles('admin', 'supervisor')
+  @Can('setup.manage')
   create(@CurrentFarm() farm: FarmContext, @Body() dto: CreateActivityTypeDto) {
     return this.catalog.createActivityType(farm.farmId, dto);
   }
 
   @Patch(':id')
-  @Roles('admin', 'supervisor')
+  @Can('setup.manage')
   update(
     @CurrentFarm() farm: FarmContext,
     @Param('id', IdParamPipe) id: string,

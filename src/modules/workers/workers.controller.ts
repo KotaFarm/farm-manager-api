@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Can } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
 import { FarmAccessGuard } from '../access/farm-access.guard';
@@ -9,13 +9,13 @@ import { CreateWorkerDto, UpdateWorkerDto } from './dto/worker.dto';
 
 /**
  * Owner screens: manage the farm's workers and the phone join code.
- * Admins and Managers (supervisor) manage workers and see the farm code;
- * only Admins can replace the code, because the old one stops working.
+ * People with staff.manage (Admin by default) manage workers and see the farm code;
+ * replacing the code needs farmCode.reset, because the old one stops working.
  */
 @ApiTags('workers')
 @ApiBearerAuth()
 @UseGuards(FarmAccessGuard)
-@Roles('admin', 'supervisor')
+@Can('staff.manage')
 @Controller('workers')
 export class WorkersController {
   constructor(private readonly workers: WorkersService) {}
@@ -47,7 +47,7 @@ export class WorkersController {
 
   /** Replace the farm code. The old code stops working. */
   @Post('join-code')
-  @Roles('admin')
+  @Can('farmCode.reset')
   regenerateJoinCode(@CurrentFarm() farm: FarmContext) {
     return this.workers.regenerateJoinCode(farm.farmId);
   }

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /** Data access only — no business rules live here. */
@@ -50,11 +51,12 @@ export class AuthRepository {
     return this.prisma.farm.findMany({ where: { isActive: true } });
   }
 
-  createMembership(userId: string, farmId: string, role: string) {
+  /** Adds the membership if it doesn't exist yet; an existing one is left as it is. */
+  createMembership(userId: string, farmId: string, role: string, permissions?: Prisma.JsonValue) {
     return this.prisma.farmMembership.upsert({
       where: { userId_farmId: { userId, farmId } },
-      update: { role },
-      create: { userId, farmId, role },
+      update: {},
+      create: { userId, farmId, role, permissions: permissions ?? undefined },
     });
   }
 }

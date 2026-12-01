@@ -142,3 +142,20 @@ test('Add work, Add harvest and Switch', async () => {
   expect(state.setSession).toHaveBeenCalledWith(null);
   expect(router.replace).toHaveBeenCalledWith('/login');
 });
+
+test('shows only the features this worker may use', async () => {
+  state.session = { ...session, permissions: ['harvests'] };
+  await render(<HomeScreen />);
+  expect(screen.queryByRole('button', { name: /Add work/ })).not.toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: /Add harvest/ })).toBeOnTheScreen();
+  expect(await screen.findByText(/Namaste/)).toBeOnTheScreen();
+  expect(mockApi.recentActivities).not.toHaveBeenCalled();
+  expect(mockApi.recentHarvests).toHaveBeenCalled();
+
+  mockApi.recentHarvests.mockClear();
+  state.session = { ...session, permissions: ['work'] };
+  await render(<HomeScreen />);
+  expect(screen.queryByRole('button', { name: /Add harvest/ })).not.toBeOnTheScreen();
+  expect(await screen.findByRole('button', { name: /Add work/ })).toBeOnTheScreen();
+  expect(mockApi.recentHarvests).not.toHaveBeenCalled();
+});

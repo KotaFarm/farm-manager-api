@@ -5,8 +5,8 @@ import { KEYS, load, remove, save } from './storage';
 import { ownerAccessToken, ownerName, ownerSignInEnabled, signInWithGoogle, signOutOwner, supabase } from './supabase';
 import type { MemberFarm } from './types';
 
-/** Roles that may use the owner screens (Admin and Manager). */
-export const OWNER_ROLES = ['admin', 'supervisor'];
+/** Roles that may use the owner screens (Admin and Manager; 'supervisor' is Manager's old name). */
+export const OWNER_ROLES = ['admin', 'manager', 'supervisor'];
 
 export const NOT_AN_OWNER =
   "This Google account isn't an owner or manager of a farm. Ask the farm owner to invite you.";
@@ -45,11 +45,23 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     if (!ownerSignInEnabled) return;
     void (async () => {
       const saved = await load<MemberFarm>(KEYS.ownerFarm);
-      if (saved && (await ownerAccessToken())) {
+      const token = saved ? await ownerAccessToken() : null;
+      if (saved && token) {
         setFarm(saved);
         setName(await ownerName());
       } else if (saved) await remove(KEYS.ownerFarm);
       setReady(true);
+      // The Admin may have changed this person's permissions since: refresh quietly.
+      if (saved && token) {
+        const fresh = await api.myFarms(token).then(
+          (farms) => farms.find((f) => f.id === saved.id && OWNER_ROLES.includes(f.role)),
+          () => saved,
+        );
+        if (fresh) {
+          await save(KEYS.ownerFarm, fresh);
+          setFarm(fresh);
+        } else await clear();
+      }
     })();
     // Refresh the Google session only while the app is open.
     const sub = AppState.addEventListener('change', (state) => {
@@ -57,7 +69,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
       else void supabase().auth.stopAutoRefresh();
     });
     return () => sub.remove();
-  }, []);
+  }, [clear]);
 
   const signIn = useCallback(async () => {
     if (!(await signInWithGoogle())) return false;

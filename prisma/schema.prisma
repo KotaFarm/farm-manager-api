@@ -25,6 +25,7 @@ model Farm {
   createdAt DateTime @default(now()) @map("created_at")
 
   memberships    FarmMembership[]
+  invites        UserInvite[]
   crops          Crop[]
   harvests       Harvest[]
   zones          Zone[]
@@ -64,13 +65,16 @@ model Profile {
 }
 
 // ── Which farm(s) a person belongs to + their role there ──
-// Future home of per-farm authorization (role is reserved, unused in MVP).
+// role: 'admin' | 'manager' ('supervisor' = old name for manager).
+// permissions: JSON list the Admin ticked for this person; NULL = the
+// role's preset (src/common/auth/permissions.ts).
 model FarmMembership {
   id        BigInt   @id @default(autoincrement())
   userId    String   @map("user_id") @db.Uuid
   farmId    String   @map("farm_id") @db.Uuid
-  role      String   @default("supervisor")
-  createdAt DateTime @default(now()) @map("created_at")
+  role        String   @default("supervisor")
+  permissions Json?
+  createdAt   DateTime @default(now()) @map("created_at")
 
   user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
   farm Farm    @relation(fields: [farmId], references: [id], onDelete: Cascade)
@@ -82,11 +86,17 @@ model FarmMembership {
 // ── Email allowlist: who may log in, and with what role ───
 // Membership is created automatically on first Google login.
 // Emails not in this table are rejected (403).
+// farmId: the farm the invite is for (NULL on invites made before
+// per-farm invites: those join every active farm, as they used to).
 model UserInvite {
-  id        BigInt   @id @default(autoincrement())
-  email     String   @unique
-  role      String   @default("supervisor")
-  createdAt DateTime @default(now()) @map("created_at")
+  id          BigInt   @id @default(autoincrement())
+  email       String   @unique
+  role        String   @default("supervisor")
+  farmId      String?  @map("farm_id") @db.Uuid
+  permissions Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  farm Farm? @relation(fields: [farmId], references: [id], onDelete: Cascade)
 
   @@map("user_invites")
 }
@@ -244,6 +254,8 @@ model Worker {
   // Bumped on PIN change / deactivation: older login tokens stop working.
   tokenVersion      Int       @default(0) @map("token_version")
   lastLoginAt       DateTime? @map("last_login_at")
+  // Features the Admin ticked for this Employee; NULL = the Employee preset.
+  permissions       Json?
   createdAt         DateTime  @default(now()) @map("created_at")
 
   farm       Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)

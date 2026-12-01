@@ -72,7 +72,15 @@ describe('FarmsController', () => {
   it('lists my farms for the switcher', async () => {
     const svc = { listMyFarms: vi.fn(async () => [membership]) };
     const ctl = new FarmsController(svc as unknown as FarmsService);
-    expect(await ctl.listMine(user)).toEqual([{ id: 'f1', name: 'Kovana', slug: 'kovana', role: 'admin' }]);
+    expect(await ctl.listMine(user)).toEqual([
+      {
+        id: 'f1',
+        name: 'Kovana',
+        slug: 'kovana',
+        role: 'admin',
+        permissions: ['reports', 'staff.manage', 'farmCode.reset', 'people.manage', 'setup.manage'],
+      },
+    ]);
   });
 });
 

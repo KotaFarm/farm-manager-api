@@ -8,6 +8,7 @@ import { totalLabourHours } from '../lib/draft';
 import { formatKg, gradeLabel } from '../lib/harvest';
 import { discard, listPending, syncOutbox, type PendingEntry } from '../lib/outbox';
 import { useSession } from '../lib/session';
+import { workerCan } from '../lib/permissions';
 import type { ActivityView, HarvestView } from '../lib/types';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -43,9 +44,10 @@ export default function HomeScreen() {
       setStatus(null);
     }
     try {
+      // Only ask for what this worker may see.
       const [work, picked] = await Promise.all([
-        api.recentActivities(session.token),
-        api.recentHarvests(session.token, 10),
+        workerCan(session, 'work') ? api.recentActivities(session.token) : [],
+        workerCan(session, 'harvests') ? api.recentHarvests(session.token, 10) : [],
       ]);
       setRecent(work);
       setHarvests(picked);
@@ -87,14 +89,18 @@ export default function HomeScreen() {
       />
       <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.actions}>
-          <Button label="Add work · काम जोड़ें" icon="plus" onPress={() => router.push('/add-work')} testID="add-work" />
-          <Button
-            label="Add harvest · तुड़ाई जोड़ें"
-            icon="basket"
-            variant="secondary"
-            onPress={() => router.push('/add-harvest')}
-            testID="add-harvest"
-          />
+          {workerCan(session, 'work') ? (
+            <Button label="Add work · काम जोड़ें" icon="plus" onPress={() => router.push('/add-work')} testID="add-work" />
+          ) : null}
+          {workerCan(session, 'harvests') ? (
+            <Button
+              label="Add harvest · तुड़ाई जोड़ें"
+              icon="basket"
+              variant={workerCan(session, 'work') ? 'secondary' : 'primary'}
+              onPress={() => router.push('/add-harvest')}
+              testID="add-harvest"
+            />
+          ) : null}
         </View>
 
         {status ? <Banner tone={status.tone}>{status.text}</Banner> : null}

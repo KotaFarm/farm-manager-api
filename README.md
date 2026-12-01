@@ -59,42 +59,68 @@ All paths are under `/v1`. Swagger docs at `/docs` when running.
 | GET | `/health/ready` | anyone | checks the database too (503 if unreachable); deploys smoke-test it |
 | POST | `/auth/login-event` | member | record the current user's login |
 | GET | `/auth/me` | member | current profile + recent logins |
-| GET | `/farms` | member | my farms (for the farm switcher) |
+| GET | `/farms` | member | my farms with my role and permissions (for the farm switcher and hiding screens) |
 | GET | `/crops` | worker, member | crops with Hindi names (harvest crop tiles) |
-| POST, GET | `/harvests` | worker, member | add a harvest (offline-safe `clientId`) / list (workers see their own) |
-| PATCH, DELETE | `/harvests/:id` | admin, supervisor | fix or delete a harvest |
-| GET | `/harvests/export.csv` | admin, supervisor | harvest spreadsheet |
-| GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | admin, supervisor | kilograms by group |
+| POST, GET | `/harvests` | add: `harvests`; list: `harvests` or `reports` | add a harvest (offline-safe `clientId`) / list (workers see their own) |
+| PATCH, DELETE | `/harvests/:id` | `entries.edit` | fix or delete a harvest |
+| GET | `/harvests/export.csv` | `reports` | harvest spreadsheet |
+| GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | `reports` | kilograms by group |
 | GET | `/public/farms/:slug/harvests` | anyone | public harvest feed |
 | **Sales** | | | |
-| POST, GET | `/sales` | admin, supervisor | add a sale (crop, kg, ₹, customer; offline-safe `clientId`) / list |
-| PATCH, DELETE | `/sales/:id` | admin, supervisor | fix or delete a sale |
-| GET | `/reports/sales?groupBy=crop\|month\|customer` | admin, supervisor | rupees and kilograms by group |
-| GET, POST | `/customers` | admin, supervisor | buyers A–Z (`?all=true` includes turned-off) / add one |
-| PATCH | `/customers/:id` | admin, supervisor | rename, change phone or place, turn off |
+| POST, GET | `/sales` | `sales` (list also `reports`) | add a sale (crop, kg, ₹, customer; offline-safe `clientId`) / list |
+| PATCH, DELETE | `/sales/:id` | `sales` | fix or delete a sale |
+| GET | `/reports/sales?groupBy=crop\|month\|customer` | `reports` | rupees and kilograms by group |
+| GET, POST | `/customers` | `sales` | buyers A–Z (`?all=true` includes turned-off) / add one |
+| PATCH | `/customers/:id` | `sales` | rename, change phone or place, turn off |
 | **Plantings and trees** | | | |
-| POST, GET | `/plantings` | worker, member | add a planting (crop, zone, method, seed/saplings, photos; offline-safe) / list (workers see their own) |
-| PATCH, DELETE | `/plantings/:id` | admin, supervisor | fix, mark finished, or delete |
-| GET | `/trees` | worker, member | tagged trees with health and last check date |
-| POST | `/trees` | admin, supervisor | tag a tree (e.g. S-048) |
-| PATCH | `/trees/:id` | admin, supervisor | change tag, species, zone, health |
-| GET, POST | `/trees/:id/checks` | worker, member | a tree's checks / add one (photos, notes, health; offline-safe) |
+| POST, GET | `/plantings` | add: `plantings`; list: `plantings` or `reports` | add a planting (crop, zone, method, seed/saplings, photos; offline-safe) / list (workers see their own) |
+| PATCH, DELETE | `/plantings/:id` | `entries.edit` | fix, mark finished, or delete |
+| GET | `/trees` | `plantings`, `reports` or `setup.manage` | tagged trees with health and last check date |
+| POST | `/trees` | `setup.manage` | tag a tree (e.g. S-048) |
+| PATCH | `/trees/:id` | `setup.manage` | change tag, species, zone, health |
+| GET, POST | `/trees/:id/checks` | add: `plantings`; list: `plantings` or `reports` | a tree's checks / add one (photos, notes, health; offline-safe) |
 | **Workers** | | | |
 | POST | `/worker-auth/device` | anyone | farm join code → farm name + workers to pick from |
 | POST | `/worker-auth/login` | anyone | join code + worker + PIN → worker token |
 | GET | `/worker-auth/me` | worker, member | who this token is |
-| GET, POST | `/workers` | admin, supervisor | list / add workers (name + PIN) |
-| PATCH | `/workers/:id` | admin, supervisor | rename, reset PIN, deactivate (logs them out) |
-| GET | `/workers/join-code` | admin, supervisor | the farm code phones are set up with (`code` null if none yet) |
-| POST | `/workers/join-code` | admin | replace the farm code (the old one stops working) |
+| GET, POST | `/workers` | `staff.manage` | list / add workers (name + PIN + optional `permissions`) |
+| PATCH | `/workers/:id` | `staff.manage` | rename, reset PIN, deactivate (logs them out) |
+| GET | `/workers/join-code` | `staff.manage` | the farm code phones are set up with (`code` null if none yet) |
+| POST | `/workers/join-code` | `farmCode.reset` | replace the farm code (the old one stops working) |
 | **Work log** | | | |
 | GET | `/zones`, `/activity-types` | worker, member | pick-lists (`?includeInactive=true`) |
-| POST, PATCH | `/zones`, `/activity-types` | admin, supervisor | edit pick-lists |
-| POST | `/activities` | worker, member | record work: `description` and/or `lines` |
-| GET | `/activities` | worker, member | recent entries (workers see only their own) |
-| GET | `/activities/export.csv` | admin, supervisor | spreadsheet, one row per line |
-| GET | `/reports/labour?groupBy=` | admin, supervisor | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
+| POST, PATCH | `/zones`, `/activity-types` | `setup.manage` | edit pick-lists |
+| POST | `/activities` | `work` | record work: `description` and/or `lines` |
+| GET | `/activities` | `work` or `reports` | recent entries (workers see only their own) |
+| GET | `/activities/export.csv` | `reports` | spreadsheet, one row per line |
+| GET | `/reports/labour?groupBy=` | `reports` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
 | POST | `/uploads/photo` | worker, member | signed URL to upload a photo to Supabase Storage |
+| **People (Google sign-in)** | | | |
+| GET | `/people` | `people.manage` | Admins and Managers with their permissions, unused invites, the permission list and role presets |
+| POST | `/people/invites` | `people.manage` | invite a Google email to this farm with a role and optional tick boxes |
+| PATCH, DELETE | `/people/invites/:id` | `people.manage` | change or cancel an invite |
+| PATCH, DELETE | `/people/:id` | `people.manage` | change a person's role and tick boxes / remove their access (never your own `people.manage`) |
+
+**Who can do what.** One permission per feature. Each person starts from a
+role preset and the Admin ticks or unticks permissions per person
+(`src/common/auth/permissions.ts`); the app shows a feature only to people
+who have it:
+
+| Permission | Admin | Manager | Employee (PIN) |
+|---|---|---|---|
+| `work` (see and record work entries) | | ✓ | ✓ own only |
+| `harvests` | | ✓ | can be ticked, own only |
+| `plantings` (plantings, tree checks) | | ✓ | can be ticked, own only |
+| `sales` (sales, customers) | | ✓ | |
+| `reports` (reports, CSV, sales money, read-only entries) | ✓ | ✓ | |
+| `entries.edit` (fix/delete anyone's) | | ✓ | |
+| `staff.manage` (workers, PINs, their tick boxes, farm code) | ✓ | ✓ | |
+| `farmCode.reset` | ✓ | | |
+| `people.manage` (invite Admins/Managers, their tick boxes) | ✓ | | |
+| `setup.manage` (zones, activity types, trees) | ✓ | ✓ | |
+
+"✓" is the preset. Employees can only get `work`, `harvests` and
+`plantings`. The owner is an Admin with every box ticked.
 
 **Members** log in with Google (Supabase JWT). **Workers** have no email: a
 farm phone is set up once with the farm's join code, then each worker taps
@@ -140,11 +166,13 @@ no business logic — it just calls the API.
 
 ## Roles / authorization
 
-Roles are enforced **in the app**, never in the database. Members have
-`farm_memberships.role` (`admin` or `supervisor`); PIN-logged-in workers have
-the role `worker`. Endpoints used by both go through `FarmAccessGuard`
-(`src/modules/access`), which authenticates either kind of token, fixes the
-farm, and checks `@Roles(...)`.
+Permissions are enforced **in the API**, never in the database. Members have
+`farm_memberships.role` (`admin` or `manager`; old rows say `supervisor`,
+read as manager) and an optional `permissions` list (NULL = role preset);
+PIN-logged-in workers have the role `worker` and the Employee preset.
+Endpoints go through `FarmAccessGuard` (`src/modules/access`), which
+authenticates either kind of token, fixes the farm, works out the caller's
+permissions and checks `@Can(...)`.
 
 ## Deploy (Vercel)
 

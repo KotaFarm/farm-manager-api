@@ -5,6 +5,7 @@ import { newClientId } from './device';
 import { buildHarvestPayload, periodStart, type Period } from './harvest';
 import { uploadPhotos } from './outbox';
 import { useOwner } from './owner';
+import { farmCan } from './permissions';
 import type { Crop, HarvestReport, HarvestView } from './types';
 
 /**
@@ -16,6 +17,7 @@ import type { Crop, HarvestReport, HarvestView } from './types';
 export function useHarvests(period: Period = 'month', autoLoad = true) {
   const { farm, token } = useOwner();
   const farmId = farm?.id as string;
+  const showTotals = farmCan(farm, 'reports');
   const [report, setReport] = useState<HarvestReport | null>(null);
   const [recent, setRecent] = useState<HarvestView[] | null>(null);
   const [crops, setCrops] = useState<Crop[] | null>(null);
@@ -36,7 +38,8 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
   const refresh = useCallback(async () => {
     const message = await run(async (t) => {
       const [r, list, cropList] = await Promise.all([
-        api.harvestReport(t, farmId, 'crop', periodStart(period)),
+        // Totals are a report: only for people who may see reports.
+        showTotals ? api.harvestReport(t, farmId, 'crop', periodStart(period)) : null,
         api.recentHarvests(t, 30, farmId),
         api.crops(t, farmId),
       ]);
@@ -45,7 +48,7 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
       setCrops(cropList);
     });
     setError(message);
-  }, [run, farmId, period]);
+  }, [run, farmId, period, showTotals]);
 
   useEffect(() => {
     void (async () => {

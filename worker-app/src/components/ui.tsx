@@ -208,7 +208,33 @@ export function TextLink(props: { label: string; onPress: () => void; icon?: Ico
   );
 }
 
+/** A tick box with an English · Hindi label (a full-size touch target). */
+export function CheckBox(props: { en: string; hi: string; checked: boolean; onPress: () => void }) {
+  const p = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: props.checked }}
+      accessibilityLabel={props.en}
+      onPress={props.onPress}
+      style={styles.check}
+    >
+      <MaterialCommunityIcons
+        name={props.checked ? 'checkbox-marked' : 'checkbox-blank-outline'}
+        size={26}
+        color={props.checked ? p.primary : p.muted}
+      />
+      <Text style={[styles.checkText, { color: p.text }]}>
+        {props.en}
+        <Text style={{ color: p.muted }}> · {props.hi}</Text>
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  check: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH },
+  checkText: { flex: 1, fontSize: 16 },
   tile: {
     flexDirection: 'row',
     alignItems: 'center',

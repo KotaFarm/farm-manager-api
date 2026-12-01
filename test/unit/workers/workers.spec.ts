@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Reflector } from '@nestjs/core';
-import { ROLES_KEY } from '../../../src/common/decorators/roles.decorator';
+import { PERMISSIONS_KEY } from '../../../src/common/decorators/can.decorator';
 import {
   ConflictException,
   HttpException,
@@ -40,7 +40,9 @@ function repoMock() {
     listActive: vi.fn(async () => [{ id: WORKER_ID, name: 'Ramesh' }]),
     findById: vi.fn(),
     findInFarm: vi.fn(),
-    create: vi.fn(async (_f: string, name: string, _hash: string) => ({ id: WORKER_ID, name, active: true })),
+    create: vi.fn(async (_f: string, name: string, _hash: string, _permissions?: string[]) => ({
+      id: WORKER_ID, name, active: true, permissions: null as unknown,
+    })),
     update: vi.fn(async () => ({ id: WORKER_ID, name: 'Ramesh', active: true })),
     incrementFailedPin: vi.fn(),
     lock: vi.fn(),
@@ -70,11 +72,25 @@ describe('WorkersService — owner side', () => {
 
   it('creates a worker with a hashed PIN (never the PIN itself)', async () => {
     expect(await svc.create('f1', { name: ' Ramesh ', pin: '1234' })).toEqual({
-      id: WORKER_ID, name: 'Ramesh', active: true,
+      id: WORKER_ID, name: 'Ramesh', active: true, permissions: ['work', 'harvests'],
     });
     const [, name, pinHash] = repo.create.mock.calls[0];
     expect(name).toBe('Ramesh');
     expect(pinHash).toMatch(/^scrypt\$/);
+  });
+
+  it('saves the features an Employee may use, and lists them', async () => {
+    repo.create.mockResolvedValueOnce({ id: WORKER_ID, name: 'Sita', active: true, permissions: ['work', 'harvests'] });
+    const made = await svc.create('f1', { name: 'Sita', pin: '1234', permissions: ['work', 'harvests'] });
+    expect(made.permissions).toEqual(['work', 'harvests']);
+    expect(repo.create.mock.calls[0][3]).toEqual(['work', 'harvests']);
+    repo.findInFarm.mockResolvedValueOnce({ id: WORKER_ID });
+    await svc.update('f1', WORKER_ID, { permissions: ['plantings'] });
+    expect(repo.update).toHaveBeenCalledWith(WORKER_ID, expect.objectContaining({ permissions: ['plantings'], bumpTokenVersion: false }));
+    repo.list.mockResolvedValueOnce([
+      { id: 'a', name: 'A', active: true, lastLoginAt: null, lockedUntil: null, permissions: ['harvests', 'sales'] },
+    ]);
+    expect((await svc.list('f1'))[0].permissions).toEqual(['harvests']); // never more than field features
   });
 
   it('reports duplicate names, and passes other errors on', async () => {
@@ -167,6 +183,7 @@ describe('WorkersService — PIN login', () => {
   it('the right PIN logs in and resets failures', async () => {
     expect(await login()).toEqual({
       token: 'jwt', expiresAt: new Date(0), worker: { id: WORKER_ID, name: 'Ramesh' }, farm,
+      permissions: ['work', 'harvests'],
     });
     expect(repo.recordLogin).toHaveBeenCalledWith(WORKER_ID);
   });
@@ -243,6 +260,8 @@ describe('WorkersRepository', () => {
   });
 
   it('writes workers', async () => {
+    await repo.create('f1', 'R', 'h', ['harvests']);
+    expect(prisma.worker.create).toHaveBeenLastCalledWith({ data: { farmId: 'f1', name: 'R', pinHash: 'h', permissions: ['harvests'] } });
     await repo.create('f1', 'R', 'h');
     expect(prisma.worker.create).toHaveBeenCalledWith({ data: { farmId: 'f1', name: 'R', pinHash: 'h' } });
     await repo.update('w1', { name: 'N', bumpTokenVersion: true, clearLock: true });
@@ -318,18 +337,18 @@ describe('worker controllers', () => {
     expect(svc.update).toHaveBeenCalledWith('f1', WORKER_ID, { active: false });
   });
 
-  it('Admins and Managers manage workers; only Admins replace the farm code', () => {
+  it('staff.manage manages workers; farmCode.reset replaces the farm code', () => {
     const reflector = new Reflector();
     const roles = (handler: keyof WorkersController) =>
-      reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+      reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, [
         WorkersController.prototype[handler],
         WorkersController,
       ]);
-    expect(roles('list')).toEqual(['admin', 'supervisor']);
-    expect(roles('create')).toEqual(['admin', 'supervisor']);
-    expect(roles('update')).toEqual(['admin', 'supervisor']);
-    expect(roles('getJoinCode')).toEqual(['admin', 'supervisor']);
-    expect(roles('regenerateJoinCode')).toEqual(['admin']);
+    expect(roles('list')).toEqual(['staff.manage']);
+    expect(roles('create')).toEqual(['staff.manage']);
+    expect(roles('update')).toEqual(['staff.manage']);
+    expect(roles('getJoinCode')).toEqual(['staff.manage']);
+    expect(roles('regenerateJoinCode')).toEqual(['farmCode.reset']);
   });
 
   it('worker-auth endpoints', async () => {
@@ -343,6 +362,9 @@ describe('worker controllers', () => {
 describe('worker DTOs', () => {
   it('PINs are 4–6 digits', async () => {
     expect((await check(CreateWorkerDto, { name: 'R', pin: '1234' })).errors).toHaveLength(0);
+    expect((await check(CreateWorkerDto, { name: 'R', pin: '1234', permissions: ['harvests'] })).errors).toHaveLength(0);
+    expect((await check(CreateWorkerDto, { name: 'R', pin: '1234', permissions: ['reports'] })).properties).toEqual(['permissions']);
+    expect((await check(UpdateWorkerDto, { permissions: ['work', 'work'] })).properties).toEqual(['permissions']);
     expect((await check(CreateWorkerDto, { name: 'R', pin: '123456' })).errors).toHaveLength(0);
     expect((await check(CreateWorkerDto, { name: '', pin: '12a4' })).properties.sort()).toEqual(['name', 'pin']);
     expect((await check(CreateWorkerDto, { name: 'R', pin: '1234567' })).properties).toEqual(['pin']);

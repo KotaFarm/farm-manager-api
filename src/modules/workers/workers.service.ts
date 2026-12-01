@@ -16,6 +16,7 @@ import {
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { WorkersRepository } from './workers.repository';
 import type { CreateWorkerDto, UpdateWorkerDto, WorkerLoginDto } from './dto/worker.dto';
+import { workerPermissions } from '../../common/auth/permissions';
 
 /** Wrong PINs allowed before the worker is locked out for a while. */
 export const MAX_FAILED_PINS = 5;
@@ -24,6 +25,10 @@ export const LOCK_MINUTES = 15;
 const DUPLICATE_NAME = 'A worker with this name already exists on this farm';
 
 /** All rules for farm workers: managing them, and their PIN login. */
+function summary(w: { id: string; name: string; active: boolean; permissions: unknown }) {
+  return { id: w.id, name: w.name, active: w.active, permissions: workerPermissions(w.permissions) };
+}
+
 @Injectable()
 export class WorkersService {
   constructor(
@@ -42,13 +47,14 @@ export class WorkersService {
       active: w.active,
       lastLoginAt: w.lastLoginAt,
       locked: !!w.lockedUntil && w.lockedUntil.getTime() > now,
+      permissions: workerPermissions(w.permissions),
     }));
   }
 
   async create(farmId: string, dto: CreateWorkerDto) {
     try {
-      const worker = await this.repo.create(farmId, dto.name.trim(), await hashPin(dto.pin));
-      return { id: worker.id, name: worker.name, active: worker.active };
+      const worker = await this.repo.create(farmId, dto.name.trim(), await hashPin(dto.pin), dto.permissions);
+      return summary(worker);
     } catch (e) {
       if (isUniqueViolation(e)) throw new ConflictException(DUPLICATE_NAME);
       throw e;
@@ -69,10 +75,11 @@ export class WorkersService {
         name: dto.name?.trim(),
         pinHash,
         active: dto.active,
+        permissions: dto.permissions,
         bumpTokenVersion: !!pinHash || dto.active === false,
         clearLock: !!pinHash,
       });
-      return { id: worker.id, name: worker.name, active: worker.active };
+      return summary(worker);
     } catch (e) {
       if (isUniqueViolation(e)) throw new ConflictException(DUPLICATE_NAME);
       throw e;
@@ -142,6 +149,8 @@ export class WorkersService {
       expiresAt,
       worker: { id: worker.id, name: worker.name },
       farm: { id: farm.id, name: farm.name, slug: farm.slug },
+      /** What this Employee may use, so the phone shows only those screens. */
+      permissions: workerPermissions(worker.permissions),
     };
   }
 

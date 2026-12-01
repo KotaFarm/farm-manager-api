@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Header, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Can } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
 import { FarmAccessGuard } from '../access/farm-access.guard';
@@ -27,11 +27,13 @@ const FARM_HEADER = {
 export class ActivitiesController {
   constructor(private readonly activities: ActivitiesService) {}
 
+  @Can('work')
   @Post()
   create(@CurrentFarm() farm: FarmContext, @Body() dto: CreateActivityDto) {
     return this.activities.create(farm, dto);
   }
 
+  @Can('work', 'reports')
   @Get()
   list(@CurrentFarm() farm: FarmContext, @Query() q: ActivityQueryDto) {
     return this.activities.list(farm, q);
@@ -39,7 +41,7 @@ export class ActivitiesController {
 
   /** Spreadsheet download: one row per line of work. */
   @Get('export.csv')
-  @Roles('admin', 'supervisor')
+  @Can('reports')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="work-log.csv"')
   export(@CurrentFarm() farm: FarmContext, @Query() q: ExportQueryDto) {
@@ -52,7 +54,7 @@ export class ActivitiesController {
 @ApiBearerAuth()
 @ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
-@Roles('admin', 'supervisor')
+@Can('reports')
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly activities: ActivitiesService) {}

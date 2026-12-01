@@ -56,8 +56,8 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   or invited people see "no farm".
 - **Worker (no email):** farm code → tap name → PIN (`/v1/worker-auth/*`).
 - **Farm code:** stored hashed for lookup **and** readable (owner's choice)
-  so the Workers screen can show it. Admins and Managers (`supervisor`) can
-  read it and manage workers; only Admins can replace the code.
+  so the Workers screen can show it. People with `staff.manage` can read it
+  and manage workers; replacing it needs `farmCode.reset`.
 
 ## Performance rules (the API is serverless and far from phones)
 
@@ -83,8 +83,10 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    a farm id from the body. Every query filters by `farmId`. Ids sent by a
    client (zone, activity type…) must be checked to belong to that farm.
 4. **Two kinds of caller:** members (Google/Supabase JWT, roles `admin`,
-   `supervisor`) and workers (PIN login, API-issued JWT, role `worker`).
-   Restrict with `@Roles(...)`. Workers only ever see their own entries.
+   `manager`) and workers (PIN login, API-issued JWT, role `worker` =
+   Employee). Restrict with `@Can('<permission>')`; permissions, role
+   presets and per-person tick boxes live in `src/common/auth/permissions.ts`.
+   Never check a role name in a service. Workers only ever see their own entries.
 5. **Ids are BigInt** in the database and strings in JSON (`main.ts` patches
    `BigInt.prototype.toJSON`). Accept ids as digit strings (`ID_PATTERN`,
    `IdString()`, `IdParamPipe` in `src/common/utils`).
@@ -162,8 +164,6 @@ staging copy of each on a staging Supabase project.
   shared `photos` table (one parent per row); harvest and work-log photos
   still use their own tables. Remaining: run the imports on production,
   then retire AppSheet.
-- **Roles: Admin, Manager, Employee.** Admin = owner (everything), Manager =
-  today's `supervisor`, Employee = today's PIN-login `worker`.
 
 ## Known gaps (good next tasks)
 
@@ -172,7 +172,8 @@ staging copy of each on a staging Supabase project.
   worker setup and name screens) and land on the owner home (`owner.tsx`)
   with tiles for Workers, Harvests and Reports (labour hours). CSV
   download screens are still to come.
-- `AuthService.recordLogin` adds an invited person to **every** active farm.
-  Invites must become per-farm before other farms join.
+- Invites are per farm (`user_invites.farm_id`), but an email can only be
+  invited to one farm at a time (`email` is unique). Old invites without a
+  farm still join every active farm.
 - The website's `/app/` (kota-farm-website repo) logs in with its own
   cookie, not a Supabase token, so it can't call this API yet.

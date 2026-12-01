@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from './api';
 import { useOwner } from './owner';
-import type { JoinCode, ManagedWorker, WorkerPatch } from './types';
+import type { JoinCode, ManagedWorker, Permission, WorkerPatch } from './types';
 
 /**
  * Data and actions for the owner's Workers screen. Owner changes go
@@ -44,9 +44,9 @@ export function useWorkers() {
   }, [farm, refresh]);
 
   const addWorker = useCallback(
-    (name: string, pin: string) =>
+    (name: string, pin: string, permissions?: Permission[]) =>
       run(async (t) => {
-        await api.addWorker(t, farmId, name.trim(), pin);
+        await api.addWorker(t, farmId, name.trim(), pin, permissions);
         setWorkers(await api.workers(t, farmId));
       }),
     [run, farmId],

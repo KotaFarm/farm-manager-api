@@ -65,8 +65,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   Exception: owner screens (`/workers`) write straight to the API, because
   they need an immediate answer (e.g. "name already taken").
 - **Owners sign in with Google** (Supabase, `src/lib/supabase.ts`,
-  `src/lib/owner.tsx`); only `admin`/`supervisor` members get the owner
-  screens. After sign-in, call `api.recordLogin` **before** `api.myFarms`:
+  `src/lib/owner.tsx`); every Admin/Manager gets the owner home, and each
+  tile or button shows only if `farmCan(owner.farm, '<permission>')` (list from
+  `GET /v1/farms`); worker screens use `workerCan(session, ...)` (list from
+  the PIN login). The API checks again, so hiding is for clarity only. After sign-in, call `api.recordLogin` **before** `api.myFarms`:
   recording the login is what turns a pending invite into a membership. Only the publishable key goes in the app, never the service-role key.
 - **Workers have no email.** Login is farm code + name + PIN; never add an
   email or Google step to the worker flow (owner sign-in is a separate button).

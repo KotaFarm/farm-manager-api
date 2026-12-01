@@ -55,6 +55,8 @@ beforeEach(async () => {
     f.mockReset(),
   );
   recordLogin.mockResolvedValue(undefined);
+  // Offline by default: a restored sign-in keeps the saved farm.
+  myFarms.mockRejectedValue(new ApiError('No internet connection', 0));
   mocked.ownerName.mockReset().mockResolvedValue('Gagan Mani');
 });
 
@@ -72,6 +74,25 @@ test('restores a saved owner sign-in when the Google session is still there', as
   expect(result.current.ready).toBe(true);
   expect(result.current.farm).toEqual(kovana);
   expect(result.current.name).toBe('Gagan Mani');
+});
+
+test('after restoring, picks up permission changes the Admin made', async () => {
+  await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  const fresh = { ...kovana, role: 'manager', permissions: ['work'] };
+  myFarms.mockResolvedValue([{ ...kovana, id: 'f2' }, fresh]);
+  const { result } = await mount();
+  expect(result.current.farm).toEqual(fresh);
+  expect(JSON.parse((await AsyncStorage.getItem(KEYS.ownerFarm)) as string)).toEqual(fresh);
+});
+
+test('after restoring, leaves owner mode if access to the farm was removed', async () => {
+  await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  myFarms.mockResolvedValue([{ ...kovana, role: 'worker' }]);
+  const { result } = await mount();
+  expect(result.current.farm).toBeNull();
+  expect(await AsyncStorage.getItem(KEYS.ownerFarm)).toBeNull();
 });
 
 test('forgets the saved farm when the Google session is gone', async () => {

@@ -58,7 +58,7 @@ test('adds a worker (trimmed) and reloads the list', async () => {
     message = await result.current.addWorker('  Sita ', '2468');
   });
   expect(message).toBeNull();
-  expect(mockApi.addWorker).toHaveBeenCalledWith('gtok', 'f1', 'Sita', '2468');
+  expect(mockApi.addWorker).toHaveBeenCalledWith('gtok', 'f1', 'Sita', '2468', undefined);
 });
 
 test('returns the API message when adding fails', async () => {

@@ -2,7 +2,7 @@ import { render, screen, userEvent } from '@testing-library/react-native';
 import OwnerHomeScreen from '../../src/app/owner';
 import ReportsScreen from '../../src/app/reports';
 import { router } from '../mocks/expo-router';
-import { ownerFarm, ownerState } from '../mocks/owner';
+import { managerFarm, ownerFarm, ownerState } from '../mocks/owner';
 import type { LabourReport } from '../../src/lib/types';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
@@ -47,6 +47,25 @@ describe('owner home', () => {
     expect(router.push).toHaveBeenCalledWith('/harvests');
     await user.press(screen.getByTestId('open-reports'));
     expect(router.push).toHaveBeenCalledWith('/reports');
+    await user.press(screen.getByTestId('open-people'));
+    expect(router.push).toHaveBeenCalledWith('/people');
+  });
+
+  test('shows only the tiles a person may use', async () => {
+    ownerState.farm = managerFarm; // Manager preset: everything but People
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByTestId('open-harvests')).toBeOnTheScreen();
+    expect(screen.getByTestId('open-reports')).toBeOnTheScreen();
+    expect(screen.getByTestId('open-workers')).toBeOnTheScreen();
+    expect(screen.queryByTestId('open-people')).not.toBeOnTheScreen();
+    ownerState.farm = { ...managerFarm, permissions: ['reports'] }; // harvest totals only through reports
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByTestId('open-harvests')).toBeOnTheScreen();
+    ownerState.farm = { ...managerFarm, permissions: [] };
+    await render(<OwnerHomeScreen />);
+    expect(screen.queryByTestId('open-reports')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('open-harvests')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('open-workers')).not.toBeOnTheScreen();
   });
 
   test('managers see manager mode; no Google name still says welcome', async () => {

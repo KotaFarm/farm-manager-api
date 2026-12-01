@@ -12,10 +12,12 @@ export class AuthService {
    * this login (summary + event).
    *
    * Invite flow: users can't be pre-linked to farms because Supabase
-   * assigns their id at first login. So if the user has no membership
-   * yet, their (Google-verified) email must be on the invite allowlist —
-   * membership is then created in every farm with the invited role.
-   * Unknown emails are rejected with 403.
+   * assigns their id at first login. So their (Google-verified) email must
+   * be on the invite allowlist; the invite names the farm, role and
+   * permissions, and becomes a membership of that farm only. An existing
+   * membership is never overwritten (the Admin may have changed it since).
+   * Old invites with no farm join every active farm, as they used to.
+   * Unknown emails with no membership are rejected with 403.
    */
   async recordLogin(user: AuthUser, userAgent?: string): Promise<void> {
     await this.repo.upsertProfile(user.id, user.email);
@@ -24,20 +26,23 @@ export class AuthService {
   }
 
   private async activateInviteIfNeeded(user: AuthUser): Promise<void> {
-    const existing = await this.repo.countMemberships(user.id);
-    if (existing > 0) return; // already a member — nothing to do
-
-    const invite = user.email ? await this.repo.findInviteByEmail(user.email) : null;
+    const [existing, invite] = await Promise.all([
+      this.repo.countMemberships(user.id),
+      user.email ? this.repo.findInviteByEmail(user.email) : null,
+    ]);
     if (!invite) {
+      if (existing > 0) return; // already a member — nothing to do
       throw new ForbiddenException(
         'This Google account is not invited to any farm. Ask the admin to add you.',
       );
     }
-
-    const farms = await this.repo.listAllFarms();
-    for (const farm of farms) {
-      await this.repo.createMembership(user.id, farm.id, invite.role);
+    if (invite.farmId) {
+      await this.repo.createMembership(user.id, invite.farmId, invite.role, invite.permissions);
+      return;
     }
+    if (existing > 0) return;
+    const farms = await this.repo.listAllFarms();
+    await Promise.all(farms.map((farm) => this.repo.createMembership(user.id, farm.id, invite.role)));
   }
 
   /** Current profile + recent login history, for the account page. */

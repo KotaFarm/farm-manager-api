@@ -42,12 +42,13 @@ const req = (authorization?: string, farmId?: string) =>
 
 describe('FarmAccessGuard — workers', () => {
   it('accepts a valid worker token and fixes the farm', async () => {
-    const { guard } = setup(['worker', 'admin']);
+    const { guard } = setup(['work']);
     const r = req('Bearer worker-token');
     expect(await guard.canActivate(httpContext(r))).toBe(true);
     expect(r.farmContext).toEqual({
       farmId: 'f1',
       role: 'worker',
+      permissions: ['work', 'harvests'],
       principal: { kind: 'worker', workerId: 'w1', name: 'Ramesh' },
     });
   });
@@ -77,9 +78,9 @@ describe('FarmAccessGuard — workers', () => {
   });
 
   it('keeps workers out of owner-only endpoints', async () => {
-    const { guard } = setup(['admin', 'supervisor']);
+    const { guard } = setup(['reports', 'staff.manage']);
     await expect(guard.canActivate(httpContext(req('Bearer worker-t')))).rejects.toThrow(
-      'Requires role: admin or supervisor (you are worker)',
+      "You don't have permission for this (needs reports or staff.manage)",
     );
   });
 });
@@ -94,8 +95,23 @@ describe('FarmAccessGuard — members', () => {
     expect(r.farmContext).toEqual({
       farmId: 'f1',
       role: 'admin',
+      permissions: ['reports', 'staff.manage', 'farmCode.reset', 'people.manage', 'setup.manage'],
       principal: { kind: 'member', userId: 'u1', email: 'o@x.y' },
     });
+  });
+
+  it('checks a member against their own tick boxes, or their role preset', async () => {
+    const { guard, farms } = setup(['work']);
+    // Admin preset: no work entries.
+    await expect(guard.canActivate(httpContext(req('Bearer g')))).rejects.toBeInstanceOf(ForbiddenException);
+    // Manager (old name "supervisor") preset: may record work.
+    farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'supervisor' } as never);
+    const r = req('Bearer g');
+    expect(await guard.canActivate(httpContext(r))).toBe(true);
+    expect((r.farmContext as { role: string }).role).toBe('manager');
+    // An Admin the owner ticked "record work" for.
+    farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'admin', permissions: ['work'] } as never);
+    expect(await guard.canActivate(httpContext(req('Bearer g')))).toBe(true);
   });
 
   it('sends requests without a bearer token to the member guard (which rejects)', async () => {
@@ -121,10 +137,10 @@ describe('AccessRepository', () => {
 describe('FarmAccessGuard wiring', () => {
   let s: ReturnType<typeof setup>;
   beforeEach(() => (s = setup()));
-  it('reads roles from handler and class', async () => {
+  it('reads permissions from handler and class', async () => {
     const reflector = (s.guard as unknown as { reflector: { getAllAndOverride: ReturnType<typeof vi.fn> } })
       .reflector;
     await s.guard.canActivate(httpContext(req('Bearer worker-t')));
-    expect(reflector.getAllAndOverride).toHaveBeenCalledWith('roles', [expect.any(Function), expect.any(Function)]);
+    expect(reflector.getAllAndOverride).toHaveBeenCalledWith('permissions', [expect.any(Function), expect.any(Function)]);
   });
 });

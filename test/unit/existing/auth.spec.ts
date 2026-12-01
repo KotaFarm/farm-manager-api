@@ -31,19 +31,34 @@ describe('AuthService', () => {
     svc = new AuthService(repo as unknown as AuthRepository);
   });
 
-  it('records a login for an existing member without touching invites', async () => {
+  it('records a login for an existing member with no invite', async () => {
     repo.countMemberships.mockResolvedValue(1);
     await svc.recordLogin(user, 'UA');
     expect(repo.upsertProfile).toHaveBeenCalledWith('u1', 'a@b.c');
-    expect(repo.findInviteByEmail).not.toHaveBeenCalled();
+    expect(repo.createMembership).not.toHaveBeenCalled();
     expect(repo.recordLogin).toHaveBeenCalledWith('u1', 'a@b.c', 'UA');
   });
 
-  it('activates an invite on first login in every farm', async () => {
-    repo.findInviteByEmail.mockResolvedValue({ role: 'supervisor' });
+  it('turns a per-farm invite into a membership of that farm only, with its permissions', async () => {
+    repo.findInviteByEmail.mockResolvedValue({ role: 'manager', farmId: 'f2', permissions: ['work'] });
+    await svc.recordLogin(user);
+    expect(repo.createMembership).toHaveBeenCalledTimes(1);
+    expect(repo.createMembership).toHaveBeenCalledWith('u1', 'f2', 'manager', ['work']);
+    // Already a member elsewhere: a new farm's invite still joins that farm.
+    repo.countMemberships.mockResolvedValue(1);
+    await svc.recordLogin(user);
+    expect(repo.createMembership).toHaveBeenCalledTimes(2);
+  });
+
+  it('old invites with no farm join every farm, on first login only', async () => {
+    repo.findInviteByEmail.mockResolvedValue({ role: 'supervisor', farmId: null });
     await svc.recordLogin(user);
     expect(repo.createMembership).toHaveBeenCalledWith('u1', 'f1', 'supervisor');
     expect(repo.createMembership).toHaveBeenCalledWith('u1', 'f2', 'supervisor');
+    repo.createMembership.mockClear();
+    repo.countMemberships.mockResolvedValue(1);
+    await svc.recordLogin(user);
+    expect(repo.createMembership).not.toHaveBeenCalled();
   });
 
   it('rejects people who are not invited (or have no email)', async () => {
@@ -106,9 +121,13 @@ describe('AuthRepository', () => {
     await repo.createMembership('u1', 'f1', 'admin');
     expect(prisma.farmMembership.upsert).toHaveBeenCalledWith({
       where: { userId_farmId: { userId: 'u1', farmId: 'f1' } },
-      update: { role: 'admin' },
-      create: { userId: 'u1', farmId: 'f1', role: 'admin' },
+      update: {},
+      create: { userId: 'u1', farmId: 'f1', role: 'admin', permissions: undefined },
     });
+    await repo.createMembership('u1', 'f1', 'manager', ['reports']);
+    expect(prisma.farmMembership.upsert).toHaveBeenLastCalledWith(
+      expect.objectContaining({ create: { userId: 'u1', farmId: 'f1', role: 'manager', permissions: ['reports'] } }),
+    );
   });
 });
 

@@ -4,6 +4,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import type { AuthUser } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { FarmsService } from './farms.service';
+import { memberPermissions, memberRole } from '../../common/auth/permissions';
 
 @ApiTags('farms')
 @ApiBearerAuth()
@@ -20,7 +21,9 @@ export class FarmsController {
       id: m.farm.id,
       name: m.farm.name,
       slug: m.farm.slug,
-      role: m.role,
+      role: memberRole(m.role),
+      /** What this person may do here, so the app can hide the rest. */
+      permissions: memberPermissions(m.role, m.permissions),
     }));
   }
 }

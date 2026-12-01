@@ -24,6 +24,8 @@ export interface Session {
   expiresAt: string;
   worker: WorkerSummary;
   farm: Farm;
+  /** Features this Employee may use. Missing on logins saved by older app versions. */
+  permissions?: Permission[];
 }
 
 export interface Zone {
@@ -139,11 +141,57 @@ export interface SignedUpload {
 
 // ── Owner screens (Google sign-in) ─────────────────────────
 
-export type MemberRole = 'admin' | 'supervisor';
+export type MemberRole = 'admin' | 'manager';
+
+/** One tick box an Admin can give a person (see lib/permissions.ts). */
+export type Permission =
+  | 'work'
+  | 'harvests'
+  | 'plantings'
+  | 'sales'
+  | 'reports'
+  | 'entries.edit'
+  | 'staff.manage'
+  | 'farmCode.reset'
+  | 'people.manage'
+  | 'setup.manage';
 
 /** A farm the signed-in owner belongs to (GET /farms). */
 export interface MemberFarm extends Farm {
   role: MemberRole | string;
+  /** What this person may do here. Missing on farms saved by older app versions. */
+  permissions?: Permission[];
+}
+
+/** A person with Google access to the farm (GET /people). */
+export interface FarmPerson {
+  id: string;
+  email: string | null;
+  name: string | null;
+  lastLoginAt: string | null;
+  role: MemberRole;
+  permissions: Permission[];
+  usesPreset: boolean;
+  isYou: boolean;
+}
+
+export interface FarmInvite {
+  id: string;
+  email: string;
+  role: MemberRole;
+  permissions: Permission[];
+  usesPreset: boolean;
+}
+
+export interface PeopleList {
+  members: FarmPerson[];
+  invites: FarmInvite[];
+}
+
+/** Role plus tick boxes. Leave permissions out to follow the role's preset. */
+export interface AccessInput {
+  role: MemberRole;
+  permissions?: Permission[];
 }
 
 /** A worker as owners see them (GET /workers). */
@@ -153,6 +201,8 @@ export interface ManagedWorker {
   active: boolean;
   lastLoginAt: string | null;
   locked: boolean;
+  /** Features this Employee may use (work, harvests, plantings). */
+  permissions?: Permission[];
 }
 
 export interface JoinCode {
@@ -165,4 +215,5 @@ export interface WorkerPatch {
   name?: string;
   pin?: string;
   active?: boolean;
+  permissions?: Permission[];
 }

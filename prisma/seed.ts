@@ -7,6 +7,7 @@
  * Set OWNER_USER_ID in .env to also link that user to the farm as admin.
  */
 import { CropCategory, PrismaClient } from '@prisma/client';
+import { PERMISSIONS } from '../src/common/auth/permissions';
 
 const prisma = new PrismaClient();
 
@@ -166,7 +167,7 @@ async function main() {
       await prisma.farmMembership.upsert({
         where: { userId_farmId: { userId: ownerId, farmId: farm.id } },
         update: { role: 'admin' },
-        create: { userId: ownerId, farmId: farm.id, role: 'admin' },
+        create: { userId: ownerId, farmId: farm.id, role: 'admin', permissions: [...PERMISSIONS] },
       });
       console.log(`  ✓ Linked owner ${ownerId} as admin`);
     }
@@ -175,9 +176,10 @@ async function main() {
   if (!ownerId) console.log('… OWNER_USER_ID not set — skipped owner link.');
 
   // Email allowlist — membership is created automatically on first login.
+  // The owner is Admin with every permission (Admin + Manager in one).
   const INVITES = [
-    { email: 'gaganmani90@gmail.com', role: 'admin' },
-    { email: 'ajaykumardostiya@gmail.com', role: 'supervisor' },
+    { email: 'gaganmani90@gmail.com', role: 'admin', permissions: [...PERMISSIONS] },
+    { email: 'ajaykumardostiya@gmail.com', role: 'manager' },
   ];
   for (const inv of INVITES) {
     await prisma.userInvite.upsert({

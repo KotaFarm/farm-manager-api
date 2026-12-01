@@ -20,8 +20,29 @@ export const ownerState: {
 };
 export const useOwner = () => ownerState;
 
-export const ownerFarm: MemberFarm = { id: 'f1', name: 'Kovana Natural Farm', slug: 'kovana', role: 'admin' };
+/** The owner: Admin with every box ticked. */
+export const ownerFarm: MemberFarm = {
+  id: 'f1',
+  name: 'Kovana Natural Farm',
+  slug: 'kovana',
+  role: 'admin',
+  permissions: [
+    'work',
+    'harvests',
+    'plantings',
+    'sales',
+    'reports',
+    'entries.edit',
+    'staff.manage',
+    'farmCode.reset',
+    'people.manage',
+    'setup.manage',
+  ],
+};
+
+/** A Manager on the usual preset (an older saved farm without a list). */
+export const managerFarm: MemberFarm = { id: 'f1', name: 'Kovana Natural Farm', slug: 'kovana', role: 'manager' };
 
 export const OwnerProvider = ({ children }: { children: unknown }) => children;
-export const OWNER_ROLES = ['admin', 'supervisor'];
+export const OWNER_ROLES = ['admin', 'manager', 'supervisor'];
 export const firstName = (name: string): string => jest.requireActual('../../src/lib/owner').firstName(name);
