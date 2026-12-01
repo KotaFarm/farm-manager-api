@@ -56,7 +56,15 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async () => {
     if (!(await signInWithGoogle())) return false;
     const token = (await ownerAccessToken()) as string;
-    const farms = await api.myFarms(token);
+    // First sign-in: this turns the owner's invite into farm membership.
+    const invited = await api.recordLogin(token).then(
+      () => true,
+      (e: unknown) => {
+        if (e instanceof ApiError && e.status === 403) return false;
+        throw e;
+      },
+    );
+    const farms = invited ? await api.myFarms(token) : [];
     const managed = farms.find((f) => OWNER_ROLES.includes(f.role));
     if (!managed) {
       await signOutOwner();

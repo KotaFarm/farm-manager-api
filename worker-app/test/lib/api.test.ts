@@ -17,6 +17,7 @@ beforeEach(() => {
 describe('api client', () => {
   test('owner calls send the Google token and the farm id', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
+    await api.recordLogin('gtok');
     await api.myFarms('gtok');
     await api.workers('gtok', 'f1');
     await api.addWorker('gtok', 'f1', 'Ramesh', '1234');
@@ -24,6 +25,7 @@ describe('api client', () => {
     await api.joinCode('gtok', 'f1');
     await api.newJoinCode('gtok', 'f1');
     expect(fetchMock.mock.calls.map((c) => [c[0], c[1].method, c[1].body])).toEqual([
+      ['http://localhost:3000/v1/auth/login-event', 'POST', '{}'],
       ['http://localhost:3000/v1/farms', 'GET', undefined],
       ['http://localhost:3000/v1/workers', 'GET', undefined],
       ['http://localhost:3000/v1/workers', 'POST', JSON.stringify({ name: 'Ramesh', pin: '1234' })],
@@ -31,8 +33,8 @@ describe('api client', () => {
       ['http://localhost:3000/v1/workers/join-code', 'GET', undefined],
       ['http://localhost:3000/v1/workers/join-code', 'POST', undefined],
     ]);
-    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer gtok' });
-    expect(fetchMock.mock.calls[1][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
+    expect(fetchMock.mock.calls[1][1].headers).toEqual({ Authorization: 'Bearer gtok' });
+    expect(fetchMock.mock.calls[2][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
   });
 
   test('sends JSON with the token and returns the body', async () => {

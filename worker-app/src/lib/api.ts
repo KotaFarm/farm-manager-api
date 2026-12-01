@@ -93,6 +93,10 @@ export const api = {
 
   // ── Owner screens (Google sign-in token) ──
 
+  /** Records the Google sign-in. Turns a pending invite into farm membership (403 if not invited). */
+  recordLogin: (token: string) =>
+    request<void>('/auth/login-event', { method: 'POST', body: {}, token }),
+
   /** Farms the signed-in owner belongs to, with their role on each. */
   myFarms: (token: string) => request<MemberFarm[]>('/farms', { token }),
 

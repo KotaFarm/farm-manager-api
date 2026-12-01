@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 import type { ReactNode } from 'react';
-import { api } from '../../src/lib/api';
+import { ApiError, api } from '../../src/lib/api';
 import { KEYS } from '../../src/lib/storage';
 import { NOT_AN_OWNER, OwnerProvider, useOwner } from '../../src/lib/owner';
 import * as sb from '../../src/lib/supabase';
@@ -20,11 +20,12 @@ jest.mock('../../src/lib/supabase', () => ({
 }));
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { myFarms: jest.fn() },
+  api: { myFarms: jest.fn(), recordLogin: jest.fn() },
 }));
 
 const mocked = sb as unknown as { signInWithGoogle: jest.Mock; ownerAccessToken: jest.Mock; signOutOwner: jest.Mock };
 const myFarms = api.myFarms as jest.Mock;
+const recordLogin = api.recordLogin as jest.Mock;
 const kovana = { id: 'f1', name: 'Kovana Natural Farm', slug: 'kovana', role: 'admin' };
 
 const wrapper = ({ children }: { children: ReactNode }) => <OwnerProvider>{children}</OwnerProvider>;
@@ -44,9 +45,10 @@ beforeEach(async () => {
     return { remove: removeListener } as unknown as ReturnType<typeof AppState.addEventListener>;
   });
   mockFlags.enabled = true;
-  [mocked.signInWithGoogle, mocked.ownerAccessToken, mocked.signOutOwner, myFarms, mockAuth.startAutoRefresh, mockAuth.stopAutoRefresh].forEach((f) =>
+  [mocked.signInWithGoogle, mocked.ownerAccessToken, mocked.signOutOwner, myFarms, recordLogin, mockAuth.startAutoRefresh, mockAuth.stopAutoRefresh].forEach((f) =>
     f.mockReset(),
   );
+  recordLogin.mockResolvedValue(undefined);
 });
 
 test('without Supabase settings, owner sign-in is off and ready at once', async () => {
@@ -98,6 +100,7 @@ test('signs in and keeps the first farm they manage', async () => {
     ok = await result.current.signIn();
   });
   expect(ok).toBe(true);
+  expect(recordLogin).toHaveBeenCalledWith('gtok');
   expect(myFarms).toHaveBeenCalledWith('gtok');
   expect(result.current.farm).toEqual(kovana);
   expect(JSON.parse((await AsyncStorage.getItem(KEYS.ownerFarm)) as string)).toEqual(kovana);
@@ -124,6 +127,29 @@ test('a Google account that manages no farm is signed out again', async () => {
   });
   expect(mocked.signOutOwner).toHaveBeenCalled();
   expect(result.current.farm).toBeNull();
+});
+
+test('a Google account with no invite (403) is told it is not an owner', async () => {
+  mocked.signInWithGoogle.mockResolvedValue(true);
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  recordLogin.mockRejectedValue(new ApiError('not invited', 403));
+  const { result } = await mount();
+  await act(async () => {
+    await expect(result.current.signIn()).rejects.toThrow(NOT_AN_OWNER);
+  });
+  expect(myFarms).not.toHaveBeenCalled();
+  expect(mocked.signOutOwner).toHaveBeenCalled();
+});
+
+test('other errors while recording the sign-in are passed on', async () => {
+  mocked.signInWithGoogle.mockResolvedValue(true);
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  recordLogin.mockRejectedValue(new ApiError('No internet connection', 0));
+  const { result } = await mount();
+  await act(async () => {
+    await expect(result.current.signIn()).rejects.toThrow('No internet connection');
+  });
+  expect(myFarms).not.toHaveBeenCalled();
 });
 
 test('token() gives a fresh token, or signs out when the session is gone', async () => {
