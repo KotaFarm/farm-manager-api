@@ -13,6 +13,8 @@ const ICONS: Record<string, IconName> = {
   'land-prep': 'shovel',
   'pest-control': 'bug',
   construction: 'hammer',
+  pruning: 'content-cut',
+  maintenance: 'wrench',
 };
 
 export function iconFor(key: string | null): IconName {

@@ -19,8 +19,8 @@
  *   file names and blanks are skipped.
  * - --dry-run prints what would happen and writes nothing.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, extname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { basename, extname } from 'node:path';
 import 'dotenv/config';
 import { PhotoSource, PrismaClient } from '@prisma/client';
 import {
@@ -36,45 +36,9 @@ import {
   splitCropName,
   text,
 } from './import/appsheet';
+import { IMAGE_TYPES, arg, filesByName, uploadPhoto } from './import/files';
 
 const prisma = new PrismaClient();
-
-function arg(name: string): string | undefined {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-}
-
-/** Every file under a folder, by file name (AppSheet names are unique). */
-function filesByName(dir: string | undefined): Map<string, string> {
-  const out = new Map<string, string>();
-  if (!dir) return out;
-  const walk = (d: string) => {
-    for (const name of readdirSync(d)) {
-      const p = join(d, name);
-      if (statSync(p).isDirectory()) walk(p);
-      else out.set(name, p);
-    }
-  };
-  walk(dir);
-  return out;
-}
-
-const TYPES: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.heic': 'image/heic' };
-
-async function upload(farmId: string, name: string, bytes: Buffer, contentType: string): Promise<string> {
-  const base = (process.env.SUPABASE_URL ?? '').replace(/\/+$/, '');
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
-  const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'farm-photos';
-  if (!base || !key) throw new Error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to upload photos');
-  const path = `${farmId}/harvests/appsheet/${name}`;
-  const res = await fetch(`${base}/storage/v1/object/${bucket}/${path}`, {
-    method: 'POST',
-    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': contentType, 'x-upsert': 'true' },
-    body: new Uint8Array(bytes),
-  });
-  if (!res.ok) throw new Error(`Photo upload failed (${res.status}): ${await res.text()}`);
-  return `${base}/storage/v1/object/public/${bucket}/${path}`;
-}
 
 /** A Drive file's bytes, if it's shared with "anyone with the link". */
 async function fromDrive(id: string): Promise<{ bytes: Buffer; type: string } | null> {
@@ -180,14 +144,14 @@ async function main() {
     else if (dryRun) stats.photos.uploaded++;
     else if (plan.kind === 'file') {
       const ext = extname(plan.path).toLowerCase();
-      const url = await upload(farm.id, `${appSheetId}${ext}`, readFileSync(plan.path), TYPES[ext] ?? 'image/jpeg');
+      const url = await uploadPhoto(farm.id, 'harvests/appsheet', `${appSheetId}${ext}`, readFileSync(plan.path), IMAGE_TYPES[ext] ?? 'image/jpeg');
       photo = { url, source: PhotoSource.SUPABASE };
       stats.photos.uploaded++;
     } else {
       const got = await fromDrive(plan.id);
       if (got) {
         const ext = got.type === 'image/png' ? '.png' : '.jpg';
-        photo = { url: await upload(farm.id, `${appSheetId}${ext}`, got.bytes, got.type), source: PhotoSource.SUPABASE };
+        photo = { url: await uploadPhoto(farm.id, 'harvests/appsheet', `${appSheetId}${ext}`, got.bytes, got.type), source: PhotoSource.SUPABASE };
         stats.photos.uploaded++;
       } else {
         photo = { url: `https://drive.google.com/file/d/${plan.id}/view`, source: PhotoSource.GOOGLE_DRIVE };

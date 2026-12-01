@@ -152,8 +152,11 @@ staging copy of each on a staging Supabase project.
   Daily Work, Harvest, Invoice, Sales, Plantings, Tree Progress, Crops…),
   then retire AppSheet. Import scripts read the owner's local copy of the
   workbook (never commit it; this repo is public) with the helpers in
-  `scripts/import/appsheet.ts`. Done: Harvest (`npm run import:harvests`,
-  rows keyed by `clientId = appsheet:harvest:<ID>`).
+  `scripts/import/` (`appsheet.ts` parsing, `files.ts` photo upload). Done:
+  Harvest (`npm run import:harvests`, `clientId = appsheet:harvest:<ID>`) and
+  Daily Work (`npm run import:daily-work`, `clientId = appsheet:daily:<ID>`;
+  one line per category × zone at 0 people × 0 hours, since AppSheet kept no
+  labour). Next: Sales + Customers, Plantings, Trees + Progress.
 - **Roles: Admin, Manager, Employee.** Admin = owner (everything), Manager =
   today's `supervisor`, Employee = today's PIN-login `worker`.
 

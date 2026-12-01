@@ -66,6 +66,8 @@ const ACTIVITY_TYPES = [
   { name: 'Land Prep', localName: 'खेत तैयारी', icon: 'land-prep' },
   { name: 'Pest Control', localName: 'कीट नियंत्रण', icon: 'pest-control' },
   { name: 'Construction', localName: 'निर्माण', icon: 'construction' },
+  { name: 'Pruning', localName: 'छंटाई', icon: 'pruning' },
+  { name: 'Maintenance', localName: 'रखरखाव', icon: 'maintenance' },
   { name: 'Other', localName: 'अन्य', icon: 'other' },
 ];
 
@@ -76,8 +78,17 @@ const ZONES: { name: string; crop?: string }[] = [
   { name: 'Turmeric Field' },
   { name: 'Broccoli & Tomato' },
   { name: 'Gourds' },
-  { name: 'New Forest' },
+  { name: 'Boundary' },
+  { name: 'Shade net' },
+  { name: 'Food Forest' },
+  { name: 'Native Forest' },
+  { name: 'House Area' },
+  { name: 'Vatika' },
 ];
+
+// Zones seeded earlier that turned out not to be real places: hidden
+// (active: false), never deleted, so old entries keep their zone.
+const RETIRED_ZONES = ['New Forest'];
 
 // Farms to seed. Every record in the system belongs to exactly one farm.
 // active: false hides a farm everywhere without deleting its data.
@@ -139,6 +150,10 @@ async function main() {
         create: { farmId: farm.id, name: z.name, cropId: crop?.id, sortOrder: i },
       });
     }
+    await prisma.zone.updateMany({
+      where: { farmId: farm.id, name: { in: RETIRED_ZONES } },
+      data: { active: false },
+    });
     console.log(`  ✓ Seeded ${ACTIVITY_TYPES.length} activity types and ${ZONES.length} zones`);
 
     if (ownerId) {
