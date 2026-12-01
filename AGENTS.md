@@ -38,9 +38,11 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 | Database + photos | Supabase project `lrwqgicdbyipozuxyako`, region **Mumbai** (ap-south-1), bucket `farm-photos` |
 | API function region | **`bom1` (Mumbai)**, set in `vercel.json` and in Vercel → Settings → Functions |
 
-- The two Vercel projects are **not connected to GitHub** yet: a push to
-  `main` runs CI but does not deploy until `DEPLOY_PIPELINE` is `on` (see
-  Deploy). Until then the owner deploys with the Vercel CLI or Redeploy.
+- Both Vercel projects are **connected to GitHub** (`KotaFarm/farm-manager-api`):
+  every push to `main` deploys to production. Don't use Vercel's Redeploy
+  on an old CLI upload to change settings: it keeps that upload's old
+  region. When the tested pipeline is turned on (`DEPLOY_PIPELINE` = `on`,
+  see Deploy), turn Vercel's own `main` deploys off as `DEPLOY.md` says.
 - The app reaches the API through `EXPO_PUBLIC_API_URL`; the API reaches the
   database through the transaction pooler (port 6543,
   `?pgbouncer=true&connection_limit=1`).
