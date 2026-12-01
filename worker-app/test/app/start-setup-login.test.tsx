@@ -100,6 +100,22 @@ describe('choose worker or owner', () => {
     expect(router.push).toHaveBeenCalledWith('/owner-login');
   });
 
+  test('someone already signed in on this phone skips the choice', async () => {
+    ownerState.farm = ownerFarm;
+    const r = await render(<StartScreen />);
+    expect(screen.getByText('redirect:/owner')).toBeOnTheScreen();
+    ownerState.farm = null;
+    state.session = session;
+    await r.rerender(<StartScreen />);
+    expect(screen.getByText('redirect:/home')).toBeOnTheScreen();
+  });
+
+  test('shows the farm and asks who is using the phone', async () => {
+    await render(<StartScreen />);
+    expect(screen.getByTestId('brand')).toHaveTextContent('Kovana Natural Farm');
+    expect(screen.getByText('Who is using this phone?')).toBeOnTheScreen();
+  });
+
   test('without owner sign-in in the app, goes straight to setup', async () => {
     ownerState.enabled = false;
     await render(<StartScreen />);
