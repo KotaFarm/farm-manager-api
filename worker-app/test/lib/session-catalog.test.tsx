@@ -100,6 +100,15 @@ describe('useCatalog', () => {
     await waitFor(() => expect(result.current.catalog?.zones).toEqual(zones));
   });
 
+  test('a crops failure does not stop zones and activity types', async () => {
+    mockApi.zones.mockResolvedValue(zones);
+    mockApi.activityTypes.mockResolvedValue(types);
+    mockApi.crops.mockRejectedValue(new Error('500'));
+    const { result } = await renderHook(() => useCatalog('tok'));
+    await waitFor(() => expect(result.current.catalog).toEqual({ zones, activityTypes: types, crops: [] }));
+    expect(result.current.error).toBeNull();
+  });
+
   test('does nothing without a login', async () => {
     const { result } = await renderHook(() => useCatalog(undefined));
     await act(() => result.current.refresh());

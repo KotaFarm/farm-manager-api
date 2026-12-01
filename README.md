@@ -60,8 +60,11 @@ All paths are under `/v1`. Swagger docs at `/docs` when running.
 | POST | `/auth/login-event` | member | record the current user's login |
 | GET | `/auth/me` | member | current profile + recent logins |
 | GET | `/farms` | member | my farms (for the farm switcher) |
-| GET | `/crops` | member | crop master list |
-| POST, GET | `/harvests` | member | add / list harvests |
+| GET | `/crops` | worker, member | crops with Hindi names (harvest crop tiles) |
+| POST, GET | `/harvests` | worker, member | add a harvest (offline-safe `clientId`) / list (workers see their own) |
+| PATCH, DELETE | `/harvests/:id` | admin, supervisor | fix or delete a harvest |
+| GET | `/harvests/export.csv` | admin, supervisor | harvest spreadsheet |
+| GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | admin, supervisor | kilograms by group |
 | GET | `/public/farms/:slug/harvests` | anyone | public harvest feed |
 | **Workers** | | | |
 | POST | `/worker-auth/device` | anyone | farm join code → farm name + workers to pick from |

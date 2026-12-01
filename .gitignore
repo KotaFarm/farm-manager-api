@@ -10,3 +10,7 @@ coverage/
 
 # personal Claude Code settings
 .claude/settings.local.json
+
+# AppSheet exports and photos for the import scripts (farm data; this repo is public)
+imports/
+*.xlsx

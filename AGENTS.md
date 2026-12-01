@@ -150,8 +150,10 @@ staging copy of each on a staging Supabase project.
 
 - **Move all AppSheet data into this system** (app `KotaFarmActivities2025`:
   Daily Work, Harvest, Invoice, Sales, Plantings, Tree Progress, Crops…),
-  then retire AppSheet. Write one-off import scripts in `scripts/` like
-  `import-harvests.ts`.
+  then retire AppSheet. Import scripts read the owner's local copy of the
+  workbook (never commit it; this repo is public) with the helpers in
+  `scripts/import/appsheet.ts`. Done: Harvest (`npm run import:harvests`,
+  rows keyed by `clientId = appsheet:harvest:<ID>`).
 - **Roles: Admin, Manager, Employee.** Admin = owner (everything), Manager =
   today's `supervisor`, Employee = today's PIN-login `worker`.
 

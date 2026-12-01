@@ -17,9 +17,10 @@ export function useCatalog(token: string | undefined) {
       const [zones, activityTypes, crops] = await Promise.all([
         api.zones(token),
         api.activityTypes(token),
-        api.crops(token),
+        // Crops only feed Add Harvest: if they fail, Add Work still works.
+        api.crops(token).catch(() => null),
       ]);
-      const fresh = { zones, activityTypes, crops };
+      const fresh = { zones, activityTypes, crops: crops ?? [] };
       setCatalog(fresh);
       setError(null);
       await save(KEYS.catalog, fresh);
