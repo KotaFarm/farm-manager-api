@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 
 const auth = {
@@ -17,6 +18,7 @@ jest.mock('../../src/lib/config', () => ({ SUPABASE_URL: 'https://abc.supabase.c
 
 import {
   autoRefresh,
+  finishGoogleSignIn,
   ownerAccessToken,
   ownerName,
   ownerSignInEnabled,
@@ -75,6 +77,31 @@ test('signs in: opens Google, then trades the returned code for a session', asyn
   });
   expect(openAuth).toHaveBeenCalledWith('https://abc.supabase.co/authorize', 'farmwork://auth-callback');
   expect(auth.exchangeCodeForSession).toHaveBeenCalledWith('abc');
+});
+
+test('on web, sends the whole page to Google (Safari blocks popups) and waits there', async () => {
+  const os = Platform.OS;
+  const assign = jest.fn();
+  const realWindow = globalThis.window;
+  Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+  (globalThis as { window: unknown }).window = { location: { assign } };
+  try {
+    let settled = false;
+    void signInWithGoogle().then(() => (settled = true));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(assign).toHaveBeenCalledWith('https://abc.supabase.co/authorize');
+    expect(openAuth).not.toHaveBeenCalled();
+    expect(settled).toBe(false);
+  } finally {
+    Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+    (globalThis as { window: unknown }).window = realWindow;
+  }
+});
+
+test('finishes a web sign-in from the address Google sent the page back to', async () => {
+  await finishGoogleSignIn('https://app.example/auth-callback?code=web1');
+  expect(auth.exchangeCodeForSession).toHaveBeenCalledWith('web1');
+  await expect(finishGoogleSignIn('https://app.example/auth-callback?error_description=Denied')).rejects.toThrow('Denied');
 });
 
 test('closing the window is not an error', async () => {

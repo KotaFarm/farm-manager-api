@@ -9,13 +9,13 @@ import LoginScreen from '../../src/app/login';
 import AuthCallback from '../../src/app/auth-callback';
 import StartScreen from '../../src/app/start';
 import OwnerLoginScreen from '../../src/app/owner-login';
-import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
+import { params } from '../mocks/expo-router';
 import { ownerFarm, ownerState } from '../mocks/owner';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
-jest.mock('expo-web-browser', () => ({ maybeCompleteAuthSession: jest.fn(() => ({ type: 'failed', message: '' })) }));
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
   api: { deviceSetup: jest.fn(), login: jest.fn() },
@@ -193,15 +193,41 @@ describe('owner sign-in screen', () => {
 });
 
 describe('Google sign-in return page', () => {
-  test('in the web popup, hands over and says so', async () => {
-    (WebBrowser.maybeCompleteAuthSession as jest.Mock).mockReturnValueOnce({ type: 'success', message: '' });
+  const os = Platform.OS;
+  const onWeb = (query: Record<string, string>) => {
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    Object.assign(params, query);
+    (globalThis as { window: unknown }).window = { location: { href: 'https://app/auth-callback?code=abc' } };
+  };
+  afterEach(() => {
+    Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+    for (const k of Object.keys(params)) delete params[k];
+  });
+
+  test('on web, finishes the sign-in and opens the owner screens', async () => {
+    onWeb({ code: 'abc' });
     await render(<AuthCallback />);
-    expect(screen.getByText('Signed in. You can close this window.')).toBeOnTheScreen();
+    expect(screen.getByText('Signing you in…')).toBeOnTheScreen();
+    expect(ownerState.finishSignIn).toHaveBeenCalledWith('https://app/auth-callback?code=abc');
+    expect(ownerState.finishSignIn).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith('/owner');
+  });
+
+  test('on web, shows why sign-in failed and offers to try again', async () => {
+    const user = userEvent.setup();
+    onWeb({ error_description: 'Access denied' });
+    ownerState.finishSignIn.mockRejectedValueOnce(new Error('Access denied'));
+    await render(<AuthCallback />);
+    expect(await screen.findByText('Access denied')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(router.replace).toHaveBeenCalledWith('/owner-login');
   });
 
   test('anywhere else, goes to the start screen', async () => {
+    params.code = 'abc'; // phones finish inside the sign-in window instead
     await render(<AuthCallback />);
     expect(screen.getByText('redirect:/')).toBeOnTheScreen();
+    expect(ownerState.finishSignIn).not.toHaveBeenCalled();
   });
 });
 

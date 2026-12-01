@@ -13,6 +13,7 @@ jest.mock('../../src/lib/supabase', () => ({
     return mockFlags.enabled;
   },
   signInWithGoogle: jest.fn(),
+  finishGoogleSignIn: jest.fn(),
   ownerAccessToken: jest.fn(),
   ownerName: jest.fn(),
   signOutOwner: jest.fn(),
@@ -25,6 +26,7 @@ jest.mock('../../src/lib/api', () => ({
 
 const mocked = sb as unknown as {
   signInWithGoogle: jest.Mock;
+  finishGoogleSignIn: jest.Mock;
   ownerAccessToken: jest.Mock;
   ownerName: jest.Mock;
   signOutOwner: jest.Mock;
@@ -51,7 +53,7 @@ beforeEach(async () => {
     return { remove: removeListener } as unknown as ReturnType<typeof AppState.addEventListener>;
   });
   mockFlags.enabled = true;
-  [mocked.signInWithGoogle, mocked.ownerAccessToken, mocked.signOutOwner, myFarms, recordLogin, mocked.autoRefresh].forEach((f) =>
+  [mocked.signInWithGoogle, mocked.finishGoogleSignIn, mocked.ownerAccessToken, mocked.signOutOwner, myFarms, recordLogin, mocked.autoRefresh].forEach((f) =>
     f.mockReset(),
   );
   recordLogin.mockResolvedValue(undefined);
@@ -133,6 +135,19 @@ test('signs in and keeps the first farm they manage', async () => {
   expect(result.current.farm).toEqual(kovana);
   expect(result.current.name).toBe('Gagan Mani');
   expect(JSON.parse((await AsyncStorage.getItem(KEYS.ownerFarm)) as string)).toEqual(kovana);
+});
+
+test('on web, finishes the sign-in when Google sends the page back', async () => {
+  mocked.finishGoogleSignIn.mockResolvedValue(undefined);
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  myFarms.mockResolvedValue([kovana]);
+  const { result } = await mount();
+  await act(async () => {
+    await result.current.finishSignIn('https://app/auth-callback?code=abc');
+  });
+  expect(mocked.finishGoogleSignIn).toHaveBeenCalledWith('https://app/auth-callback?code=abc');
+  expect(recordLogin).toHaveBeenCalledWith('gtok');
+  expect(result.current.farm).toEqual(kovana);
 });
 
 test('closing the Google window changes nothing', async () => {

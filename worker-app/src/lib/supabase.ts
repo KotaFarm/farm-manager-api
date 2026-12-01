@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
+import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
 
@@ -43,8 +44,12 @@ export function redirectUrl(): string {
 }
 
 /**
- * Sign in with Google in a browser window and keep the session on the
- * phone. Returns false if the owner closed the window.
+ * Sign in with Google and keep the session on the phone. Returns false if
+ * the owner closed the window.
+ *
+ * On web the whole page goes to Google and comes back to /auth-callback,
+ * which calls finishGoogleSignIn; this promise never resolves there. A popup
+ * can't be used: Safari blocks window.open() once the tap is a few awaits old.
  */
 export async function signInWithGoogle(): Promise<boolean> {
   const redirectTo = redirectUrl();
@@ -54,15 +59,24 @@ export async function signInWithGoogle(): Promise<boolean> {
   });
   if (error || !data.url) throw new Error(error?.message ?? 'Could not start Google sign-in');
 
+  if (Platform.OS === 'web') {
+    window.location.assign(data.url);
+    return new Promise<boolean>(() => undefined);
+  }
+
   const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
   if (result.type !== 'success') return false;
+  await finishGoogleSignIn(result.url);
+  return true;
+}
 
-  const params = new URL(result.url).searchParams;
+/** Trades the code Google sent back (in the return address) for a session. */
+export async function finishGoogleSignIn(returnUrl: string): Promise<void> {
+  const params = new URL(returnUrl).searchParams;
   const code = params.get('code');
   if (!code) throw new Error(params.get('error_description') ?? 'Google sign-in failed');
   const exchanged = await (await supabase()).auth.exchangeCodeForSession(code);
   if (exchanged.error) throw new Error(exchanged.error.message);
-  return true;
 }
 
 /** The current Google access token (refreshed if needed), or null if signed out. */

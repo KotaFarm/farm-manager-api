@@ -2,7 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState } from 'react-native';
 import { ApiError, api } from './api';
 import { KEYS, load, remove, removeAll, save } from './storage';
-import { autoRefresh, ownerAccessToken, ownerName, ownerSignInEnabled, signInWithGoogle, signOutOwner } from './supabase';
+import {
+  autoRefresh,
+  finishGoogleSignIn,
+  ownerAccessToken, ownerName, ownerSignInEnabled,
+  signInWithGoogle,
+  signOutOwner,
+} from './supabase';
 import type { MemberFarm } from './types';
 
 /** Roles that may use the owner screens (Admin and Manager; 'supervisor' is Manager's old name). */
@@ -22,6 +28,8 @@ interface OwnerState {
   name: string | null;
   /** Google sign-in. Resolves false if the owner closed the window. */
   signIn: () => Promise<boolean>;
+  /** Web: finishes Google sign-in when Google sends the page back (/auth-callback?code=…). */
+  finishSignIn: (returnUrl: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** A fresh access token for API calls; signs out if the session is gone. */
   token: () => Promise<string>;
@@ -69,8 +77,8 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [clear]);
 
-  const signIn = useCallback(async () => {
-    if (!(await signInWithGoogle())) return false;
+  /** After Google: record the login (turns an invite into membership), then find the farm. */
+  const join = useCallback(async () => {
     const token = (await ownerAccessToken()) as string;
     // First sign-in: this turns the owner's invite into farm membership.
     const invited = await api.recordLogin(token).then(
@@ -89,8 +97,21 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     await save(KEYS.ownerFarm, managed);
     setName(await ownerName());
     setFarm(managed);
-    return true;
   }, []);
+
+  const signIn = useCallback(async () => {
+    if (!(await signInWithGoogle())) return false;
+    await join();
+    return true;
+  }, [join]);
+
+  const finishSignIn = useCallback(
+    async (returnUrl: string) => {
+      await finishGoogleSignIn(returnUrl);
+      await join();
+    },
+    [join],
+  );
 
   const signOut = useCallback(async () => {
     await signOutOwner();
@@ -105,8 +126,8 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
   }, [clear]);
 
   const value = useMemo(
-    () => ({ enabled: ownerSignInEnabled, ready, farm, name, signIn, signOut, token }),
-    [ready, farm, name, signIn, signOut, token],
+    () => ({ enabled: ownerSignInEnabled, ready, farm, name, signIn, finishSignIn, signOut, token }),
+    [ready, farm, name, signIn, finishSignIn, signOut, token],
   );
   return <OwnerContext.Provider value={value}>{children}</OwnerContext.Provider>;
 }

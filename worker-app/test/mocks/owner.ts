@@ -7,6 +7,7 @@ export const ownerState: {
   farm: MemberFarm | null;
   name: string | null;
   signIn: jest.Mock;
+  finishSignIn: jest.Mock;
   signOut: jest.Mock;
   token: jest.Mock;
 } = {
@@ -15,6 +16,7 @@ export const ownerState: {
   farm: null,
   name: 'Gagan Mani',
   signIn: jest.fn(async () => true),
+  finishSignIn: jest.fn(async () => undefined),
   signOut: jest.fn(async () => undefined),
   token: jest.fn(async () => 'gtok'),
 };
