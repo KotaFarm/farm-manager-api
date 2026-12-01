@@ -32,6 +32,8 @@ model Farm {
   workers        Worker[]
   activities     Activity[]
   workerJoinCode WorkerJoinCode?
+  customers      Customer[]
+  sales          Sale[]
 
   @@map("farms")
 }
@@ -50,6 +52,7 @@ model Profile {
   loginEvents       LoginEvent[]
   harvestsEntered   Harvest[]
   activitiesEntered Activity[]
+  salesEntered      Sale[]
 
   @@map("profiles")
 }
@@ -111,6 +114,7 @@ model Crop {
   aliases  CropAlias[]
   harvests Harvest[]
   zones    Zone[]
+  sales    Sale[]
 
   @@unique([farmId, name])
   @@map("crops")
@@ -316,6 +320,57 @@ model ActivityPhoto {
 
   @@index([activityId])
   @@map("activity_photos")
+}
+
+// ── Sales ─────────────────────────────────────────────────
+// Who buys from the farm. Phone is optional; names repeat, so no unique key.
+model Customer {
+  id        BigInt   @id @default(autoincrement())
+  farmId    String   @map("farm_id") @db.Uuid
+  name      String
+  phone     String?
+  location  String?
+  active    Boolean  @default(true)
+  // Imported rows use "appsheet:customer:<AppSheet ID>".
+  clientId  String?  @map("client_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  farm  Farm   @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  sales Sale[]
+
+  @@unique([farmId, clientId])
+  @@index([farmId, name])
+  @@map("customers")
+}
+
+// One sale: what was sold, how much, for how many rupees, to whom.
+// No invoices yet: the farm sells loose produce, one line per sale.
+model Sale {
+  id         BigInt   @id @default(autoincrement())
+  farmId     String   @map("farm_id") @db.Uuid
+  saleDate   DateTime @map("sale_date") @db.Date
+  cropId     BigInt?  @map("crop_id")
+  quantityKg Decimal? @map("quantity_kg") @db.Decimal(10, 2)
+  amountInr  Decimal  @map("amount_inr") @db.Decimal(12, 2)
+  customerId BigInt?  @map("customer_id")
+  notes      String?
+  // Set by the phone so a retried offline upload is saved only once.
+  // Imported rows use "appsheet:sale:<AppSheet ID>".
+  clientId   String?  @map("client_id")
+  createdBy  String?  @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  farm      Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  crop      Crop?     @relation(fields: [cropId], references: [id], onDelete: SetNull)
+  customer  Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  enteredBy Profile?  @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@unique([farmId, clientId])
+  @@index([farmId, saleDate(sort: Desc)])
+  @@index([cropId])
+  @@index([customerId])
+  @@map("sales")
 }
 
 // ── Enums (stable, controlled vocabularies) ───────────────

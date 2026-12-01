@@ -22,6 +22,7 @@
     "worker:add": "ts-node scripts/add-worker.ts",
     "import:harvests": "ts-node scripts/import-appsheet-harvests.ts",
     "import:daily-work": "ts-node scripts/import-appsheet-daily-work.ts",
+    "import:sales": "ts-node scripts/import-appsheet-sales.ts",
     "check": "npm run typecheck && npm run build && npm run test:cov"
   },
   "prisma": {

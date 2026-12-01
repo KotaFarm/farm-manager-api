@@ -156,7 +156,8 @@ staging copy of each on a staging Supabase project.
   Harvest (`npm run import:harvests`, `clientId = appsheet:harvest:<ID>`) and
   Daily Work (`npm run import:daily-work`, `clientId = appsheet:daily:<ID>`;
   one line per category × zone at 0 people × 0 hours, since AppSheet kept no
-  labour). Next: Sales + Customers, Plantings, Trees + Progress.
+  labour) and Sales + Customers (`npm run import:sales`; customers sharing
+  a phone number are merged). Next: Plantings, Trees + Progress.
 - **Roles: Admin, Manager, Employee.** Admin = owner (everything), Manager =
   today's `supervisor`, Employee = today's PIN-login `worker`.
 

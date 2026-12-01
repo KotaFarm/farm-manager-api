@@ -66,6 +66,12 @@ All paths are under `/v1`. Swagger docs at `/docs` when running.
 | GET | `/harvests/export.csv` | admin, supervisor | harvest spreadsheet |
 | GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | admin, supervisor | kilograms by group |
 | GET | `/public/farms/:slug/harvests` | anyone | public harvest feed |
+| **Sales** | | | |
+| POST, GET | `/sales` | admin, supervisor | add a sale (crop, kg, ₹, customer; offline-safe `clientId`) / list |
+| PATCH, DELETE | `/sales/:id` | admin, supervisor | fix or delete a sale |
+| GET | `/reports/sales?groupBy=crop\|month\|customer` | admin, supervisor | rupees and kilograms by group |
+| GET, POST | `/customers` | admin, supervisor | buyers A–Z (`?all=true` includes turned-off) / add one |
+| PATCH | `/customers/:id` | admin, supervisor | rename, change phone or place, turn off |
 | **Workers** | | | |
 | POST | `/worker-auth/device` | anyone | farm join code → farm name + workers to pick from |
 | POST | `/worker-auth/login` | anyone | join code + worker + PIN → worker token |
