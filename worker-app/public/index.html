@@ -9,8 +9,11 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Farm Work" />
-    <title>Farm Work</title>
+    <meta name="apple-mobile-web-app-title" content="Kovana Farm" />
+    <meta name="description" content="Kovana Natural Farm: daily farm work, harvests and labour, in English and Hindi." />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Kovana Natural Farm</title>
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
       html,
@@ -26,6 +29,21 @@
         text-size-adjust: 100%;
         -webkit-tap-highlight-color: transparent;
       }
+      /* Shown until the app starts, then replaced by it. */
+      .splash {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #1e6a3a;
+        color: #fff;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      .splash img { width: 96px; height: 96px; border-radius: 22px; }
+      .splash b { font-size: 22px; letter-spacing: 0.3px; }
+      .splash span { font-size: 15px; opacity: 0.85; }
       #root {
         display: flex;
         height: 100%;
@@ -36,6 +54,12 @@
 
   <body>
     <noscript> You need to enable JavaScript to run this app. </noscript>
-    <div id="root"></div>
+    <div id="root">
+      <div class="splash">
+        <img src="/icon-192.png" alt="" />
+        <b>Kovana Natural Farm</b>
+        <span>कोवाना नेचुरल फ़ार्म</span>
+      </div>
+    </div>
   </body>
 </html>

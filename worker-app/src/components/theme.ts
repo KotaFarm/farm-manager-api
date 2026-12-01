@@ -51,6 +51,11 @@ const ModeContext = createContext<Mode>('worker');
 /** Set by <Screen mode="…">; shared components pick their colours from it. */
 export const ModeProvider = ModeContext.Provider;
 
+/** Which side of the app this screen is on. */
+export function useMode(): Mode {
+  return useContext(ModeContext);
+}
+
 export function usePalette(): Palette {
   return palettes[useContext(ModeContext)];
 }

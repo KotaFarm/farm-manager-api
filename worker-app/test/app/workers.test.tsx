@@ -56,7 +56,7 @@ test('signed out: back to the start screen', async () => {
 
 test('shows the farm name, the farm code and each worker with their status', async () => {
   await render(<WorkersScreen />);
-  expect(screen.getByText('Kovana Natural Farm')).toBeOnTheScreen();
+  expect(screen.getByTestId('brand')).toHaveTextContent('Kovana Natural Farm');
   expect(screen.getByTestId('farm-code')).toHaveTextContent('QWVW-P8YN');
   expect(screen.getByText(/^Workers \(4\)/)).toBeOnTheScreen();
   expect(screen.getByText(/^Last login /)).toBeOnTheScreen();

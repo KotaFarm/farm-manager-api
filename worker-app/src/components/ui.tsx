@@ -1,45 +1,85 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { MAX_WIDTH, ModeProvider, TOUCH, palettes, radius, usePalette, type Mode } from './theme';
+import { useRouter } from 'expo-router';
+import { MAX_WIDTH, ModeProvider, TOUCH, palettes, radius, useMode, usePalette, type Mode } from './theme';
 
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
+/** The farm's name, shown on every screen and in the app title. */
+export const FARM_NAME = 'Kovana Natural Farm';
+export const FARM_NAME_HI = 'कोवाना नेचुरल फ़ार्म';
+
 /**
- * Header bar (green for workers, indigo for owners) with a title, an
- * optional subtitle, a back button and a mode label such as "Owner mode".
+ * Header bar (green for workers, indigo for owners). The top strip carries
+ * the logo, the farm's name and a Home button; below it come an optional
+ * back button, a mode label such as "Owner mode", the title and subtitle.
+ * Home goes to the owner home in owner mode, else to the start screen,
+ * which sends a worker to their home. Pass home={false} on a home screen.
  * It runs up behind the phone's status bar / notch.
  */
-export function Header(props: { title: string; subtitle?: string; badge?: string; onBack?: () => void; right?: ReactNode }) {
+export function Header(props: {
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  onBack?: () => void;
+  right?: ReactNode;
+  home?: boolean;
+  /** The signed-in farm's name; Kovana Natural Farm until one is known. */
+  farm?: string;
+}) {
   const p = usePalette();
+  const mode = useMode();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.header, { backgroundColor: p.primary, paddingTop: 12 + insets.top }]}>
-      {props.onBack ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={props.onBack} style={styles.back}>
-          <MaterialCommunityIcons name="chevron-left" size={28} color={p.onPrimary} />
-        </Pressable>
-      ) : null}
-      <View style={styles.headerText}>
-        {props.badge ? (
-          <Text testID="mode-badge" style={[styles.badge, { backgroundColor: p.badgeBg, color: p.badgeText }]}>
-            {props.badge}
-          </Text>
-        ) : null}
-        <Text style={[styles.title, { color: p.onPrimary }]} numberOfLines={2}>
-          {props.title}
+    <View style={[styles.header, { backgroundColor: p.primary, paddingTop: 8 + insets.top }]}>
+      <View style={styles.brand}>
+        <Image source={LOGO} style={styles.logo} accessibilityIgnoresInvertColors />
+        <Text testID="brand" style={[styles.brandText, { color: p.onPrimary }]} numberOfLines={1}>
+          {props.farm ?? FARM_NAME}
         </Text>
-        {props.subtitle ? (
-          <Text style={[styles.subtitle, { color: p.onPrimary }]} numberOfLines={1}>
-            {props.subtitle}
-          </Text>
-        ) : null}
+        {props.home === false ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Home"
+            onPress={() => router.replace(mode === 'owner' ? '/owner' : '/')}
+            style={[styles.home, { backgroundColor: p.primaryDark }]}
+          >
+            <MaterialCommunityIcons name="home" size={20} color={p.onPrimary} />
+            <Text style={[styles.homeText, { color: p.onPrimary }]}>Home</Text>
+          </Pressable>
+        )}
       </View>
-      {props.right}
+      <View style={styles.headerRow}>
+        {props.onBack ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={props.onBack} style={styles.back}>
+            <MaterialCommunityIcons name="chevron-left" size={28} color={p.onPrimary} />
+          </Pressable>
+        ) : null}
+        <View style={styles.headerText}>
+          {props.badge ? (
+            <Text testID="mode-badge" style={[styles.badge, { backgroundColor: p.badgeBg, color: p.badgeText }]}>
+              {props.badge}
+            </Text>
+          ) : null}
+          <Text style={[styles.title, { color: p.onPrimary }]} numberOfLines={2}>
+            {props.title}
+          </Text>
+          {props.subtitle ? (
+            <Text style={[styles.subtitle, { color: p.onPrimary }]} numberOfLines={1}>
+              {props.subtitle}
+            </Text>
+          ) : null}
+        </View>
+        {props.right}
+      </View>
     </View>
   );
 }
+
+const LOGO = require('../../assets/logo-mark.png');
 
 /**
  * Full-height page. `mode` picks the worker (green) or owner (indigo)
@@ -188,13 +228,22 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   screen: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   screenWide: { borderLeftWidth: 1, borderRightWidth: 1 },
-  header: {
+  header: { paddingHorizontal: 12, paddingBottom: 12, gap: 6 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
+  logo: { width: 26, height: 26 },
+  brandText: { flex: 1, fontSize: 14, fontWeight: '800', letterSpacing: 0.4, opacity: 0.95 },
+  home: {
+    minHeight: TOUCH - 6,
+    minWidth: TOUCH,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    justifyContent: 'center',
     gap: 4,
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
   },
+  homeText: { fontSize: 14, fontWeight: '700' },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   back: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
   headerText: { flex: 1, paddingHorizontal: 4, gap: 2 },
   badge: {

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Farm Work",
+    "name": "Kovana Natural Farm",
     "slug": "farm-activity-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -12,7 +12,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#1E6A3A",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -23,7 +23,10 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "output": "single",
-      "name": "Farm Work"
+      "name": "Kovana Natural Farm",
+      "shortName": "Kovana Farm",
+      "themeColor": "#1E6A3A",
+      "backgroundColor": "#1E6A3A"
     },
     "plugins": [
       "expo-router",

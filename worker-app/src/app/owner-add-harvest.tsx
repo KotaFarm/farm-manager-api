@@ -23,7 +23,7 @@ export default function OwnerAddHarvestScreen() {
 
   return (
     <Screen mode="owner">
-      <Header badge="Owner mode · मालिक" title="Add Harvest" subtitle={owner.farm.name} onBack={leave} />
+      <Header badge="Owner mode · मालिक" title="Add Harvest" farm={owner.farm.name} onBack={leave} />
       {data.crops ? (
         <HarvestForm crops={data.crops} onSave={save} />
       ) : (

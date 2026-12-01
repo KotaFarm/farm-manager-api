@@ -22,7 +22,7 @@ export default function ReportsScreen() {
 
   return (
     <Screen mode="owner">
-      <Header badge="Owner mode · मालिक" title="Reports · रिपोर्ट" subtitle={owner.farm.name} onBack={leave} />
+      <Header badge="Owner mode · मालिक" title="Reports · रिपोर्ट" farm={owner.farm.name} onBack={leave} />
       <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.card}>
           <Heading en="Labour hours" hi="मज़दूरी के घंटे" />

@@ -4,6 +4,7 @@ import { ActivityGrid, Stepper, ZoneChips, iconFor } from '../../src/components/
 import { Banner, Button, Header, Heading, Screen, TextLink, Tile } from '../../src/components/ui';
 import { colors, ownerColors } from '../../src/components/theme';
 
+jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: jest.fn() }));
 const windowSize = useWindowDimensions as jest.Mock;
 beforeEach(() => windowSize.mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1 }));
@@ -145,4 +146,26 @@ test('Tile and TextLink work with just a label', async () => {
   await user.press(screen.getByRole('link', { name: 'Owner login' }));
   expect(onTile).toHaveBeenCalled();
   expect(onLink).toHaveBeenCalled();
+});
+
+test('Header shows the farm brand and a Home button for the right side of the app', async () => {
+  const { router } = jest.requireMock('expo-router') as { router: { replace: jest.Mock } };
+  router.replace.mockClear();
+  const user = userEvent.setup();
+  const r = await render(<Header title="Add Work" />);
+  expect(screen.getByTestId('brand')).toHaveTextContent('Kovana Natural Farm');
+  await user.press(screen.getByRole('button', { name: 'Home' }));
+  expect(router.replace).toHaveBeenLastCalledWith('/');
+
+  await r.rerender(
+    <Screen mode="owner">
+      <Header title="Reports" farm="Other Farm" />
+    </Screen>,
+  );
+  expect(screen.getByTestId('brand')).toHaveTextContent('Other Farm');
+  await user.press(screen.getByRole('button', { name: 'Home' }));
+  expect(router.replace).toHaveBeenLastCalledWith('/owner');
+
+  await r.rerender(<Header title="Home" home={false} />);
+  expect(screen.queryByRole('button', { name: 'Home' })).not.toBeOnTheScreen();
 });

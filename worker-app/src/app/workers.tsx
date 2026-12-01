@@ -23,7 +23,7 @@ export default function WorkersScreen() {
       <Header
         badge={isAdmin ? 'Owner mode · मालिक' : 'Manager mode · मैनेजर'}
         title="Workers · कर्मचारी"
-        subtitle={owner.farm.name}
+        farm={owner.farm.name}
         onBack={leave}
       />
       <ScrollView contentContainerStyle={styles.body}>

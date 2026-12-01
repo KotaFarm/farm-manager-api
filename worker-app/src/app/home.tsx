@@ -76,8 +76,9 @@ export default function HomeScreen() {
   return (
     <Screen>
       <Header
+        home={false}
         title={`Namaste, ${session.worker.name}`}
-        subtitle={session.farm.name}
+        farm={session.farm.name}
         right={
           <Pressable accessibilityRole="button" onPress={switchWorker} style={styles.switch}>
             <Text style={styles.switchText}>Switch</Text>

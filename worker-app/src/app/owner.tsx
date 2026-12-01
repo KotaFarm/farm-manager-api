@@ -20,9 +20,10 @@ export default function OwnerHomeScreen() {
   return (
     <Screen mode="owner">
       <Header
+        home={false}
         badge={isAdmin ? 'Owner mode · मालिक' : 'Manager mode · मैनेजर'}
         title={owner.name ? `Welcome, ${firstName(owner.name)}` : 'Welcome'}
-        subtitle={owner.farm.name}
+        farm={owner.farm.name}
         right={
           <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={signOut} style={styles.headerButton}>
             <Text style={styles.headerButtonText}>Sign out</Text>

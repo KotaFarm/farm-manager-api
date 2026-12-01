@@ -52,7 +52,7 @@ export default function LoginScreen() {
 
   return (
     <Screen>
-      <Header title={farmDevice.farm.name} subtitle="Who are you? · आप कौन हैं?" />
+      <Header home={false} farm={farmDevice.farm.name} title="Who are you? · आप कौन हैं?" />
       <ScrollView contentContainerStyle={styles.body}>
         <Heading en="Tap your name" hi="अपना नाम चुनें" />
         <View style={styles.names}>

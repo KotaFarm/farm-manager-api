@@ -28,7 +28,7 @@ export default function HarvestsScreen() {
 
   return (
     <Screen mode="owner">
-      <Header badge="Owner mode · मालिक" title="Harvests" subtitle={owner.farm.name} onBack={leave} />
+      <Header badge="Owner mode · मालिक" title="Harvests" farm={owner.farm.name} onBack={leave} />
       <ScrollView contentContainerStyle={styles.body}>
         <Button label="Add harvest · तुड़ाई जोड़ें" icon="plus" onPress={() => router.push('/owner-add-harvest')} />
         {data.error ? <Banner tone="error">{data.error}</Banner> : null}

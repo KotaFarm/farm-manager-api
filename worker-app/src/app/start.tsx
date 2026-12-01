@@ -13,7 +13,7 @@ export default function StartScreen() {
 
   return (
     <Screen>
-      <Header title="Farm Work" subtitle="Who are you? · आप कौन हैं?" />
+      <Header home={false} title="Welcome · स्वागत है" subtitle="Who are you? · आप कौन हैं?" />
       <View style={styles.body}>
         <Tile
           en="Worker"
