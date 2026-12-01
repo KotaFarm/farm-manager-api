@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from './api';
+import { readFailure, useRetryWhileOffline } from './offline';
 import { useOwner } from './owner';
+import { KEYS } from './storage';
+import { useSaved } from './useSaved';
 import type { JoinCode, ManagedWorker, Permission, WorkerPatch } from './types';
 
 /**
@@ -12,9 +15,11 @@ import type { JoinCode, ManagedWorker, Permission, WorkerPatch } from './types';
 export function useWorkers() {
   const { farm, token } = useOwner();
   const farmId = farm?.id as string;
-  const [workers, setWorkers] = useState<ManagedWorker[] | null>(null);
+  // Last time's list shows at once (and with no signal). The farm code is not kept on the phone.
+  const [workers, setWorkers] = useSaved<ManagedWorker[] | null>(farmId ? `${KEYS.reads}.workers.${farmId}` : null, null);
   const [joinCode, setJoinCode] = useState<JoinCode | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
 
   const run = useCallback(
     async (action: (t: string) => Promise<void>): Promise<string | null> => {
@@ -29,13 +34,20 @@ export function useWorkers() {
   );
 
   const refresh = useCallback(async () => {
-    const message = await run(async (t) => {
+    try {
+      const t = await token();
       const [list, code] = await Promise.all([api.workers(t, farmId), api.joinCode(t, farmId)]);
       setWorkers(list);
       setJoinCode(code);
-    });
-    setError(message);
-  }, [run, farmId]);
+      setError(null);
+      setOffline(false);
+    } catch (e) {
+      const failed = readFailure(e);
+      setError(failed.error);
+      setOffline(failed.offline);
+    }
+  }, [token, farmId, setWorkers]);
+  useRetryWhileOffline(offline, refresh);
 
   useEffect(() => {
     void (async () => {
@@ -49,7 +61,7 @@ export function useWorkers() {
         await api.addWorker(t, farmId, name.trim(), pin, permissions);
         setWorkers(await api.workers(t, farmId));
       }),
-    [run, farmId],
+    [run, farmId, setWorkers],
   );
 
   const updateWorker = useCallback(
@@ -58,7 +70,7 @@ export function useWorkers() {
         await api.updateWorker(t, farmId, id, patch);
         setWorkers(await api.workers(t, farmId));
       }),
-    [run, farmId],
+    [run, farmId, setWorkers],
   );
 
   const newJoinCode = useCallback(
@@ -69,7 +81,7 @@ export function useWorkers() {
     [run, farmId],
   );
 
-  return { workers, joinCode, error, refresh, addWorker, updateWorker, newJoinCode };
+  return { workers, joinCode, error, offline, refresh, addWorker, updateWorker, newJoinCode };
 }
 
 /** 4–6 digits, same rule as the API. */

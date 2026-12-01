@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { AddFab, SectionTabs } from '../components/ownerNav';
+import { OfflineLine } from '../components/records';
 import { Banner, Header, Heading, Screen, Tap } from '../components/ui';
 import { fieldSections } from '../lib/ownerNav';
 import { modeBadge } from '../lib/records/access';
@@ -41,6 +42,7 @@ export default function HarvestsScreen() {
       <ScrollView contentContainerStyle={styles.body}>
         <SectionTabs sections={fieldSections(owner.farm)} current="harvests" />
         {data.error ? <Banner tone="error">{data.error}</Banner> : null}
+        {data.offline ? <OfflineLine saved={!!data.recent} onPress={() => void refresh()} /> : null}
 
         {farmCan(owner.farm, 'field:read') ? (
           <View style={styles.card}>
@@ -76,7 +78,7 @@ export default function HarvestsScreen() {
                 {data.report.groups.length === 0 ? <Text style={styles.muted}>No harvests in this period.</Text> : null}
               </>
             ) : (
-              <Text style={styles.muted}>Loading…</Text>
+              <Text style={styles.muted}>{data.offline ? 'Shows when there is signal.' : 'Loading…'}</Text>
             )}
           </View>
         ) : null}

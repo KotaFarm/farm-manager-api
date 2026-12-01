@@ -60,9 +60,10 @@ test('does nothing while signed out; shows load errors', async () => {
   await renderHook(() => useHarvests());
   expect(mockApi.crops).not.toHaveBeenCalled();
   ownerState.farm = ownerFarm;
-  mockApi.crops.mockRejectedValueOnce(new ApiError('No internet connection', 0));
+  mockApi.crops.mockRejectedValueOnce(new ApiError('Not allowed', 403));
   const { result } = await renderHook(() => useHarvests());
-  await waitFor(() => expect(result.current.error).toBe('No internet connection'));
+  await waitFor(() => expect(result.current.error).toBe('Not allowed'));
+  expect(result.current.offline).toBe(false);
 });
 
 test('adds a harvest with its photos, straight to the server', async () => {
@@ -98,7 +99,8 @@ test('no signal: shows the totals, harvests and crops saved last time', async ()
 
   mockApi.crops.mockRejectedValue(new ApiError('No internet connection', 0));
   const { result } = await renderHook(() => useHarvests());
-  await waitFor(() => expect(result.current.error).toBe('No internet connection'));
+  await waitFor(() => expect(result.current.offline).toBe(true));
+  expect(result.current.error).toBeNull();
   expect(result.current.crops).toEqual(crops);
   expect(result.current.report).toEqual(report);
   expect(result.current.recent).toEqual([]);

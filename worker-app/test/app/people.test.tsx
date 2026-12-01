@@ -10,6 +10,7 @@ jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 const mockData: {
   people: PeopleList | null;
   error: string | null;
+  offline: boolean;
   refresh: jest.Mock;
   invite: jest.Mock;
   updateInvite: jest.Mock;
@@ -19,6 +20,7 @@ const mockData: {
 } = {
   people: null,
   error: null,
+  offline: false,
   refresh: jest.fn(),
   invite: jest.fn(),
   updateInvite: jest.fn(),
@@ -57,7 +59,7 @@ const invite: FarmInvite = { id: '8', email: 'new@x.co', role: 'owner', permissi
 beforeEach(() => {
   jest.clearAllMocks();
   ownerState.farm = ownerFarm;
-  Object.assign(mockData, { people: { members: [gagan, ajay, noName], invites: [invite] }, error: null });
+  Object.assign(mockData, { people: { members: [gagan, ajay, noName], invites: [invite] }, error: null, offline: false });
   for (const fn of ['invite', 'updateInvite', 'removeInvite', 'updatePerson', 'removePerson'] as const) {
     mockData[fn].mockResolvedValue(null);
   }
@@ -215,4 +217,16 @@ test('back goes back, or to the owner home', async () => {
   router.canGoBack.mockReturnValueOnce(false);
   await user.press(screen.getByRole('button', { name: 'Back' }));
   expect(router.replace).toHaveBeenCalledWith('/team');
+});
+
+test('offline: the saved list with a grey line, or just the line when nothing is saved', async () => {
+  Object.assign(mockData, { offline: true });
+  const r = await render(<PeopleScreen />);
+  expect(screen.getByText('Offline, will update')).toBeOnTheScreen();
+  expect(screen.getByText('People (3)')).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByTestId('offline-line'));
+  expect(mockData.refresh).toHaveBeenCalled();
+  Object.assign(mockData, { people: null });
+  await r.rerender(<PeopleScreen />);
+  expect(screen.getByText('Offline · will load when there is signal')).toBeOnTheScreen();
 });

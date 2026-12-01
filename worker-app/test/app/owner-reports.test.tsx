@@ -7,9 +7,10 @@ import type { LabourReport } from '../../src/lib/types';
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 
-const mockReport: { report: LabourReport | null; error: string | null; refresh: jest.Mock; args: unknown[] } = {
+const mockReport: { report: LabourReport | null; error: string | null; offline: boolean; refresh: jest.Mock; args: unknown[] } = {
   report: null,
   error: null,
+  offline: false,
   refresh: jest.fn(),
   args: [],
 };
@@ -25,7 +26,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   ownerState.farm = ownerFarm;
   ownerState.name = 'Gagan Mani';
-  Object.assign(mockReport, { report: null, error: null });
+  Object.assign(mockReport, { report: null, error: null, offline: false });
 });
 
 describe('reports', () => {
@@ -86,4 +87,13 @@ describe('reports', () => {
     await user.press(screen.getByRole('button', { name: 'Back' }));
     expect(router.replace).toHaveBeenCalledWith('/team');
   });
+});
+
+test('offline: a grey line, no endless Loading; tap to try now', async () => {
+  Object.assign(mockReport, { offline: true });
+  await render(<ReportsScreen />);
+  expect(screen.getByText('Offline · will load when there is signal')).toBeOnTheScreen();
+  expect(screen.queryByText('Loading…')).not.toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByTestId('offline-line'));
+  expect(mockReport.refresh).toHaveBeenCalled();
 });

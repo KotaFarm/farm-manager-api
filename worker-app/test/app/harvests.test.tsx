@@ -14,10 +14,11 @@ const mockData: {
   recent: HarvestView[] | null;
   crops: Crop[] | null;
   error: string | null;
+  offline: boolean;
   refresh: jest.Mock;
   add: jest.Mock;
   remove: jest.Mock;
-} = { report: null, recent: null, crops: null, error: null, refresh: jest.fn(), add: jest.fn(), remove: jest.fn() };
+} = { report: null, recent: null, crops: null, error: null, offline: false, refresh: jest.fn(), add: jest.fn(), remove: jest.fn() };
 const mockUseHarvests = jest.fn((..._args: unknown[]) => mockData);
 jest.mock('../../src/lib/useHarvests', () => ({ useHarvests: (...args: unknown[]) => mockUseHarvests(...args) }));
 
@@ -30,7 +31,7 @@ const guava: HarvestView = { ...okra, id: '2', crop: { id: '15', name: 'Guava', 
 beforeEach(() => {
   jest.clearAllMocks();
   ownerState.farm = ownerFarm;
-  Object.assign(mockData, { report: null, recent: null, crops: null, error: null });
+  Object.assign(mockData, { report: null, recent: null, crops: null, error: null, offline: false });
 });
 
 describe('Harvests screen', () => {
@@ -135,4 +136,19 @@ describe('Owner Add Harvest', () => {
     await user.press(screen.getByTestId('save-harvest'));
     expect(router.replace).toHaveBeenCalledWith('/harvests');
   });
+});
+
+test('offline: a calm grey line instead of a red error or an endless spinner; tap to try now', async () => {
+  Object.assign(mockData, { offline: true });
+  const r = await render(<HarvestsScreen />);
+  expect(screen.getByText('Offline · will load when there is signal')).toBeOnTheScreen();
+  expect(screen.getByText('Shows when there is signal.')).toBeOnTheScreen();
+  expect(screen.queryByText('Loading…')).not.toBeOnTheScreen();
+  expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
+  Object.assign(mockData, { recent: [okra] });
+  await r.rerender(<HarvestsScreen />);
+  mockData.refresh.mockClear();
+  await userEvent.setup().press(screen.getByTestId('offline-line'));
+  expect(screen.getByText('Offline, will update')).toBeOnTheScreen();
+  expect(mockData.refresh).toHaveBeenCalled();
 });

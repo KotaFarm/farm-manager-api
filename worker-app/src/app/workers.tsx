@@ -2,6 +2,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text } from 'react-native-paper';
+import { OfflineLine } from '../components/records';
 import { Banner, Button, Header, Heading, Screen, TextField } from '../components/ui';
 import { ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
@@ -31,9 +32,10 @@ export default function WorkersScreen() {
             <Button label="Try again" icon="refresh" variant="secondary" onPress={data.refresh} />
           </View>
         ) : null}
-        <FarmCode code={data.joinCode?.code ?? null} loaded={!!data.joinCode} canChange={canChange} onNew={data.newJoinCode} />
+        {data.offline ? <OfflineLine saved={!!data.workers} onPress={() => void data.refresh()} /> : null}
+        <FarmCode code={data.joinCode?.code ?? null} loaded={!!data.joinCode} offline={data.offline} canChange={canChange} onNew={data.newJoinCode} />
         {canChange ? <AddWorker onAdd={data.addWorker} /> : null}
-        <WorkerList workers={data.workers} canChange={canChange} onUpdate={data.updateWorker} />
+        <WorkerList workers={data.workers} offline={data.offline} canChange={canChange} onUpdate={data.updateWorker} />
       </ScrollView>
     </Screen>
   );
@@ -42,6 +44,7 @@ export default function WorkersScreen() {
 function FarmCode(props: {
   code: string | null;
   loaded: boolean;
+  offline: boolean;
   canChange: boolean;
   onNew: () => Promise<string | null>;
 }) {
@@ -64,7 +67,7 @@ function FarmCode(props: {
           {props.code}
         </Text>
       ) : (
-        <Text style={styles.muted}>{props.loaded ? 'No farm code to show yet.' : 'Loading…'}</Text>
+        <Text style={styles.muted}>{props.loaded ? 'No farm code to show yet.' : props.offline ? 'Shows when there is signal.' : 'Loading…'}</Text>
       )}
       <Text style={styles.muted}>Workers type this once on a new phone, then pick their name and enter their PIN.</Text>
       {error ? <Banner tone="error">{error}</Banner> : null}
@@ -161,10 +164,11 @@ function AddWorker({
 
 function WorkerList(props: {
   workers: ManagedWorker[] | null;
+  offline: boolean;
   canChange: boolean;
   onUpdate: (id: string, patch: WorkerPatch) => Promise<string | null>;
 }) {
-  if (!props.workers) return <ActivityIndicator color={colors.primary} />;
+  if (!props.workers) return props.offline ? null : <ActivityIndicator color={colors.primary} />;
   return (
     <View style={styles.gap}>
       <Heading en={`Workers (${props.workers.length})`} hi="मज़दूर" />

@@ -32,11 +32,19 @@ test('loads the report for the owner farm and period', async () => {
 test('reports a load error, and clears it on a good retry', async () => {
   mockApi.labourReport.mockRejectedValueOnce(new ApiError('No internet connection', 0));
   const { result } = await renderHook(() => useLabourReport('zone', 'all'));
-  await waitFor(() => expect(result.current.error).toBe('No internet connection'));
+  await waitFor(() => expect(result.current.offline).toBe(true));
+  expect(result.current.error).toBeNull();
   expect(mockApi.labourReport).toHaveBeenCalledWith('gtok', 'f1', 'zone', undefined);
   await act(() => result.current.refresh());
-  expect(result.current.error).toBeNull();
+  expect(result.current.offline).toBe(false);
   expect(result.current.report).toEqual(report);
+});
+
+test('a refused read is an error to show', async () => {
+  mockApi.labourReport.mockRejectedValueOnce(new ApiError('Not allowed', 403));
+  const { result } = await renderHook(() => useLabourReport('zone', 'all'));
+  await waitFor(() => expect(result.current.error).toBe('Not allowed'));
+  expect(result.current.offline).toBe(false);
 });
 
 test('does nothing while signed out', async () => {
@@ -52,6 +60,6 @@ test('no signal: shows the report saved last time for that split and period', as
 
   mockApi.labourReport.mockRejectedValue(new ApiError('No internet connection', 0));
   const { result } = await renderHook(() => useLabourReport('worker', 'month'));
-  await waitFor(() => expect(result.current.error).toBe('No internet connection'));
+  await waitFor(() => expect(result.current.offline).toBe(true));
   expect(result.current.report).toEqual(report);
 });

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from './api';
+import { readFailure, useRetryWhileOffline } from './offline';
 import { useOwner } from './owner';
+import { KEYS } from './storage';
+import { useSaved } from './useSaved';
 import { normalize, presetOf } from './permissions';
 import type { AccessInput, MemberRole, PeopleList, Permission } from './types';
 
@@ -12,8 +15,10 @@ import type { AccessInput, MemberRole, PeopleList, Permission } from './types';
 export function usePeople() {
   const { farm, token } = useOwner();
   const farmId = farm?.id as string;
-  const [people, setPeople] = useState<PeopleList | null>(null);
+  // Last time's list shows at once (and with no signal); the server's answer replaces it.
+  const [people, setPeople] = useSaved<PeopleList | null>(farmId ? `${KEYS.reads}.people.${farmId}` : null, null);
   const [error, setError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
 
   const run = useCallback(
     async (action: (t: string) => Promise<unknown>): Promise<string | null> => {
@@ -26,12 +31,21 @@ export function usePeople() {
         return (e as ApiError).message;
       }
     },
-    [token, farmId],
+    [token, farmId, setPeople],
   );
 
   const refresh = useCallback(async () => {
-    setError(await run(async () => undefined));
-  }, [run]);
+    try {
+      setPeople(await api.people(await token(), farmId));
+      setError(null);
+      setOffline(false);
+    } catch (e) {
+      const failed = readFailure(e);
+      setError(failed.error);
+      setOffline(failed.offline);
+    }
+  }, [token, farmId, setPeople]);
+  useRetryWhileOffline(offline, refresh);
 
   useEffect(() => {
     void (async () => {
@@ -42,6 +56,7 @@ export function usePeople() {
   return {
     people,
     error,
+    offline,
     refresh,
     invite: (email: string, access: AccessInput) => run((t) => api.invitePerson(t, farmId, email.trim(), access)),
     updateInvite: (id: string, access: AccessInput) => run((t) => api.updateInvite(t, farmId, id, access)),

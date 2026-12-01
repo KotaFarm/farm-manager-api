@@ -11,6 +11,7 @@ const mockData: {
   workers: ManagedWorker[] | null;
   joinCode: JoinCode | null;
   error: string | null;
+  offline: boolean;
   refresh: jest.Mock;
   addWorker: jest.Mock;
   updateWorker: jest.Mock;
@@ -19,6 +20,7 @@ const mockData: {
   workers: null,
   joinCode: null,
   error: null,
+  offline: false,
   refresh: jest.fn(),
   addWorker: jest.fn(),
   updateWorker: jest.fn(),
@@ -49,6 +51,7 @@ beforeEach(() => {
     workers: [ramesh, sita, mohan, babu],
     joinCode: { code: 'QWVW-P8YN', createdAt: '2026-12-01T00:00:00Z' },
     error: null,
+    offline: false,
   });
   mockData.addWorker.mockResolvedValue(null);
   mockData.updateWorker.mockResolvedValue(null);
@@ -217,4 +220,18 @@ test('every worker adds field entries; one limited by an older version can be pu
   expect(await r.findByText('No internet connection')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Let Ramesh add entries' }));
   expect(mockData.updateWorker).toHaveBeenCalledTimes(2);
+});
+
+test('offline: the saved list with a grey line; no spinner, and the code shows when there is signal', async () => {
+  Object.assign(mockData, { offline: true, joinCode: null });
+  const r = await render(<WorkersScreen />);
+  expect(screen.getByText('Offline, will update')).toBeOnTheScreen();
+  expect(screen.getByText('Shows when there is signal.')).toBeOnTheScreen();
+  expect(screen.getByText('Ramesh')).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByTestId('offline-line'));
+  expect(mockData.refresh).toHaveBeenCalled();
+  Object.assign(mockData, { workers: null });
+  await r.rerender(<WorkersScreen />);
+  expect(screen.getByText('Offline · will load when there is signal')).toBeOnTheScreen();
+  expect(screen.queryByText(/^Workers \(/)).not.toBeOnTheScreen();
 });

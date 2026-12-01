@@ -11,6 +11,7 @@ import {
   todayISO,
   totalLabourHours,
 } from '../../src/lib/draft';
+import { sameAsLabel, usableLines, workLabel } from '../../src/lib/draft';
 
 describe('draft rules', () => {
   test('labour-hours are people × hours, rounded', () => {
@@ -53,4 +54,34 @@ describe('draft rules', () => {
       buildPayload({ clientId: 'c1', date: '2026-11-29', lines, note: ' done ', location: { latitude: 1, longitude: 2 } }),
     ).toEqual({ activityDate: '2026-11-29', clientId: 'c1', lines, description: 'done', latitude: 1, longitude: 2 });
   });
+});
+
+test('same-as label: earlier today, yesterday, or the day', () => {
+  const day = (d: string) => `day ${d}`;
+  expect(sameAsLabel('2026-11-29', '2026-11-29', '2026-11-28', day)).toBe('Same as earlier today · आज पहले जैसा');
+  expect(sameAsLabel('2026-11-28', '2026-11-29', '2026-11-28', day)).toBe('Same as yesterday · कल जैसा');
+  expect(sameAsLabel('2026-11-20', '2026-11-29', '2026-11-28', day)).toBe('Same as day 2026-11-20 · पिछली बार जैसा');
+});
+
+test('usable lines drop missing work and missing fields', () => {
+  const catalog = { activityTypes: [{ id: '1' }], zones: [{ id: '7' }] };
+  expect(
+    usableLines(
+      [
+        { activityTypeId: '1', zoneId: '7', workerCount: 1, hoursEach: 1 },
+        { activityTypeId: '1', zoneId: '8', workerCount: 1, hoursEach: 1 },
+        { activityTypeId: '1', workerCount: 1, hoursEach: 1 },
+        { activityTypeId: '2', workerCount: 1, hoursEach: 1 },
+      ],
+      catalog,
+    ),
+  ).toEqual([
+    { activityTypeId: '1', zoneId: '7', workerCount: 1, hoursEach: 1 },
+    { activityTypeId: '1', workerCount: 1, hoursEach: 1 },
+    { activityTypeId: '1', workerCount: 1, hoursEach: 1 },
+  ]);
+});
+
+test('work label', () => {
+  expect(workLabel([{ activityTypeId: '1', zoneId: '7', workerCount: 1, hoursEach: 1 }, { activityTypeId: '2', workerCount: 1, hoursEach: 1 }], (id) => `T${id}`, (id) => (id ? `Z${id}` : undefined))).toBe('T1 · Z7, T2');
 });

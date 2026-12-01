@@ -51,6 +51,22 @@ export function SyncBar(props: { syncing: boolean; waiting: number; refused: num
   );
 }
 
+/**
+ * A calm grey line for a screen that couldn't reach the server: it keeps
+ * showing the copy saved on the phone and updates by itself. Tap to try now.
+ */
+export function OfflineLine(props: { saved: boolean; onPress: () => void }) {
+  const text = props.saved ? 'Offline, will update' : 'Offline · will load when there is signal';
+  return (
+    <TouchableRipple accessibilityRole="button" accessibilityLabel={`${text}. Tap to try now`} testID="offline-line" onPress={props.onPress} borderless style={styles.offline}>
+      <>
+        <Icon source="cloud-off-outline" size={18} color={c.muted} />
+        <Text style={styles.offlineText}>{text}</Text>
+      </>
+    </TouchableRipple>
+  );
+}
+
 export interface ChipOption {
   value: string;
   en: string;
@@ -541,6 +557,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   syncWarn: { backgroundColor: c.warnBg },
+  offline: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: TOUCH, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: c.ground },
+  offlineText: { flex: 1, fontSize: 14, color: c.muted },
   syncText: { flex: 1, fontSize: 14, fontWeight: '600' },
   syncRefused: { fontSize: 12, fontWeight: '800', color: c.errorText },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

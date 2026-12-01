@@ -41,6 +41,11 @@ const recent = [
   { id: '4', activityDate: '2026-11-28T00:00:00.000Z', description: null, clientId: null, enteredByLabel: 'Ramesh', photos: [], labourHours: 0, lines: [] },
 ];
 
+// Only the clock is fake (today is 29 Nov 2026); timers stay real for userEvent.
+const REAL_TIMERS = ['nextTick', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'queueMicrotask', 'hrtime', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback'] as const;
+beforeAll(() => jest.useFakeTimers({ now: new Date('2026-11-29T10:00:00'), doNotFake: [...REAL_TIMERS] }));
+afterAll(() => jest.useRealTimers());
+
 beforeEach(async () => {
   jest.clearAllMocks();
   await AsyncStorage.clear();
@@ -58,37 +63,67 @@ test('needs a login', async () => {
   expect(mockSync).not.toHaveBeenCalled();
 });
 
-test('greets the worker, sends waiting work, lists recent work', async () => {
+test('greets the worker, adds up today, marks today\'s entries sent, lists earlier ones', async () => {
   await render(<HomeScreen />);
   expect(screen.getByText('Namaste, Ramesh')).toBeOnTheScreen();
   expect(await screen.findByText('Weeding · Okra Field · 2 × 3 h')).toBeOnTheScreen();
+  expect(screen.getByTestId('today-hours')).toHaveTextContent('7.5 h');
+  expect(screen.getByText(/Today · आज · 29 Nov/)).toBeOnTheScreen();
+  expect(screen.queryByTestId('today-kg')).not.toBeOnTheScreen();
+  expect(screen.getByText('Weeding, Irrigation')).toBeOnTheScreen();
   expect(screen.getByText('Irrigation · 1 × 1.5 h')).toBeOnTheScreen();
-  expect(screen.getByText('7.5 h')).toBeOnTheScreen();
+  expect(screen.getByText(/Sent ✓/)).toBeOnTheScreen();
   expect(screen.getByLabelText('Work photo')).toBeOnTheScreen();
+  // Yesterday's note-only entry is under Earlier, with its date.
+  expect(screen.getByText(/^Earlier/)).toBeOnTheScreen();
+  expect(screen.getByText('28 Nov · Note')).toBeOnTheScreen();
   expect(mockSync).toHaveBeenCalledWith('tok');
   expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
 });
 
 test('says how many entries were sent', async () => {
-  mockSync.mockResolvedValue({ ...done, sent: 2 });
+  mockSync.mockResolvedValue({ ...done, sent: 1 });
   await render(<HomeScreen />);
+  expect(await screen.findByText(/1 entry sent/)).toBeOnTheScreen();
+});
+
+test('offline: waiting entries count towards today and say so; Send now retries', async () => {
+  mockSync.mockResolvedValue({ ...done, remaining: 2, error: 'No internet connection' });
+  mockPending.mockResolvedValue([
+    pendingEntry('a', { label: 'Weeding · Okra Field', lastError: 'No internet connection', stuck: false }),
+    { ...pendingEntry('old', { photos: [{ uri: 'file:///w.jpg', mimeType: 'image/jpeg' }] }), payload: { ...pendingEntry('old').payload, activityDate: '2026-11-27', lines: [{ activityTypeId: '2', workerCount: 1, hoursEach: 1 }, { activityTypeId: '1', workerCount: 1, hoursEach: 1 }] } },
+  ]);
+  mockApi.recentActivities.mockRejectedValue(new Error('offline'));
+  await render(<HomeScreen />);
+  expect(await screen.findByText('Weeding · Okra Field')).toBeOnTheScreen();
+  expect(screen.getByText('27 Nov · 2 lines')).toBeOnTheScreen();
+  expect(screen.getAllByText(/Waiting for signal/)).toHaveLength(2);
+  expect(screen.getByLabelText('Work photo')).toBeOnTheScreen();
+  // Only today's waiting entry counts: 2 people × 3 h.
+  expect(screen.getByTestId('today-hours')).toHaveTextContent('6 h');
+  expect(screen.queryByText('Remove')).not.toBeOnTheScreen();
+  expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
+
+  mockSync.mockResolvedValue({ ...done, sent: 2 });
+  mockPending.mockResolvedValue([]);
+  await userEvent.setup().press(screen.getByRole('button', { name: /Send now/ }));
   expect(await screen.findByText(/2 entries sent/)).toBeOnTheScreen();
 });
 
-test('offline: shows what is waiting, and Send now retries', async () => {
-  mockSync.mockResolvedValue({ ...done, remaining: 1, error: 'No internet connection' });
-  mockPending.mockResolvedValue([pendingEntry('a', { lastError: 'No internet connection', stuck: false })]);
-  mockApi.recentActivities.mockRejectedValue(new Error('offline'));
+test('nothing yet today', async () => {
+  mockApi.recentActivities.mockResolvedValue([]);
   await render(<HomeScreen />);
-  expect(await screen.findByText(/1 entry saved on this phone, waiting to send \(No internet connection\)/)).toBeOnTheScreen();
-  expect(screen.getByText('2026-11-29 · 1 line · 6 h')).toBeOnTheScreen();
-  expect(screen.queryByText('Remove')).not.toBeOnTheScreen();
-  expect(screen.getByText(/Nothing yet/)).toBeOnTheScreen();
+  expect(await screen.findByText('Nothing yet today. Tap “Add work”.')).toBeOnTheScreen();
+  expect(screen.getByTestId('today-hours')).toHaveTextContent('0 h');
+  expect(screen.queryByText(/^Earlier/)).not.toBeOnTheScreen();
+});
 
-  mockSync.mockResolvedValue({ ...done, sent: 1 });
-  mockPending.mockResolvedValue([]);
-  await userEvent.setup().press(screen.getByRole('button', { name: 'Send now' }));
-  expect(await screen.findByText(/1 entry sent/)).toBeOnTheScreen();
+test('an entry the server already has shows once, as sent', async () => {
+  mockPending.mockResolvedValue([pendingEntry('c', { label: 'Again' })]);
+  await render(<HomeScreen />);
+  expect(await screen.findByText('Weeding, Irrigation')).toBeOnTheScreen();
+  expect(screen.queryByText('Again')).not.toBeOnTheScreen();
+  expect(screen.getByTestId('today-hours')).toHaveTextContent('7.5 h');
 });
 
 test('no signal: shows the recent work saved last time', async () => {
@@ -101,17 +136,20 @@ test('no signal: shows the recent work saved last time', async () => {
   expect(await screen.findByText('Okra weeds done')).toBeOnTheScreen();
 });
 
-test('a rejected entry can be removed', async () => {
+test('a rejected entry can be removed, and does not count', async () => {
   mockSync.mockResolvedValue({ ...done, remaining: 2, error: 'Unknown zone' });
+  mockApi.recentActivities.mockResolvedValue([]);
   mockPending
     .mockResolvedValueOnce([
       pendingEntry('bad', { lastError: 'Unknown zone', stuck: true }),
-      { ...pendingEntry('two'), payload: { ...pendingEntry('two').payload, description: 'note', lines: [] } },
+      { ...pendingEntry('two'), payload: { ...pendingEntry('two').payload, description: 'Rain all day', lines: [] } },
     ])
     .mockResolvedValueOnce([]);
   await render(<HomeScreen />);
   expect(await screen.findByText('Not accepted: Unknown zone')).toBeOnTheScreen();
-  expect(screen.getByText('2026-11-29 · 0 lines · 0 h')).toBeOnTheScreen();
+  expect(screen.getByText('Note')).toBeOnTheScreen();
+  expect(screen.getByText('Rain all day')).toBeOnTheScreen();
+  expect(screen.getByTestId('today-hours')).toHaveTextContent('0 h');
   await userEvent.setup().press(screen.getByRole('button', { name: 'Remove' }));
   expect(mockDiscard).toHaveBeenCalledWith('bad');
 });
@@ -125,30 +163,35 @@ test('an expired login goes back to the PIN screen', async () => {
   expect(router.replace).toHaveBeenCalledWith('/login');
 });
 
-test('lists my harvests and harvests waiting to send', async () => {
+test('harvests: today\'s kg (sent and waiting), grades, notes, photos, earlier ones', async () => {
   mockPending.mockResolvedValue([
-    { kind: 'harvest', label: 'Okra · 2.5 kg', payload: { harvestDate: '2026-11-30', clientId: 'h1', cropId: '17', weightKg: 2.5 }, photos: [], queuedAt: 'x' },
+    { kind: 'harvest', label: 'Okra · 2.5 kg', payload: { harvestDate: '2026-11-29', clientId: 'h1', cropId: '17', weightKg: 2.5, notes: 'Small ones' }, photos: [], queuedAt: 'x' },
+    { kind: 'harvest', label: 'Guava · 1 kg', payload: { harvestDate: '2026-11-28', clientId: 'h2', cropId: '15', weightKg: 1 }, photos: [], queuedAt: 'x' },
   ]);
   mockApi.recentHarvests.mockResolvedValue([
-    { id: '1', harvestDate: '2026-11-29T00:00:00.000Z', crop: { id: '17', name: 'Okra', localName: 'भिंडी' }, weightKg: 3, quality: 'HIGH', notes: 'Tender', clientId: null, enteredByLabel: 'Ramesh', photos: [] },
-    { id: '2', harvestDate: '2026-11-28T00:00:00.000Z', crop: { id: '15', name: 'Guava', localName: null }, weightKg: 1.25, quality: null, notes: null, clientId: null, enteredByLabel: 'Ramesh', photos: [] },
+    { id: '1', harvestDate: '2026-11-29T00:00:00.000Z', crop: { id: '17', name: 'Okra', localName: 'भिंडी' }, weightKg: 3, quality: 'HIGH', notes: 'Tender', clientId: null, enteredByLabel: 'Ramesh', photos: [{ url: 'https://s/h.jpg' }] },
+    { id: '2', harvestDate: '2026-11-26T00:00:00.000Z', crop: { id: '15', name: 'Guava', localName: null }, weightKg: 1.25, quality: null, notes: null, clientId: null, enteredByLabel: 'Ramesh', photos: [] },
   ]);
   await render(<HomeScreen />);
-  expect(await screen.findByText('2026-11-29 · Okra · भिंडी')).toBeOnTheScreen();
+  expect(await screen.findByText('Okra · भिंडी')).toBeOnTheScreen();
   expect(screen.getByText('3 kg')).toBeOnTheScreen();
   expect(screen.getByText('Grade: High')).toBeOnTheScreen();
   expect(screen.getByText('Tender')).toBeOnTheScreen();
-  expect(screen.getByText('2026-11-28 · Guava')).toBeOnTheScreen();
-  expect(screen.getByText('2026-11-30 · Harvest · Okra · 2.5 kg')).toBeOnTheScreen();
+  expect(screen.getByLabelText('Harvest photo')).toBeOnTheScreen();
+  expect(screen.getByText('Okra · 2.5 kg')).toBeOnTheScreen();
+  expect(screen.getByText('Small ones')).toBeOnTheScreen();
+  expect(screen.getByText('28 Nov · Guava · 1 kg')).toBeOnTheScreen();
+  expect(screen.getByText('26 Nov · Guava')).toBeOnTheScreen();
+  expect(screen.getByTestId('today-kg')).toHaveTextContent(/5.5 kg harvested/);
   expect(mockApi.recentHarvests).toHaveBeenCalledWith('tok', 10);
 });
 
 test('Add work, Add harvest and Switch', async () => {
   const user = userEvent.setup();
   await render(<HomeScreen />);
-  await user.press(screen.getByRole('button', { name: /Add work/ }));
+  await user.press(screen.getByTestId('add-work'));
   expect(router.push).toHaveBeenCalledWith('/add-work');
-  await user.press(screen.getByRole('button', { name: /Add harvest/ }));
+  await user.press(screen.getByTestId('add-harvest'));
   expect(router.push).toHaveBeenCalledWith('/add-harvest');
   await user.press(screen.getByRole('button', { name: 'Switch' }));
   expect(state.setSession).toHaveBeenCalledWith(null);
@@ -157,12 +200,14 @@ test('Add work, Add harvest and Switch', async () => {
 
 test('a worker limited to looking sees their entries but no add buttons; with nothing, nothing is fetched', async () => {
   state.session = { ...session, permissions: ['field:read'] };
+  mockApi.recentActivities.mockResolvedValue([]);
   await render(<HomeScreen />);
   expect(await screen.findByText(/Namaste/)).toBeOnTheScreen();
-  expect(screen.queryByRole('button', { name: /Add work/ })).not.toBeOnTheScreen();
-  expect(screen.queryByRole('button', { name: /Add harvest/ })).not.toBeOnTheScreen();
+  expect(screen.queryByTestId('add-work')).not.toBeOnTheScreen();
+  expect(screen.queryByTestId('add-harvest')).not.toBeOnTheScreen();
   await waitFor(() => expect(mockApi.recentHarvests).toHaveBeenCalled());
   expect(mockApi.recentActivities).toHaveBeenCalled();
+  expect(await screen.findByText('Nothing yet today.')).toBeOnTheScreen();
 
   mockApi.recentHarvests.mockClear();
   mockApi.recentActivities.mockClear();

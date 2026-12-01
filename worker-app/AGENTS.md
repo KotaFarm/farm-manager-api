@@ -86,6 +86,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   refresh behind them, and send independent requests together (`Promise.all`).
 - Live: https://kovana-farm-app.vercel.app (Vercel project `kovana-farm-app`),
   talking to https://kovana-farm-api.vercel.app.
+- **Worker home** (`home.tsx`, logic in `src/lib/workerDay.ts`) shows today's
+  hours and kg (sent + waiting), big Add tiles, and each entry marked
+  "Sent ✓" or "Waiting for signal". **Add work** is 3 steps (What → Where →
+  How long; a tap moves on, the button stays at the bottom) with "Same as
+  yesterday" from the last entry saved on the phone (`reads.lastWork`).
+- **Owner reads never shout about signal:** a retryable failure (no signal,
+  5xx) sets `offline` (`src/lib/offline.ts`), the screen keeps its saved
+  copy and shows a grey `OfflineLine` ("Offline, will update") and retries
+  every 20 s; only real refusals show a red Banner. The farm code is not
+  saved on the phone.
 - Touch targets at least 44px; colours from `src/components/theme.ts`.
 - **UI library: React Native Paper** (MD3). `src/components/ui.tsx`,
   `records.tsx` and `ownerNav.tsx` wrap Paper (Button, TextField, Chip,

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, api } from './api';
+import { api } from './api';
 import { periodStart, type Period } from './harvest';
+import { readFailure, useRetryWhileOffline } from './offline';
 import { useOwner } from './owner';
 import { KEYS } from './storage';
 import { useSaved } from './useSaved';
@@ -29,15 +30,20 @@ export function useLabourReport(groupBy: LabourGroup, period: Period) {
     null,
   );
   const [error, setError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
 
   const refresh = useCallback(async () => {
-    setError(null);
     try {
       setReport(await api.labourReport(await token(), farmId, groupBy, periodStart(period)));
+      setError(null);
+      setOffline(false);
     } catch (e) {
-      setError((e as ApiError).message);
+      const failed = readFailure(e);
+      setError(failed.error);
+      setOffline(failed.offline);
     }
   }, [token, farmId, groupBy, period, setReport]);
+  useRetryWhileOffline(offline, refresh);
 
   useEffect(() => {
     void (async () => {
@@ -45,5 +51,5 @@ export function useLabourReport(groupBy: LabourGroup, period: Period) {
     })();
   }, [farm, refresh]);
 
-  return { report, error, refresh };
+  return { report, error, offline, refresh };
 }

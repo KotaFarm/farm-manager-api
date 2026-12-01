@@ -28,6 +28,8 @@ interface PendingBase {
 export interface PendingWork extends PendingBase {
   kind?: 'activity';
   payload: CreateActivityPayload;
+  /** Shown while waiting, e.g. "Weeding · Okra Field". Entries saved before this existed have none. */
+  label?: string;
 }
 
 export interface PendingHarvest extends PendingBase {

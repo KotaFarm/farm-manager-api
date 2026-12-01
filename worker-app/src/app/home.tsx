@@ -1,22 +1,24 @@
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
-import { Text } from 'react-native-paper';
-import { Banner, Button, Header, Heading, Screen, Tap } from '../components/ui';
+import { Icon, Surface, Text } from 'react-native-paper';
+import { Banner, Button, Header, Heading, Screen, Tap, Tile } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
 import { api } from '../lib/api';
-import { totalLabourHours } from '../lib/draft';
-import { formatKg, gradeLabel } from '../lib/harvest';
+import { todayISO } from '../lib/draft';
+import { formatKg } from '../lib/harvest';
+import { formatDate } from '../lib/records/format';
 import { discard, listPending, syncOutbox, type PendingEntry } from '../lib/outbox';
 import { useSession } from '../lib/session';
 import { KEYS } from '../lib/storage';
 import { useSaved } from '../lib/useSaved';
 import { workerCan } from '../lib/permissions';
 import type { ActivityView, HarvestView } from '../lib/types';
+import { workerDay, type DayItem } from '../lib/workerDay';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Today: add work, see what's waiting to send, see recent entries. */
+/** Today: today's hours, big Add buttons, and each entry marked sent or waiting for signal. */
 export default function HomeScreen() {
   const router = useRouter();
   const { session, setSession } = useSession();
@@ -25,7 +27,7 @@ export default function HomeScreen() {
   const [recent, setRecent] = useSaved<ActivityView[]>(me && `${KEYS.reads}.myWork.${me}`, []);
   const [harvests, setHarvests] = useSaved<HarvestView[]>(me && `${KEYS.reads}.myHarvests.${me}`, []);
   const [pending, setPending] = useState<PendingEntry[]>([]);
-  const [status, setStatus] = useState<{ tone: 'info' | 'warn'; text: string } | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -38,16 +40,8 @@ export default function HomeScreen() {
       router.replace('/login');
       return;
     }
-    if (result.sent > 0) {
-      setStatus({ tone: 'info', text: `${plural(result.sent, 'entry', 'entries')} sent · भेज दिया` });
-    } else if (result.remaining > 0) {
-      setStatus({
-        tone: 'warn',
-        text: `${plural(result.remaining, 'entry', 'entries')} saved on this phone, waiting to send (${result.error})`,
-      });
-    } else {
-      setStatus(null);
-    }
+    // Waiting entries say so on their own card; only good news needs a line.
+    setStatus(result.sent > 0 ? `${plural(result.sent, 'entry', 'entries')} sent · भेज दिया` : null);
     try {
       // Only ask for what this worker may see.
       const sees = workerCan(session, 'field:read');
@@ -81,6 +75,9 @@ export default function HomeScreen() {
     router.replace('/login');
   }
 
+  const day = workerDay({ pending, work: recent, harvests, today: todayISO() });
+  const canAdd = workerCan(session, 'field:write');
+
   return (
     <Screen>
       <Header
@@ -94,102 +91,96 @@ export default function HomeScreen() {
         }
       />
       <ScrollView contentContainerStyle={styles.body}>
-        <View style={styles.actions}>
-          {workerCan(session, 'field:write') ? (
-            <>
-              <Button label="Add work · काम जोड़ें" icon="plus" onPress={() => router.push('/add-work')} testID="add-work" />
-              <Button
-                label="Add harvest · तुड़ाई जोड़ें"
-                icon="basket"
-                variant="secondary"
-                onPress={() => router.push('/add-harvest')}
-                testID="add-harvest"
-              />
-            </>
+        <Surface elevation={1} style={styles.today}>
+          <Text style={styles.todayLabel}>Today · आज · {formatDate(todayISO())}</Text>
+          <Text testID="today-hours" style={styles.todayValue}>
+            {day.hours} h
+          </Text>
+          <Text style={styles.todayLabel}>worked today · आज के घंटे</Text>
+          {day.kg > 0 ? (
+            <Text testID="today-kg" style={styles.todayKg}>
+              {formatKg(day.kg)} harvested · तुड़ाई
+            </Text>
           ) : null}
-        </View>
+        </Surface>
 
-        {status ? <Banner tone={status.tone}>{status.text}</Banner> : null}
-
-        {pending.length > 0 ? (
-          <View style={styles.section}>
-            <Heading en="Waiting to send" hi="भेजना बाकी" />
-            {pending.map((p) => (
-              <View key={p.payload.clientId} style={[styles.card, styles.cardPending]}>
-                {p.kind === 'harvest' ? (
-                  <Text style={styles.cardTitle}>
-                    {p.payload.harvestDate} · Harvest · {p.label}
-                  </Text>
-                ) : (
-                  <>
-                    <Text style={styles.cardTitle}>
-                      {p.payload.activityDate} · {plural(p.payload.lines.length, 'line', 'lines')} ·{' '}
-                      {totalLabourHours(p.payload.lines)} h
-                    </Text>
-                    {p.payload.description ? <Text style={styles.cardText}>{p.payload.description}</Text> : null}
-                  </>
-                )}
-                {p.stuck ? (
-                  <>
-                    <Text style={styles.cardError}>Not accepted: {p.lastError}</Text>
-                    <Tap accessibilityRole="button" onPress={() => remove(p.payload.clientId)}>
-                      <Text style={styles.removeText}>Remove</Text>
-                    </Tap>
-                  </>
-                ) : null}
-              </View>
-            ))}
-            <Button label="Send now" variant="secondary" icon="sync" onPress={refresh} busy={syncing} />
+        {canAdd ? (
+          <View style={styles.actions}>
+            <Tile en="Add work" hi="काम जोड़ें" icon="sprout" onPress={() => router.push('/add-work')} testID="add-work" />
+            <Tile en="Add harvest" hi="तुड़ाई जोड़ें" icon="basket" onPress={() => router.push('/add-harvest')} testID="add-harvest" />
           </View>
         ) : null}
 
-        {harvests.length > 0 ? (
-          <View style={styles.section}>
-            <Heading en="My harvests" hi="मेरी तुड़ाई" />
-            {harvests.map((h) => (
-              <View key={h.id} style={styles.card}>
-                <View style={styles.cardTop}>
-                  <Text style={styles.cardTitle}>
-                    {h.harvestDate.slice(0, 10)} · {h.crop.name}
-                    {h.crop.localName ? ` · ${h.crop.localName}` : ''}
-                  </Text>
-                  <Text style={styles.cardHours}>{formatKg(h.weightKg)}</Text>
-                </View>
-                {h.quality ? <Text style={styles.cardText}>Grade: {gradeLabel(h.quality)}</Text> : null}
-                {h.notes ? <Text style={styles.cardNote}>{h.notes}</Text> : null}
-              </View>
-            ))}
-          </View>
-        ) : null}
+        {status ? <Banner tone="info">{status}</Banner> : null}
 
         <View style={styles.section}>
-          <Heading en="Recent work" hi="हाल का काम" />
-          {recent.length === 0 ? <Text style={styles.empty}>Nothing yet. Tap “Add work”.</Text> : null}
-          {recent.map((a) => (
-            <View key={a.id} style={styles.card}>
-              <View style={styles.cardTop}>
-                <Text style={styles.cardTitle}>{a.activityDate.slice(0, 10)}</Text>
-                <Text style={styles.cardHours}>{a.labourHours} h</Text>
-              </View>
-              {a.lines.map((l) => (
-                <Text key={l.id} style={styles.cardText}>
-                  {l.activityType.name}
-                  {l.zone ? ` · ${l.zone.name}` : ''} · {l.workerCount} × {l.hoursEach} h
-                </Text>
-              ))}
-              {a.description ? <Text style={styles.cardNote}>{a.description}</Text> : null}
-              {a.photos.length > 0 ? (
-                <View style={styles.thumbs}>
-                  {a.photos.map((p) => (
-                    <Image key={p.url} source={{ uri: p.url }} style={styles.thumb} accessibilityLabel="Work photo" />
-                  ))}
-                </View>
-              ) : null}
-            </View>
+          <Heading en="Today's entries" hi="आज की एंट्री" />
+          {day.today.length === 0 ? <Text style={styles.empty}>Nothing yet today.{canAdd ? ' Tap “Add work”.' : ''}</Text> : null}
+          {day.today.map((item) => (
+            <EntryCard key={item.key} item={item} showDate={item.date !== todayISO()} onRemove={() => remove(item.clientId)} />
           ))}
+          {pending.length > 0 ? <Button label="Send now · अभी भेजें" variant="secondary" icon="sync" onPress={refresh} busy={syncing} /> : null}
         </View>
+
+        {day.earlier.length > 0 ? (
+          <View style={styles.section}>
+            <Heading en="Earlier" hi="पहले" />
+            {day.earlier.map((item) => (
+              <EntryCard key={item.key} item={item} showDate />
+            ))}
+          </View>
+        ) : null}
       </ScrollView>
     </Screen>
+  );
+}
+
+/** One entry: what, how much, and whether it has reached the farm yet. */
+function EntryCard({ item, showDate, onRemove }: { item: DayItem; showDate: boolean; onRemove?: () => void }) {
+  return (
+    <View style={[styles.card, item.state !== 'sent' && styles.cardPending]}>
+      <View style={styles.cardTop}>
+        <Icon source={item.kind === 'harvest' ? 'basket' : 'sprout'} size={20} color={colors.primary} />
+        <Text style={styles.cardTitle}>
+          {showDate ? `${formatDate(item.date)} · ` : ''}
+          {item.title}
+        </Text>
+        <Text style={styles.cardHours}>{item.amount}</Text>
+      </View>
+      {item.details.map((d) => (
+        <Text key={d} style={styles.cardText}>
+          {d}
+        </Text>
+      ))}
+      {item.note ? <Text style={styles.cardNote}>{item.note}</Text> : null}
+      {item.photos.length > 0 ? (
+        <View style={styles.thumbs}>
+          {item.photos.map((uri) => (
+            <Image key={uri} source={{ uri }} style={styles.thumb} accessibilityLabel={item.kind === 'harvest' ? 'Harvest photo' : 'Work photo'} />
+          ))}
+        </View>
+      ) : null}
+      {item.state === 'sent' && !showDate ? (
+        <View style={styles.mark}>
+          <Icon source="check-circle" size={16} color={colors.primary} />
+          <Text style={styles.markSent}>Sent ✓ · भेज दिया</Text>
+        </View>
+      ) : null}
+      {item.state === 'waiting' ? (
+        <View style={styles.mark}>
+          <Icon source="cloud-upload-outline" size={16} color={colors.warnText} />
+          <Text style={styles.markWaiting}>Waiting for signal · सिग्नल का इंतज़ार</Text>
+        </View>
+      ) : null}
+      {item.state === 'refused' ? (
+        <>
+          <Text style={styles.cardError}>Not accepted: {item.error}</Text>
+          <Tap accessibilityRole="button" onPress={onRemove}>
+            <Text style={styles.removeText}>Remove</Text>
+          </Tap>
+        </>
+      ) : null}
+    </View>
   );
 }
 
@@ -199,10 +190,17 @@ const styles = StyleSheet.create({
   actions: { gap: 10 },
   switch: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primaryDark },
   switchText: { color: colors.onPrimary, fontWeight: '600' },
+  today: { backgroundColor: colors.primary, borderRadius: radius.lg, padding: 16, gap: 2 },
+  todayLabel: { color: colors.primaryTint, fontSize: 14, fontWeight: '600' },
+  todayValue: { color: colors.onPrimary, fontSize: 40, fontWeight: '800', lineHeight: 46 },
+  todayKg: { color: colors.onPrimary, fontSize: 16, fontWeight: '700', marginTop: 6 },
+  mark: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  markSent: { fontSize: 13, fontWeight: '700', color: colors.primary },
+  markWaiting: { fontSize: 13, fontWeight: '700', color: colors.warnText },
   card: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 4 },
   cardPending: { borderColor: '#E8C98F', backgroundColor: '#FFFBF3' },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between' },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cardTitle: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.text },
   cardHours: { fontSize: 15, fontWeight: '700', color: colors.primary },
   cardText: { fontSize: 14, color: colors.text },
   cardNote: { fontSize: 13, color: colors.muted },

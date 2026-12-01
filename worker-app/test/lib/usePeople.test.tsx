@@ -57,9 +57,10 @@ test('each action calls the API, then reloads the list', async () => {
 });
 
 test('returns the error message when something fails', async () => {
-  mockApi.people.mockRejectedValueOnce(new ApiError('No internet connection', 0));
+  mockApi.people.mockRejectedValueOnce(new ApiError('Not allowed', 403));
   const { result } = await renderHook(() => usePeople());
-  await waitFor(() => expect(result.current.error).toBe('No internet connection'));
+  await waitFor(() => expect(result.current.error).toBe('Not allowed'));
+  expect(result.current.offline).toBe(false);
   mockApi.removePerson.mockRejectedValueOnce(new ApiError("You can't remove yourself.", 403));
   expect(await act(() => result.current.removePerson('1'))).toBe("You can't remove yourself.");
 });
@@ -75,4 +76,19 @@ test('looksLikeEmail', () => {
   expect(looksLikeEmail(' a@b.co ')).toBe(true);
   expect(looksLikeEmail('a@b')).toBe(false);
   expect(looksLikeEmail('')).toBe(false);
+});
+
+test('no signal: shows the people saved last time, calmly; a good refresh clears it', async () => {
+  const first = await renderHook(() => usePeople());
+  await waitFor(() => expect(first.result.current.people).not.toBeNull());
+  const saved = first.result.current.people;
+  await first.unmount();
+
+  mockApi.people.mockRejectedValueOnce(new ApiError('No internet connection', 0));
+  const { result } = await renderHook(() => usePeople());
+  await waitFor(() => expect(result.current.offline).toBe(true));
+  expect(result.current.error).toBeNull();
+  expect(result.current.people).toEqual(saved);
+  await act(() => result.current.refresh());
+  expect(result.current.offline).toBe(false);
 });

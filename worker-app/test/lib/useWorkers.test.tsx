@@ -42,13 +42,33 @@ test('does nothing while signed out', async () => {
   expect(mockApi.workers).not.toHaveBeenCalled();
 });
 
-test('shows a load error, and clears it on a good refresh', async () => {
+test('no signal is "offline", not an error; a good refresh clears it', async () => {
   mockApi.workers.mockRejectedValueOnce(new ApiError('No internet connection', 0));
   const { result } = await renderHook(() => useWorkers());
-  await waitFor(() => expect(result.current.error).toBe('No internet connection'));
-  await act(() => result.current.refresh());
+  await waitFor(() => expect(result.current.offline).toBe(true));
   expect(result.current.error).toBeNull();
+  await act(() => result.current.refresh());
+  expect(result.current.offline).toBe(false);
   expect(result.current.workers).toEqual([ramesh]);
+});
+
+test('a refused read is an error to show', async () => {
+  mockApi.workers.mockRejectedValueOnce(new ApiError('Not allowed', 403));
+  const { result } = await renderHook(() => useWorkers());
+  await waitFor(() => expect(result.current.error).toBe('Not allowed'));
+  expect(result.current.offline).toBe(false);
+});
+
+test('no signal: shows the workers saved last time (but not the farm code)', async () => {
+  const first = await renderHook(() => useWorkers());
+  await waitFor(() => expect(first.result.current.workers).toEqual([ramesh]));
+  await first.unmount();
+
+  mockApi.workers.mockRejectedValue(new ApiError('No internet connection', 0));
+  const { result } = await renderHook(() => useWorkers());
+  await waitFor(() => expect(result.current.offline).toBe(true));
+  expect(result.current.workers).toEqual([ramesh]);
+  expect(result.current.joinCode).toBeNull();
 });
 
 test('adds a worker (trimmed) and reloads the list', async () => {

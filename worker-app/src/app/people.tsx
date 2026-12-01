@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text } from 'react-native-paper';
 import { Banner, Button, Header, Heading, Screen, Tap, TextField } from '../components/ui';
+import { OfflineLine } from '../components/records';
 import { AccessGrid } from '../components/AccessGrid';
 import { TOUCH, ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
@@ -38,6 +39,7 @@ export default function PeopleScreen() {
             <Button label="Try again" icon="refresh" variant="secondary" onPress={data.refresh} />
           </View>
         ) : null}
+        {data.offline ? <OfflineLine saved={!!data.people} onPress={() => void data.refresh()} /> : null}
         {canChange ? <Invite onInvite={data.invite} /> : null}
         {data.people ? (
           <>
@@ -68,7 +70,7 @@ export default function PeopleScreen() {
               </View>
             ) : null}
           </>
-        ) : (
+        ) : data.offline ? null : (
           <ActivityIndicator color={colors.primary} />
         )}
       </ScrollView>

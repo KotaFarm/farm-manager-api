@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { HarvestDraft } from '../components/HarvestForm';
 import { ApiError, api } from './api';
 import { newClientId } from './device';
+import { readFailure, useRetryWhileOffline } from './offline';
 import { buildHarvestPayload, periodStart, type Period } from './harvest';
 import { uploadPhotos } from './outbox';
 import { useOwner } from './owner';
@@ -26,6 +27,7 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
   const [recent, setRecent] = useSaved<HarvestView[] | null>(farmId ? `${KEYS.reads}.harvests.${farmId}` : null, null);
   const [crops, setCrops] = useSaved<Crop[] | null>(farmId ? `${KEYS.reads}.crops.${farmId}` : null, null);
   const [error, setError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
 
   const run = useCallback(
     async (action: (t: string) => Promise<void>): Promise<string | null> => {
@@ -40,7 +42,8 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
   );
 
   const refresh = useCallback(async () => {
-    const message = await run(async (t) => {
+    try {
+      const t = await token();
       const [r, list, cropList] = await Promise.all([
         // Totals are a report: only for people who may see reports.
         showTotals ? api.harvestReport(t, farmId, 'crop', periodStart(period)) : null,
@@ -50,9 +53,15 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
       setReport(r);
       setRecent(list);
       setCrops(cropList);
-    });
-    setError(message);
-  }, [run, farmId, period, showTotals, setReport, setRecent, setCrops]);
+      setError(null);
+      setOffline(false);
+    } catch (e) {
+      const failed = readFailure(e);
+      setError(failed.error);
+      setOffline(failed.offline);
+    }
+  }, [token, farmId, period, showTotals, setReport, setRecent, setCrops]);
+  useRetryWhileOffline(offline, refresh);
 
   useEffect(() => {
     void (async () => {
@@ -81,5 +90,5 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
     [run, farmId, refresh],
   );
 
-  return { report, recent, crops, error, refresh, add, remove };
+  return { report, recent, crops, error, offline, refresh, add, remove };
 }

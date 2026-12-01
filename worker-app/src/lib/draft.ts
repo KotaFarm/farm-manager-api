@@ -69,3 +69,30 @@ export function buildPayload(args: {
     ...(args.location ?? {}),
   };
 }
+
+/** The last work a worker saved on this phone, for "Same as yesterday". */
+export interface LastWork {
+  date: string;
+  lines: LineInput[];
+}
+
+/** The lines of last time's work that still fit the farm (a deleted field is dropped; deleted work drops the line). */
+export function usableLines(lines: LineInput[], catalog: { activityTypes: { id: string }[]; zones: { id: string }[] }): LineInput[] {
+  const types = new Set(catalog.activityTypes.map((t) => t.id));
+  const zones = new Set(catalog.zones.map((z) => z.id));
+  return lines
+    .filter((l) => types.has(l.activityTypeId))
+    .map(({ zoneId, ...rest }) => (zoneId && zones.has(zoneId) ? { ...rest, zoneId } : rest));
+}
+
+/** "Same as yesterday · कल जैसा", or the day it was. */
+export function sameAsLabel(date: string, today: string, yesterday: string, dayLabel: (iso: string) => string): string {
+  if (date === today) return 'Same as earlier today · आज पहले जैसा';
+  if (date === yesterday) return 'Same as yesterday · कल जैसा';
+  return `Same as ${dayLabel(date)} · पिछली बार जैसा`;
+}
+
+/** A short summary of the work, e.g. "Weeding · Okra Field, Irrigation". */
+export function workLabel(lines: LineInput[], typeName: (id: string) => string, zoneName: (id?: string) => string | undefined): string {
+  return lines.map((l) => [typeName(l.activityTypeId), zoneName(l.zoneId)].filter(Boolean).join(' · ')).join(', ');
+}

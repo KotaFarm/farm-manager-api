@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { Banner, Button, Header, Heading, Screen, Tap } from '../components/ui';
+import { OfflineLine } from '../components/records';
 import { TOUCH, ownerColors as colors, radius } from '../components/theme';
 import { PERIODS, type Period } from '../lib/harvest';
 import { useOwner } from '../lib/owner';
@@ -36,6 +37,7 @@ export default function ReportsScreen() {
               <Button label="Try again" icon="refresh" variant="secondary" onPress={data.refresh} />
             </>
           ) : null}
+          {data.offline ? <OfflineLine saved={!!data.report} onPress={() => void data.refresh()} /> : null}
           {data.report ? (
             <>
               <Text testID="labour-total" style={styles.total}>
@@ -54,7 +56,7 @@ export default function ReportsScreen() {
               ))}
               {data.report.groups.length === 0 ? <Text style={styles.muted}>No work recorded in this period.</Text> : null}
             </>
-          ) : data.error ? null : (
+          ) : data.error || data.offline ? null : (
             <Text style={styles.muted}>Loading…</Text>
           )}
           <Text style={styles.muted}>Labour hours = people × hours on each line of work.</Text>
