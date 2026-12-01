@@ -1,0 +1,49 @@
+name: Database migrate
+
+# Applies new database migrations (prisma/migrations) to the live database,
+# from a phone if need be: GitHub → Actions → "Database migrate" → Run
+# workflow. Same as `npm run prisma:deploy` on a laptop. Safe to run again:
+# migrations already applied are skipped, and every migration only adds
+# things (CI's migration check refuses drops and renames).
+#
+# Uses the secret PROD_MIGRATION_DATABASE_URL (Supabase session pooler,
+# port 5432), the same one the AppSheet import uses.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Check setup
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "::error::PROD_MIGRATION_DATABASE_URL is not set (repository → Settings → Secrets → Actions)"; exit 1; fi
+
+      - name: Migrations only add things
+        run: node scripts/ci/check-migrations.mjs
+
+      - name: What is waiting
+        run: npx prisma migrate status || true
+
+      - name: Apply
+        run: npx prisma migrate deploy
