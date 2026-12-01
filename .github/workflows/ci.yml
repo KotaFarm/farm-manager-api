@@ -1,9 +1,11 @@
-name: CI
+name: API CI
 
 on:
   push:
     branches: [main]
+    paths-ignore: ['worker-app/**']
   pull_request:
+    paths-ignore: ['worker-app/**']
 
 jobs:
   test:

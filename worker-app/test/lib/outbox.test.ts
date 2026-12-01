@@ -1,0 +1,119 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ApiError, api, uploadPhoto } from '../../src/lib/api';
+import { discard, enqueue, listPending, syncOutbox, type PendingEntry } from '../../src/lib/outbox';
+
+jest.mock('../../src/lib/api', () => ({
+  ...jest.requireActual('../../src/lib/api'),
+  api: { createActivity: jest.fn(), signPhotoUpload: jest.fn() },
+  uploadPhoto: jest.fn(),
+}));
+const mockApi = api as unknown as { createActivity: jest.Mock; signPhotoUpload: jest.Mock };
+const mockUpload = uploadPhoto as jest.Mock;
+
+const entry = (clientId: string, photos: PendingEntry['photos'] = []): PendingEntry => ({
+  payload: { activityDate: '2026-11-29', clientId, lines: [{ activityTypeId: '2', workerCount: 1, hoursEach: 1 }] },
+  photos,
+  queuedAt: '2026-11-29T10:00:00Z',
+});
+
+beforeEach(async () => {
+  await AsyncStorage.clear();
+  // Reset only our mocks (resetAllMocks would also wipe the AsyncStorage mock).
+  [mockApi.createActivity, mockApi.signPhotoUpload, mockUpload].forEach((m) => m.mockReset());
+});
+
+test('queue: add, list, discard', async () => {
+  expect(await listPending()).toEqual([]);
+  await enqueue(entry('a'));
+  await enqueue(entry('b'));
+  expect((await listPending()).map((e) => e.payload.clientId)).toEqual(['a', 'b']);
+  await discard('a');
+  expect((await listPending()).map((e) => e.payload.clientId)).toEqual(['b']);
+});
+
+test('sends everything and empties the queue', async () => {
+  await enqueue(entry('a'));
+  await enqueue(entry('b'));
+  mockApi.createActivity.mockResolvedValue({});
+  expect(await syncOutbox('tok')).toEqual({ sent: 2, remaining: 0, needsLogin: false, error: undefined });
+  expect(mockApi.createActivity).toHaveBeenCalledWith('tok', entry('a').payload);
+  expect(await listPending()).toEqual([]);
+});
+
+test('uploads photos first and sends their URLs; never re-uploads', async () => {
+  await enqueue(entry('a', [{ uri: 'file:///1.jpg', mimeType: 'image/jpeg' }, { uri: 'file:///2.jpg', mimeType: 'image/png', uploadedUrl: 'https://s/2.png' }]));
+  mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+  mockUpload.mockResolvedValue('https://s/1.jpg');
+  mockApi.createActivity.mockResolvedValue({});
+  await syncOutbox('tok');
+  expect(mockApi.signPhotoUpload).toHaveBeenCalledTimes(1);
+  expect(mockApi.signPhotoUpload).toHaveBeenCalledWith('tok', 'image/jpeg');
+  expect(mockApi.createActivity.mock.calls[0][1].photos).toEqual([
+    { url: 'https://s/1.jpg', source: 'SUPABASE' },
+    { url: 'https://s/2.png', source: 'SUPABASE' },
+  ]);
+});
+
+test('if the server has no photo storage, the work is sent without the photo', async () => {
+  await enqueue(entry('a', [{ uri: 'file:///1.jpg', mimeType: 'image/jpeg' }]));
+  mockApi.signPhotoUpload.mockRejectedValue(new ApiError('not set up', 503));
+  mockApi.createActivity.mockResolvedValue({});
+  expect((await syncOutbox('tok')).sent).toBe(1);
+  expect(mockApi.createActivity.mock.calls[0][1].photos).toBeUndefined();
+});
+
+test('offline: stops, keeps everything, remembers the error', async () => {
+  await enqueue(entry('a'));
+  await enqueue(entry('b'));
+  mockApi.createActivity.mockRejectedValue(new ApiError('No internet connection', 0));
+  expect(await syncOutbox('tok')).toEqual({ sent: 0, remaining: 2, needsLogin: false, error: 'No internet connection' });
+  expect(mockApi.createActivity).toHaveBeenCalledTimes(1);
+  const left = await listPending();
+  expect(left[0]).toMatchObject({ lastError: 'No internet connection', stuck: false });
+  expect(left[1].lastError).toBeUndefined();
+});
+
+test('photo upload hiccups keep the entry for later', async () => {
+  await enqueue(entry('a', [{ uri: 'file:///1.jpg', mimeType: 'image/jpeg' }]));
+  mockApi.signPhotoUpload.mockResolvedValue({});
+  mockUpload.mockRejectedValue(new ApiError('No internet connection', 0));
+  expect((await syncOutbox('tok')).remaining).toBe(1);
+  expect(mockApi.createActivity).not.toHaveBeenCalled();
+});
+
+test('expired login: stops and asks for login', async () => {
+  await enqueue(entry('a'));
+  mockApi.createActivity.mockRejectedValue(new ApiError('Login expired', 401));
+  expect(await syncOutbox('tok')).toMatchObject({ needsLogin: true, remaining: 1 });
+});
+
+test('a rejected entry is marked stuck and the rest still go', async () => {
+  await enqueue(entry('bad'));
+  await enqueue(entry('good'));
+  mockApi.createActivity.mockRejectedValueOnce(new ApiError('Unknown zone', 400)).mockResolvedValueOnce({});
+  expect(await syncOutbox('tok')).toMatchObject({ sent: 1, remaining: 1, error: 'Unknown zone' });
+  expect(await listPending()).toEqual([expect.objectContaining({ stuck: true, lastError: 'Unknown zone' })]);
+});
+
+test('unexpected errors count as retryable', async () => {
+  await enqueue(entry('a'));
+  mockApi.createActivity.mockRejectedValue('boom');
+  expect(await syncOutbox('tok')).toMatchObject({ remaining: 1, error: 'boom' });
+});
+
+test('entries saved while sending are kept; concurrent syncs share one run', async () => {
+  await enqueue(entry('a'));
+  let release!: () => void;
+  mockApi.createActivity.mockImplementation(() => new Promise<void>((r) => (release = r)));
+  const first = syncOutbox('tok');
+  const second = syncOutbox('tok');
+  expect(second).toBe(first);
+  await new Promise((r) => setTimeout(r, 0));
+  await enqueue(entry('new'));
+  release();
+  expect(await first).toMatchObject({ sent: 1, remaining: 1 });
+  expect((await listPending()).map((e) => e.payload.clientId)).toEqual(['new']);
+  // after finishing, a new sync starts a new run
+  mockApi.createActivity.mockResolvedValue({});
+  expect(syncOutbox('tok')).not.toBe(first);
+});

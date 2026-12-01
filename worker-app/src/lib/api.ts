@@ -1,0 +1,101 @@
+import { API_URL } from './config';
+import type {
+  ActivityType,
+  ActivityView,
+  CreateActivityPayload,
+  Device,
+  Session,
+  SignedUpload,
+  Zone,
+} from './types';
+
+/** An API failure. status 0 means the phone couldn't reach the server. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+
+  /** Worth trying again later (offline, or a server-side hiccup). */
+  get retryable(): boolean {
+    return this.status === 0 || this.status >= 500;
+  }
+}
+
+/** Pull a readable message out of the API's error body. */
+export function errorMessage(body: unknown): string | undefined {
+  const b = body as { error?: { message?: unknown } | string; message?: unknown } | null;
+  const raw = typeof b?.error === 'object' ? b.error.message : (b?.error ?? b?.message);
+  if (Array.isArray(raw)) return raw.join(', ');
+  return typeof raw === 'string' ? raw : undefined;
+}
+
+async function request<T>(
+  path: string,
+  options: { method?: string; body?: unknown; token?: string },
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (options.token) headers.Authorization = `Bearer ${options.token}`;
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/v1${path}`, {
+      method: options.method ?? 'GET',
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  } catch {
+    throw new ApiError('No internet connection', 0);
+  }
+
+  const text = await res.text();
+  let body: unknown = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = null;
+  }
+  if (!res.ok) {
+    throw new ApiError(errorMessage(body) ?? `Something went wrong (${res.status})`, res.status);
+  }
+  return body as T;
+}
+
+export const api = {
+  /** Farm join code → the farm and the workers to pick from. */
+  deviceSetup: (joinCode: string) =>
+    request<Omit<Device, 'joinCode'>>('/worker-auth/device', { method: 'POST', body: { joinCode } }),
+
+  login: (joinCode: string, workerId: string, pin: string) =>
+    request<Session>('/worker-auth/login', { method: 'POST', body: { joinCode, workerId, pin } }),
+
+  zones: (token: string) => request<Zone[]>('/zones', { token }),
+
+  activityTypes: (token: string) => request<ActivityType[]>('/activity-types', { token }),
+
+  recentActivities: (token: string, limit = 20) =>
+    request<ActivityView[]>(`/activities?limit=${limit}`, { token }),
+
+  createActivity: (token: string, payload: CreateActivityPayload) =>
+    request<ActivityView>('/activities', { method: 'POST', body: payload, token }),
+
+  signPhotoUpload: (token: string, contentType: string) =>
+    request<SignedUpload>('/uploads/photo', { method: 'POST', body: { contentType }, token }),
+};
+
+/** Send a local photo (file:// or blob: URI) to a signed storage URL. */
+export async function uploadPhoto(signed: SignedUpload, localUri: string): Promise<string> {
+  try {
+    const file = await (await fetch(localUri)).blob();
+    const res = await fetch(signed.uploadUrl, { method: signed.method, headers: signed.headers, body: file });
+    if (!res.ok) throw new ApiError('Photo upload failed', res.status);
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    throw new ApiError('No internet connection', 0);
+  }
+  return signed.publicUrl;
+}

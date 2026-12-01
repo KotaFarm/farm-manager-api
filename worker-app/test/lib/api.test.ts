@@ -1,0 +1,106 @@
+import { ApiError, api, errorMessage, uploadPhoto } from '../../src/lib/api';
+
+function reply(status: number, body?: unknown, raw?: string) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => raw ?? (body === undefined ? '' : JSON.stringify(body)),
+  };
+}
+
+let fetchMock: jest.Mock;
+beforeEach(() => {
+  fetchMock = jest.fn();
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+});
+
+describe('api client', () => {
+  test('sends JSON with the token and returns the body', async () => {
+    fetchMock.mockResolvedValue(reply(201, { id: '1' }));
+    const payload = { activityDate: '2026-11-29', clientId: 'c', lines: [] };
+    expect(await api.createActivity('tok', payload)).toEqual({ id: '1' });
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/v1/activities', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok' },
+      body: JSON.stringify(payload),
+    });
+  });
+
+  test('GETs have no body and no content type', async () => {
+    fetchMock.mockResolvedValue(reply(200, []));
+    await api.zones('tok');
+    await api.activityTypes('tok');
+    await api.recentActivities('tok');
+    await api.recentActivities('tok', 5);
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+      'http://localhost:3000/v1/zones',
+      'http://localhost:3000/v1/activity-types',
+      'http://localhost:3000/v1/activities?limit=20',
+      'http://localhost:3000/v1/activities?limit=5',
+    ]);
+    expect(fetchMock.mock.calls[0][1]).toEqual({ method: 'GET', headers: { Authorization: 'Bearer tok' }, body: undefined });
+  });
+
+  test('worker login endpoints need no token', async () => {
+    fetchMock.mockResolvedValue(reply(200, {}));
+    await api.deviceSetup('ABCD');
+    await api.login('ABCD', 'w1', '1234');
+    await api.signPhotoUpload('tok', 'image/jpeg');
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ 'Content-Type': 'application/json' });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ joinCode: 'ABCD', workerId: 'w1', pin: '1234' });
+    expect(fetchMock.mock.calls[2][0]).toBe('http://localhost:3000/v1/uploads/photo');
+  });
+
+  test('turns API errors into readable ApiErrors', async () => {
+    fetchMock.mockResolvedValueOnce(reply(401, { statusCode: 401, error: { message: 'Wrong PIN — 4 tries left' } }));
+    await expect(api.login('A', 'w', '0000')).rejects.toMatchObject({ message: 'Wrong PIN — 4 tries left', status: 401 });
+    fetchMock.mockResolvedValueOnce(reply(500, undefined, '<html>oops</html>'));
+    await expect(api.zones('t')).rejects.toMatchObject({ message: 'Something went wrong (500)', status: 500 });
+    fetchMock.mockResolvedValueOnce(reply(204));
+    expect(await api.zones('t')).toBeNull();
+  });
+
+  test('no connection → status 0, retryable', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Network request failed'));
+    const err = await api.zones('t').catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(0);
+    expect(err.retryable).toBe(true);
+    expect(new ApiError('x', 503).retryable).toBe(true);
+    expect(new ApiError('x', 400).retryable).toBe(false);
+  });
+
+  test('errorMessage understands every error shape the API sends', () => {
+    expect(errorMessage({ error: { message: ['a', 'b'] } })).toBe('a, b');
+    expect(errorMessage({ error: 'Internal server error' })).toBe('Internal server error');
+    expect(errorMessage({ message: 'm' })).toBe('m');
+    expect(errorMessage({ error: { message: 42 } })).toBeUndefined();
+    expect(errorMessage(null)).toBeUndefined();
+  });
+});
+
+describe('uploadPhoto', () => {
+  const signed = {
+    uploadUrl: 'https://s/upload?token=t', method: 'PUT' as const,
+    headers: { 'Content-Type': 'image/jpeg' }, publicUrl: 'https://s/public/p.jpg',
+  };
+
+  test('reads the local file and PUTs it to the signed URL', async () => {
+    const blob = { size: 3 };
+    fetchMock
+      .mockResolvedValueOnce({ blob: async () => blob })
+      .mockResolvedValueOnce({ ok: true });
+    expect(await uploadPhoto(signed, 'file:///p.jpg')).toBe('https://s/public/p.jpg');
+    expect(fetchMock).toHaveBeenLastCalledWith('https://s/upload?token=t', { method: 'PUT', headers: signed.headers, body: blob });
+  });
+
+  test('storage refusing the file is an ApiError with its status', async () => {
+    fetchMock.mockResolvedValueOnce({ blob: async () => ({}) }).mockResolvedValueOnce({ ok: false, status: 413 });
+    await expect(uploadPhoto(signed, 'file:///p.jpg')).rejects.toMatchObject({ status: 413 });
+  });
+
+  test('network trouble is status 0', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    await expect(uploadPhoto(signed, 'file:///p.jpg')).rejects.toMatchObject({ status: 0 });
+  });
+});

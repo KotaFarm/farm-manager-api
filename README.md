@@ -43,6 +43,12 @@ Dependencies point downward only: controllers hold no logic, repositories hold n
 rules, the database holds no logic at all. Adding a feature = adding a module
 under `src/modules/` with the same three layers.
 
+## Worker app
+
+The phone app farm workers use (Android, iPhone and web, built with Expo)
+lives in [`worker-app/`](worker-app/README.md). It has its own package.json,
+tests and CI workflow, and only talks to this API over HTTP.
+
 ## Endpoints
 
 All paths are under `/v1`. Swagger docs at `/docs` when running.
