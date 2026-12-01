@@ -181,30 +181,33 @@ test('Tile and TextLink work with just a label', async () => {
   expect(onLink).toHaveBeenCalled();
 });
 
-test('Header shows the farm brand and a Home button for the right side of the app', async () => {
+test('Header: the logo at the top left is Home on every screen, next to the back arrow', async () => {
   const { router } = jest.requireMock('expo-router') as {
     router: { replace: jest.Mock };
   };
   router.replace.mockClear();
   const user = userEvent.setup();
-  const r = await render(<Header title="Add Work" />);
+  const onBack = jest.fn();
+  const r = await render(<Header title="Add Work" onBack={onBack} />);
   expect(screen.getByTestId('brand')).toHaveTextContent('Kovana Natural Farm');
   await user.press(screen.getByRole('button', { name: 'Home' }));
   expect(router.replace).toHaveBeenLastCalledWith('/');
+  await user.press(screen.getByRole('button', { name: 'Back' }));
+  expect(onBack).toHaveBeenCalledTimes(1);
 
-  // Owner screens: one slim row, no brand strip and no Home button (the bottom tabs do that).
-  const onBack = jest.fn();
+  // Owner screens: one slim row; the logo goes to the owner's Today screen.
   await r.rerender(
     <Screen mode="owner">
       <Header title="Reports" subtitle="This month" badge="Owner" onBack={onBack} right={<Text>R</Text>} />
     </Screen>,
   );
   expect(screen.queryByTestId('brand')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Home' })).toBeNull();
   expect(screen.getByText('This month')).toBeOnTheScreen();
   expect(screen.getByText('R')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Back' }));
-  expect(onBack).toHaveBeenCalled();
+  expect(onBack).toHaveBeenCalledTimes(2);
+  await user.press(screen.getByRole('button', { name: 'Home' }));
+  expect(router.replace).toHaveBeenLastCalledWith('/owner');
   await r.rerender(
     <Screen mode="owner">
       <Header title="Today" />
@@ -212,10 +215,8 @@ test('Header shows the farm brand and a Home button for the right side of the ap
     </Screen>,
   );
   expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Home' })).toBeOnTheScreen();
   expect(screen.queryByText(/हिंदी/)).toBeNull(); // owner screens are English only
-
-  await r.rerender(<Header title="Home" home={false} />);
-  expect(screen.queryByRole('button', { name: 'Home' })).not.toBeOnTheScreen();
 });
 
 test('CheckBox: English · Hindi for workers, English only for owners; TextField labels', async () => {

@@ -141,7 +141,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `node ../scripts/perf/measure.mjs` (or the "Performance" GitHub workflow)
   measures open time on weak 3G.
 - **Mobile web:** `Screen` caps the app at `MAX_WIDTH` (640px) and centres it
-  on wide screens; `Header` pads for the notch. `public/index.html` is the web
+  on wide screens; `Header` pads for the notch. The logo at the top left of every `Header` is
+  the Home button (owner → `/owner`, worker → `/`, which routes on); a back
+  arrow sits before it on screens below a tab or home. `public/index.html` is the web
   page template (viewport-fit=cover, 100dvh). Text inputs use font size 16+
   so phone browsers don't zoom in.
 

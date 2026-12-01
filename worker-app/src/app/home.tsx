@@ -97,7 +97,7 @@ export default function HomeScreen() {
   return (
     <Screen>
       <Header
-        home={false}
+       
         title={`Namaste, ${session.worker.name}`}
         farm={session.farm.name}
         right={

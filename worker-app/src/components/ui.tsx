@@ -37,11 +37,11 @@ export function ModeScope({ mode, children }: { mode: Mode; children: ReactNode 
 }
 
 /**
- * Header bar (green for workers, indigo for owners). The top strip carries
- * the logo, the farm's name and a Home button; below it come an optional
- * back button, a mode label such as "Owner mode", the title and subtitle.
- * Home goes to the owner home in owner mode, else to the start screen,
- * which sends a worker to their home. Pass home={false} on a home screen.
+ * Header bar (green for workers, indigo for owners). Like most apps, the
+ * logo at the top left is a Home button on every screen: it goes to the
+ * owner's Today screen in owner mode, else to the start screen, which sends
+ * a worker to their home (or to log in). An optional back arrow comes
+ * first, then the logo, the title and subtitle, a mode label and `right`.
  * It runs up behind the phone's status bar / notch.
  */
 export function Header(props: {
@@ -50,7 +50,6 @@ export function Header(props: {
   badge?: string;
   onBack?: () => void;
   right?: ReactNode;
-  home?: boolean;
   /** The signed-in farm's name; Kovana Natural Farm until one is known. */
   farm?: string;
 }) {
@@ -58,15 +57,21 @@ export function Header(props: {
   const mode = useMode();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const goHome = () => router.replace(mode === 'owner' ? '/owner' : '/');
+  const back = props.onBack ? (
+    <IconButton accessibilityLabel="Back" icon="chevron-left" size={28} iconColor={p.onPrimary} onPress={props.onBack} style={styles.back} />
+  ) : null;
   if (mode === 'owner') {
-    // Owner screens: one slim row. The bottom tabs replace the Home button.
+    // Owner screens: one slim row: back, logo (Home), title, badge.
     return (
       <Surface elevation={2} style={[styles.headerSlim, { backgroundColor: p.primary, paddingTop: 6 + insets.top }]}>
-        {props.onBack ? (
-          <IconButton accessibilityLabel="Back" icon="chevron-left" size={28} iconColor={p.onPrimary} onPress={props.onBack} style={styles.back} />
-        ) : (
-          <Image source={LOGO} style={styles.logoSlim} accessibilityIgnoresInvertColors />
-        )}
+        {back}
+        <TouchableRipple accessibilityRole="button" accessibilityLabel="Home" testID="home" onPress={goHome} borderless rippleColor={p.primaryTint} style={styles.homeSlim}>
+          <>
+            <Icon source="home" size={22} color={p.onPrimary} />
+            <Image source={LOGO} style={styles.logoSlim} accessibilityIgnoresInvertColors />
+          </>
+        </TouchableRipple>
         <View style={styles.headerText}>
           <Text variant="titleLarge" style={[styles.title, { color: p.onPrimary }]} numberOfLines={1}>
             {props.title}
@@ -88,17 +93,19 @@ export function Header(props: {
   }
   return (
     <Surface elevation={2} style={[styles.header, { backgroundColor: p.primary, paddingTop: 8 + insets.top }]}>
-      <View style={styles.brand}>
-        <Image source={LOGO} style={styles.logo} accessibilityIgnoresInvertColors />
-        <Text testID="brand" variant="labelLarge" style={[styles.brandText, { color: p.onPrimary }]} numberOfLines={1}>
-          {props.farm ?? FARM_NAME}
-        </Text>
-        {props.home === false ? null : <HeaderButton label="Home" icon="home" onPress={() => router.replace('/')} />}
+      <View style={styles.brandRow}>
+        <TouchableRipple accessibilityRole="button" accessibilityLabel="Home" testID="home" onPress={goHome} borderless rippleColor={p.primaryTint} style={styles.brand}>
+          <>
+            <Icon source="home" size={22} color={p.onPrimary} />
+            <Image source={LOGO} style={styles.logo} accessibilityIgnoresInvertColors />
+            <Text testID="brand" variant="labelLarge" style={[styles.brandText, { color: p.onPrimary }]} numberOfLines={1}>
+              {props.farm ?? FARM_NAME}
+            </Text>
+          </>
+        </TouchableRipple>
       </View>
       <View style={styles.headerRow}>
-        {props.onBack ? (
-          <IconButton accessibilityLabel="Back" icon="chevron-left" size={28} iconColor={p.onPrimary} onPress={props.onBack} style={styles.back} />
-        ) : null}
+        {back}
         <View style={styles.headerText}>
           {props.badge ? (
             <Text testID="mode-badge" style={[styles.badge, { backgroundColor: p.badgeBg, color: p.badgeText }]}>
@@ -117,27 +124,6 @@ export function Header(props: {
         {props.right}
       </View>
     </Surface>
-  );
-}
-
-/** A small pill button for the header bar (Home, Sign out). */
-export function HeaderButton(props: { label: string; onPress: () => void; icon?: IconName }) {
-  const p = usePalette();
-  return (
-    <PaperButton
-      mode="contained"
-      compact
-      accessibilityLabel={props.label}
-      icon={props.icon}
-      buttonColor={p.primaryDark}
-      textColor={p.onPrimary}
-      onPress={props.onPress}
-      style={styles.headerButton}
-      contentStyle={styles.headerButtonContent}
-      labelStyle={styles.headerButtonLabel}
-    >
-      {props.label}
-    </PaperButton>
   );
 }
 
@@ -395,20 +381,14 @@ const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   screenWide: { borderLeftWidth: 1, borderRightWidth: 1 },
   headerSlim: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 8, paddingRight: 12, paddingBottom: 8 },
-  logoSlim: { width: 30, height: 30, marginHorizontal: 8 },
+  homeSlim: { flexDirection: 'row', gap: 6, minWidth: TOUCH, minHeight: TOUCH, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
+  logoSlim: { width: 26, height: 26 },
   badgeSlim: { alignSelf: 'center', marginBottom: 0 },
   header: { paddingHorizontal: 12, paddingBottom: 12, gap: 6 },
-  brand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 4,
-  },
+  brandRow: { flexDirection: 'row' },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: TOUCH, paddingHorizontal: 8, marginLeft: -4, borderRadius: radius.pill, maxWidth: '100%' },
   logo: { width: 26, height: 26 },
-  brandText: { flex: 1, fontWeight: '800', letterSpacing: 0.4, opacity: 0.95 },
-  headerButton: { borderRadius: radius.pill },
-  headerButtonContent: { minHeight: TOUCH - 6, paddingHorizontal: 4 },
-  headerButtonLabel: { fontSize: 14, fontWeight: '700', marginVertical: 0 },
+  brandText: { flexShrink: 1, fontWeight: '800', letterSpacing: 0.4, opacity: 0.95 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   back: { width: TOUCH, height: TOUCH, margin: 0 },
   headerText: { flex: 1, paddingHorizontal: 4, gap: 2 },
