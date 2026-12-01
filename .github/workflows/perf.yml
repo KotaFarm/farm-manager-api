@@ -1,0 +1,27 @@
+name: Performance
+
+# Measures how fast the live app opens on weak 3G, whether it opens with no
+# signal, how assets are cached, and API timings. Results go to the run summary.
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: App URL
+        default: https://kovana-farm-app.vercel.app
+      api_url:
+        description: API URL
+        default: https://kovana-farm-api.vercel.app
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i --no-save --no-package-lock --prefix scripts/perf puppeteer@24
+      - run: node scripts/perf/measure.mjs "$APP_URL" "$API_URL"
+        env:
+          APP_URL: ${{ inputs.app_url }}
+          API_URL: ${{ inputs.api_url }}
