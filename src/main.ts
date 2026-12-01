@@ -4,6 +4,7 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { etagHook } from './common/http/etag';
 
 // BigInt ids (login_events, harvests) aren't valid JSON by default.
 // Serialize them as strings so responses don't crash.
@@ -17,6 +18,8 @@ async function bootstrap() {
     new FastifyAdapter(),
   );
 
+  // Unchanged GET answers cost a tiny 304 instead of the whole body.
+  app.getHttpAdapter().getInstance().addHook('onSend', etagHook);
   app.setGlobalPrefix('v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new AllExceptionsFilter());

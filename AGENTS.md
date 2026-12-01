@@ -68,6 +68,13 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   `Promise.all` (see `WorkersService.login`, `ActivitiesService.create`);
   never loop over rows issuing a query each. Fetch what a screen needs in
   one request.
+- **Browsers cache what they can.** Preflights are remembered for a day
+  (`maxAge` in `main.ts`); every GET answer carries an ETag and
+  `private, no-cache` (`src/common/http/etag.ts`), so an unchanged answer is
+  a body-less 304. Responses are compressed by Vercel. The worker app's
+  hashed files are `immutable` and a service worker opens it offline
+  (`worker-app/AGENTS.md`). Measure with the "Performance" workflow
+  (`scripts/perf/measure.mjs`: weak 3G open times, offline open, headers).
 - **Phones never wait on the network to save.** Writes go to the outbox
   first; reads show the saved copy first (`useCatalog`). Location uses the
   phone's recent fix and gives up quickly (`device.ts`).

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../../src/prisma/prisma.service';
+import { etagHook } from '../../../src/common/http/etag';
 
 // Stand-ins so importing main.ts boots nothing real.
 const nest = vi.hoisted(() => {
@@ -8,6 +9,10 @@ const nest = vi.hoisted(() => {
     useGlobalPipes: vi.fn(),
     useGlobalFilters: vi.fn(),
     enableCors: vi.fn(),
+    addHook: vi.fn(),
+    getHttpAdapter() {
+      return { getInstance: () => ({ addHook: app.addHook }) };
+    },
     listen: vi.fn(async () => undefined),
   };
   return { app, create: vi.fn(async () => app), setup: vi.fn(), createDocument: vi.fn(() => ({})) };
@@ -23,7 +28,7 @@ vi.mock('@nestjs/swagger', async (orig) => ({
 
 async function boot() {
   vi.resetModules();
-  Object.values(nest.app).forEach((fn) => fn.mockClear());
+  Object.values(nest.app).forEach((fn) => (fn as { mockClear?: () => void }).mockClear?.());
   await import('../../../src/main');
   await vi.waitFor(() => expect(nest.app.listen).toHaveBeenCalled());
 }
@@ -41,6 +46,8 @@ describe('main.ts bootstrap', () => {
       maxAge: 86400, // browsers skip the preflight round trip for a day
     }));
     expect(nest.setup).toHaveBeenCalledWith('docs', nest.app, {});
+    // main.ts is re-imported after resetModules, so compare the hook by name.
+    expect(nest.app.addHook).toHaveBeenCalledWith('onSend', expect.objectContaining({ name: etagHook.name }));
     expect(nest.app.listen).toHaveBeenCalledWith(4321, '0.0.0.0');
   });
 
