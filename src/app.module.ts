@@ -11,6 +11,7 @@ import { CatalogModule } from './modules/catalog/catalog.module';
 import { ActivitiesModule } from './modules/activities/activities.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 import { SalesModule } from './modules/sales/sales.module';
+import { PlantingsModule } from './modules/plantings/plantings.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { SalesModule } from './modules/sales/sales.module';
     ActivitiesModule,
     UploadsModule,
     SalesModule,
+    PlantingsModule,
     HealthModule,
   ],
 })

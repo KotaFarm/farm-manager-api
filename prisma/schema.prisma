@@ -34,6 +34,10 @@ model Farm {
   workerJoinCode WorkerJoinCode?
   customers      Customer[]
   sales          Sale[]
+  plantings      Planting[]
+  trees          Tree[]
+  treeChecks     TreeCheck[]
+  photos         Photo[]
 
   @@map("farms")
 }
@@ -53,6 +57,8 @@ model Profile {
   harvestsEntered   Harvest[]
   activitiesEntered Activity[]
   salesEntered      Sale[]
+  plantingsEntered  Planting[]
+  treeChecksEntered TreeCheck[]
 
   @@map("profiles")
 }
@@ -110,11 +116,13 @@ model Crop {
   active     Boolean      @default(true)
   createdAt  DateTime     @default(now()) @map("created_at")
 
-  farm     Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  aliases  CropAlias[]
-  harvests Harvest[]
-  zones    Zone[]
-  sales    Sale[]
+  farm      Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  aliases   CropAlias[]
+  harvests  Harvest[]
+  zones     Zone[]
+  sales     Sale[]
+  plantings Planting[]
+  trees     Tree[]
 
   @@unique([farmId, name])
   @@map("crops")
@@ -196,9 +204,11 @@ model Zone {
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
 
-  farm  Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  crop  Crop?          @relation(fields: [cropId], references: [id], onDelete: SetNull)
-  lines ActivityLine[]
+  farm      Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  crop      Crop?          @relation(fields: [cropId], references: [id], onDelete: SetNull)
+  lines     ActivityLine[]
+  plantings Planting[]
+  trees     Tree[]
 
   @@unique([farmId, name])
   @@map("zones")
@@ -236,8 +246,10 @@ model Worker {
   lastLoginAt       DateTime? @map("last_login_at")
   createdAt         DateTime  @default(now()) @map("created_at")
 
-  farm       Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farm       Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
   activities Activity[]
+  plantings  Planting[]
+  treeChecks TreeCheck[]
   harvests   Harvest[]
 
   @@unique([farmId, name])
@@ -373,6 +385,116 @@ model Sale {
   @@map("sales")
 }
 
+// ── Plantings and trees ───────────────────────────────────
+// A sowing or transplanting: what, where, when, how many.
+model Planting {
+  id        BigInt          @id @default(autoincrement())
+  farmId    String          @map("farm_id") @db.Uuid
+  cropId    BigInt          @map("crop_id")
+  zoneId    BigInt?         @map("zone_id")
+  sowDate   DateTime        @map("sow_date") @db.Date
+  method    PlantingMethod?
+  status    PlantingStatus?
+  seedKg    Decimal?        @map("seed_kg") @db.Decimal(10, 3)
+  saplings  Int?
+  notes     String?
+  // Set by the phone so a retried offline upload is saved only once.
+  // Imported rows use "appsheet:planting:<AppSheet ID>".
+  clientId  String?         @map("client_id")
+  workerId  String?         @map("worker_id") @db.Uuid
+  createdBy String?         @map("created_by") @db.Uuid
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt @map("updated_at")
+
+  farm      Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  crop      Crop     @relation(fields: [cropId], references: [id])
+  zone      Zone?    @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  worker    Worker?  @relation(fields: [workerId], references: [id], onDelete: SetNull)
+  enteredBy Profile? @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+  photos    Photo[]
+
+  @@unique([farmId, clientId])
+  @@index([farmId, sowDate(sort: Desc)])
+  @@index([cropId])
+  @@index([zoneId])
+  @@index([workerId])
+  @@map("plantings")
+}
+
+// A tagged tree (forest planting), e.g. S-001. The species is a crop.
+model Tree {
+  id         BigInt      @id @default(autoincrement())
+  farmId     String      @map("farm_id") @db.Uuid
+  tag        String
+  cropId     BigInt      @map("crop_id")
+  zoneId     BigInt?     @map("zone_id")
+  taggedDate DateTime?   @map("tagged_date") @db.Date
+  health     TreeHealth?
+  notes      String?
+  // Imported rows use "appsheet:tree:<AppSheet ID>".
+  clientId   String?     @map("client_id")
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  farm   Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  crop   Crop        @relation(fields: [cropId], references: [id])
+  zone   Zone?       @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  checks TreeCheck[]
+
+  @@unique([farmId, tag])
+  @@unique([farmId, clientId])
+  @@index([cropId])
+  @@index([zoneId])
+  @@map("trees")
+}
+
+// One look at a tree: date, notes, photos (full, trunk, leaves…).
+model TreeCheck {
+  id        BigInt   @id @default(autoincrement())
+  farmId    String   @map("farm_id") @db.Uuid
+  treeId    BigInt   @map("tree_id")
+  checkDate DateTime @map("check_date") @db.Date
+  notes     String?
+  // Set by the phone so a retried offline upload is saved only once.
+  // Imported rows use "appsheet:tree-check:<AppSheet ID>".
+  clientId  String?  @map("client_id")
+  workerId  String?  @map("worker_id") @db.Uuid
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  farm      Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  tree      Tree     @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  worker    Worker?  @relation(fields: [workerId], references: [id], onDelete: SetNull)
+  enteredBy Profile? @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+  photos    Photo[]
+
+  @@unique([farmId, clientId])
+  @@index([treeId, checkDate(sort: Desc)])
+  @@index([workerId])
+  @@map("tree_checks")
+}
+
+// Photos for plantings and tree checks: one table, one parent per row.
+// (Harvest and work-log photos still live in their own tables.)
+model Photo {
+  id          BigInt      @id @default(autoincrement())
+  farmId      String      @map("farm_id") @db.Uuid
+  url         String
+  source      PhotoSource @default(SUPABASE)
+  caption     String?
+  sortOrder   Int         @default(0) @map("sort_order")
+  plantingId  BigInt?     @map("planting_id")
+  treeCheckId BigInt?     @map("tree_check_id")
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  farm      Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  planting  Planting?  @relation(fields: [plantingId], references: [id], onDelete: Cascade)
+  treeCheck TreeCheck? @relation(fields: [treeCheckId], references: [id], onDelete: Cascade)
+
+  @@index([plantingId])
+  @@index([treeCheckId])
+  @@map("photos")
+}
+
 // ── Enums (stable, controlled vocabularies) ───────────────
 enum CropCategory {
   VEGETABLE
@@ -388,6 +510,24 @@ enum HarvestQuality {
   HIGH
   MEDIUM
   LOW
+}
+
+enum PlantingMethod {
+  TRANSPLANT
+  NURSERY
+  OWN_SEED
+  PURCHASED_SEED
+}
+
+enum PlantingStatus {
+  GROWING
+  FINISHED
+}
+
+enum TreeHealth {
+  HEALTHY
+  UNHEALTHY
+  DEAD
 }
 
 enum PhotoSource {

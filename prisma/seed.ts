@@ -54,6 +54,12 @@ const CROPS: {
   { name: 'Pomegranate', localName: 'अनार', category: 'FRUIT', baselineKg: 0, aliases: ['Anar'] },
   { name: 'Tulsi', localName: 'तुलसी', category: 'HERB', baselineKg: 0, aliases: ['Holy Basil'] },
   { name: 'Napier Grass', localName: 'नेपियर घास', category: 'OTHER', baselineKg: 0, aliases: ['Elephant Grass'] },
+  // Forest trees (tagged in the Trees list).
+  { name: 'Neem', localName: 'नीम', category: 'OTHER', baselineKg: 0, aliases: [] },
+  { name: 'Sheesham', localName: 'शीशम', category: 'OTHER', baselineKg: 0, aliases: ['Indian Rosewood'] },
+  { name: 'Karanj', localName: 'करंज', category: 'OTHER', baselineKg: 0, aliases: ['Pongamia'] },
+  { name: 'Amla', localName: 'आंवला', category: 'FRUIT', baselineKg: 0, aliases: ['Amla Tree', 'Indian Gooseberry'] },
+  { name: 'Bamboo', localName: 'बांस', category: 'OTHER', baselineKg: 0, aliases: ['Bamboo Plant'] },
 ];
 
 // Work-log pick-lists. Owners can rename / hide / add more in the app later;

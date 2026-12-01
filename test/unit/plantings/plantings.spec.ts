@@ -1,0 +1,369 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { PhotoSource } from '@prisma/client';
+import { PlantingsService, toCheckView, toPlantingView, toTreeView } from '../../../src/modules/plantings/plantings.service';
+import {
+  PlantingsRepository,
+  type PlantingRecord,
+  type TreeCheckRecord,
+  type TreeRecord,
+} from '../../../src/modules/plantings/plantings.repository';
+import { PlantingsController, TreesController } from '../../../src/modules/plantings/plantings.controller';
+import {
+  CreatePlantingDto,
+  CreateTreeCheckDto,
+  CreateTreeDto,
+  PlantingQueryDto,
+  TreeQueryDto,
+  UpdatePlantingDto,
+  UpdateTreeDto,
+} from '../../../src/modules/plantings/dto/planting.dto';
+import type { FarmContext } from '../../../src/common/auth/principal';
+import type { PrismaService } from '../../../src/prisma/prisma.service';
+import { mockPrisma } from '../../helpers/mocks';
+import { check } from '../../helpers/validate';
+
+const ownerCtx: FarmContext = { farmId: 'f1', role: 'admin', principal: { kind: 'member', userId: 'u1', email: 'o@x.y' } };
+const workerCtx: FarmContext = { farmId: 'f1', role: 'worker', principal: { kind: 'worker', workerId: 'w1', name: 'Ramesh' } };
+
+const brinjal = { id: 2n, name: 'Brinjal', localName: 'बैंगन' };
+const beds = { id: 10n, name: 'Vegetable Beds' };
+const photo = { url: 'https://p/1.jpg', caption: null };
+
+function planting(over: Partial<PlantingRecord> = {}): PlantingRecord {
+  return {
+    id: 1n, farmId: 'f1', cropId: 2n, zoneId: 10n, sowDate: new Date('2026-08-28T00:00:00Z'),
+    method: 'TRANSPLANT', status: 'GROWING', seedKg: '0.02' as never, saplings: 35, notes: 'Brinjal planting',
+    clientId: 'client-123', workerId: 'w1', createdBy: null, createdAt: new Date('2026-08-28T10:00:00Z'),
+    updatedAt: new Date('2026-08-28T10:00:00Z'), crop: brinjal, zone: beds, worker: { id: 'w1', name: 'Ramesh' },
+    enteredBy: null, photos: [photo], ...over,
+  } as PlantingRecord;
+}
+
+function tree(over: Partial<TreeRecord> = {}): TreeRecord {
+  return {
+    id: 7n, farmId: 'f1', tag: 'S-001', cropId: 30n, zoneId: 11n, taggedDate: new Date('2026-09-06T00:00:00Z'),
+    health: 'HEALTHY', notes: null, clientId: null, createdAt: new Date(),
+    crop: { id: 30n, name: 'Sheesham', localName: null }, zone: { id: 11n, name: 'Native Forest' },
+    checks: [{ checkDate: new Date('2026-10-30T00:00:00Z') }], ...over,
+  } as TreeRecord;
+}
+
+function treeCheck(over: Partial<TreeCheckRecord> = {}): TreeCheckRecord {
+  return {
+    id: 3n, farmId: 'f1', treeId: 7n, checkDate: new Date('2026-09-06T00:00:00Z'), notes: 'New leaves',
+    clientId: 'check-123', workerId: null, createdBy: 'u1', createdAt: new Date(), worker: null,
+    enteredBy: { id: 'u1', fullName: null, email: 'o@x.y' }, photos: [photo], ...over,
+  } as TreeCheckRecord;
+}
+
+function makeService() {
+  const repo = {
+    findCrop: vi.fn(async (): Promise<{ id: bigint } | null> => ({ id: 2n })),
+    findZone: vi.fn(async (): Promise<{ id: bigint } | null> => ({ id: 10n })),
+    createPlanting: vi.fn(async () => planting()),
+    findPlantingByClientId: vi.fn(async (): Promise<PlantingRecord | null> => null),
+    findPlanting: vi.fn(async (): Promise<{ id: bigint } | null> => ({ id: 1n })),
+    updatePlanting: vi.fn(async () => planting()),
+    deletePlanting: vi.fn(async () => ({})),
+    listPlantings: vi.fn(async () => [planting()]),
+    listTrees: vi.fn(async () => [tree()]),
+    findTree: vi.fn(async (): Promise<{ id: bigint } | null> => ({ id: 7n })),
+    findTreeByTag: vi.fn(async (): Promise<{ id: bigint } | null> => null),
+    createTree: vi.fn(async () => tree()),
+    updateTree: vi.fn(async () => tree()),
+    listChecks: vi.fn(async () => [treeCheck()]),
+    findCheckByClientId: vi.fn(async (): Promise<TreeCheckRecord | null> => null),
+    createCheck: vi.fn(async () => treeCheck()),
+  };
+  return { repo, svc: new PlantingsService(repo as unknown as PlantingsRepository) };
+}
+
+const newPlanting = { sowDate: '2026-08-28', cropId: '2', zoneId: '10', method: 'TRANSPLANT' as const, saplings: 35 };
+
+describe('plantings', () => {
+  it('a worker records a planting, credited to them', async () => {
+    const { svc, repo } = makeService();
+    const v = await svc.createPlanting(workerCtx, { ...newPlanting, seedKg: 0.02, notes: ' ok ', clientId: 'client-123', photos: [{ url: 'https://p/1.jpg' }] });
+    expect(repo.createPlanting).toHaveBeenCalledWith({
+      farmId: 'f1', cropId: 2n, zoneId: 10n, sowDate: new Date('2026-08-28'), method: 'TRANSPLANT', seedKg: 0.02,
+      saplings: 35, notes: 'ok', clientId: 'client-123', workerId: 'w1', createdBy: undefined, photos: [{ url: 'https://p/1.jpg' }],
+    });
+    expect(v).toMatchObject({ seedKg: 0.02, enteredByLabel: 'Ramesh', crop: brinjal, zone: beds });
+  });
+
+  it('a member records one without zone or photos', async () => {
+    const { svc, repo } = makeService();
+    await svc.createPlanting(ownerCtx, { sowDate: '2026-09-26', cropId: '6', notes: ' ' });
+    expect(repo.findZone).not.toHaveBeenCalled();
+    expect(repo.createPlanting).toHaveBeenCalledWith(expect.objectContaining({ zoneId: undefined, notes: undefined, workerId: undefined, createdBy: 'u1', photos: [] }));
+  });
+
+  it('returns the saved planting on retry, keeps the first of two copies', async () => {
+    const { svc, repo } = makeService();
+    repo.findPlantingByClientId.mockResolvedValueOnce(planting({ id: 9n }));
+    expect((await svc.createPlanting(workerCtx, { ...newPlanting, clientId: 'client-123' })).id).toBe(9n);
+    expect(repo.createPlanting).not.toHaveBeenCalled();
+    repo.createPlanting.mockRejectedValueOnce({ code: 'P2002' });
+    repo.findPlantingByClientId.mockResolvedValueOnce(null).mockResolvedValueOnce(planting({ id: 8n }));
+    expect((await svc.createPlanting(workerCtx, { ...newPlanting, clientId: 'client-123' })).id).toBe(8n);
+  });
+
+  it('rethrows other failures', async () => {
+    const { svc, repo } = makeService();
+    repo.createPlanting.mockRejectedValueOnce(new Error('db'));
+    await expect(svc.createPlanting(workerCtx, newPlanting)).rejects.toThrow('db');
+    repo.createPlanting.mockRejectedValueOnce({ code: 'P2002' });
+    await expect(svc.createPlanting(workerCtx, newPlanting)).rejects.toEqual({ code: 'P2002' });
+    repo.createPlanting.mockRejectedValueOnce({ code: 'P2002' });
+    await expect(svc.createPlanting(workerCtx, { ...newPlanting, clientId: 'client-123' })).rejects.toEqual({ code: 'P2002' });
+  });
+
+  it("refuses another farm's crop or zone", async () => {
+    const { svc, repo } = makeService();
+    repo.findCrop.mockResolvedValueOnce(null);
+    await expect(svc.createPlanting(workerCtx, newPlanting)).rejects.toThrow(BadRequestException);
+    repo.findZone.mockResolvedValueOnce(null);
+    await expect(svc.createPlanting(workerCtx, newPlanting)).rejects.toThrow('Unknown zone');
+  });
+
+  it('lists: workers see their own, members filter', async () => {
+    const { svc, repo } = makeService();
+    await svc.listPlantings(workerCtx, {});
+    expect(repo.listPlantings).toHaveBeenCalledWith(
+      { farmId: 'f1', from: undefined, to: undefined, cropId: undefined, zoneId: undefined, status: undefined, workerId: 'w1' }, 50);
+    await svc.listPlantings(ownerCtx, { from: '2026-08-01', to: '2026-09-30', cropId: '2', zoneId: '10', status: 'FINISHED', limit: 5 });
+    expect(repo.listPlantings).toHaveBeenLastCalledWith(
+      { farmId: 'f1', from: new Date('2026-08-01'), to: new Date('2026-09-30'), cropId: 2n, zoneId: 10n, status: 'FINISHED', workerId: undefined }, 5);
+  });
+
+  it('owners fix a planting, null clears fields', async () => {
+    const { svc, repo } = makeService();
+    await svc.updatePlanting(ownerCtx, '1', { sowDate: '2026-08-29', cropId: '2', zoneId: '10', status: 'FINISHED', notes: ' done ' });
+    expect(repo.updatePlanting).toHaveBeenCalledWith(1n, expect.objectContaining({ sowDate: new Date('2026-08-29'), cropId: 2n, zoneId: 10n, status: 'FINISHED', notes: 'done' }));
+    await svc.updatePlanting(ownerCtx, '1', { zoneId: null, method: null, seedKg: null, saplings: null, notes: null });
+    expect(repo.updatePlanting).toHaveBeenLastCalledWith(1n, {
+      sowDate: undefined, cropId: undefined, zoneId: null, method: null, status: undefined, seedKg: null, saplings: null, notes: null,
+    });
+    await svc.updatePlanting(ownerCtx, '1', {});
+    expect(repo.updatePlanting).toHaveBeenLastCalledWith(1n, expect.objectContaining({ zoneId: undefined, notes: undefined }));
+    repo.findPlanting.mockResolvedValueOnce(null);
+    await expect(svc.updatePlanting(ownerCtx, '2', {})).rejects.toThrow(NotFoundException);
+  });
+
+  it('owners delete a planting of this farm only', async () => {
+    const { svc, repo } = makeService();
+    expect(await svc.removePlanting(ownerCtx, '1')).toEqual({ deleted: true });
+    expect(repo.deletePlanting).toHaveBeenCalledWith(1n);
+    repo.findPlanting.mockResolvedValueOnce(null);
+    await expect(svc.removePlanting(ownerCtx, '2')).rejects.toThrow(NotFoundException);
+  });
+
+  it('shows who entered it and empty seed as null', () => {
+    expect(toPlantingView(planting({ seedKg: null, worker: null, enteredBy: { id: 'u1', fullName: 'Gagan', email: 'g@x' } as never }))).toMatchObject({ seedKg: null, enteredByLabel: 'Gagan' });
+    expect(toPlantingView(planting({ worker: null, enteredBy: { id: 'u1', fullName: null, email: 'g@x' } as never })).enteredByLabel).toBe('g@x');
+    expect(toPlantingView(planting({ worker: null, enteredBy: null })).enteredByLabel).toBe('Unknown');
+  });
+});
+
+describe('trees', () => {
+  it('lists trees with their last check', async () => {
+    const { svc, repo } = makeService();
+    expect((await svc.listTrees(ownerCtx, {}))[0]).toMatchObject({ tag: 'S-001', lastCheckDate: new Date('2026-10-30T00:00:00Z') });
+    expect(repo.listTrees).toHaveBeenCalledWith('f1', undefined, undefined);
+    await svc.listTrees(workerCtx, { cropId: '30', zoneId: '11' });
+    expect(repo.listTrees).toHaveBeenLastCalledWith('f1', 30n, 11n);
+    expect(toTreeView(tree({ checks: [] })).lastCheckDate).toBeNull();
+  });
+
+  it('tags a tree; the tag must be free', async () => {
+    const { svc, repo } = makeService();
+    await svc.createTree(ownerCtx, { tag: ' S-048 ', cropId: '30', zoneId: '11', taggedDate: '2026-09-06', health: 'HEALTHY', notes: ' x ' });
+    expect(repo.createTree).toHaveBeenCalledWith('f1', { tag: 'S-048', cropId: 30n, zoneId: 11n, taggedDate: new Date('2026-09-06'), health: 'HEALTHY', notes: 'x' });
+    await svc.createTree(ownerCtx, { tag: 'S-049', cropId: '30' });
+    expect(repo.createTree).toHaveBeenLastCalledWith('f1', { tag: 'S-049', cropId: 30n, zoneId: undefined, taggedDate: undefined, health: undefined, notes: undefined });
+    repo.findTreeByTag.mockResolvedValueOnce({ id: 1n });
+    await expect(svc.createTree(ownerCtx, { tag: 'S-001', cropId: '30' })).rejects.toThrow(ConflictException);
+  });
+
+  it('updates a tree, allowing its own tag and null clears', async () => {
+    const { svc, repo } = makeService();
+    repo.findTreeByTag.mockResolvedValueOnce({ id: 7n });
+    await svc.updateTree(ownerCtx, '7', { tag: ' S-001 ', cropId: '30', zoneId: '11', taggedDate: '2026-09-07', health: 'UNHEALTHY', notes: ' y ' });
+    expect(repo.updateTree).toHaveBeenCalledWith(7n, { tag: 'S-001', cropId: 30n, zoneId: 11n, taggedDate: new Date('2026-09-07'), health: 'UNHEALTHY', notes: 'y' });
+    await svc.updateTree(ownerCtx, '7', { zoneId: null, taggedDate: null, health: null, notes: null });
+    expect(repo.findTreeByTag).toHaveBeenCalledTimes(1);
+    expect(repo.updateTree).toHaveBeenLastCalledWith(7n, { tag: undefined, cropId: undefined, zoneId: null, taggedDate: null, health: null, notes: null });
+    await svc.updateTree(ownerCtx, '7', {});
+    expect(repo.updateTree).toHaveBeenLastCalledWith(7n, { tag: undefined, cropId: undefined, zoneId: undefined, taggedDate: undefined, health: undefined, notes: undefined });
+  });
+
+  it("refuses a missing tree or another tree's tag", async () => {
+    const { svc, repo } = makeService();
+    repo.findTree.mockResolvedValueOnce(null);
+    await expect(svc.updateTree(ownerCtx, '8', {})).rejects.toThrow(NotFoundException);
+    repo.findTreeByTag.mockResolvedValueOnce({ id: 99n });
+    await expect(svc.updateTree(ownerCtx, '7', { tag: 'S-002' })).rejects.toThrow('already used');
+  });
+});
+
+describe('tree checks', () => {
+  it('lists checks of a tree of this farm', async () => {
+    const { svc, repo } = makeService();
+    expect((await svc.listChecks(ownerCtx, '7'))[0]).toMatchObject({ notes: 'New leaves', enteredByLabel: 'o@x.y' });
+    expect(repo.listChecks).toHaveBeenCalledWith('f1', 7n);
+    repo.findTree.mockResolvedValueOnce(null);
+    await expect(svc.listChecks(ownerCtx, '8')).rejects.toThrow(NotFoundException);
+  });
+
+  it('records a check with photos and health', async () => {
+    const { svc, repo } = makeService();
+    await svc.createCheck(workerCtx, '7', { checkDate: '2026-09-06', health: 'UNHEALTHY', notes: ' dry ', clientId: 'check-123', photos: [{ url: 'https://p/f.jpg', caption: 'Full' }] });
+    expect(repo.createCheck).toHaveBeenCalledWith(
+      { farmId: 'f1', treeId: 7n, checkDate: new Date('2026-09-06'), notes: 'dry', clientId: 'check-123', workerId: 'w1', createdBy: undefined, photos: [{ url: 'https://p/f.jpg', caption: 'Full' }] },
+      'UNHEALTHY',
+    );
+    await svc.createCheck(ownerCtx, '7', { checkDate: '2026-09-06', notes: ' ' });
+    expect(repo.findCheckByClientId).toHaveBeenCalledTimes(1);
+    expect(repo.createCheck).toHaveBeenLastCalledWith(expect.objectContaining({ notes: undefined, photos: [], createdBy: 'u1' }), undefined);
+  });
+
+  it('returns the saved check on retry and handles copies and missing trees', async () => {
+    const { svc, repo } = makeService();
+    repo.findCheckByClientId.mockResolvedValueOnce(treeCheck({ id: 4n }));
+    expect((await svc.createCheck(workerCtx, '7', { checkDate: '2026-09-06', clientId: 'check-123' })).id).toBe(4n);
+    repo.findTree.mockResolvedValueOnce(null);
+    await expect(svc.createCheck(workerCtx, '8', { checkDate: '2026-09-06' })).rejects.toThrow(NotFoundException);
+    repo.createCheck.mockRejectedValueOnce({ code: 'P2002' });
+    repo.findCheckByClientId.mockResolvedValueOnce(null).mockResolvedValueOnce(treeCheck({ id: 5n }));
+    expect((await svc.createCheck(workerCtx, '7', { checkDate: '2026-09-06', clientId: 'check-123' })).id).toBe(5n);
+    repo.createCheck.mockRejectedValueOnce({ code: 'P2002' });
+    repo.findCheckByClientId.mockResolvedValue(null);
+    await expect(svc.createCheck(workerCtx, '7', { checkDate: '2026-09-06', clientId: 'check-123' })).rejects.toEqual({ code: 'P2002' });
+    repo.createCheck.mockRejectedValueOnce(new Error('db'));
+    await expect(svc.createCheck(workerCtx, '7', { checkDate: '2026-09-06' })).rejects.toThrow('db');
+  });
+
+  it('shows the worker who checked', () => {
+    expect(toCheckView(treeCheck({ worker: { id: 'w1', name: 'Ramesh' } as never })).enteredByLabel).toBe('Ramesh');
+  });
+});
+
+describe('PlantingsRepository', () => {
+  it('scopes queries to the farm and stores photos with the farm', async () => {
+    const prisma = mockPrisma();
+    const repo = new PlantingsRepository(prisma as unknown as PrismaService);
+    await repo.findCrop('f1', 2n);
+    expect(prisma.crop.findFirst).toHaveBeenCalledWith({ where: { id: 2n, farmId: 'f1' }, select: { id: true } });
+    await repo.findZone('f1', 10n);
+    expect(prisma.zone.findFirst).toHaveBeenCalledWith({ where: { id: 10n, farmId: 'f1' }, select: { id: true } });
+
+    await repo.createPlanting({ farmId: 'f1', cropId: 2n, sowDate: new Date(0), photos: [{ url: 'u1' }, { url: 'u2', source: PhotoSource.SUPABASE, caption: 'c' }] });
+    expect(prisma.planting.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: {
+        farmId: 'f1', cropId: 2n, sowDate: new Date(0),
+        photos: { create: [
+          { farmId: 'f1', url: 'u1', source: 'EXTERNAL', caption: undefined, sortOrder: 0 },
+          { farmId: 'f1', url: 'u2', source: 'SUPABASE', caption: 'c', sortOrder: 1 },
+        ] },
+      },
+    }));
+    await repo.findPlantingByClientId('f1', 'c');
+    expect(prisma.planting.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId_clientId: { farmId: 'f1', clientId: 'c' } } }));
+    await repo.findPlanting('f1', 1n);
+    expect(prisma.planting.findFirst).toHaveBeenCalledWith({ where: { id: 1n, farmId: 'f1' }, select: { id: true } });
+    await repo.updatePlanting(1n, { status: 'FINISHED' });
+    expect(prisma.planting.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 1n }, data: { status: 'FINISHED' } }));
+    await repo.deletePlanting(1n);
+    expect(prisma.planting.delete).toHaveBeenCalledWith({ where: { id: 1n } });
+    await repo.listPlantings({ farmId: 'f1' }, 10);
+    expect(prisma.planting.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { farmId: 'f1', cropId: undefined, zoneId: undefined, status: undefined, workerId: undefined, sowDate: undefined }, take: 10,
+    }));
+    await repo.listPlantings({ farmId: 'f1', to: new Date(5) }, 10);
+    expect(prisma.planting.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ sowDate: { gte: undefined, lte: new Date(5) } }) }));
+
+    await repo.listTrees('f1', 30n);
+    expect(prisma.tree.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId: 'f1', cropId: 30n, zoneId: undefined } }));
+    await repo.findTree('f1', 7n);
+    expect(prisma.tree.findFirst).toHaveBeenCalledWith({ where: { id: 7n, farmId: 'f1' }, select: { id: true } });
+    await repo.findTreeByTag('f1', 'S-001');
+    expect(prisma.tree.findUnique).toHaveBeenCalledWith({ where: { farmId_tag: { farmId: 'f1', tag: 'S-001' } }, select: { id: true } });
+    await repo.createTree('f1', { tag: 'S-1', cropId: 30n });
+    expect(prisma.tree.create).toHaveBeenCalledWith(expect.objectContaining({ data: { farmId: 'f1', tag: 'S-1', cropId: 30n } }));
+    await repo.updateTree(7n, { health: 'DEAD' });
+    expect(prisma.tree.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 7n }, data: { health: 'DEAD' } }));
+
+    await repo.listChecks('f1', 7n);
+    expect(prisma.treeCheck.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId: 'f1', treeId: 7n } }));
+    await repo.findCheckByClientId('f1', 'c');
+    expect(prisma.treeCheck.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId_clientId: { farmId: 'f1', clientId: 'c' } } }));
+  });
+
+  it('saves a check alone, or with the tree health in one transaction', async () => {
+    const prisma = mockPrisma();
+    const repo = new PlantingsRepository(prisma as unknown as PrismaService);
+    prisma.treeCheck.create.mockReturnValue('create-op');
+    prisma.tree.update.mockReturnValue('update-op');
+    prisma.$transaction.mockResolvedValue(['check', 'tree']);
+    const input = { farmId: 'f1', treeId: 7n, checkDate: new Date(0), photos: [{ url: 'u', caption: 'Full' }] };
+    expect(await repo.createCheck(input)).toBe('create-op');
+    expect(prisma.treeCheck.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: { farmId: 'f1', treeId: 7n, checkDate: new Date(0), photos: { create: [{ farmId: 'f1', url: 'u', source: 'EXTERNAL', caption: 'Full', sortOrder: 0 }] } },
+    }));
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(await repo.createCheck(input, 'UNHEALTHY')).toBe('check');
+    expect(prisma.tree.update).toHaveBeenCalledWith({ where: { id: 7n }, data: { health: 'UNHEALTHY' } });
+    expect(prisma.$transaction).toHaveBeenCalledWith(['create-op', 'update-op']);
+  });
+});
+
+describe('plantings controllers', () => {
+  it('delegate to the service', async () => {
+    const s = {
+      createPlanting: vi.fn(async () => 'cp'), listPlantings: vi.fn(async () => 'lp'), updatePlanting: vi.fn(async () => 'up'),
+      removePlanting: vi.fn(async () => 'rp'), listTrees: vi.fn(async () => 'lt'), createTree: vi.fn(async () => 'ct'),
+      updateTree: vi.fn(async () => 'ut'), listChecks: vi.fn(async () => 'lc'), createCheck: vi.fn(async () => 'cc'),
+    };
+    const svc = s as unknown as PlantingsService;
+    const p = new PlantingsController(svc);
+    expect(await p.create(workerCtx, newPlanting)).toBe('cp');
+    expect(await p.list(workerCtx, {})).toBe('lp');
+    expect(await p.update(ownerCtx, '1', {})).toBe('up');
+    expect(await p.remove(ownerCtx, '1')).toBe('rp');
+    const t = new TreesController(svc);
+    expect(await t.list(workerCtx, {})).toBe('lt');
+    expect(await t.create(ownerCtx, { tag: 'S-1', cropId: '30' })).toBe('ct');
+    expect(await t.update(ownerCtx, '7', {})).toBe('ut');
+    expect(await t.checks(workerCtx, '7')).toBe('lc');
+    expect(await t.addCheck(workerCtx, '7', { checkDate: '2026-09-06' })).toBe('cc');
+    expect(s.createCheck).toHaveBeenCalledWith(workerCtx, '7', { checkDate: '2026-09-06' });
+  });
+});
+
+describe('plantings validation', () => {
+  it('accepts a planting and rejects bad input', async () => {
+    const ok = await check(CreatePlantingDto, { sowDate: '2026-09-26', cropId: 6, zoneId: 10, method: 'OWN_SEED', seedKg: 0.025, saplings: 30, clientId: 'abcd-1234', photos: [{ url: 'https://p/x.jpg', source: 'SUPABASE' }] });
+    expect(ok.errors).toHaveLength(0);
+    expect(ok.instance.cropId).toBe('6');
+    const bad = await check(CreatePlantingDto, { sowDate: 'x', cropId: 'a', zoneId: 'b', method: 'SEED', seedKg: 0.0001, saplings: 1.5, clientId: 'a:b' });
+    expect(bad.properties.sort()).toEqual(['clientId', 'cropId', 'method', 'saplings', 'seedKg', 'sowDate', 'zoneId']);
+  });
+
+  it('allows nulls on update and checks queries', async () => {
+    expect((await check(UpdatePlantingDto, { zoneId: null, method: null, status: null, seedKg: null, saplings: null, notes: null })).errors).toHaveLength(0);
+    expect((await check(UpdatePlantingDto, { status: 'DONE', cropId: 'x' })).properties.sort()).toEqual(['cropId', 'status']);
+    expect((await check(PlantingQueryDto, { limit: '5', status: 'GROWING' })).instance.limit).toBe(5);
+    expect((await check(PlantingQueryDto, { status: 'x', zoneId: 'y' })).properties.sort()).toEqual(['status', 'zoneId']);
+  });
+
+  it('checks trees and tree checks', async () => {
+    expect((await check(CreateTreeDto, { tag: 'S-001', cropId: 30, zoneId: 11, taggedDate: '2026-09-06', health: 'HEALTHY' })).errors).toHaveLength(0);
+    expect((await check(CreateTreeDto, { tag: '', cropId: 'x', health: 'OK' })).properties.sort()).toEqual(['cropId', 'health', 'tag']);
+    expect((await check(UpdateTreeDto, { zoneId: null, taggedDate: null, health: null, notes: null })).errors).toHaveLength(0);
+    expect((await check(UpdateTreeDto, { tag: '', health: 'x' })).properties.sort()).toEqual(['health', 'tag']);
+    expect((await check(TreeQueryDto, { cropId: 'x' })).properties).toEqual(['cropId']);
+    expect((await check(CreateTreeCheckDto, { checkDate: '2026-09-06', health: 'UNHEALTHY', photos: [{ url: 'https://p/f.jpg', caption: 'Full' }] })).errors).toHaveLength(0);
+    expect((await check(CreateTreeCheckDto, { checkDate: 'x', photos: [{ url: 'not a url' }] })).properties.sort()).toEqual(['checkDate', 'photos']);
+  });
+});

@@ -1,0 +1,94 @@
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
+import type { FarmContext } from '../../common/auth/principal';
+import { IdParamPipe } from '../../common/utils/id-param.pipe';
+import { FarmAccessGuard } from '../access/farm-access.guard';
+import { PlantingsService } from './plantings.service';
+import {
+  CreatePlantingDto,
+  CreateTreeCheckDto,
+  CreateTreeDto,
+  PlantingQueryDto,
+  TreeQueryDto,
+  UpdatePlantingDto,
+  UpdateTreeDto,
+} from './dto/planting.dto';
+
+const FARM_HEADER = {
+  name: 'X-Farm-Id',
+  required: false,
+  description: 'Members: farm this request is for (defaults to your primary farm). Ignored for workers.',
+};
+
+/** Sowings and transplantings. Workers and members record; owners fix. */
+@ApiTags('plantings')
+@ApiBearerAuth()
+@ApiHeader(FARM_HEADER)
+@UseGuards(FarmAccessGuard)
+@Controller('plantings')
+export class PlantingsController {
+  constructor(private readonly plantings: PlantingsService) {}
+
+  @Post()
+  create(@CurrentFarm() farm: FarmContext, @Body() dto: CreatePlantingDto) {
+    return this.plantings.createPlanting(farm, dto);
+  }
+
+  @Get()
+  list(@CurrentFarm() farm: FarmContext, @Query() q: PlantingQueryDto) {
+    return this.plantings.listPlantings(farm, q);
+  }
+
+  @Patch(':id')
+  @Roles('admin', 'supervisor')
+  update(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: UpdatePlantingDto) {
+    return this.plantings.updatePlanting(farm, id, dto);
+  }
+
+  @Delete(':id')
+  @Roles('admin', 'supervisor')
+  remove(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string) {
+    return this.plantings.removePlanting(farm, id);
+  }
+}
+
+/** Tagged trees and their progress checks. */
+@ApiTags('trees')
+@ApiBearerAuth()
+@ApiHeader(FARM_HEADER)
+@UseGuards(FarmAccessGuard)
+@Controller('trees')
+export class TreesController {
+  constructor(private readonly plantings: PlantingsService) {}
+
+  /** Every tagged tree, by tag, with its health and last check date. */
+  @Get()
+  list(@CurrentFarm() farm: FarmContext, @Query() q: TreeQueryDto) {
+    return this.plantings.listTrees(farm, q);
+  }
+
+  @Post()
+  @Roles('admin', 'supervisor')
+  create(@CurrentFarm() farm: FarmContext, @Body() dto: CreateTreeDto) {
+    return this.plantings.createTree(farm, dto);
+  }
+
+  @Patch(':id')
+  @Roles('admin', 'supervisor')
+  update(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: UpdateTreeDto) {
+    return this.plantings.updateTree(farm, id, dto);
+  }
+
+  /** A tree's checks, newest first. */
+  @Get(':id/checks')
+  checks(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string) {
+    return this.plantings.listChecks(farm, id);
+  }
+
+  @Post(':id/checks')
+  addCheck(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: CreateTreeCheckDto) {
+    return this.plantings.createCheck(farm, id, dto);
+  }
+}

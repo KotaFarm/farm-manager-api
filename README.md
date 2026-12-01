@@ -72,6 +72,13 @@ All paths are under `/v1`. Swagger docs at `/docs` when running.
 | GET | `/reports/sales?groupBy=crop\|month\|customer` | admin, supervisor | rupees and kilograms by group |
 | GET, POST | `/customers` | admin, supervisor | buyers A–Z (`?all=true` includes turned-off) / add one |
 | PATCH | `/customers/:id` | admin, supervisor | rename, change phone or place, turn off |
+| **Plantings and trees** | | | |
+| POST, GET | `/plantings` | worker, member | add a planting (crop, zone, method, seed/saplings, photos; offline-safe) / list (workers see their own) |
+| PATCH, DELETE | `/plantings/:id` | admin, supervisor | fix, mark finished, or delete |
+| GET | `/trees` | worker, member | tagged trees with health and last check date |
+| POST | `/trees` | admin, supervisor | tag a tree (e.g. S-048) |
+| PATCH | `/trees/:id` | admin, supervisor | change tag, species, zone, health |
+| GET, POST | `/trees/:id/checks` | worker, member | a tree's checks / add one (photos, notes, health; offline-safe) |
 | **Workers** | | | |
 | POST | `/worker-auth/device` | anyone | farm join code → farm name + workers to pick from |
 | POST | `/worker-auth/login` | anyone | join code + worker + PIN → worker token |

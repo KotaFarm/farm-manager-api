@@ -157,7 +157,11 @@ staging copy of each on a staging Supabase project.
   Daily Work (`npm run import:daily-work`, `clientId = appsheet:daily:<ID>`;
   one line per category × zone at 0 people × 0 hours, since AppSheet kept no
   labour) and Sales + Customers (`npm run import:sales`; customers sharing
-  a phone number are merged). Next: Plantings, Trees + Progress.
+  a phone number are merged) and Plantings, Trees + Progress
+  (`npm run import:plantings`). Plantings and tree checks keep photos in the
+  shared `photos` table (one parent per row); harvest and work-log photos
+  still use their own tables. Remaining: run the imports on production,
+  then retire AppSheet.
 - **Roles: Admin, Manager, Employee.** Admin = owner (everything), Manager =
   today's `supervisor`, Employee = today's PIN-login `worker`.
 
