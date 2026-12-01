@@ -3,10 +3,13 @@ import { HarvestQuality, PhotoSource, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /** Everything a harvest is shown with. */
+import { PERSON } from '../../common/utils/audit';
+
 export const HARVEST_INCLUDE = {
   crop: { select: { id: true, name: true, localName: true } },
   worker: { select: { id: true, name: true } },
   enteredBy: { select: { id: true, fullName: true, email: true } },
+  editedBy: PERSON,
   photos: { orderBy: { sortOrder: 'asc' } },
 } satisfies Prisma.HarvestInclude;
 
@@ -31,6 +34,7 @@ export interface UpdateHarvestInput {
   weightKg?: number;
   quality?: HarvestQuality | null;
   notes?: string | null;
+  updatedBy?: string;
 }
 
 export interface HarvestFilter {

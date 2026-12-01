@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { FarmContext } from '../../common/auth/principal';
+import { editor } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { toCsv } from '../activities/csv';
 import { CropsService } from '../crops/crops.service';
@@ -95,6 +96,7 @@ export class HarvestsService {
       weightKg: dto.weightKg,
       quality: dto.quality,
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
+      updatedBy: editor(ctx.principal),
     });
     return toHarvestView(updated);
   }

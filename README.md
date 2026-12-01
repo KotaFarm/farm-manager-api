@@ -76,9 +76,10 @@ All paths are under `/v1`. Swagger docs at `/docs` when running.
 | POST, GET | `/plantings` | add: `plantings`; list: `plantings` or `reports` | add a planting (crop, zone, method, seed/saplings, photos; offline-safe) / list (workers see their own) |
 | PATCH, DELETE | `/plantings/:id` | `entries.edit` | fix, mark finished, or delete |
 | GET | `/trees` | `plantings`, `reports` or `setup.manage` | tagged trees with health and last check date |
-| POST | `/trees` | `setup.manage` | tag a tree (e.g. S-048) |
+| POST | `/trees` | `setup.manage` | tag a tree (e.g. S-048; offline-safe with `clientId`) |
 | PATCH | `/trees/:id` | `setup.manage` | change tag, species, zone, health |
 | GET, POST | `/trees/:id/checks` | add: `plantings`; list: `plantings` or `reports` | a tree's checks / add one (photos, notes, health; offline-safe) |
+| GET | `/records` | `sales` or `plantings` | one-trip copy for the phone: sales, customers, plantings, trees, tree checks, crops, zones (sections you can't see come back empty) |
 | **Workers** | | | |
 | POST | `/worker-auth/device` | anyone | farm join code → farm name + workers to pick from |
 | POST | `/worker-auth/login` | anyone | join code + worker + PIN → worker token |

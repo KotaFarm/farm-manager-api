@@ -200,6 +200,11 @@ export class CreateTreeDto {
   @IsString()
   @MaxLength(2000)
   notes?: string;
+
+  /** Made by the phone when first saved; a retried send is kept only once. */
+  @IsOptional()
+  @Matches(CLIENT_ID, { message: CLIENT_ID_MESSAGE })
+  clientId?: string;
 }
 
 /** Send only what changes; null clears an optional field. */

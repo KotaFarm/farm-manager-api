@@ -7,6 +7,7 @@ import { PlantingsService } from './plantings.service';
 @Module({
   imports: [AccessModule],
   controllers: [PlantingsController, TreesController],
+  exports: [PlantingsService],
   providers: [PlantingsService, PlantingsRepository],
 })
 export class PlantingsModule {}

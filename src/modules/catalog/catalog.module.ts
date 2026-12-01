@@ -7,6 +7,7 @@ import { CatalogRepository } from './catalog.repository';
 @Module({
   imports: [AccessModule],
   controllers: [ZonesController, ActivityTypesController],
+  exports: [CatalogService],
   providers: [CatalogService, CatalogRepository],
 })
 export class CatalogModule {}

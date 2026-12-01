@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { FarmContext } from '../../common/auth/principal';
+import { editor, personLabel } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import {
   PlantingsRepository,
@@ -37,8 +38,10 @@ export function toPlantingView(p: PlantingRecord) {
     notes: p.notes,
     clientId: p.clientId,
     enteredByLabel: enteredByLabel(p),
+    editedByLabel: personLabel(p.editedBy),
     photos: p.photos,
     createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
   };
 }
 
@@ -52,6 +55,11 @@ export function toTreeView(t: TreeRecord) {
     health: t.health,
     notes: t.notes,
     lastCheckDate: t.checks[0]?.checkDate ?? null,
+    clientId: t.clientId,
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+    enteredByLabel: personLabel(t.enteredBy),
+    editedByLabel: personLabel(t.editedBy),
   };
 }
 
@@ -145,6 +153,7 @@ export class PlantingsService {
       seedKg: dto.seedKg,
       saplings: dto.saplings,
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
+      updatedBy: editor(ctx.principal),
     });
     return toPlantingView(updated);
   }
@@ -167,22 +176,35 @@ export class PlantingsService {
     return rows.map(toTreeView);
   }
 
+  /** Tag a tree. Safe to retry with the same clientId. */
   async createTree(ctx: FarmContext, dto: CreateTreeDto) {
     const tag = dto.tag.trim();
-    const [taken] = await Promise.all([
+    const [existing, taken] = await Promise.all([
+      dto.clientId ? this.repo.findTreeByClientId(ctx.farmId, dto.clientId) : null,
       this.repo.findTreeByTag(ctx.farmId, tag),
       this.checkRefs(ctx.farmId, dto.cropId, dto.zoneId),
     ]);
+    if (existing) return toTreeView(existing);
     if (taken) throw new ConflictException(`Tag ${tag} is already used`);
-    const tree = await this.repo.createTree(ctx.farmId, {
-      tag,
-      cropId: BigInt(dto.cropId),
-      zoneId: dto.zoneId ? BigInt(dto.zoneId) : undefined,
-      taggedDate: dto.taggedDate ? new Date(dto.taggedDate) : undefined,
-      health: dto.health,
-      notes: dto.notes?.trim() || undefined,
-    });
-    return toTreeView(tree);
+    try {
+      const tree = await this.repo.createTree(ctx.farmId, {
+        tag,
+        cropId: BigInt(dto.cropId),
+        zoneId: dto.zoneId ? BigInt(dto.zoneId) : undefined,
+        taggedDate: dto.taggedDate ? new Date(dto.taggedDate) : undefined,
+        health: dto.health,
+        notes: dto.notes?.trim() || undefined,
+        clientId: dto.clientId,
+        createdBy: editor(ctx.principal),
+      });
+      return toTreeView(tree);
+    } catch (e) {
+      if (dto.clientId && isUniqueViolation(e)) {
+        const again = await this.repo.findTreeByClientId(ctx.farmId, dto.clientId);
+        if (again) return toTreeView(again);
+      }
+      throw e;
+    }
   }
 
   async updateTree(ctx: FarmContext, id: string, dto: UpdateTreeDto) {
@@ -201,6 +223,7 @@ export class PlantingsService {
       taggedDate: dto.taggedDate === undefined ? undefined : dto.taggedDate === null ? null : new Date(dto.taggedDate),
       health: dto.health,
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
+      updatedBy: editor(ctx.principal),
     });
     return toTreeView(updated);
   }
@@ -211,6 +234,11 @@ export class PlantingsService {
     const tree = await this.repo.findTree(ctx.farmId, BigInt(treeId));
     if (!tree) throw new NotFoundException('Tree not found');
     return (await this.repo.listChecks(ctx.farmId, tree.id)).map(toCheckView);
+  }
+
+  /** Every check on the farm, newest first, for the owner's offline copy. */
+  async listAllChecks(ctx: FarmContext, take: number) {
+    return (await this.repo.listAllChecks(ctx.farmId, take)).map(toCheckView);
   }
 
   /** Record a look at a tree (photos, notes, health). Safe to retry. */

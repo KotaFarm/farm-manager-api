@@ -62,6 +62,7 @@ function record(over: Partial<HarvestRecord> = {}): HarvestRecord {
     crop: okra,
     worker: { id: 'w1', name: 'Ramesh' },
     enteredBy: null,
+    editedBy: null,
     photos: [{ id: 1n, harvestId: 1n, url: 'https://p/1.jpg', source: PhotoSource.SUPABASE, caption: null, sortOrder: 0, createdAt: new Date() }],
     ...over,
   } as HarvestRecord;
@@ -197,12 +198,12 @@ describe('HarvestsService reads, fixes and totals', () => {
   it('updates only what was sent; null clears grade and notes', async () => {
     await s.svc.update(memberCtx, '1', { weightKg: 3, notes: ' fixed ' });
     expect(s.repo.update).toHaveBeenCalledWith(1n, {
-      harvestDate: undefined, cropId: undefined, weightKg: 3, quality: undefined, notes: 'fixed',
+      harvestDate: undefined, cropId: undefined, weightKg: 3, quality: undefined, notes: 'fixed', updatedBy: 'u1',
     });
     expect(s.repo.findCrop).not.toHaveBeenCalled();
     await s.svc.update(memberCtx, '1', { cropId: '17', harvestDate: '2026-11-28', quality: null, notes: null });
     expect(s.repo.update).toHaveBeenLastCalledWith(1n, {
-      harvestDate: new Date('2026-11-28'), cropId: 17n, weightKg: undefined, quality: null, notes: null,
+      harvestDate: new Date('2026-11-28'), cropId: 17n, weightKg: undefined, quality: null, notes: null, updatedBy: 'u1',
     });
     await s.svc.update(memberCtx, '1', { notes: '  ' });
     expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ notes: null }));
@@ -302,6 +303,8 @@ describe('harvest view', () => {
     expect(round2(0.1 + 0.2)).toBe(0.3);
     expect(enteredByLabel(record({ worker: null, enteredBy: { id: 'u1', fullName: null, email: 'o@x.y' } }))).toBe('o@x.y');
     expect(enteredByLabel(record({ worker: null, enteredBy: { id: 'u1', fullName: null, email: null } }))).toBe('Unknown');
+    expect(toHarvestView(record()).editedByLabel).toBeNull();
+    expect(toHarvestView(record({ editedBy: { fullName: 'Gagan', email: null } })).editedByLabel).toBe('Gagan');
     expect(toHarvestView(record()).photos).toEqual([{ url: 'https://p/1.jpg', caption: null }]);
   });
 });

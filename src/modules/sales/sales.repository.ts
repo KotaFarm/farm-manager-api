@@ -1,11 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { PERSON } from '../../common/utils/audit';
 
 /** Everything a sale is shown with. */
 export const SALE_INCLUDE = {
   crop: { select: { id: true, name: true, localName: true } },
   customer: { select: { id: true, name: true } },
+  enteredBy: PERSON,
+  editedBy: PERSON,
 } satisfies Prisma.SaleInclude;
 
 export type SaleRecord = Prisma.SaleGetPayload<{ include: typeof SALE_INCLUDE }>;
@@ -29,6 +32,7 @@ export interface UpdateSaleInput {
   amountInr?: number;
   customerId?: bigint | null;
   notes?: string | null;
+  updatedBy?: string;
 }
 
 export interface SaleFilter {
@@ -39,7 +43,19 @@ export interface SaleFilter {
   customerId?: bigint;
 }
 
-const CUSTOMER_SELECT = { id: true, name: true, phone: true, location: true, active: true } as const;
+const CUSTOMER_SELECT = {
+  id: true,
+  name: true,
+  phone: true,
+  location: true,
+  active: true,
+  createdAt: true,
+  updatedAt: true,
+  enteredBy: PERSON,
+  editedBy: PERSON,
+} as const;
+
+export type CustomerRecord = Prisma.CustomerGetPayload<{ select: typeof CUSTOMER_SELECT }>;
 
 /** Data access for sales and customers. No rules here. */
 @Injectable()
@@ -104,11 +120,21 @@ export class SalesRepository {
     });
   }
 
-  createCustomer(data: { farmId: string; name: string; phone?: string; location?: string; clientId?: string }) {
+  createCustomer(data: {
+    farmId: string;
+    name: string;
+    phone?: string;
+    location?: string;
+    clientId?: string;
+    createdBy?: string;
+  }) {
     return this.prisma.customer.create({ data, select: CUSTOMER_SELECT });
   }
 
-  updateCustomer(id: bigint, data: { name?: string; phone?: string | null; location?: string | null; active?: boolean }) {
+  updateCustomer(
+    id: bigint,
+    data: { name?: string; phone?: string | null; location?: string | null; active?: boolean; updatedBy?: string },
+  ) {
     return this.prisma.customer.update({ where: { id }, data, select: CUSTOMER_SELECT });
   }
 }

@@ -25,7 +25,15 @@ const workerCtx: FarmContext = { farmId: 'f1', role: 'worker', permissions: ['wo
 
 const cowpea = { id: 9n, name: 'Cowpea', localName: 'लोबिया' };
 const ravi = { id: 5n, name: 'Ravi' };
-const customer = { id: 5n, name: 'Ravi', phone: '9000000002', location: 'Kota', active: true };
+const stamp = new Date('2026-08-03T10:00:00Z');
+const customer = {
+  id: 5n, name: 'Ravi', phone: '9000000002', location: 'Kota', active: true,
+  createdAt: stamp, updatedAt: stamp, enteredBy: { fullName: 'Gagan', email: 'o@x.y' }, editedBy: null,
+};
+const customerView = {
+  id: 5n, name: 'Ravi', phone: '9000000002', location: 'Kota', active: true,
+  createdAt: stamp, updatedAt: stamp, enteredByLabel: 'Gagan', editedByLabel: null,
+};
 
 function sale(over: Partial<SaleRecord> = {}): SaleRecord {
   return {
@@ -43,6 +51,8 @@ function sale(over: Partial<SaleRecord> = {}): SaleRecord {
     updatedAt: new Date('2026-08-03T10:00:00Z'),
     crop: cowpea,
     customer: ravi,
+    enteredBy: { fullName: null, email: 'o@x.y' },
+    editedBy: null,
     ...over,
   } as SaleRecord;
 }
@@ -135,11 +145,11 @@ describe('SalesService reads, fixes and totals', () => {
     const { svc, repo } = makeService();
     await svc.update(ownerCtx, '1', { saleDate: '2026-08-04', cropId: '9', customerId: '5', amountInr: 100, quantityKg: null, notes: ' x ' });
     expect(repo.update).toHaveBeenCalledWith(1n, {
-      saleDate: new Date('2026-08-04'), cropId: 9n, quantityKg: null, amountInr: 100, customerId: 5n, notes: 'x',
+      saleDate: new Date('2026-08-04'), cropId: 9n, quantityKg: null, amountInr: 100, customerId: 5n, notes: 'x', updatedBy: 'u1',
     });
     await svc.update(ownerCtx, '1', { cropId: null, customerId: null, notes: null });
     expect(repo.update).toHaveBeenLastCalledWith(1n, {
-      saleDate: undefined, cropId: null, quantityKg: undefined, amountInr: undefined, customerId: null, notes: null,
+      saleDate: undefined, cropId: null, quantityKg: undefined, amountInr: undefined, customerId: null, notes: null, updatedBy: 'u1',
     });
     await svc.update(ownerCtx, '1', {});
     expect(repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ cropId: undefined, customerId: undefined, notes: undefined }));
@@ -192,12 +202,18 @@ describe('SalesService reads, fixes and totals', () => {
   it('shows a sale without kilograms as null', () => {
     expect(toSaleView(sale({ quantityKg: null })).quantityKg).toBeNull();
   });
+
+  it('says who added and who last edited a sale', () => {
+    expect(toSaleView(sale())).toMatchObject({ enteredByLabel: 'o@x.y', editedByLabel: null });
+    const v = toSaleView(sale({ enteredBy: null, editedBy: { fullName: 'Asha', email: null } } as never));
+    expect(v).toMatchObject({ enteredByLabel: 'Unknown', editedByLabel: 'Asha', updatedAt: stamp });
+  });
 });
 
 describe('SalesService customers', () => {
   it('lists active or all customers', async () => {
     const { svc, repo } = makeService();
-    expect(await svc.listCustomers(ownerCtx, false)).toEqual([customer]);
+    expect(await svc.listCustomers(ownerCtx, false)).toEqual([customerView]);
     expect(repo.listCustomers).toHaveBeenCalledWith('f1', false);
   });
 
@@ -205,9 +221,11 @@ describe('SalesService customers', () => {
     const { svc, repo } = makeService();
     await svc.createCustomer(ownerCtx, { name: ' Ravi ', phone: ' 9000000002 ', location: ' ' });
     expect(repo.findCustomerByClientId).not.toHaveBeenCalled();
-    expect(repo.createCustomer).toHaveBeenCalledWith({ farmId: 'f1', name: 'Ravi', phone: '9000000002', location: undefined, clientId: undefined });
+    expect(repo.createCustomer).toHaveBeenCalledWith({
+      farmId: 'f1', name: 'Ravi', phone: '9000000002', location: undefined, clientId: undefined, createdBy: 'u1',
+    });
     repo.findCustomerByClientId.mockResolvedValueOnce(customer);
-    expect(await svc.createCustomer(ownerCtx, { name: 'Ravi', clientId: 'client-9' })).toBe(customer);
+    expect(await svc.createCustomer(ownerCtx, { name: 'Ravi', clientId: 'client-9' })).toEqual(customerView);
     expect(repo.createCustomer).toHaveBeenCalledTimes(1);
   });
 
@@ -215,7 +233,7 @@ describe('SalesService customers', () => {
     const { svc, repo } = makeService();
     repo.createCustomer.mockRejectedValueOnce({ code: 'P2002' });
     repo.findCustomerByClientId.mockResolvedValueOnce(null).mockResolvedValueOnce(customer);
-    expect(await svc.createCustomer(ownerCtx, { name: 'Ravi', clientId: 'client-9' })).toBe(customer);
+    expect(await svc.createCustomer(ownerCtx, { name: 'Ravi', clientId: 'client-9' })).toEqual(customerView);
     repo.createCustomer.mockRejectedValueOnce({ code: 'P2002' });
     await expect(svc.createCustomer(ownerCtx, { name: 'Ravi', clientId: 'client-9' })).rejects.toEqual({ code: 'P2002' });
     repo.createCustomer.mockRejectedValueOnce(new Error('db'));
@@ -225,11 +243,11 @@ describe('SalesService customers', () => {
   it('updates a customer of this farm, null clears', async () => {
     const { svc, repo } = makeService();
     await svc.updateCustomer(ownerCtx, '5', { name: ' S ', phone: null, location: ' Kota ', active: false });
-    expect(repo.updateCustomer).toHaveBeenCalledWith(5n, { name: 'S', phone: null, location: 'Kota', active: false });
+    expect(repo.updateCustomer).toHaveBeenCalledWith(5n, { name: 'S', phone: null, location: 'Kota', active: false, updatedBy: 'u1' });
     await svc.updateCustomer(ownerCtx, '5', { phone: ' ', location: null });
-    expect(repo.updateCustomer).toHaveBeenLastCalledWith(5n, { name: undefined, phone: null, location: null, active: undefined });
+    expect(repo.updateCustomer).toHaveBeenLastCalledWith(5n, { name: undefined, phone: null, location: null, active: undefined, updatedBy: 'u1' });
     await svc.updateCustomer(ownerCtx, '5', {});
-    expect(repo.updateCustomer).toHaveBeenLastCalledWith(5n, { name: undefined, phone: undefined, location: undefined, active: undefined });
+    expect(repo.updateCustomer).toHaveBeenLastCalledWith(5n, { name: undefined, phone: undefined, location: undefined, active: undefined, updatedBy: 'u1' });
     repo.findCustomer.mockResolvedValueOnce(null);
     await expect(svc.updateCustomer(ownerCtx, '6', {})).rejects.toThrow(NotFoundException);
   });

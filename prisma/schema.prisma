@@ -60,6 +60,13 @@ model Profile {
   salesEntered      Sale[]
   plantingsEntered  Planting[]
   treeChecksEntered TreeCheck[]
+  harvestsEdited    Harvest[]   @relation("HarvestEditedBy")
+  salesEdited       Sale[]      @relation("SaleEditedBy")
+  plantingsEdited   Planting[]  @relation("PlantingEditedBy")
+  customersEntered  Customer[]  @relation("CustomerEnteredBy")
+  customersEdited   Customer[]  @relation("CustomerEditedBy")
+  treesEntered      Tree[]      @relation("TreeEnteredBy")
+  treesEdited       Tree[]      @relation("TreeEditedBy")
 
   @@map("profiles")
 }
@@ -166,6 +173,8 @@ model Harvest {
   clientId    String?         @map("client_id")
   workerId    String?         @map("worker_id") @db.Uuid
   createdBy   String?         @map("created_by") @db.Uuid
+  // Who last fixed it (owners and managers only). Null: never edited.
+  updatedBy   String?         @map("updated_by") @db.Uuid
   createdAt   DateTime        @default(now()) @map("created_at")
   updatedAt   DateTime        @updatedAt @map("updated_at")
 
@@ -173,6 +182,7 @@ model Harvest {
   crop      Crop           @relation(fields: [cropId], references: [id])
   worker    Worker?        @relation(fields: [workerId], references: [id], onDelete: SetNull)
   enteredBy Profile?       @relation(fields: [createdBy], references: [id])
+  editedBy  Profile?       @relation("HarvestEditedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
   photos    HarvestPhoto[]
 
   @@unique([farmId, clientId])
@@ -357,10 +367,15 @@ model Customer {
   active    Boolean  @default(true)
   // Imported rows use "appsheet:customer:<AppSheet ID>".
   clientId  String?  @map("client_id")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
-  farm  Farm   @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  sales Sale[]
+  farm      Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  sales     Sale[]
+  enteredBy Profile? @relation("CustomerEnteredBy", fields: [createdBy], references: [id], onDelete: SetNull)
+  editedBy  Profile? @relation("CustomerEditedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
 
   @@unique([farmId, clientId])
   @@index([farmId, name])
@@ -382,6 +397,7 @@ model Sale {
   // Imported rows use "appsheet:sale:<AppSheet ID>".
   clientId   String?  @map("client_id")
   createdBy  String?  @map("created_by") @db.Uuid
+  updatedBy  String?  @map("updated_by") @db.Uuid
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
@@ -389,6 +405,7 @@ model Sale {
   crop      Crop?     @relation(fields: [cropId], references: [id], onDelete: SetNull)
   customer  Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   enteredBy Profile?  @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+  editedBy  Profile?  @relation("SaleEditedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
 
   @@unique([farmId, clientId])
   @@index([farmId, saleDate(sort: Desc)])
@@ -415,6 +432,7 @@ model Planting {
   clientId  String?         @map("client_id")
   workerId  String?         @map("worker_id") @db.Uuid
   createdBy String?         @map("created_by") @db.Uuid
+  updatedBy String?         @map("updated_by") @db.Uuid
   createdAt DateTime        @default(now()) @map("created_at")
   updatedAt DateTime        @updatedAt @map("updated_at")
 
@@ -423,6 +441,7 @@ model Planting {
   zone      Zone?    @relation(fields: [zoneId], references: [id], onDelete: SetNull)
   worker    Worker?  @relation(fields: [workerId], references: [id], onDelete: SetNull)
   enteredBy Profile? @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+  editedBy  Profile? @relation("PlantingEditedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
   photos    Photo[]
 
   @@unique([farmId, clientId])
@@ -445,12 +464,17 @@ model Tree {
   notes      String?
   // Imported rows use "appsheet:tree:<AppSheet ID>".
   clientId   String?     @map("client_id")
+  createdBy  String?     @map("created_by") @db.Uuid
+  updatedBy  String?     @map("updated_by") @db.Uuid
   createdAt  DateTime    @default(now()) @map("created_at")
+  updatedAt  DateTime    @default(now()) @updatedAt @map("updated_at")
 
-  farm   Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  crop   Crop        @relation(fields: [cropId], references: [id])
-  zone   Zone?       @relation(fields: [zoneId], references: [id], onDelete: SetNull)
-  checks TreeCheck[]
+  farm      Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  crop      Crop        @relation(fields: [cropId], references: [id])
+  zone      Zone?       @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  checks    TreeCheck[]
+  enteredBy Profile?    @relation("TreeEnteredBy", fields: [createdBy], references: [id], onDelete: SetNull)
+  editedBy  Profile?    @relation("TreeEditedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
 
   @@unique([farmId, tag])
   @@unique([farmId, clientId])

@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { PhotoSource, PlantingMethod, PlantingStatus, Prisma, TreeHealth } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
+import { PERSON } from '../../common/utils/audit';
+
 const PHOTOS = { orderBy: { sortOrder: 'asc' }, select: { url: true, caption: true } } as const;
 const CROP = { select: { id: true, name: true, localName: true } } as const;
 const ZONE = { select: { id: true, name: true } } as const;
@@ -11,6 +13,7 @@ export const PLANTING_INCLUDE = {
   zone: ZONE,
   worker: { select: { id: true, name: true } },
   enteredBy: { select: { id: true, fullName: true, email: true } },
+  editedBy: PERSON,
   photos: PHOTOS,
 } satisfies Prisma.PlantingInclude;
 
@@ -20,6 +23,8 @@ export const TREE_INCLUDE = {
   crop: CROP,
   zone: ZONE,
   checks: { orderBy: [{ checkDate: 'desc' }, { id: 'desc' }], take: 1, select: { checkDate: true } },
+  enteredBy: PERSON,
+  editedBy: PERSON,
 } satisfies Prisma.TreeInclude;
 
 export type TreeRecord = Prisma.TreeGetPayload<{ include: typeof TREE_INCLUDE }>;
@@ -62,6 +67,7 @@ export interface UpdatePlantingInput {
   seedKg?: number | null;
   saplings?: number | null;
   notes?: string | null;
+  updatedBy?: string;
 }
 
 export interface PlantingFilter {
@@ -81,6 +87,18 @@ export interface TreeInput {
   taggedDate?: Date | null;
   health?: TreeHealth | null;
   notes?: string | null;
+  updatedBy?: string;
+}
+
+export interface CreateTreeInput {
+  tag: string;
+  cropId: bigint;
+  zoneId?: bigint;
+  taggedDate?: Date;
+  health?: TreeHealth;
+  notes?: string;
+  clientId?: string;
+  createdBy?: string;
 }
 
 export interface CreateCheckInput {
@@ -172,7 +190,11 @@ export class PlantingsRepository {
     return this.prisma.tree.findUnique({ where: { farmId_tag: { farmId, tag } }, select: { id: true } });
   }
 
-  createTree(farmId: string, data: TreeInput & { tag: string; cropId: bigint }) {
+  findTreeByClientId(farmId: string, clientId: string) {
+    return this.prisma.tree.findUnique({ where: { farmId_clientId: { farmId, clientId } }, include: TREE_INCLUDE });
+  }
+
+  createTree(farmId: string, data: CreateTreeInput) {
     return this.prisma.tree.create({ data: { farmId, ...data }, include: TREE_INCLUDE });
   }
 
@@ -186,6 +208,16 @@ export class PlantingsRepository {
     return this.prisma.treeCheck.findMany({
       where: { farmId, treeId },
       orderBy: [{ checkDate: 'desc' }, { id: 'desc' }],
+      include: CHECK_INCLUDE,
+    });
+  }
+
+  /** Every check on the farm, newest first (the owner's offline copy). */
+  listAllChecks(farmId: string, take: number) {
+    return this.prisma.treeCheck.findMany({
+      where: { farmId },
+      orderBy: [{ checkDate: 'desc' }, { id: 'desc' }],
+      take,
       include: CHECK_INCLUDE,
     });
   }

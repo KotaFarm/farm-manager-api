@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { FarmContext } from '../../common/auth/principal';
+import { editor, personLabel } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
-import { SalesRepository, type SaleFilter, type SaleRecord } from './sales.repository';
+import { SalesRepository, type CustomerRecord, type SaleFilter, type SaleRecord } from './sales.repository';
 import type {
   CreateCustomerDto,
   CreateSaleDto,
@@ -33,6 +34,24 @@ export function toSaleView(s: SaleRecord) {
     notes: s.notes,
     clientId: s.clientId,
     createdAt: s.createdAt,
+    updatedAt: s.updatedAt,
+    enteredByLabel: personLabel(s.enteredBy) ?? 'Unknown',
+    editedByLabel: personLabel(s.editedBy),
+  };
+}
+
+/** API shape of a customer, with who added and last edited them. */
+export function toCustomerView(c: CustomerRecord) {
+  return {
+    id: c.id,
+    name: c.name,
+    phone: c.phone,
+    location: c.location,
+    active: c.active,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+    enteredByLabel: personLabel(c.enteredBy),
+    editedByLabel: personLabel(c.editedBy),
   };
 }
 
@@ -97,6 +116,7 @@ export class SalesService {
       amountInr: dto.amountInr,
       customerId: dto.customerId === null ? null : customer?.id,
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
+      updatedBy: editor(ctx.principal),
     });
     return toSaleView(updated);
   }
@@ -142,28 +162,31 @@ export class SalesService {
 
   // ── Customers ──
 
-  listCustomers(ctx: FarmContext, includeInactive: boolean) {
-    return this.repo.listCustomers(ctx.farmId, includeInactive);
+  async listCustomers(ctx: FarmContext, includeInactive: boolean) {
+    return (await this.repo.listCustomers(ctx.farmId, includeInactive)).map(toCustomerView);
   }
 
   /** Add a buyer. Safe to retry with the same clientId. */
   async createCustomer(ctx: FarmContext, dto: CreateCustomerDto) {
     if (dto.clientId) {
       const existing = await this.repo.findCustomerByClientId(ctx.farmId, dto.clientId);
-      if (existing) return existing;
+      if (existing) return toCustomerView(existing);
     }
     try {
-      return await this.repo.createCustomer({
-        farmId: ctx.farmId,
-        name: dto.name.trim(),
-        phone: dto.phone?.trim() || undefined,
-        location: dto.location?.trim() || undefined,
-        clientId: dto.clientId,
-      });
+      return toCustomerView(
+        await this.repo.createCustomer({
+          farmId: ctx.farmId,
+          name: dto.name.trim(),
+          phone: dto.phone?.trim() || undefined,
+          location: dto.location?.trim() || undefined,
+          clientId: dto.clientId,
+          createdBy: editor(ctx.principal),
+        }),
+      );
     } catch (e) {
       if (dto.clientId && isUniqueViolation(e)) {
         const again = await this.repo.findCustomerByClientId(ctx.farmId, dto.clientId);
-        if (again) return again;
+        if (again) return toCustomerView(again);
       }
       throw e;
     }
@@ -172,12 +195,14 @@ export class SalesService {
   async updateCustomer(ctx: FarmContext, id: string, dto: UpdateCustomerDto) {
     const customer = await this.repo.findCustomer(ctx.farmId, BigInt(id));
     if (!customer) throw new NotFoundException('Customer not found');
-    return this.repo.updateCustomer(customer.id, {
+    const updated = await this.repo.updateCustomer(customer.id, {
       name: dto.name?.trim(),
       phone: dto.phone === undefined ? undefined : dto.phone?.trim() || null,
       location: dto.location === undefined ? undefined : dto.location?.trim() || null,
       active: dto.active,
+      updatedBy: editor(ctx.principal),
     });
+    return toCustomerView(updated);
   }
 
   private filter(ctx: FarmContext, q: { from?: string; to?: string; cropId?: string; customerId?: string }): SaleFilter {

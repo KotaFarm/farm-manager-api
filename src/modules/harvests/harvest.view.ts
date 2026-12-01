@@ -1,3 +1,4 @@
+import { personLabel } from '../../common/utils/audit';
 import type { HarvestRecord } from './harvests.repository';
 
 /** Kilograms, rounded to 2 decimals (avoids 0.1 + 0.2 noise). */
@@ -23,6 +24,8 @@ export function toHarvestView(h: HarvestRecord) {
     worker: h.worker,
     enteredBy: h.enteredBy,
     enteredByLabel: enteredByLabel(h),
+    editedByLabel: personLabel(h.editedBy),
+    updatedAt: h.updatedAt,
     photos: h.photos.map((p) => ({ url: p.url, caption: p.caption })),
     createdAt: h.createdAt,
   };
