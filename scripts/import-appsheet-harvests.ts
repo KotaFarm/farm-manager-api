@@ -8,8 +8,9 @@
  * Hindi names). Uses DATABASE_URL (direct connection, port 5432) and, for
  * photos, SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY + SUPABASE_STORAGE_BUCKET.
  *
- * - Safe to re-run: each row is saved with clientId "appsheet:harvest:<ID>"
- *   and skipped next time. A harvest imported earlier by the old script
+ * - Safe to re-run, and run daily as a sync: each row is saved with clientId
+ *   "appsheet:harvest:<ID>"; later runs update rows changed in AppSheet
+ *   (except ones edited in the app). A harvest imported earlier by the old script
  *   (same date, crop and weight, no clientId) is adopted, not duplicated.
  * - Crops: AppSheet crop IDs ("17", "9bab5d3c") are looked up in the Crops
  *   tab, then matched to our crops by name or alias. Unknown crops are created.
@@ -37,6 +38,7 @@ import {
   text,
 } from './import/appsheet';
 import { IMAGE_TYPES, arg, filesByName, uploadPhoto } from './import/files';
+import { changes, isEmpty } from './import/sync';
 
 const prisma = new PrismaClient();
 
@@ -86,25 +88,20 @@ async function main() {
     readTab(file, 'Harvest'),
     readTab(file, 'Crops'),
     prisma.crop.findMany({ where: { farmId: farm.id }, include: { aliases: true } }),
-    prisma.harvest.findMany({ where: { farmId: farm.id }, select: { id: true, clientId: true, cropId: true, harvestDate: true, weightKg: true } }),
+    prisma.harvest.findMany({ where: { farmId: farm.id }, select: { id: true, clientId: true, cropId: true, harvestDate: true, weightKg: true, quality: true, notes: true, updatedBy: true } }),
   ]);
   const byAppSheetId = cropsByAppSheetId(cropRows);
   const index = cropIndex(crops);
-  const done = new Set(existing.map((h) => h.clientId).filter(Boolean));
+  const done = new Map(existing.filter((h) => h.clientId).map((h) => [h.clientId as string, h]));
   const orphans = existing.filter((h) => !h.clientId);
 
   console.log(`${dryRun ? 'DRY RUN — nothing is written. ' : ''}Farm: ${farm.name}. ${harvestRows.length} AppSheet harvests, ${files.size} photo files found.`);
-  const stats = { imported: 0, adopted: 0, skipped: 0, newCrops: [] as string[], photos: { uploaded: 0, driveLink: 0, none: {} as Record<string, number> } };
+  const stats = { imported: 0, adopted: 0, skipped: 0, updated: 0, newCrops: [] as string[], photos: { uploaded: 0, driveLink: 0, none: {} as Record<string, number> } };
 
   for (const row of harvestRows) {
     const appSheetId = text(row['ID']);
     const clientId = `appsheet:harvest:${appSheetId}`;
     if (!appSheetId) throw new Error(`A Harvest row has no ID`);
-    if (done.has(clientId)) {
-      stats.skipped++;
-      continue;
-    }
-
     const cropName = cropNameFor(row['Crop'], byAppSheetId);
     let cropId = matchCrop(cropName, index);
     if (!cropId) {
@@ -126,6 +123,19 @@ async function main() {
     if (!(weightKg > 0)) throw new Error(`Row ${appSheetId}: bad weight "${text(row['Weight (kg)'])}"`);
     const quality = GRADES[text(row['Crop Quality/Grade']).toLowerCase()];
     const notes = text(row['Notes']) || undefined;
+
+    // Imported before: bring over edits made in AppSheet, unless someone
+    // edited it in the new app (updatedBy set).
+    const old = done.get(clientId);
+    if (old) {
+      const diff = old.updatedBy ? {} : changes(old, { cropId, harvestDate, weightKg, quality: quality ?? null, notes: notes ?? null });
+      if (isEmpty(diff)) stats.skipped++;
+      else {
+        stats.updated++;
+        if (!dryRun) await prisma.harvest.update({ where: { id: old.id }, data: diff });
+      }
+      continue;
+    }
 
     // Imported before by the old script (no clientId)? Adopt it.
     const orphan = orphans.find(
@@ -171,7 +181,7 @@ async function main() {
   }
 
   const unique = [...new Set(stats.newCrops)];
-  console.log(`✓ ${dryRun ? 'Would import' : 'Imported'} ${stats.imported} harvests, adopted ${stats.adopted} from the old import, skipped ${stats.skipped} already imported.`);
+  console.log(`✓ ${dryRun ? 'Would import' : 'Imported'} ${stats.imported} harvests, adopted ${stats.adopted} from the old import, ${dryRun ? 'would update' : 'updated'} ${stats.updated} changed in AppSheet, ${stats.skipped} unchanged.`);
   console.log(`  Photos: ${stats.photos.uploaded} ${dryRun ? 'to upload' : 'uploaded'}, ${stats.photos.driveLink} kept as Drive links. Without photo: ${JSON.stringify(stats.photos.none)}`);
   if (unique.length) {
     console.log(`  New crops: ${unique.join(', ')}`);

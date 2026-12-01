@@ -5,8 +5,9 @@
  *
  * Run `npm run prisma:deploy && npm run prisma:seed` first. Uses DATABASE_URL.
  *
- * - Safe to re-run: customers are keyed "appsheet:customer:<ID>", sales
- *   "appsheet:sale:<ID>"; anything already imported is skipped.
+ * - Safe to re-run, and run daily as a sync: customers are keyed
+ *   "appsheet:customer:<ID>", sales "appsheet:sale:<ID>". Later runs add new
+ *   rows and update ones changed in AppSheet, except rows edited in the app.
  * - Customers with the same phone number become one customer.
  * - Crop IDs are looked up in the Crops tab and matched to our crops by
  *   name or alias; unknown crops are created.
@@ -18,6 +19,7 @@ import { cropsByAppSheetId, readTab } from './import/appsheet';
 import { cropResolver } from './import/crops-db';
 import { arg } from './import/files';
 import { planCustomers, planSales } from './import/sales';
+import { changes, isEmpty } from './import/sync';
 
 const prisma = new PrismaClient();
 
@@ -34,8 +36,14 @@ async function main() {
     readTab(file, 'Customer'),
     readTab(file, 'Sale'),
     readTab(file, 'Crops'),
-    prisma.customer.findMany({ where: { farmId: farm.id, clientId: { startsWith: 'appsheet:' } }, select: { id: true, clientId: true } }),
-    prisma.sale.findMany({ where: { farmId: farm.id, clientId: { startsWith: 'appsheet:' } }, select: { clientId: true } }),
+    prisma.customer.findMany({
+      where: { farmId: farm.id, clientId: { startsWith: 'appsheet:' } },
+      select: { id: true, clientId: true, name: true, phone: true, location: true, updatedBy: true },
+    }),
+    prisma.sale.findMany({
+      where: { farmId: farm.id, clientId: { startsWith: 'appsheet:' } },
+      select: { id: true, clientId: true, saleDate: true, cropId: true, quantityKg: true, amountInr: true, customerId: true, updatedBy: true },
+    }),
   ]);
   const { customers, byAppSheetId } = planCustomers(customerRows);
   const { sales, unknownCustomers } = planSales(saleRows, cropsByAppSheetId(cropRows), byAppSheetId);
@@ -46,38 +54,57 @@ async function main() {
     return;
   }
 
+  // Rows someone edited in the new app (updatedBy set) are left alone.
+  const stats = { customers: { created: 0, updated: 0, kept: 0 }, sales: { created: 0, updated: 0, kept: 0 } };
+  const oldCustomers = new Map(existingCustomers.map((c) => [c.clientId as string, c]));
   const customerIds = new Map<string, bigint>(existingCustomers.map((c) => [c.clientId as string, c.id]));
-  let newCustomers = 0;
   for (const [i, c] of customers.entries()) {
-    if (customerIds.has(c.clientId)) continue;
-    const id = dryRun
-      ? BigInt(-1 - i)
-      : (await prisma.customer.create({ data: { farmId: farm.id, name: c.name, phone: c.phone, location: c.location, clientId: c.clientId } })).id;
-    customerIds.set(c.clientId, id);
-    newCustomers++;
+    const old = oldCustomers.get(c.clientId);
+    const data = { name: c.name, phone: c.phone, location: c.location };
+    if (!old) {
+      const id = dryRun ? BigInt(-1 - i) : (await prisma.customer.create({ data: { farmId: farm.id, ...data, clientId: c.clientId } })).id;
+      customerIds.set(c.clientId, id);
+      stats.customers.created++;
+      continue;
+    }
+    const diff = changes(old, data);
+    if (isEmpty(diff) || old.updatedBy) stats.customers.kept++;
+    else {
+      stats.customers.updated++;
+      if (!dryRun) await prisma.customer.update({ where: { id: old.id }, data: diff });
+    }
   }
   const merged = customers.filter((c) => c.appSheetIds.length > 1);
 
   const crops = await cropResolver(prisma, farm.id, dryRun);
-  const done = new Set(existingSales.map((s) => s.clientId));
-  const todo = sales.filter((s) => !done.has(s.clientId));
+  const oldSales = new Map(existingSales.map((x) => [x.clientId as string, x]));
   let total = 0;
-  for (const s of todo) {
+  for (const s of sales) {
     const cropId = s.cropName ? await crops.resolve(s.cropName) : null;
-    if (!dryRun) {
-      await prisma.sale.create({
-        data: {
-          farmId: farm.id, saleDate: s.saleDate, cropId, quantityKg: s.quantityKg, amountInr: s.amountInr,
-          customerId: s.customerClientId ? customerIds.get(s.customerClientId) : null, clientId: s.clientId,
-        },
-      });
-    }
+    const data = {
+      saleDate: s.saleDate, cropId, quantityKg: s.quantityKg, amountInr: s.amountInr,
+      customerId: s.customerClientId ? customerIds.get(s.customerClientId) ?? null : null,
+    };
     total += s.amountInr;
+    const old = oldSales.get(s.clientId);
+    if (!old) {
+      stats.sales.created++;
+      if (!dryRun) await prisma.sale.create({ data: { farmId: farm.id, ...data, clientId: s.clientId } });
+      continue;
+    }
+    const diff = changes(old, data);
+    if (isEmpty(diff) || old.updatedBy) stats.sales.kept++;
+    else {
+      stats.sales.updated++;
+      if (!dryRun) await prisma.sale.update({ where: { id: old.id }, data: diff });
+    }
   }
 
-  console.log(`✓ ${dryRun ? 'Would add' : 'Added'} ${newCustomers} customers (${customers.length - newCustomers} already there).`);
+  const add = dryRun ? 'would add' : 'added';
+  const upd = dryRun ? 'would update' : 'updated';
+  console.log(`✓ Customers: ${add} ${stats.customers.created}, ${upd} ${stats.customers.updated}, ${stats.customers.kept} unchanged or edited in the app.`);
   if (merged.length) console.log(`  ${merged.length} customer(s) appeared twice with the same phone number and were merged.`);
-  console.log(`✓ ${dryRun ? 'Would import' : 'Imported'} ${todo.length} sales worth ₹${Math.round(total * 100) / 100}, skipped ${sales.length - todo.length} already imported.`);
+  console.log(`✓ Sales: ${add} ${stats.sales.created}, ${upd} ${stats.sales.updated}, ${stats.sales.kept} unchanged or edited in the app. Sheet total ₹${Math.round(total * 100) / 100}.`);
   if (crops.created.length) console.log(`  New crops: ${[...new Set(crops.created)].join(', ')}`);
 }
 

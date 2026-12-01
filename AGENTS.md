@@ -173,7 +173,11 @@ staging copy of each on a staging Supabase project.
   still use their own tables. The imports can run in the cloud:
   GitHub Actions → "AppSheet import" (`.github/workflows/appsheet-import.yml`)
   downloads the sheet and photos from Google Drive with a service account
-  (`npm run import:fetch`, `scripts/import/drive.ts`) and runs them. This
+  (`npm run import:fetch`, `scripts/import/drive.ts`) and runs them, daily
+  at 16:00 UTC as a sync while the farm still uses AppSheet: new rows are
+  added, rows changed in AppSheet are updated (`scripts/import/sync.ts`),
+  rows edited in the new app (`updatedBy` set) are left alone, and photos
+  missing one day are added on a later run. This
   repo is public, so import scripts print counts only, never names, phones
   or notes. Remaining: finish the imports on production, then retire AppSheet.
 - **Demo data:** `npm run demo -- add|remove` adds or removes ~30 days of

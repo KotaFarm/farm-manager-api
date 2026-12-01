@@ -1,6 +1,7 @@
 name: AppSheet import
 
-# Imports the AppSheet data into the live database, in the cloud: start it
+# Imports the AppSheet data into the live database, in the cloud, every
+# day (see schedule) or on demand: start it
 # from GitHub → Actions → "AppSheet import" → Run workflow, then close the
 # laptop. It reads the Google Sheet and the AppSheet photo folder straight
 # from Google Drive with a service account. Safe to run again: every import
@@ -19,6 +20,12 @@ name: AppSheet import
 # counts only, never names, phone numbers or notes.
 
 on:
+  # Daily sync while the farm still uses AppSheet: 16:00 UTC = 9:30 PM in
+  # India, after the day's entries (8 AM Pacific in winter, 9 AM in summer).
+  # Adds new rows, brings over edits made in AppSheet, keeps edits made in
+  # the new app, and adds photos that weren't in Drive yet on a later day.
+  schedule:
+    - cron: '0 16 * * *'
   workflow_dispatch:
     inputs:
       what:
@@ -71,12 +78,15 @@ jobs:
 
       - name: Import
         env:
-          WHAT: ${{ inputs.what }}
+          # A scheduled run has no inputs: import everything, for real, and
+          # leave photos Drive doesn't have yet for the next day.
+          WHAT: ${{ inputs.what || 'all' }}
           DRY: ${{ inputs.dry_run && '--dry-run' || '' }}
+          SKIP: ${{ github.event_name == 'schedule' && '--skip-missing-photos' || '' }}
         run: |
           F=imports/cloud/workbook.xlsx
           I=imports/cloud/images
-          run() { echo "::group::$1"; npm run --silent "import:$1" -- --file "$F" "${@:2}" $DRY; echo "::endgroup::"; }
+          run() { echo "::group::$1"; npm run --silent "import:$1" -- --file "$F" "${@:2}" $DRY $SKIP; echo "::endgroup::"; }
           case "$WHAT" in
             all)        run harvests --images "$I"; run daily-work --images "$I"; run sales; run plantings --images "$I" ;;
             sales)      run sales ;;
