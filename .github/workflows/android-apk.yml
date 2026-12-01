@@ -22,7 +22,7 @@ on:
 
 concurrency:
   group: android-apk
-  cancel-in-progress: true
+  cancel-in-progress: false  # a build takes ~40 min; let it finish, the newest push waits
 
 permissions:
   contents: write
