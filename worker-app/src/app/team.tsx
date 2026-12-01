@@ -20,6 +20,10 @@ export default function TeamScreen() {
   const router = useRouter();
   const owner = useOwner();
 
+  // Wait for the saved sign-in before deciding (a reload lands here directly).
+
+  if (!owner.ready) return null;
+
   if (!owner.farm) return <Redirect href="/" />;
   const sections = teamSections(owner.farm);
   const name = owner.name ?? 'Signed in';

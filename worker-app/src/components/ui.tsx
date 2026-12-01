@@ -37,7 +37,7 @@ export function ModeScope({ mode, children }: { mode: Mode; children: ReactNode 
 }
 
 /**
- * Header bar (green for workers, indigo for owners). Like most apps, the
+ * Header bar (green for workers, indigo for owners), one slim row. Like most apps, the
  * logo at the top left is a Home button on every screen: it goes to the
  * owner's Today screen in owner mode, else to the start screen, which sends
  * a worker to their home (or to log in). An optional back arrow comes
@@ -61,68 +61,35 @@ export function Header(props: {
   const back = props.onBack ? (
     <IconButton accessibilityLabel="Back" icon="chevron-left" size={28} iconColor={p.onPrimary} onPress={props.onBack} style={styles.back} />
   ) : null;
-  if (mode === 'owner') {
-    // Owner screens: one slim row: back, logo (Home), title, badge.
-    return (
-      <Surface elevation={2} style={[styles.headerSlim, { backgroundColor: p.primary, paddingTop: 6 + insets.top }]}>
-        {back}
-        <TouchableRipple accessibilityRole="button" accessibilityLabel="Home" testID="home" onPress={goHome} borderless rippleColor={p.primaryTint} style={styles.homeSlim}>
-          <>
-            <Icon source="home" size={22} color={p.onPrimary} />
-            <Image source={LOGO} style={styles.logoSlim} accessibilityIgnoresInvertColors />
-          </>
-        </TouchableRipple>
-        <View style={styles.headerText}>
-          <Text variant="titleLarge" style={[styles.title, { color: p.onPrimary }]} numberOfLines={1}>
-            {props.title}
-          </Text>
-          {props.subtitle ? (
-            <Text variant="bodySmall" style={[styles.subtitle, { color: p.onPrimary }]} numberOfLines={1}>
-              {props.subtitle}
-            </Text>
-          ) : null}
-        </View>
-        {props.badge ? (
-          <Text testID="mode-badge" style={[styles.badge, styles.badgeSlim, { backgroundColor: p.badgeBg, color: p.badgeText }]}>
-            {props.badge}
+  const owner = mode === 'owner';
+  // Worker screens show the farm's name under the title when there's no subtitle.
+  const sub = props.subtitle ?? (owner ? undefined : (props.farm ?? FARM_NAME));
+  // One slim row on every screen: back, Home (house + logo), title, badge, right.
+  return (
+    <Surface elevation={2} style={[styles.headerSlim, { backgroundColor: p.primary, paddingTop: 6 + insets.top }]}>
+      {back}
+      <TouchableRipple accessibilityRole="button" accessibilityLabel="Home" testID="home" onPress={goHome} borderless rippleColor={p.primaryTint} style={styles.homeSlim}>
+        <>
+          <Icon source="home" size={22} color={p.onPrimary} />
+          <Image source={LOGO} style={styles.logoSlim} accessibilityIgnoresInvertColors />
+        </>
+      </TouchableRipple>
+      <View style={styles.headerText}>
+        <Text variant="titleLarge" style={[styles.title, { color: p.onPrimary }]} numberOfLines={owner ? 1 : 2}>
+          {props.title}
+        </Text>
+        {sub ? (
+          <Text testID={props.subtitle ? undefined : 'brand'} variant="bodySmall" style={[styles.subtitle, { color: p.onPrimary }]} numberOfLines={1}>
+            {sub}
           </Text>
         ) : null}
-        {props.right}
-      </Surface>
-    );
-  }
-  return (
-    <Surface elevation={2} style={[styles.header, { backgroundColor: p.primary, paddingTop: 8 + insets.top }]}>
-      <View style={styles.brandRow}>
-        <TouchableRipple accessibilityRole="button" accessibilityLabel="Home" testID="home" onPress={goHome} borderless rippleColor={p.primaryTint} style={styles.brand}>
-          <>
-            <Icon source="home" size={22} color={p.onPrimary} />
-            <Image source={LOGO} style={styles.logo} accessibilityIgnoresInvertColors />
-            <Text testID="brand" variant="labelLarge" style={[styles.brandText, { color: p.onPrimary }]} numberOfLines={1}>
-              {props.farm ?? FARM_NAME}
-            </Text>
-          </>
-        </TouchableRipple>
       </View>
-      <View style={styles.headerRow}>
-        {back}
-        <View style={styles.headerText}>
-          {props.badge ? (
-            <Text testID="mode-badge" style={[styles.badge, { backgroundColor: p.badgeBg, color: p.badgeText }]}>
-              {props.badge}
-            </Text>
-          ) : null}
-          <Text variant="titleLarge" style={[styles.title, { color: p.onPrimary }]} numberOfLines={2}>
-            {props.title}
-          </Text>
-          {props.subtitle ? (
-            <Text variant="bodySmall" style={[styles.subtitle, { color: p.onPrimary }]} numberOfLines={1}>
-              {props.subtitle}
-            </Text>
-          ) : null}
-        </View>
-        {props.right}
-      </View>
+      {props.badge ? (
+        <Text testID="mode-badge" style={[styles.badge, styles.badgeSlim, { backgroundColor: p.badgeBg, color: p.badgeText }]} numberOfLines={1}>
+          {props.badge}
+        </Text>
+      ) : null}
+      {props.right}
     </Surface>
   );
 }
@@ -384,12 +351,6 @@ const styles = StyleSheet.create({
   homeSlim: { flexDirection: 'row', gap: 6, minWidth: TOUCH, minHeight: TOUCH, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
   logoSlim: { width: 26, height: 26 },
   badgeSlim: { alignSelf: 'center', marginBottom: 0 },
-  header: { paddingHorizontal: 12, paddingBottom: 12, gap: 6 },
-  brandRow: { flexDirection: 'row' },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: TOUCH, paddingHorizontal: 8, marginLeft: -4, borderRadius: radius.pill, maxWidth: '100%' },
-  logo: { width: 26, height: 26 },
-  brandText: { flexShrink: 1, fontWeight: '800', letterSpacing: 0.4, opacity: 0.95 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   back: { width: TOUCH, height: TOUCH, margin: 0 },
   headerText: { flex: 1, paddingHorizontal: 4, gap: 2 },
   badge: {

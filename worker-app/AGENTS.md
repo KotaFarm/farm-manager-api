@@ -104,6 +104,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   copy and shows a grey `OfflineLine` ("Offline, will update") and retries
   every 20 s; only real refusals show a red Banner. The farm code is not
   saved on the phone.
+- **Owner list screens** (Sales, Harvests, Plantings, Trees) share one
+  layout: filters in one sideways row (`Chips row`), a light total card
+  (`recordStyles.summary`), rows by day (`byDay`). Tapping a row or "+"
+  opens the form in a bottom sheet (`EditSheet`); every change shows
+  "Saved" with Undo (`useSavedNotice`). Owner screens wait for
+  `owner.ready` before redirecting, so a reload doesn't bounce.
 - Touch targets at least 44px; colours from `src/components/theme.ts`.
 - **UI library: React Native Paper** (MD3). `src/components/ui.tsx`,
   `records.tsx` and `ownerNav.tsx` wrap Paper (Button, TextField, Chip,

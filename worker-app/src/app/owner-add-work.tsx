@@ -21,6 +21,10 @@ export default function OwnerAddWorkScreen() {
   const [date, setDate] = useState(todayISO());
   const [who, setWho] = useState<string>(NOBODY);
 
+  // Wait for the saved sign-in before deciding (a reload lands here directly).
+
+  if (!owner.ready) return null;
+
   if (!owner.farm) return <Redirect href="/" />;
   const badge = modeBadge(owner.farm.role);
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/owner'));

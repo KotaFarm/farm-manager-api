@@ -35,6 +35,13 @@ beforeEach(() => {
 });
 
 describe('Harvests screen', () => {
+  test('waits for the saved sign-in before deciding', async () => {
+    ownerState.ready = false;
+    await render(<HarvestsScreen />);
+    expect(screen.queryByText('redirect:/')).not.toBeOnTheScreen();
+    ownerState.ready = true;
+  });
+
   test('needs an owner sign-in', async () => {
     ownerState.farm = null;
     await render(<HarvestsScreen />);
@@ -51,11 +58,29 @@ describe('Harvests screen', () => {
       recent: [okra, guava],
     });
     await rerender(<HarvestsScreen />);
-    expect(screen.getByTestId('harvest-total')).toHaveTextContent('4.5 kg · 3 harvests');
+    expect(screen.getByTestId('harvest-total')).toHaveTextContent('4.5 kg');
+    expect(screen.getByText('3 harvests')).toBeOnTheScreen();
     expect(screen.getByText('×2')).toBeOnTheScreen();
-    expect(screen.getByText('Grade: High · By Ramesh · 1 photo')).toBeOnTheScreen();
+    expect(screen.getByText('29 Nov')).toBeOnTheScreen();
+    expect(screen.getByText('Grade: High · By Ramesh · 1 photo · Tender')).toBeOnTheScreen();
     expect(screen.getByText('By Ramesh')).toBeOnTheScreen();
+    // Tap one for its details in the sheet; pull to refresh.
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Okra' }));
+    expect(screen.getByText('Okra · 3 kg')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Photo')).toBeOnTheScreen();
     expect(screen.getByText('Tender')).toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Close form' }));
+    expect(screen.queryByTestId('edit-sheet')).not.toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Guava' }));
+    expect(screen.getByText('Guava · 3 kg')).toBeOnTheScreen();
+    expect(screen.queryByText('Grade: High')).not.toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Close form' }));
+    mockData.refresh.mockClear();
+    screen.getByTestId('harvests-scroll').props.refreshControl.props.onRefresh();
+    expect(mockData.refresh).toHaveBeenCalled();
+    Object.assign(mockData, { report: { groupBy: 'crop', totals: { weightKg: 1, count: 1 }, groups: [] } });
+    await rerender(<HarvestsScreen />);
+    expect(screen.getByText('1 harvest')).toBeOnTheScreen();
   });
 
   test('empty period, errors, switching period, add and back', async () => {
@@ -79,9 +104,10 @@ describe('Harvests screen', () => {
     Object.assign(mockData, { recent: [okra] });
     await render(<HarvestsScreen />);
     expect(screen.getByText(/Okra/)).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Delete Okra 2026-11-29' })).not.toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Okra' }));
+    expect(screen.queryByRole('button', { name: 'Delete Okra 29 Nov' })).not.toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Harvest' })).not.toBeOnTheScreen();
-    expect(screen.queryByText('Totals by crop')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('harvest-summary')).not.toBeOnTheScreen();
   });
 
   test('delete asks first; cancel, then delete, showing any error', async () => {
@@ -89,16 +115,19 @@ describe('Harvests screen', () => {
     Object.assign(mockData, { recent: [okra] });
     mockData.remove.mockResolvedValueOnce('Not allowed').mockResolvedValueOnce(null);
     await render(<HarvestsScreen />);
-    await user.press(screen.getByRole('button', { name: 'Delete Okra 2026-11-29' }));
+    await user.press(screen.getByRole('button', { name: 'Okra' }));
+    await user.press(screen.getByRole('button', { name: 'Delete Okra 29 Nov' }));
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
     expect(mockData.remove).not.toHaveBeenCalled();
-    await user.press(screen.getByRole('button', { name: 'Delete Okra 2026-11-29' }));
+    await user.press(screen.getByRole('button', { name: 'Delete Okra 29 Nov' }));
     await user.press(screen.getByRole('button', { name: 'Yes, delete' }));
     expect(mockData.remove).toHaveBeenCalledWith('1');
     expect(await screen.findByText('Not allowed')).toBeOnTheScreen();
-    await user.press(screen.getByRole('button', { name: 'Delete Okra 2026-11-29' }));
+    await user.press(screen.getByRole('button', { name: 'Delete Okra 29 Nov' }));
     await user.press(screen.getByRole('button', { name: 'Yes, delete' }));
     expect(screen.queryByText('Not allowed')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('edit-sheet')).not.toBeOnTheScreen();
+    expect(screen.getByText('Harvest deleted')).toBeOnTheScreen();
   });
 });
 

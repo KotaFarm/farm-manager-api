@@ -6,7 +6,7 @@ import {
 import { HEALTH, METHODS, label } from '../../../src/lib/records/labels';
 import { canSeePlantings, canSeeSales, canSeeTrees, modeBadge, recordsAccess } from '../../../src/lib/records/access';
 import type { MemberFarm } from '../../../src/lib/types';
-import { byDay, customerStats, mostUsed, regulars, salesInPeriod, salesTotals } from '../../../src/lib/records/summary';
+import { byDay, customerStats, mostUsed, regulars, salesByDay, salesInPeriod, salesTotals } from '../../../src/lib/records/summary';
 import { customer, planting, sale, tree } from './fixtures';
 
 const now = new Date('2026-12-01T09:00:00');
@@ -189,4 +189,13 @@ describe('sales summary', () => {
     expect(byDay(list, (s) => s.saleDate).map((g) => [g.day, g.rows.length])).toEqual([['2026-12-01', 1], ['2026-11-15', 1], ['2025-05-01', 1], ['2026-12-01', 1]]);
     expect(byDay([list[0], list[3]], (s) => s.saleDate)).toHaveLength(1);
   });
+});
+
+test('sales by day: the last 7 days, oldest first, older sales left out', () => {
+  const days = salesByDay(
+    [sale({ id: '1', saleDate: '2026-12-01', amountInr: 100 }), sale({ id: '2', saleDate: '2026-12-01T00:00:00.000Z', amountInr: 50 }), sale({ id: '3', saleDate: '2026-11-27', amountInr: 30 }), sale({ id: '4', saleDate: '2026-11-01', amountInr: 999 })],
+    '2026-12-01',
+  );
+  expect(days.map((d) => d.day)).toEqual(['2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01']);
+  expect(days.map((d) => d.amountInr)).toEqual([0, 0, 30, 0, 0, 0, 150]);
 });

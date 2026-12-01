@@ -3,24 +3,28 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { AddFab, SectionTabs } from '../components/ownerNav';
-import { OfflineLine } from '../components/records';
-import { Banner, Header, Heading, Screen, Tap } from '../components/ui';
+import { Chips, EditSheet, Muted, OfflineLine, RecordCard, Thumbs, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
+import { Banner, Header, Screen, Tap } from '../components/ui';
 import { fieldSections } from '../lib/ownerNav';
 import { modeBadge } from '../lib/records/access';
-import { TOUCH, ownerColors as colors, radius } from '../components/theme';
+import { TOUCH, ownerColors as colors } from '../components/theme';
 import { PERIODS, formatKg, gradeLabel, type Period } from '../lib/harvest';
+import { formatDate } from '../lib/records/format';
+import { byDay } from '../lib/records/summary';
 import { useOwner } from '../lib/owner';
 import { farmCan } from '../lib/permissions';
 import { useHarvests } from '../lib/useHarvests';
 import type { HarvestView } from '../lib/types';
 
-/** Owner screen: harvest totals by crop, recent harvests, add or delete. */
+/** Owner screen, laid out like Sales: period, a light total card with the top crops, then harvests by day. Tap one for details. */
 export default function HarvestsScreen() {
   const router = useRouter();
   const owner = useOwner();
   const [period, setPeriod] = useState<Period>('month');
+  const [open, setOpen] = useState<HarvestView | null>(null);
   const data = useHarvests(period, false);
   const { refresh } = data;
+  const { notify, notice } = useSavedNotice();
 
   // Back from Add Harvest: show the new one.
   useFocusEffect(
@@ -29,104 +33,117 @@ export default function HarvestsScreen() {
     }, [refresh]),
   );
 
+  // Wait for the saved sign-in before deciding (a reload lands here directly).
+  if (!owner.ready) return null;
   if (!owner.farm) return <Redirect href="/" />;
   const canDelete = farmCan(owner.farm, 'field:write');
+  const report = data.report;
 
   return (
     <Screen
       mode="owner"
       tab="field"
-      fab={farmCan(owner.farm, 'field:write') ? <AddFab label="Harvest" onPress={() => router.push('/owner-add-harvest')} testID="add-harvest" /> : null}
+      fab={canDelete ? <AddFab label="Harvest" onPress={() => router.push('/owner-add-harvest')} testID="add-harvest" /> : null}
     >
       <Header badge={modeBadge(owner.farm.role)} title="Harvests" />
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} testID="harvests-scroll">
         <SectionTabs sections={fieldSections(owner.farm)} current="harvests" />
         {data.error ? <Banner tone="error">{data.error}</Banner> : null}
         {data.offline ? <OfflineLine saved={!!data.recent} onPress={() => void refresh()} /> : null}
 
         {farmCan(owner.farm, 'field:read') ? (
-          <View style={styles.card}>
-            <Heading en="Totals by crop" hi="फसल अनुसार कुल" />
-            <View style={styles.periods}>
-              {PERIODS.map((p) => {
-                const on = p.value === period;
-                return (
-                  <Tap
-                    key={p.value}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    onPress={() => setPeriod(p.value)}
-                    style={[styles.period, on && styles.periodOn]}
-                  >
-                    <Text style={[styles.periodText, on && styles.periodTextOn]}>{p.en}</Text>
-                  </Tap>
-                );
-              })}
+          <>
+            <Chips row label="Period" options={PERIODS.map((p) => ({ value: p.value, en: p.en }))} value={period} onChange={(v) => v && setPeriod(v as Period)} />
+            <View style={rs.summary} testID="harvest-summary">
+              <Text style={rs.summaryLabel}>Harvested</Text>
+              {report ? (
+                <>
+                  <Text testID="harvest-total" style={rs.summaryValue}>
+                    {formatKg(report.totals.weightKg)}
+                  </Text>
+                  <Text style={rs.summaryMeta}>
+                    {report.totals.count} harvest{report.totals.count === 1 ? '' : 's'}
+                  </Text>
+                  {report.groups.slice(0, 5).map((g) => (
+                    <View key={g.key} style={styles.group}>
+                      <View style={rs.summaryRow}>
+                        <Text style={rs.summaryRowLabel}>
+                          {g.label} <Text style={styles.count}>×{g.count}</Text>
+                        </Text>
+                        <Text style={rs.summaryRowValue}>{formatKg(g.weightKg)}</Text>
+                      </View>
+                      <View style={[rs.bar, { width: `${Math.max(4, Math.round((g.weightKg / Math.max(report.totals.weightKg, 0.001)) * 100))}%` }]} />
+                    </View>
+                  ))}
+                  {report.groups.length === 0 ? <Muted>No harvests in this period.</Muted> : null}
+                </>
+              ) : (
+                <Muted>{data.offline ? 'Shows when there is signal.' : 'Loading…'}</Muted>
+              )}
             </View>
-            {data.report ? (
-              <>
-                <Text testID="harvest-total" style={styles.total}>
-                  {formatKg(data.report.totals.weightKg)} · {data.report.totals.count} harvests
-                </Text>
-                {data.report.groups.map((g) => (
-                  <View key={g.key} style={styles.row}>
-                    <Text style={styles.rowLabel}>{g.label}</Text>
-                    <Text style={styles.rowMeta}>×{g.count}</Text>
-                    <Text style={styles.rowValue}>{formatKg(g.weightKg)}</Text>
-                  </View>
-                ))}
-                {data.report.groups.length === 0 ? <Text style={styles.muted}>No harvests in this period.</Text> : null}
-              </>
-            ) : (
-              <Text style={styles.muted}>{data.offline ? 'Shows when there is signal.' : 'Loading…'}</Text>
-            )}
-          </View>
+          </>
         ) : null}
 
-        <View style={styles.section}>
-          <Heading en="Recent harvests" hi="हाल की तुड़ाई" />
-          {data.recent?.length === 0 ? <Text style={styles.muted}>Nothing yet.</Text> : null}
-          {data.recent?.map((h) => (
-            <HarvestRow key={h.id} harvest={h} onDelete={canDelete ? data.remove : undefined} />
-          ))}
-        </View>
+        {data.recent?.length === 0 ? <Muted>Nothing yet.</Muted> : null}
+        {byDay(data.recent ?? [], (h) => h.harvestDate).map((g) => (
+          <View key={g.day} style={styles.group}>
+            <Text style={rs.dayHeader}>{formatDate(g.day)}</Text>
+            {g.rows.map((h) => (
+              <RecordCard key={h.id} title={h.crop.name} subtitle={harvestLine(h)} value={formatKg(h.weightKg)} onPress={() => setOpen(h)} />
+            ))}
+          </View>
+        ))}
       </ScrollView>
+      <EditSheet visible={!!open} title={open ? `${open.crop.name} · ${formatKg(open.weightKg)}` : ''} onClose={() => setOpen(null)}>
+        {open ? (
+          <HarvestDetails
+            harvest={open}
+            onDelete={
+              canDelete
+                ? async () => {
+                    const error = await data.remove(open.id);
+                    if (!error) {
+                      setOpen(null);
+                      notify('Harvest deleted');
+                    }
+                    return error;
+                  }
+                : undefined
+            }
+          />
+        ) : null}
+      </EditSheet>
+      {notice}
     </Screen>
   );
 }
 
-/** onDelete is left out for people who may not fix entries (no entries.edit). */
-function HarvestRow({
-  harvest: h,
-  onDelete,
-}: {
-  harvest: HarvestView;
-  onDelete?: (id: string) => Promise<string | null>;
-}) {
+/** "Grade: High · By Ramesh · 1 photo · Tender". */
+export function harvestLine(h: HarvestView): string {
+  const grade = gradeLabel(h.quality);
+  return [grade && `Grade: ${grade}`, `By ${h.enteredByLabel}`, h.photos.length ? `${h.photos.length} photo` : null, h.notes]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** One harvest in the sheet: day, grade, who, photos, note; Delete (asks first) for people who may fix entries. */
+function HarvestDetails({ harvest: h, onDelete }: { harvest: HarvestView; onDelete?: () => Promise<string | null> }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const grade = gradeLabel(h.quality);
 
   async function remove() {
-    const message = await (onDelete as (id: string) => Promise<string | null>)(h.id);
-    setError(message);
+    setError(await (onDelete as () => Promise<string | null>)());
     setConfirming(false);
   }
 
   return (
-    <View style={styles.card}>
-      <View style={styles.row}>
-        <Text style={styles.rowLabel}>
-          {h.harvestDate.slice(0, 10)} · {h.crop.name}
-        </Text>
-        <Text style={styles.rowValue}>{formatKg(h.weightKg)}</Text>
-      </View>
-      <Text style={styles.muted}>
-        {[grade && `Grade: ${grade}`, `By ${h.enteredByLabel}`, h.photos.length ? `${h.photos.length} photo` : null]
-          .filter(Boolean)
-          .join(' · ')}
-      </Text>
-      {h.notes ? <Text style={styles.note}>{h.notes}</Text> : null}
+    <View style={rs.editor}>
+      <Text style={styles.detail}>{formatDate(h.harvestDate)}</Text>
+      {grade ? <Text style={styles.detail}>Grade: {grade}</Text> : null}
+      <Text style={styles.muted}>By {h.enteredByLabel}</Text>
+      <Thumbs urls={h.photos.map((p) => p.url)} />
+      {h.notes ? <Text style={styles.detail}>{h.notes}</Text> : null}
       {error ? <Banner tone="error">{error}</Banner> : null}
       {!onDelete ? null : confirming ? (
         <View style={styles.confirm}>
@@ -138,12 +155,7 @@ function HarvestRow({
           </Tap>
         </View>
       ) : (
-        <Tap
-          accessibilityRole="button"
-          accessibilityLabel={`Delete ${h.crop.name} ${h.harvestDate.slice(0, 10)}`}
-          onPress={() => setConfirming(true)}
-          style={styles.link}
-        >
+        <Tap accessibilityRole="button" accessibilityLabel={`Delete ${h.crop.name} ${formatDate(h.harvestDate)}`} onPress={() => setConfirming(true)} style={styles.link}>
           <Text style={styles.danger}>Delete</Text>
         </Tap>
       )}
@@ -152,36 +164,10 @@ function HarvestRow({
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 16, gap: 16, paddingBottom: 96 },
-  section: { gap: 10 },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 12,
-    gap: 6,
-  },
-  periods: { flexDirection: 'row', gap: 6 },
-  period: {
-    flex: 1,
-    minHeight: TOUCH,
-    borderRadius: radius.pill,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  periodOn: { borderColor: colors.primary, backgroundColor: colors.primaryTint },
-  periodText: { fontSize: 13, fontWeight: '600', color: colors.text },
-  periodTextOn: { color: colors.primary },
-  total: { fontSize: 20, fontWeight: '800', color: colors.primary },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  rowLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text },
-  rowMeta: { fontSize: 13, color: colors.muted },
-  rowValue: { fontSize: 15, fontWeight: '700', color: colors.text },
+  group: { gap: 8 },
+  count: { fontSize: 13, color: colors.muted, fontWeight: '400' },
+  detail: { fontSize: 15, color: colors.text },
   muted: { fontSize: 13, color: colors.muted },
-  note: { fontSize: 14, color: colors.text },
   confirm: { flexDirection: 'row', gap: 16 },
   link: { minHeight: TOUCH, justifyContent: 'center', alignSelf: 'flex-start' },
   linkText: { fontSize: 14, fontWeight: '700', color: colors.primary },

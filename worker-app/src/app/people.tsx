@@ -10,6 +10,7 @@ import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
 import { AREAS, MEMBER_ROLES, PRESETS, ROLE_LABELS, describeAccess, farmCan, normalize, presetOf } from '../lib/permissions';
 import { accessFor, looksLikeEmail, usePeople } from '../lib/usePeople';
+import { sinceLabel } from '../lib/records/format';
 import type { AccessInput, FarmInvite, FarmPerson, MemberRole, Permission } from '../lib/types';
 
 type Save = (access: AccessInput) => Promise<string | null>;
@@ -23,6 +24,10 @@ export default function PeopleScreen() {
   const router = useRouter();
   const owner = useOwner();
   const data = usePeople();
+
+  // Wait for the saved sign-in before deciding (a reload lands here directly).
+
+  if (!owner.ready) return null;
 
   if (!owner.farm) return <Redirect href="/" />;
   if (!farmCan(owner.farm, 'team:read')) return <Redirect href="/owner" />;
@@ -267,7 +272,7 @@ function AccessCard(props: {
 function PersonCard(props: { person: FarmPerson; canChange: boolean; onSave: Save; onRemove: () => Promise<string | null> }) {
   const m = props.person;
   const title = (m.name ?? m.email ?? 'Someone') + (m.isYou ? ' (you)' : '');
-  const login = m.lastLoginAt ? `Last sign-in ${new Date(m.lastLoginAt).toLocaleDateString()}` : 'Never signed in';
+  const login = m.lastLoginAt ? `Last sign-in ${sinceLabel(m.lastLoginAt)}` : 'Never signed in';
   return (
     <AccessCard
       title={title}

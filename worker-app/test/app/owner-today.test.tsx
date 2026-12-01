@@ -66,7 +66,11 @@ describe('Today tab', () => {
     expect(screen.getByText('Okra · Ravi')).toBeOnTheScreen();
     expect(screen.getByTestId('all-good')).toBeOnTheScreen();
     await user.press(screen.getByTestId('sync-dot'));
-    expect(recordsState.refresh).toHaveBeenCalled();
+    expect(recordsState.refresh).toHaveBeenCalled();    // The 7-day sales trend opens Sales.
+    expect(screen.getByTestId('week-trend')).toBeOnTheScreen();
+    router.push.mockClear();
+    await user.press(screen.getByTestId('week-trend'));
+    expect(router.push).toHaveBeenLastCalledWith('/sales');
   });
 
   test('needs attention: unwell trees, checks due, changes waiting or refused', async () => {

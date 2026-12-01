@@ -8,14 +8,20 @@ import { ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
 import { farmCan, levelOf } from '../lib/permissions';
+import { copyText, joinMessage, shareOnWhatsApp } from '../lib/share';
+import { sinceLabel } from '../lib/records/format';
 import { useWorkers, validPin } from '../lib/useWorkers';
 import type { ManagedWorker, Permission, WorkerPatch } from '../lib/types';
 
-/** Team screen: the farm code, adding workers, resetting PINs. Read on Team to look; Write to change. */
+/** Team screen: the workers first, then adding one, then the farm code (Copy, Share on WhatsApp). Read on Team to look; Write to change. */
 export default function WorkersScreen() {
   const router = useRouter();
   const owner = useOwner();
   const data = useWorkers();
+
+  // Wait for the saved sign-in before deciding (a reload lands here directly).
+
+  if (!owner.ready) return null;
 
   if (!owner.farm) return <Redirect href="/" />;
   const canChange = farmCan(owner.farm, 'team:write');
@@ -33,9 +39,16 @@ export default function WorkersScreen() {
           </View>
         ) : null}
         {data.offline ? <OfflineLine saved={!!data.workers} onPress={() => void data.refresh()} /> : null}
-        <FarmCode code={data.joinCode?.code ?? null} loaded={!!data.joinCode} offline={data.offline} canChange={canChange} onNew={data.newJoinCode} />
-        {canChange ? <AddWorker onAdd={data.addWorker} /> : null}
         <WorkerList workers={data.workers} offline={data.offline} canChange={canChange} onUpdate={data.updateWorker} />
+        {canChange ? <AddWorker onAdd={data.addWorker} /> : null}
+        <FarmCode
+          code={data.joinCode?.code ?? null}
+          farmName={owner.farm.name}
+          loaded={!!data.joinCode}
+          offline={data.offline}
+          canChange={canChange}
+          onNew={data.newJoinCode}
+        />
       </ScrollView>
     </Screen>
   );
@@ -43,6 +56,7 @@ export default function WorkersScreen() {
 
 function FarmCode(props: {
   code: string | null;
+  farmName: string;
   loaded: boolean;
   offline: boolean;
   canChange: boolean;
@@ -51,6 +65,11 @@ function FarmCode(props: {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    setCopied(await copyText(props.code as string));
+  }
 
   async function makeNew() {
     setBusy(true);
@@ -70,6 +89,21 @@ function FarmCode(props: {
         <Text style={styles.muted}>{props.loaded ? 'No farm code to show yet.' : props.offline ? 'Shows when there is signal.' : 'Loading…'}</Text>
       )}
       <Text style={styles.muted}>Workers type this once on a new phone, then pick their name and enter their PIN.</Text>
+      {props.code ? (
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Button label={copied ? 'Copied' : 'Copy'} icon={copied ? 'check' : 'content-copy'} variant="secondary" onPress={copy} />
+          </View>
+          <View style={styles.flex}>
+            <Button
+              label="Share on WhatsApp"
+              icon="whatsapp"
+              variant="secondary"
+              onPress={() => void shareOnWhatsApp(joinMessage(props.farmName, props.code as string))}
+            />
+          </View>
+        </View>
+      ) : null}
       {error ? <Banner tone="error">{error}</Banner> : null}
       {props.canChange && props.loaded ? (
         confirming ? (
@@ -198,7 +232,7 @@ function status(w: ManagedWorker): string {
   if (!w.active) return 'Turned off';
   if (w.locked) return 'Locked for a while (wrong PINs)';
   if (!w.lastLoginAt) return 'Never logged in';
-  return `Last login ${new Date(w.lastLoginAt).toLocaleDateString()}`;
+  return `Last login ${sinceLabel(w.lastLoginAt)}`;
 }
 
 function googleNote(w: ManagedWorker): string {

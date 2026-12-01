@@ -14,6 +14,10 @@ export default function OwnerAddHarvestScreen() {
   const owner = useOwner();
   const data = useHarvests();
 
+  // Wait for the saved sign-in before deciding (a reload lands here directly).
+
+  if (!owner.ready) return null;
+
   if (!owner.farm) return <Redirect href="/" />;
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/harvests'));
 

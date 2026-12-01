@@ -9,8 +9,9 @@ import { formatKg } from '../lib/harvest';
 import { firstName, useOwner } from '../lib/owner';
 import { farmCan } from '../lib/permissions';
 import { canSeePlantings, canSeeSales, canSeeTrees, modeBadge } from '../lib/records/access';
+import { todayISO } from '../lib/draft';
 import { formatDate, formatInr } from '../lib/records/format';
-import { checkDue, salesInPeriod, salesTotals } from '../lib/records/summary';
+import { checkDue, salesByDay, salesInPeriod, salesTotals } from '../lib/records/summary';
 import { useRecords } from '../lib/records/useRecords';
 import { formatHours } from '../lib/useLabourReport';
 import { useToday } from '../lib/useToday';
@@ -29,8 +30,13 @@ export default function OwnerHomeScreen() {
   const today = useToday();
   const { sales, plantings, trees } = r.data;
   const month = useMemo(() => salesTotals(salesInPeriod(sales, 'month')), [sales]);
+  const week = useMemo(() => salesByDay(sales, todayISO()), [sales]);
   const unwell = trees.filter((t) => t.health === 'UNHEALTHY').length;
   const due = trees.filter((t) => checkDue(t)).length;
+
+  // Wait for the saved sign-in before deciding (a reload lands here directly).
+
+  if (!owner.ready) return null;
 
   if (!owner.farm) return <Redirect href="/" />;
   const farm = owner.farm;
@@ -80,7 +86,7 @@ export default function OwnerHomeScreen() {
       />
       <ScrollView contentContainerStyle={styles.body}>
         <Text testID="today-line" style={styles.line}>
-          {formatDate(new Date().toISOString().slice(0, 10))} · {farm.name}
+          {formatDate(todayISO())} · {farm.name}
         </Text>
 
         {stats.length ? (
@@ -109,6 +115,8 @@ export default function OwnerHomeScreen() {
             ))}
           </View>
         ) : null}
+
+        {canSeeSales(farm) ? <WeekTrend days={week} onPress={() => router.push('/sales' as never)} /> : null}
 
         {attention.length ? (
           <View style={styles.section}>
@@ -157,7 +165,42 @@ export default function OwnerHomeScreen() {
   );
 }
 
+/** Sales on each of the last 7 days as small bars (today last), with the week's total. */
+function WeekTrend({ days, onPress }: { days: { day: string; amountInr: number }[]; onPress: () => void }) {
+  const max = Math.max(1, ...days.map((d) => d.amountInr));
+  const total = days.reduce((n, d) => n + d.amountInr, 0);
+  return (
+    <Surface elevation={1} style={styles.trendCard}>
+      <Tap accessibilityRole="button" accessibilityLabel={`Sales, last 7 days: ${formatInr(total)}`} testID="week-trend" onPress={onPress} style={styles.trend}>
+        <View style={styles.statHead}>
+          <Icon source="cash-multiple" size={18} color={c.muted} />
+          <Text style={styles.statLabel}>Sales, last 7 days</Text>
+          <Text style={styles.trendTotal}>{formatInr(total)}</Text>
+        </View>
+        <View style={styles.bars}>
+          {days.map((d) => (
+            <View key={d.day} style={styles.barCol} accessible accessibilityLabel={`${formatDate(d.day)}: ${formatInr(d.amountInr)}`}>
+              <View style={styles.barTrack}>
+                <View style={[styles.barFill, { height: `${Math.round((d.amountInr / max) * 100)}%` }]} />
+              </View>
+              <Text style={styles.barDay}>{formatDate(d.day).split(' ')[0]}</Text>
+            </View>
+          ))}
+        </View>
+      </Tap>
+    </Surface>
+  );
+}
+
 const styles = StyleSheet.create({
+  trendCard: { borderRadius: radius.lg, backgroundColor: c.surface },
+  trend: { padding: 14, gap: 10, borderRadius: radius.lg },
+  trendTotal: { fontSize: 15, fontWeight: '800', color: c.primary },
+  bars: { flexDirection: 'row', gap: 8, height: 72, alignItems: 'flex-end' },
+  barCol: { flex: 1, alignItems: 'center', gap: 4, height: '100%' },
+  barTrack: { flex: 1, width: '100%', justifyContent: 'flex-end', borderRadius: 4, backgroundColor: c.ground },
+  barFill: { width: '100%', borderRadius: 4, backgroundColor: c.primary, minHeight: 2 },
+  barDay: { fontSize: 11, color: c.muted },
   body: { padding: 16, gap: 16, paddingBottom: 110 },
   line: { fontSize: 14, color: c.muted },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

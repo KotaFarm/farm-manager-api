@@ -1,6 +1,6 @@
 import { periodStart, type Period } from '../harvest';
 import type { SaleView, TreeView } from '../types';
-import { daysSince } from './format';
+import { daysSince, shiftDate } from './format';
 
 /** Totals the Sales screen works out on the phone (instant, works offline). */
 
@@ -85,4 +85,15 @@ export const CHECK_DUE_DAYS = 30;
 /** Is this (living) tree due for a look? */
 export function checkDue(t: TreeView, now: Date = new Date()): boolean {
   return t.health !== 'DEAD' && (!t.lastCheckDate || daysSince(t.lastCheckDate, now) >= CHECK_DUE_DAYS);
+}
+
+/** Money taken on each of the last `days` days, oldest first (today last), for the Today trend. */
+export function salesByDay(sales: SaleView[], today: string, days = 7): { day: string; amountInr: number }[] {
+  const out = Array.from({ length: days }, (_, i) => ({ day: shiftDate(today, i - days + 1), amountInr: 0 }));
+  const index = new Map(out.map((d, i) => [d.day, i]));
+  for (const s of sales) {
+    const i = index.get(s.saleDate.slice(0, 10));
+    if (i !== undefined) out[i].amountInr += s.amountInr;
+  }
+  return out;
 }

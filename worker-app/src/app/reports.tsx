@@ -19,6 +19,10 @@ export default function ReportsScreen() {
   const [groupBy, setGroupBy] = useState<LabourGroup>('worker');
   const data = useLabourReport(groupBy, period);
 
+  // Wait for the saved sign-in before deciding (a reload lands here directly).
+
+  if (!owner.ready) return null;
+
   if (!owner.farm) return <Redirect href="/" />;
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
   const max = Math.max(1, ...(data.report?.groups.map((g) => g.labourHours) ?? []));

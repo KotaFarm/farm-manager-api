@@ -5,6 +5,7 @@ import { ownerFarm, ownerState } from '../mocks/owner';
 import type { JoinCode, ManagedWorker } from '../../src/lib/types';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
+jest.mock('../../src/lib/share', () => ({ ...jest.requireActual('../../src/lib/share'), copyText: jest.fn(async () => true), shareOnWhatsApp: jest.fn(async () => undefined) }));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 
 const mockData: {
@@ -280,4 +281,18 @@ test('offline: the saved list with a grey line; no spinner, and the code shows w
   await r.rerender(<WorkersScreen />);
   expect(screen.getByText('Offline · will load when there is signal')).toBeOnTheScreen();
   expect(screen.queryByText(/^Workers \(/)).not.toBeOnTheScreen();
+});
+
+test('list first, then the farm code with Copy and Share on WhatsApp', async () => {
+  const share = jest.requireMock('../../src/lib/share') as { copyText: jest.Mock; shareOnWhatsApp: jest.Mock };
+  const user = userEvent.setup();
+  await render(<WorkersScreen />);
+  const tree = JSON.stringify(screen.toJSON());
+  expect(tree.indexOf('"worker-w1"')).toBeGreaterThan(0);
+  expect(tree.indexOf('"worker-w1"')).toBeLessThan(tree.indexOf('"farm-code"'));
+  await user.press(screen.getByRole('button', { name: 'Copy' }));
+  expect(share.copyText).toHaveBeenCalledWith('QWVW-P8YN');
+  expect(await screen.findByRole('button', { name: 'Copied' })).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Share on WhatsApp' }));
+  expect(share.shareOnWhatsApp).toHaveBeenCalledWith(expect.stringContaining('farm code QWVW-P8YN'));
 });
