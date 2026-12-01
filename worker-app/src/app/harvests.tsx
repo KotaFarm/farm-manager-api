@@ -1,7 +1,11 @@
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Banner, Button, Header, Heading, Screen } from '../components/ui';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from 'react-native-paper';
+import { AddFab, SectionTabs } from '../components/ownerNav';
+import { Banner, Header, Heading, Screen, Tap } from '../components/ui';
+import { fieldSections } from '../lib/ownerNav';
+import { modeBadge } from '../lib/records/access';
 import { TOUCH, ownerColors as colors, radius } from '../components/theme';
 import { PERIODS, formatKg, gradeLabel, type Period } from '../lib/harvest';
 import { useOwner } from '../lib/owner';
@@ -25,16 +29,17 @@ export default function HarvestsScreen() {
   );
 
   if (!owner.farm) return <Redirect href="/" />;
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/owner'));
   const canDelete = farmCan(owner.farm, 'entries.edit');
 
   return (
-    <Screen mode="owner">
-      <Header badge="Owner mode · मालिक" title="Harvests" farm={owner.farm.name} onBack={leave} />
+    <Screen
+      mode="owner"
+      tab="field"
+      fab={farmCan(owner.farm, 'harvests') ? <AddFab label="Harvest" onPress={() => router.push('/owner-add-harvest')} testID="add-harvest" /> : null}
+    >
+      <Header badge={modeBadge(owner.farm.role)} title="Harvests" />
       <ScrollView contentContainerStyle={styles.body}>
-        {farmCan(owner.farm, 'harvests') ? (
-          <Button label="Add harvest · तुड़ाई जोड़ें" icon="plus" onPress={() => router.push('/owner-add-harvest')} />
-        ) : null}
+        <SectionTabs sections={fieldSections(owner.farm)} current="harvests" />
         {data.error ? <Banner tone="error">{data.error}</Banner> : null}
 
         {farmCan(owner.farm, 'reports') ? (
@@ -44,7 +49,7 @@ export default function HarvestsScreen() {
               {PERIODS.map((p) => {
                 const on = p.value === period;
                 return (
-                  <Pressable
+                  <Tap
                     key={p.value}
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
@@ -52,7 +57,7 @@ export default function HarvestsScreen() {
                     style={[styles.period, on && styles.periodOn]}
                   >
                     <Text style={[styles.periodText, on && styles.periodTextOn]}>{p.en}</Text>
-                  </Pressable>
+                  </Tap>
                 );
               })}
             </View>
@@ -123,29 +128,29 @@ function HarvestRow({
       {error ? <Banner tone="error">{error}</Banner> : null}
       {!onDelete ? null : confirming ? (
         <View style={styles.confirm}>
-          <Pressable accessibilityRole="button" onPress={remove} style={styles.link}>
+          <Tap accessibilityRole="button" onPress={remove} style={styles.link}>
             <Text style={styles.danger}>Yes, delete</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => setConfirming(false)} style={styles.link}>
+          </Tap>
+          <Tap accessibilityRole="button" onPress={() => setConfirming(false)} style={styles.link}>
             <Text style={styles.linkText}>Cancel</Text>
-          </Pressable>
+          </Tap>
         </View>
       ) : (
-        <Pressable
+        <Tap
           accessibilityRole="button"
           accessibilityLabel={`Delete ${h.crop.name} ${h.harvestDate.slice(0, 10)}`}
           onPress={() => setConfirming(true)}
           style={styles.link}
         >
           <Text style={styles.danger}>Delete</Text>
-        </Pressable>
+        </Tap>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 16, gap: 16 },
+  body: { padding: 16, gap: 16, paddingBottom: 96 },
   section: { gap: 10 },
   card: {
     backgroundColor: colors.surface,

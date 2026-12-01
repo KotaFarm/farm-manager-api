@@ -1,7 +1,7 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import SalesScreen, { PAGE } from '../../src/app/sales';
 import { todayISO } from '../../src/lib/draft';
-import { router } from '../mocks/expo-router';
+import { params } from '../mocks/expo-router';
 import { ownerFarm, ownerState } from '../mocks/owner';
 import { recordsState } from '../mocks/records';
 import { base, customer, sale } from '../lib/records/fixtures';
@@ -42,26 +42,32 @@ test('refused changes are counted in the bar', async () => {
   recordsState.ops = [{ stuck: true }, {}] as never;
   await render(<SalesScreen />);
   expect(screen.getByTestId('sync-bar')).toHaveTextContent(/1 not accepted|refused|not accepted/i);
+  await userEvent.setup().press(screen.getByTestId('sync-bar'));
+  expect(recordsState.refresh).toHaveBeenCalled();
   recordsState.ops = [];
 });
 
 test('totals for the period, sales by day, back and refresh', async () => {
   const user = userEvent.setup();
   await render(<SalesScreen />);
-  expect(screen.getByText('Manager mode · मैनेजर')).toBeOnTheScreen();
+  expect(screen.getByTestId('mode-badge')).toHaveTextContent('Manager');
   expect(screen.getByTestId('sales-total')).toHaveTextContent('₹340');
   expect(screen.getByText('2 sales · 4 kg')).toBeOnTheScreen();
   expect(screen.getByText('Okra · Ravi')).toBeOnTheScreen();
   expect(screen.getByText('Other goods · Walk-in')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'All time' }));
   await user.press(screen.getByRole('button', { name: 'All time' }));
-  await user.press(screen.getByTestId('sync-bar'));
+  await user.press(screen.getByTestId('sync-dot'));
   expect(recordsState.refresh).toHaveBeenCalled();
-  await user.press(screen.getByRole('button', { name: 'Back' }));
-  expect(router.back).toHaveBeenCalled();
-  router.canGoBack.mockReturnValueOnce(false);
-  await user.press(screen.getByRole('button', { name: 'Back' }));
-  expect(router.replace).toHaveBeenCalledWith('/owner');
+  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull(); // a tab: no Back
+});
+
+test('opened from "+ Add" on Today: the new-sale form is already open', async () => {
+  params.add = '1';
+  await render(<SalesScreen />);
+  expect(screen.getByText('New sale')).toBeOnTheScreen();
+  expect(screen.queryByTestId('new-sale')).toBeNull();
+  delete params.add;
 });
 
 test('one sale, pending and refused marks; empty period', async () => {
@@ -159,7 +165,7 @@ test('read only for admins: totals and who added, no editing', async () => {
   recordsState.can = { sales: false, plantings: false, fixEntries: false, trees: false };
   ownerState.farm = ownerFarm;
   await render(<SalesScreen />);
-  expect(screen.getByText('Owner mode · मालिक')).toBeOnTheScreen();
+  expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
   expect(screen.getByText(/Adding sales needs the Sales permission/)).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
   expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();

@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import { MD3LightTheme, type MD3Theme } from 'react-native-paper';
 
 /** Worker screens: field-ready green, high contrast, big targets. */
 export const colors = {
@@ -44,7 +45,10 @@ export const ownerColors: Palette = {
 
 export type Mode = 'worker' | 'owner';
 
-export const palettes: Record<Mode, Palette> = { worker: colors, owner: ownerColors };
+export const palettes: Record<Mode, Palette> = {
+  worker: colors,
+  owner: ownerColors,
+};
 
 const ModeContext = createContext<Mode>('worker');
 
@@ -67,3 +71,46 @@ export const TOUCH = 44;
 
 /** Widest the app column gets on tablets and desktop browsers (px). */
 export const MAX_WIDTH = 640;
+
+/**
+ * React Native Paper theme for one side of the app, built from its palette
+ * so Paper's buttons, chips, inputs and cards wear the farm's colours.
+ */
+export function paperTheme(p: Palette): MD3Theme {
+  return {
+    ...MD3LightTheme,
+    roundness: 3,
+    colors: {
+      ...MD3LightTheme.colors,
+      primary: p.primary,
+      onPrimary: p.onPrimary,
+      primaryContainer: p.primaryTint,
+      onPrimaryContainer: p.primaryDark,
+      secondary: p.primaryDark,
+      onSecondary: p.onPrimary,
+      secondaryContainer: p.primaryTint,
+      onSecondaryContainer: p.primaryDark,
+      tertiary: p.badgeBg,
+      onTertiary: p.badgeText,
+      background: p.ground,
+      onBackground: p.text,
+      surface: p.surface,
+      onSurface: p.text,
+      surfaceVariant: p.primaryTint,
+      onSurfaceVariant: p.muted,
+      outline: p.border,
+      outlineVariant: p.border,
+      error: p.errorText,
+      elevation: {
+        ...MD3LightTheme.colors.elevation,
+        level1: p.surface,
+        level2: p.surface,
+      },
+    },
+  };
+}
+
+export const paperThemes: Record<Mode, MD3Theme> = {
+  worker: paperTheme(colors),
+  owner: paperTheme(ownerColors),
+};

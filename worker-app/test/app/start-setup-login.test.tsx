@@ -130,7 +130,7 @@ describe('owner sign-in screen', () => {
   test('signs in with Google and opens the owner home', async () => {
     const user = userEvent.setup();
     await render(<OwnerLoginScreen />);
-    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner mode · मालिक');
+    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
     await user.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(ownerState.signIn).toHaveBeenCalled();
     expect(router.replace).toHaveBeenCalledWith('/owner');

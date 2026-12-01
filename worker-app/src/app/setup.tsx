@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { Banner, Button, Header, Screen, TextLink } from '../components/ui';
-import { colors, radius } from '../components/theme';
+import { StyleSheet, View } from 'react-native';
+import { Text } from 'react-native-paper';
+import { Banner, Button, Header, Screen, TextField, TextLink } from '../components/ui';
+import { colors } from '../components/theme';
 import { ApiError, api } from '../lib/api';
 import { useSession } from '../lib/session';
 
@@ -37,15 +38,14 @@ export default function SetupScreen() {
       <View style={styles.body}>
         <Text style={styles.text}>Enter the farm code from the owner. You only do this once on each phone.</Text>
         <Text style={styles.textHi}>मालिक से मिला फ़ार्म कोड डालें।</Text>
-        <TextInput
+        <TextField
+          label="Farm code · फ़ार्म कोड"
           accessibilityLabel="Farm code"
           autoCapitalize="characters"
           autoCorrect={false}
           placeholder="ABCD-EFGH"
-          placeholderTextColor={colors.muted}
           value={code}
           onChangeText={setCode}
-          style={styles.input}
         />
         {error ? <Banner tone="error">{error}</Banner> : null}
         <Button label="Connect · जोड़ें" icon="check" onPress={connect} busy={busy} disabled={code.trim().length < 4} />
@@ -62,16 +62,4 @@ const styles = StyleSheet.create({
   owner: { marginTop: 18, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border },
   text: { fontSize: 15, color: colors.text },
   textHi: { fontSize: 14, color: colors.muted },
-  input: {
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: 14,
-    minHeight: 56,
-    fontSize: 22,
-    letterSpacing: 3,
-    fontWeight: '700',
-    color: colors.text,
-  },
 });

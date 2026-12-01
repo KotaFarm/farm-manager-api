@@ -1,9 +1,11 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Banner, Button, CheckBox, Header, Heading, Screen } from '../components/ui';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Text } from 'react-native-paper';
+import { Banner, Button, CheckBox, Header, Heading, Screen, Tap, TextField } from '../components/ui';
 import { TOUCH, ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
+import { modeBadge } from '../lib/records/access';
 import { PERMISSIONS, PERMISSION_LABELS, PRESETS, ROLE_LABELS, farmCan } from '../lib/permissions';
 import { accessFor, looksLikeEmail, usePeople } from '../lib/usePeople';
 import type { AccessInput, FarmInvite, FarmPerson, MemberRole, Permission } from '../lib/types';
@@ -22,11 +24,11 @@ export default function PeopleScreen() {
 
   if (!owner.farm) return <Redirect href="/" />;
   if (!farmCan(owner.farm, 'people.manage')) return <Redirect href="/owner" />;
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/owner'));
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
 
   return (
-    <Screen mode="owner">
-      <Header badge="Owner mode · मालिक" title="People · लोग" farm={owner.farm.name} onBack={leave} />
+    <Screen mode="owner" tab="team">
+      <Header badge={modeBadge(owner.farm.role)} title="People" onBack={leave} />
       <ScrollView contentContainerStyle={styles.body}>
         {data.error ? (
           <View style={styles.gap}>
@@ -95,16 +97,15 @@ function Invite({ onInvite }: { onInvite: (email: string, access: AccessInput) =
     <View style={styles.card}>
       <Heading en="Invite someone" hi="किसी को जोड़ें" />
       <Text style={styles.muted}>They sign in with this Google email. Workers without email go on the Workers screen.</Text>
-      <TextInput
+      <TextField
+        label="Google email"
         accessibilityLabel="Google email"
         placeholder="name@gmail.com"
-        placeholderTextColor={colors.muted}
         autoCapitalize="none"
         keyboardType="email-address"
         value={email}
         onChangeText={setEmail}
         maxLength={200}
-        style={styles.input}
       />
       {error ? <Banner tone="error">{error}</Banner> : null}
       {sent ? <Banner tone="info">{`${sent} can now sign in.`}</Banner> : null}
@@ -149,7 +150,7 @@ function AccessEditor(props: {
         {(['admin', 'manager'] as MemberRole[]).map((r) => {
           const on = r === role;
           return (
-            <Pressable
+            <Tap
               key={r}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
@@ -160,7 +161,7 @@ function AccessEditor(props: {
               <Text style={[styles.chipText, on && styles.chipTextOn]}>
                 {ROLE_LABELS[r].en} · {ROLE_LABELS[r].hi}
               </Text>
-            </Pressable>
+            </Tap>
           );
         })}
       </View>
@@ -310,16 +311,6 @@ const styles = StyleSheet.create({
   },
   muted: { fontSize: 14, color: colors.muted },
   name: { fontSize: 18, fontWeight: '700', color: colors.text },
-  input: {
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: 14,
-    minHeight: 52,
-    fontSize: 18,
-    color: colors.text,
-  },
   chip: {
     minHeight: TOUCH,
     justifyContent: 'center',

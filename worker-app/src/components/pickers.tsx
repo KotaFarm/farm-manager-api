@@ -1,8 +1,9 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Icon, Text } from 'react-native-paper';
 import type { ActivityType, Zone } from '../lib/types';
 import { TOUCH, colors, radius } from './theme';
 import type { IconName } from './ui';
+import { Tap } from './ui';
 
 /** Icon for each activity type's `icon` key (set by the API seed). */
 const ICONS: Record<string, IconName> = {
@@ -38,7 +39,7 @@ export function ActivityGrid(props: {
         const on = t.id === props.selectedId;
         const fg = on ? colors.primary : colors.text;
         return (
-          <Pressable
+          <Tap
             key={t.id}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
@@ -46,7 +47,7 @@ export function ActivityGrid(props: {
             onPress={() => props.onSelect(t.id)}
             style={[styles.tile, selectedStyle(on)]}
           >
-            <MaterialCommunityIcons name={iconFor(t.icon)} size={26} color={fg} />
+            <Icon source={iconFor(t.icon)} size={26} color={fg} />
             <Text numberOfLines={1} style={[styles.tileEn, { color: fg }]}>
               {t.name}
             </Text>
@@ -55,7 +56,7 @@ export function ActivityGrid(props: {
                 {t.localName}
               </Text>
             ) : null}
-          </Pressable>
+          </Tap>
         );
       })}
     </View>
@@ -69,7 +70,7 @@ export function ZoneChips(props: { zones: Zone[]; selectedId: string | null; onS
       {props.zones.map((z) => {
         const on = z.id === props.selectedId;
         return (
-          <Pressable
+          <Tap
             key={z.id}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
@@ -77,7 +78,7 @@ export function ZoneChips(props: { zones: Zone[]; selectedId: string | null; onS
             style={[styles.chip, selectedStyle(on)]}
           >
             <Text style={[styles.chipText, { color: on ? colors.primary : colors.text }]}>{z.name}</Text>
-          </Pressable>
+          </Tap>
         );
       })}
     </View>
@@ -96,23 +97,23 @@ export function Stepper(props: {
     <View style={styles.stepperCard}>
       <Text style={styles.stepperLabel}>{props.label}</Text>
       <View style={styles.stepperRow}>
-        <Pressable
+        <Tap
           accessibilityRole="button"
           accessibilityLabel={`Fewer ${props.unitLabel}`}
           onPress={props.onMinus}
           style={[styles.round, styles.roundMinus]}
         >
-          <MaterialCommunityIcons name="minus" size={20} color={colors.text} />
-        </Pressable>
+          <Icon source="minus" size={20} color={colors.text} />
+        </Tap>
         <Text style={styles.stepperValue}>{props.value}</Text>
-        <Pressable
+        <Tap
           accessibilityRole="button"
           accessibilityLabel={`More ${props.unitLabel}`}
           onPress={props.onPlus}
           style={[styles.round, styles.roundPlus]}
         >
-          <MaterialCommunityIcons name="plus" size={20} color={colors.onPrimary} />
-        </Pressable>
+          <Icon source="plus" size={20} color={colors.onPrimary} />
+        </Tap>
       </View>
     </View>
   );

@@ -1,9 +1,11 @@
 import { Redirect, useRouter } from 'expo-router';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator } from 'react-native-paper';
 import { HarvestForm, type HarvestDraft } from '../components/HarvestForm';
 import { Banner, Button, Header, Screen } from '../components/ui';
 import { ownerColors } from '../components/theme';
 import { useOwner } from '../lib/owner';
+import { modeBadge } from '../lib/records/access';
 import { useHarvests } from '../lib/useHarvests';
 
 /** Owner / Manager: record a harvest. Sent straight to the server. */
@@ -23,7 +25,7 @@ export default function OwnerAddHarvestScreen() {
 
   return (
     <Screen mode="owner">
-      <Header badge="Owner mode · मालिक" title="Add Harvest" farm={owner.farm.name} onBack={leave} />
+      <Header badge={modeBadge(owner.farm.role)} title="Add harvest" onBack={leave} />
       {data.crops ? (
         <HarvestForm crops={data.crops} onSave={save} />
       ) : (

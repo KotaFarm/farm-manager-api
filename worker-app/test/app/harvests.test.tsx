@@ -66,13 +66,11 @@ describe('Harvests screen', () => {
     expect(screen.getByText('Oops')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'All time' }));
     expect(mockUseHarvests).toHaveBeenLastCalledWith('all', false);
-    await user.press(screen.getByRole('button', { name: /Add harvest/ }));
+    await user.press(screen.getByTestId('add-harvest'));
     expect(router.push).toHaveBeenCalledWith('/owner-add-harvest');
-    await user.press(screen.getByRole('button', { name: 'Back' }));
-    expect(router.back).toHaveBeenCalled();
-    router.canGoBack.mockReturnValueOnce(false);
-    await user.press(screen.getByRole('button', { name: 'Back' }));
-    expect(router.replace).toHaveBeenCalledWith('/owner');
+    // Field tab: Harvests · Plantings · Trees.
+    await user.press(screen.getByRole('tab', { name: 'Plantings' }));
+    expect(router.replace).toHaveBeenCalledWith('/plantings');
   });
 
   test('hides add, delete and totals from people without those permissions', async () => {
@@ -81,7 +79,7 @@ describe('Harvests screen', () => {
     await render(<HarvestsScreen />);
     expect(screen.getByText(/Okra/)).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Delete Okra 2026-11-29' })).not.toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Add harvest · तुड़ाई जोड़ें' })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Harvest' })).not.toBeOnTheScreen();
     expect(screen.queryByText('Totals by crop')).not.toBeOnTheScreen();
   });
 
@@ -124,7 +122,7 @@ describe('Owner Add Harvest', () => {
     mockData.crops = [{ id: '17', name: 'Okra', localName: 'भिंडी' }];
     mockData.add.mockResolvedValueOnce('Unknown crop').mockResolvedValueOnce(null).mockResolvedValueOnce(null);
     await render(<OwnerAddHarvestScreen />);
-    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner mode · मालिक');
+    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
     await user.press(screen.getByRole('button', { name: 'Okra' }));
     await user.press(screen.getByRole('button', { name: 'Add 5 kg' }));
     await user.press(screen.getByTestId('save-harvest'));

@@ -1,13 +1,13 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Icon, Text } from 'react-native-paper';
 import { pickPhoto } from '../lib/device';
 import { todayISO } from '../lib/draft';
 import { GRADES, KG_STEPS, addKg, harvestProblem, parseKg, yesterdayISO } from '../lib/harvest';
 import type { PendingPhoto } from '../lib/outbox';
 import type { Crop, Grade } from '../lib/types';
 import { TOUCH, radius, usePalette, type Palette } from './theme';
-import { Banner, Button, Heading } from './ui';
+import { Banner, Button, Heading, Tap, TextField } from './ui';
 
 /** What the form hands back when the worker taps Save. */
 export interface HarvestDraft {
@@ -64,7 +64,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
           {crops.map((c) => {
             const on = c.id === cropId;
             return (
-              <Pressable
+              <Tap
                 key={c.id}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
@@ -80,7 +80,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
                     {c.localName}
                   </Text>
                 ) : null}
-              </Pressable>
+              </Tap>
             );
           })}
           {crops.length === 0 ? <Text style={s.muted}>No crops yet. Ask the owner to add them.</Text> : null}
@@ -88,20 +88,21 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
 
         <Heading en="Weight (kg)" hi="वज़न (किलो)" />
         <View style={s.weightRow}>
-          <TextInput
+          <TextField
+            label="Weight · वज़न"
+            big
+            style={s.weightInput}
             accessibilityLabel="Weight in kg"
             keyboardType="decimal-pad"
             placeholder="0"
-            placeholderTextColor={p.muted}
             value={kgText}
             onChangeText={setKgText}
-            style={s.weight}
           />
           <Text style={s.unit}>kg</Text>
         </View>
         <View style={s.chips}>
           {KG_STEPS.map((step) => (
-            <Pressable
+            <Tap
               key={step}
               accessibilityRole="button"
               accessibilityLabel={`Add ${step} kg`}
@@ -109,11 +110,11 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
               style={s.chip}
             >
               <Text style={s.chipText}>+{step}</Text>
-            </Pressable>
+            </Tap>
           ))}
-          <Pressable accessibilityRole="button" accessibilityLabel="Clear weight" onPress={() => setKgText('')} style={s.chip}>
+          <Tap accessibilityRole="button" accessibilityLabel="Clear weight" onPress={() => setKgText('')} style={s.chip}>
             <Text style={s.chipText}>Clear</Text>
-          </Pressable>
+          </Tap>
         </View>
 
         <Heading en="Grade" hi="गुणवत्ता (optional)" />
@@ -121,7 +122,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
           {GRADES.map((g) => {
             const on = g.value === grade;
             return (
-              <Pressable
+              <Tap
                 key={g.value}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
@@ -131,7 +132,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
               >
                 <Text style={[s.optionEn, on && s.textOn]}>{g.en}</Text>
                 <Text style={s.tileHi}>{g.hi}</Text>
-              </Pressable>
+              </Tap>
             );
           })}
         </View>
@@ -144,7 +145,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
           ].map((d) => {
             const on = d.value === date;
             return (
-              <Pressable
+              <Tap
                 key={d.en}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
@@ -156,7 +157,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
                   {d.en} · {d.hi}
                 </Text>
                 <Text style={s.tileHi}>{d.value}</Text>
-              </Pressable>
+              </Tap>
             );
           })}
         </View>
@@ -166,21 +167,20 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
           {photos.map((ph) => (
             <Image key={ph.uri} source={{ uri: ph.uri }} style={s.thumb} accessibilityLabel="Harvest photo" />
           ))}
-          <Pressable accessibilityRole="button" accessibilityLabel="Take photo" onPress={addPhoto} style={s.photoButton}>
-            <MaterialCommunityIcons name="camera" size={24} color={p.primary} />
+          <Tap accessibilityRole="button" accessibilityLabel="Take photo" onPress={addPhoto} style={s.photoButton}>
+            <Icon source="camera" size={24} color={p.primary} />
             <Text style={s.photoText}>Take photo</Text>
-          </Pressable>
+          </Tap>
         </View>
 
         <Heading en="Note" hi="टिप्पणी (optional)" />
-        <TextInput
+        <TextField
+          label="Note · टिप्पणी"
           accessibilityLabel="Note"
           multiline
           placeholder="e.g. some pods over-mature"
-          placeholderTextColor={p.muted}
           value={note}
           onChangeText={setNote}
-          style={s.note}
         />
       </ScrollView>
 
@@ -204,7 +204,7 @@ function makeStyles(p: Palette) {
     textOn: { color: p.primary },
     muted: { fontSize: 14, color: p.muted },
     weightRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    weight: { ...box, flex: 1, minHeight: 60, paddingHorizontal: 16, fontSize: 28, fontWeight: '700', color: p.text },
+    weightInput: { flex: 1 },
     unit: { fontSize: 20, fontWeight: '700', color: p.muted },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: { ...box, minHeight: TOUCH, minWidth: 56, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
@@ -216,15 +216,6 @@ function makeStyles(p: Palette) {
     thumb: { width: 64, height: 64, borderRadius: radius.sm },
     photoButton: { ...box, borderWidth: 1, minHeight: 64, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
     photoText: { fontSize: 14, fontWeight: '600', color: p.text },
-    note: {
-      ...box,
-      borderWidth: 1,
-      minHeight: 80,
-      padding: 12,
-      fontSize: 16, // 16+ stops phone browsers zooming in on focus
-      color: p.text,
-      textAlignVertical: 'top',
-    },
     footer: { padding: 16, backgroundColor: p.surface, borderTopWidth: 1, borderTopColor: p.border },
   });
 }

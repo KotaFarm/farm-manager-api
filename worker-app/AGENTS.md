@@ -86,10 +86,26 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - Live: https://kovana-farm-app.vercel.app (Vercel project `kovana-farm-app`),
   talking to https://kovana-farm-api.vercel.app.
 - Touch targets at least 44px; colours from `src/components/theme.ts`.
+- **UI library: React Native Paper** (MD3). `src/components/ui.tsx`,
+  `records.tsx` and `ownerNav.tsx` wrap Paper (Button, TextField, Chip,
+  Surface, TouchableRipple as `Tap`, FAB, BottomNavigation.Bar); screens use
+  these wrappers and Paper's `Text`, not raw `Pressable`/`TextInput`.
+  `paperThemes` in `theme.ts` builds a Paper theme from each palette, and
+  `<Screen mode>` applies it.
 - **Two looks:** worker screens are green (`colors`), owner/manager screens
-  are indigo (`ownerColors`) with an amber mode label. Wrap owner screens in
-  `<Screen mode="owner">` and pass `badge` to `Header`; shared components
-  read the colours with `usePalette()`.
+  are indigo (`ownerColors`) with an amber Owner / Manager chip. Wrap owner
+  screens in `<Screen mode="owner">` and pass `badge` to `Header`; shared
+  components read the colours with `usePalette()`.
+- **Owner app layout:** four bottom tabs (`<Screen tab=…>`, list in
+  `src/lib/ownerNav.ts`): Today (`owner.tsx`: month numbers, needs
+  attention, latest sales, one "+ Add" menu), Field (Harvests · Plantings ·
+  Trees, switched with `SectionTabs`), Sales, Team (`team.tsx`: Workers,
+  Hours, People, Sign out). Tabs, sections and "+ Add" items follow
+  `farmCan`. List tabs add with a corner `AddFab`; `?add=1` opens the form.
+  The header's `SyncDot` shows saved / sending / offline; `SyncBar` appears
+  only when something waits or was refused. Owner screens are English only
+  (`Heading`, `Field`, `Chips` drop `hi` in owner mode); worker screens stay
+  English · Hindi.
 - **Mobile web:** `Screen` caps the app at `MAX_WIDTH` (640px) and centres it
   on wide screens; `Header` pads for the notch. `public/index.html` is the web
   page template (viewport-fit=cover, 100dvh). Text inputs use font size 16+

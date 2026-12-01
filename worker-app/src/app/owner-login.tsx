@@ -1,6 +1,7 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from 'react-native-paper';
 import { Banner, Button, Header, Screen } from '../components/ui';
 import { ownerColors as colors } from '../components/theme';
 import { useOwner } from '../lib/owner';
@@ -29,7 +30,7 @@ export default function OwnerLoginScreen() {
 
   return (
     <Screen mode="owner">
-      <Header badge="Owner mode · मालिक" title="Owner / Manager sign in" subtitle="मालिक / मैनेजर लॉग इन" onBack={leave} />
+      <Header badge="Owner" title="Owner / Manager sign in" subtitle="मालिक / मैनेजर लॉग इन" onBack={leave} />
       <View style={styles.body}>
         <Text style={styles.text}>Sign in with the Google account the farm invited. You can add workers, see the farm code, harvests and reports.</Text>
         <Text style={styles.textHi}>फ़ार्म से जुड़े Google खाते से लॉग इन करें।</Text>

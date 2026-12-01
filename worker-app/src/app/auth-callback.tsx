@@ -1,6 +1,7 @@
 import { Redirect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from 'react-native-paper';
 import { colors } from '../components/theme';
 
 /**

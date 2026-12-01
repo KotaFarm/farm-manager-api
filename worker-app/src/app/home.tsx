@@ -1,7 +1,8 @@
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Banner, Button, Header, Heading, Screen } from '../components/ui';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from 'react-native-paper';
+import { Banner, Button, Header, Heading, Screen, Tap } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
 import { api } from '../lib/api';
 import { totalLabourHours } from '../lib/draft';
@@ -82,9 +83,9 @@ export default function HomeScreen() {
         title={`Namaste, ${session.worker.name}`}
         farm={session.farm.name}
         right={
-          <Pressable accessibilityRole="button" onPress={switchWorker} style={styles.switch}>
+          <Tap accessibilityRole="button" onPress={switchWorker} style={styles.switch}>
             <Text style={styles.switchText}>Switch</Text>
-          </Pressable>
+          </Tap>
         }
       />
       <ScrollView contentContainerStyle={styles.body}>
@@ -126,9 +127,9 @@ export default function HomeScreen() {
                 {p.stuck ? (
                   <>
                     <Text style={styles.cardError}>Not accepted: {p.lastError}</Text>
-                    <Pressable accessibilityRole="button" onPress={() => remove(p.payload.clientId)}>
+                    <Tap accessibilityRole="button" onPress={() => remove(p.payload.clientId)}>
                       <Text style={styles.removeText}>Remove</Text>
-                    </Pressable>
+                    </Tap>
                   </>
                 ) : null}
               </View>

@@ -7,6 +7,8 @@ export const KEYS = {
   catalog: 'farmwork.catalog',
   outbox: 'farmwork.outbox',
   ownerFarm: 'farmwork.ownerFarm',
+  /** The owner's Today numbers (harvest kg, hours), per farm: `${today}.${farmId}`. */
+  today: 'farmwork.today',
 } as const;
 
 export async function load<T>(key: string): Promise<T | null> {

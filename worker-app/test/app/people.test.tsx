@@ -186,5 +186,5 @@ test('back goes back, or to the owner home', async () => {
   expect(router.back).toHaveBeenCalled();
   router.canGoBack.mockReturnValueOnce(false);
   await user.press(screen.getByRole('button', { name: 'Back' }));
-  expect(router.replace).toHaveBeenCalledWith('/owner');
+  expect(router.replace).toHaveBeenCalledWith('/team');
 });

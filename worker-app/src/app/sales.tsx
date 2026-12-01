@@ -1,8 +1,10 @@
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from 'react-native-paper';
 import { pullToRefresh, AddButton, Chips, Muted, ReadOnly, RecordCard, Segmented, SyncBar, recordStyles as rs } from '../components/records';
 import { CustomerEditor, SaleEditor } from '../components/SalesEditors';
+import { AddFab, SyncDot } from '../components/ownerNav';
 import { Header, Screen } from '../components/ui';
 import { PERIODS, type Period } from '../lib/harvest';
 import { useOwner } from '../lib/owner';
@@ -19,12 +21,13 @@ export const PAGE = 40;
 
 /** Owner screen: sales with totals, and customers. Everything edits in place and works offline. */
 export default function SalesScreen() {
-  const router = useRouter();
   const owner = useOwner();
   const r = useRecords();
+  // From the Today tab's "+ Add": open the new-sale form at once.
+  const { add } = useLocalSearchParams<{ add?: string }>();
   const [tab, setTab] = useState<'sales' | 'customers'>('sales');
   const [period, setPeriod] = useState<Period>('month');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(add && r.can.sales ? 'new-sale' : null);
   const [limit, setLimit] = useState(PAGE);
 
   const { sales, customers, crops } = r.data;
@@ -38,7 +41,6 @@ export default function SalesScreen() {
   if (!owner.ready) return null;
   if (!owner.farm) return <Redirect href="/" />;
   if (!canSeeSales(owner.farm)) return <Redirect href="/owner" />;
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/owner'));
   const toggle = (id: string) => setOpen((o) => (o === id ? null : id));
   const refused = r.ops.filter((o) => o.stuck).length;
 
@@ -85,9 +87,16 @@ export default function SalesScreen() {
     />
   );
 
+  // One "+" in the corner: a sale on the Sales tab, a customer on Customers. Hidden while its form is open.
+  function fab() {
+    if (!r.can.sales) return null;
+    if (tab === 'sales') return open === 'new-sale' ? null : <AddFab label="Sale" onPress={() => setOpen('new-sale')} testID="new-sale" />;
+    return open === 'new-customer' ? null : <AddFab label="Customer" onPress={() => setOpen('new-customer')} testID="new-customer" />;
+  }
+
   return (
-    <Screen mode="owner">
-      <Header badge={modeBadge(owner.farm.role)} title="Sales · बिक्री" subtitle={owner.farm.name} onBack={leave} />
+    <Screen mode="owner" tab="sales" fab={fab()}>
+      <Header badge={modeBadge(owner.farm.role)} title="Sales" right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={refused} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
       <ScrollView testID="records-scroll"
         contentContainerStyle={rs.body}
         keyboardShouldPersistTaps="handled"
@@ -110,7 +119,7 @@ export default function SalesScreen() {
           <>
             <View style={rs.summary} testID="sales-summary">
               <Chips dark options={PERIODS.map((p) => ({ value: p.value, en: p.en }))} value={period} onChange={(v) => v && setPeriod(v as Period)} />
-              <Text style={rs.summaryLabel}>Received · कुल रकम</Text>
+              <Text style={rs.summaryLabel}>Received</Text>
               <Text testID="sales-total" style={rs.summaryValue}>
                 {formatInr(totals.amountInr)}
               </Text>
@@ -131,12 +140,10 @@ export default function SalesScreen() {
 
             {r.can.sales ? (
               open === 'new-sale' ? (
-                <RecordCard title="New sale · नई बिक्री" open>
+                <RecordCard title="New sale" open>
                   {saleEditor()}
                 </RecordCard>
-              ) : (
-                <AddButton label="New sale · नई बिक्री" onPress={() => setOpen('new-sale')} testID="new-sale" />
-              )
+              ) : null
             ) : (
               <Muted>You can look, not change. Adding sales needs the Sales permission (ask an Admin).</Muted>
             )}
@@ -167,12 +174,10 @@ export default function SalesScreen() {
           <>
             {r.can.sales ? (
               open === 'new-customer' ? (
-                <RecordCard title="New customer · नया ग्राहक" open>
+                <RecordCard title="New customer" open>
                   <CustomerEditor onSave={(b) => saveCustomer(undefined, b)} onCancel={() => setOpen(null)} />
                 </RecordCard>
-              ) : (
-                <AddButton label="New customer · नया ग्राहक" onPress={() => setOpen('new-customer')} testID="new-customer" />
-              )
+              ) : null
             ) : null}
             {r.ready && customers.length === 0 ? <Muted>No customers yet.</Muted> : null}
             {customers.map((c) => {

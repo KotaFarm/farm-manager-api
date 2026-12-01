@@ -52,6 +52,8 @@ describe('Plantings', () => {
     for (const S of [PlantingsScreen, TreesScreen, TreeScreen]) {
       const { unmount } = await render(<S />);
       expect(screen.getByTestId('sync-bar')).toHaveTextContent(/not accepted/i);
+      await userEvent.setup().press(screen.getByTestId('sync-bar'));
+      expect(recordsState.refresh).toHaveBeenCalled();
       await unmount();
     }
     recordsState.ops = [];
@@ -70,7 +72,7 @@ describe('Plantings', () => {
     recordsState.pending = new Set(['3']);
     recordsState.errors = new Map([['3', 'Unknown zone']]);
     await render(<PlantingsScreen />);
-    expect(screen.getByText('Okra · भिंडी')).toBeOnTheScreen();
+    expect(screen.getByText('Okra')).toBeOnTheScreen();
     expect(screen.queryByText('Garlic')).toBeNull();
     expect(screen.getByText('Not accepted: Unknown zone')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Mark Okra finished' }));
@@ -83,18 +85,26 @@ describe('Plantings', () => {
     await user.press(screen.getByRole('button', { name: 'Finished' }));
     await user.press(screen.getByRole('button', { name: 'All' }));
     await user.type(screen.getByLabelText('Find a crop or field'), 'beds');
-    expect(screen.getByText('Okra · भिंडी')).toBeOnTheScreen();
+    expect(screen.getByText('Okra')).toBeOnTheScreen();
     await user.clear(screen.getByLabelText('Find a crop or field'));
     await user.type(screen.getByLabelText('Find a crop or field'), 'zzz');
     expect(screen.getByText('Nothing here.')).toBeOnTheScreen();
     screen.getByTestId('records-scroll').props.refreshControl.props.onRefresh();
     expect(recordsState.refresh).toHaveBeenCalled();
-    await user.press(screen.getByTestId('sync-bar'));
-    await user.press(screen.getByRole('button', { name: 'Back' }));
-    expect(router.back).toHaveBeenCalled();
-    router.canGoBack.mockReturnValueOnce(false);
-    await user.press(screen.getByRole('button', { name: 'Back' }));
-    expect(router.replace).toHaveBeenCalledWith('/owner');
+    await user.press(screen.getByTestId('sync-dot'));
+    expect(recordsState.refresh).toHaveBeenCalledTimes(2);
+    // Field tab: switch to Trees; tapping the current screen stays put.
+    await user.press(screen.getByRole('tab', { name: 'Plantings' }));
+    expect(router.replace).not.toHaveBeenCalled();
+    await user.press(screen.getByRole('tab', { name: 'Trees' }));
+    expect(router.replace).toHaveBeenCalledWith('/trees');
+  });
+
+  test('opened from "+ Add" on Today: the new-planting form is already open', async () => {
+    params.add = '1';
+    await render(<PlantingsScreen />);
+    expect(screen.getByText('New planting')).toBeOnTheScreen();
+    expect(screen.queryByTestId('new-planting')).toBeNull();
   });
 
   test('add a planting: crop required, plants and seed in grams, no status', async () => {
@@ -124,22 +134,22 @@ describe('Plantings', () => {
     const user = userEvent.setup();
     recordsState.data = base({ plantings: [planting({ photos: [{ url: 'https://p/1.jpg' }] })] });
     await render(<PlantingsScreen />);
-    await user.press(screen.getByRole('button', { name: 'Okra · भिंडी' }));
+    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
     expect(screen.getByLabelText('Photo')).toBeOnTheScreen();
     expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(recordsState.change).not.toHaveBeenCalled();
-    await user.press(screen.getByRole('button', { name: 'Okra · भिंडी' }));
+    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
     await user.press(screen.getAllByRole('button', { name: 'Finished' }).at(-1)!);
     await user.press(screen.getByRole('button', { name: 'Own seed' }));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '3', body: { method: null, status: 'FINISHED' } });
-    await user.press(screen.getByRole('button', { name: 'Okra · भिंडी' }));
-    await user.press(screen.getByRole('button', { name: 'Okra · भिंडी' }));
-    await user.press(screen.getByRole('button', { name: 'Okra · भिंडी' }));
+    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
     await user.press(screen.getAllByRole('button', { name: 'Growing' }).at(-1)!);
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
-    await user.press(screen.getByRole('button', { name: 'Okra · भिंडी' }));
+    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
     await user.press(screen.getByRole('button', { name: 'Delete' }));
     await user.press(screen.getByRole('button', { name: 'Yes, delete' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'delete', kind: 'planting', id: '3' });
@@ -149,7 +159,7 @@ describe('Plantings', () => {
     const user = userEvent.setup();
     recordsState.data = base({ plantings: [planting({ status: null })] });
     await render(<PlantingsScreen />);
-    await user.press(screen.getByRole('button', { name: 'Okra · भिंडी' }));
+    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
     expect(screen.getAllByRole('button', { name: 'Growing', selected: true }).at(-1)).toBeOnTheScreen();
   });
 
@@ -162,7 +172,7 @@ describe('Plantings', () => {
     expect(screen.getByText('Finished')).toBeOnTheScreen();
     expect(screen.getByText(/Adding plantings needs the Plantings permission/)).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: /Mark Okra/ })).toBeNull();
-    await user.press(screen.getAllByRole('button', { name: 'Okra · भिंडी' })[0]);
+    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
     expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();
   });
 });
@@ -200,7 +210,7 @@ describe('Trees', () => {
     recordsState.pending = new Set(['10']);
     recordsState.errors = new Map([['11', 'nope']]);
     await render(<TreesScreen />);
-    expect(screen.getByText('Kovana Natural Farm · 3 tagged')).toBeOnTheScreen();
+    expect(screen.getByText('3 tagged')).toBeOnTheScreen();
     expect(screen.getByText('Vegetable Beds · checked today')).toBeOnTheScreen();
     expect(screen.getByText('never checked')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Dead' }));
@@ -218,12 +228,16 @@ describe('Trees', () => {
     await user.press(screen.getByRole('button', { name: 'Tree S-001' }));
     expect(router.push).toHaveBeenCalledWith('/tree/9');
     screen.getByTestId('records-scroll').props.refreshControl.props.onRefresh();
-    await user.press(screen.getByTestId('sync-bar'));
+    await user.press(screen.getByTestId('sync-dot'));
     expect(recordsState.refresh).toHaveBeenCalledTimes(2);
-    await user.press(screen.getByRole('button', { name: 'Back' }));
-    router.canGoBack.mockReturnValueOnce(false);
-    await user.press(screen.getByRole('button', { name: 'Back' }));
-    expect(router.replace).toHaveBeenCalledWith('/owner');
+    await user.press(screen.getByRole('tab', { name: 'Harvests' }));
+    expect(router.replace).toHaveBeenCalledWith('/harvests');
+  });
+
+  test('opened from "+ Add" on Today: the tag-a-tree form is already open', async () => {
+    params.add = '1';
+    await render(<TreesScreen />);
+    expect(screen.getByLabelText('Tree tag')).toBeOnTheScreen();
   });
 
   test('tag a tree: next tag suggested, tree species first, tag must be free', async () => {
@@ -312,7 +326,7 @@ describe('One tree', () => {
     await user.press(screen.getByRole('button', { name: 'Dead' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'tree', id: '9', body: { health: 'DEAD' } });
     screen.getByTestId('records-scroll').props.refreshControl.props.onRefresh();
-    await user.press(screen.getByTestId('sync-bar'));
+    await user.press(screen.getByTestId('sync-dot'));
     expect(recordsState.refresh).toHaveBeenCalledTimes(2);
   });
 
@@ -323,7 +337,6 @@ describe('One tree', () => {
     expect(screen.getByText('No field set')).toBeOnTheScreen();
     expect(screen.getByText('never checked')).toBeOnTheScreen();
     expect(screen.getByText('No checks yet.')).toBeOnTheScreen();
-    expect(screen.getAllByText('Kovana Natural Farm').length).toBeGreaterThan(1);
   });
 
   test('edit the tree in place (only changes); add a check with photo, health and note', async () => {
@@ -352,7 +365,7 @@ describe('One tree', () => {
     await user.press(health[health.length - 1]);
     await user.press(screen.getByRole('button', { name: 'Day before' }));
     await user.type(screen.getByLabelText('Check note'), ' yellow leaves ');
-    await user.press(screen.getByRole('button', { name: 'Save check · सेव' }));
+    await user.press(screen.getByRole('button', { name: 'Save check' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({
       type: 'create', kind: 'check', clientId: 'cid-1', parentId: '9',
       body: { checkDate: shiftDate(today, -1), health: 'UNHEALTHY', notes: 'yellow leaves' },
@@ -361,7 +374,7 @@ describe('One tree', () => {
     await user.press(screen.getByTestId('new-check'));
     const h2 = screen.getAllByRole('button', { name: 'Healthy' });
     await user.press(h2[h2.length - 1]);
-    await user.press(screen.getByRole('button', { name: 'Save check · सेव' }));
+    await user.press(screen.getByRole('button', { name: 'Save check' }));
     expect(recordsState.change).toHaveBeenLastCalledWith(expect.objectContaining({ body: { checkDate: today }, photos: [] }));
     await user.press(screen.getByTestId('new-check'));
     await user.press(screen.getByRole('button', { name: 'Cancel' }));

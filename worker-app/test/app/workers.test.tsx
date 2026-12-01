@@ -61,9 +61,8 @@ test('signed out: back to the start screen', async () => {
   expect(screen.getByText('redirect:/')).toBeOnTheScreen();
 });
 
-test('shows the farm name, the farm code and each worker with their status', async () => {
+test('shows the farm code and each worker with their status', async () => {
   await render(<WorkersScreen />);
-  expect(screen.getByTestId('brand')).toHaveTextContent('Kovana Natural Farm');
   expect(screen.getByTestId('farm-code')).toHaveTextContent('QWVW-P8YN');
   expect(screen.getByText(/^Workers \(4\)/)).toBeOnTheScreen();
   expect(screen.getByText(/^Last login /)).toBeOnTheScreen();
@@ -72,16 +71,16 @@ test('shows the farm name, the farm code and each worker with their status', asy
   expect(screen.getByText('Never logged in')).toBeOnTheScreen();
 });
 
-test('shows owner mode, and Back goes to the owner home', async () => {
+test('shows owner mode, and Back goes to the Team tab', async () => {
   await render(<WorkersScreen />);
-  expect(screen.getByText('Workers · कर्मचारी')).toBeOnTheScreen();
-  expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner mode · मालिक');
+  expect(screen.getByText('Workers')).toBeOnTheScreen();
+  expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
   const user = userEvent.setup();
   await user.press(screen.getByRole('button', { name: 'Back' }));
   expect(router.back).toHaveBeenCalled();
   router.canGoBack.mockReturnValueOnce(false);
   await user.press(screen.getByRole('button', { name: 'Back' }));
-  expect(router.replace).toHaveBeenCalledWith('/owner');
+  expect(router.replace).toHaveBeenCalledWith('/team');
 });
 
 test('while loading', async () => {
@@ -127,7 +126,7 @@ test('shows an error when a new code could not be made', async () => {
 test('Managers allowed to manage workers see the code but cannot replace it without farmCode.reset', async () => {
   ownerState.farm = { ...ownerFarm, role: 'supervisor', permissions: ['staff.manage'] };
   await render(<WorkersScreen />);
-  expect(screen.getByTestId('mode-badge')).toHaveTextContent('Manager mode · मैनेजर');
+  expect(screen.getByTestId('mode-badge')).toHaveTextContent('Manager');
   expect(screen.getByTestId('farm-code')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Make a new code' })).not.toBeOnTheScreen();
 });

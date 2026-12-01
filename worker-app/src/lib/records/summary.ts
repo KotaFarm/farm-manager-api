@@ -1,5 +1,6 @@
 import { periodStart, type Period } from '../harvest';
-import type { SaleView } from '../types';
+import type { SaleView, TreeView } from '../types';
+import { daysSince } from './format';
 
 /** Totals the Sales screen works out on the phone (instant, works offline). */
 
@@ -76,4 +77,12 @@ export function mostUsed<T>(rows: T[], id: (r: T) => string | null | undefined):
     if (k) n.set(k, (n.get(k) ?? 0) + 1);
   }
   return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+}
+
+/** Trees not looked at for this many days show under "Check due". */
+export const CHECK_DUE_DAYS = 30;
+
+/** Is this (living) tree due for a look? */
+export function checkDue(t: TreeView, now: Date = new Date()): boolean {
+  return t.health !== 'DEAD' && (!t.lastCheckDate || daysSince(t.lastCheckDate, now) >= CHECK_DUE_DAYS);
 }

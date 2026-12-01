@@ -1,5 +1,6 @@
 import { Redirect, useRouter } from 'expo-router';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator } from 'react-native-paper';
 import { HarvestForm, type HarvestDraft } from '../components/HarvestForm';
 import { Banner, Button, Header, Screen } from '../components/ui';
 import { colors } from '../components/theme';

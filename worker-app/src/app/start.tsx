@@ -1,5 +1,6 @@
 import { Redirect, useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from 'react-native-paper';
 import { Header, Screen, Tile } from '../components/ui';
 import { ModeProvider, colors } from '../components/theme';
 import { useOwner } from '../lib/owner';

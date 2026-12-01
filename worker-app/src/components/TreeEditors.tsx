@@ -1,6 +1,6 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
+import { Icon, Text } from 'react-native-paper';
 import { pickPhoto } from '../lib/device';
 import { todayISO } from '../lib/draft';
 import { HEALTH } from '../lib/records/labels';
@@ -10,6 +10,7 @@ import type { PendingPhoto } from '../lib/outbox';
 import type { Crop, TreeHealth, TreeView, Zone } from '../lib/types';
 import { AuditText, Chips, PickChips, DateField, EditorActions, Field, Hint, Input, recordStyles as rs } from './records';
 import { TOUCH, ownerColors as c, radius } from './theme';
+import { Tap } from './ui';
 
 /** Tree editor: tag, species, field, tagged date, health, note. */
 export function TreeEditor(props: {
@@ -90,16 +91,16 @@ export function CheckEditor(props: { health: TreeHealth | null; onSave: (d: Chec
           {d.photos.map((p) => (
             <Image key={p.uri} source={{ uri: p.uri }} style={styles.photo} accessibilityLabel="New photo" />
           ))}
-          <Pressable accessibilityRole="button" accessibilityLabel="Add photo" onPress={addPhoto} style={styles.addPhoto}>
-            <MaterialCommunityIcons name="camera-plus" size={26} color={c.primary} />
+          <Tap accessibilityRole="button" accessibilityLabel="Add photo" onPress={addPhoto} style={styles.addPhoto}>
+            <Icon source="camera-plus" size={26} color={c.primary} />
             <Text style={styles.addPhotoText}>Add</Text>
-          </Pressable>
+          </Tap>
         </View>
       </Field>
       <Field en="Note" hi="नोट">
         <Input label="Check note" value={d.notes} onChangeText={(notes) => set({ notes })} placeholder="e.g. new leaves" multiline />
       </Field>
-      <EditorActions saveLabel="Save check · सेव" onSave={() => props.onSave(d)} onCancel={props.onCancel} />
+      <EditorActions saveLabel="Save check" onSave={() => props.onSave(d)} onCancel={props.onCancel} />
     </View>
   );
 }

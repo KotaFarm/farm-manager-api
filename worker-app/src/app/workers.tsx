@@ -1,9 +1,11 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Banner, Button, CheckBox, Header, Heading, Screen } from '../components/ui';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Text } from 'react-native-paper';
+import { Banner, Button, CheckBox, Header, Heading, Screen, TextField } from '../components/ui';
 import { ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
+import { modeBadge } from '../lib/records/access';
 import { EMPLOYEE_PERMISSIONS, PERMISSION_LABELS, PRESETS, farmCan } from '../lib/permissions';
 import { useWorkers, validPin } from '../lib/useWorkers';
 import type { ManagedWorker, Permission, WorkerPatch } from '../lib/types';
@@ -15,18 +17,12 @@ export default function WorkersScreen() {
   const data = useWorkers();
 
   if (!owner.farm) return <Redirect href="/" />;
-  const isAdmin = owner.farm.role === 'admin';
 
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/owner'));
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
 
   return (
-    <Screen mode="owner">
-      <Header
-        badge={isAdmin ? 'Owner mode · मालिक' : 'Manager mode · मैनेजर'}
-        title="Workers · कर्मचारी"
-        farm={owner.farm.name}
-        onBack={leave}
-      />
+    <Screen mode="owner" tab="team">
+      <Header badge={modeBadge(owner.farm.role)} title="Workers" onBack={leave} />
       <ScrollView contentContainerStyle={styles.body}>
         {data.error ? (
           <View style={styles.gap}>
@@ -100,7 +96,7 @@ function FeatureTicks(props: { value: Permission[]; onChange: (next: Permission[
     props.onChange(EMPLOYEE_PERMISSIONS.filter((x) => (x === p ? !props.value.includes(p) : props.value.includes(x))));
   return (
     <View>
-      <Text style={styles.muted}>What they see on the phone · फ़ोन पर क्या दिखे</Text>
+      <Text style={styles.muted}>What they see on the phone</Text>
       {EMPLOYEE_PERMISSIONS.map((p) => (
         <CheckBox
           key={p}
@@ -147,24 +143,22 @@ function AddWorker({
   return (
     <View style={styles.card} testID="add-worker-card">
       <Heading en="Add a worker" hi="मज़दूर जोड़ें" />
-      <TextInput
+      <TextField
+        label="Name"
         accessibilityLabel="Worker name"
-        placeholder="Name · नाम"
-        placeholderTextColor={colors.muted}
+        placeholder="Name"
         value={name}
         onChangeText={setName}
         maxLength={60}
-        style={styles.input}
       />
-      <TextInput
+      <TextField
+        label="PIN (4–6 digits)"
         accessibilityLabel="New worker PIN"
         placeholder="PIN (4–6 digits)"
-        placeholderTextColor={colors.muted}
         keyboardType="number-pad"
         value={pin}
         onChangeText={(t) => setPin(t.replace(/\D/g, ''))}
         maxLength={6}
-        style={styles.input}
       />
       <FeatureTicks value={ticked} onChange={setTicked} />
       {error ? <Banner tone="error">{error}</Banner> : null}
@@ -238,15 +232,14 @@ function WorkerRow(props: { worker: ManagedWorker; onUpdate: (id: string, patch:
         </View>
       ) : resetting ? (
         <View style={styles.gap}>
-          <TextInput
+          <TextField
+            label="New PIN (4–6 digits)"
             accessibilityLabel={`New PIN for ${w.name}`}
             placeholder="New PIN (4–6 digits)"
-            placeholderTextColor={colors.muted}
             keyboardType="number-pad"
             value={pin}
             onChangeText={(t) => setPin(t.replace(/\D/g, ''))}
             maxLength={6}
-            style={styles.input}
           />
           <Button label="Save PIN" onPress={() => update({ pin })} busy={busy} disabled={!validPin(pin)} />
           <Button label="Cancel" variant="secondary" onPress={() => setResetting(false)} />
@@ -305,14 +298,4 @@ const styles = StyleSheet.create({
   code: { fontSize: 32, fontWeight: '800', letterSpacing: 4, color: colors.primaryDark },
   muted: { fontSize: 14, color: colors.muted },
   name: { fontSize: 18, fontWeight: '700', color: colors.text },
-  input: {
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: 14,
-    minHeight: 52,
-    fontSize: 18,
-    color: colors.text,
-  },
 });

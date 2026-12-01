@@ -1,5 +1,6 @@
 import { Redirect } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
+import { ActivityIndicator } from 'react-native-paper';
 import { colors } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { useSession } from '../lib/session';

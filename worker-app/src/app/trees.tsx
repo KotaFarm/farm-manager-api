@@ -1,34 +1,32 @@
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView } from 'react-native';
-import { pullToRefresh, AddButton, Badge, Chips, Muted, RecordCard, SearchBox, SyncBar, recordStyles as rs } from '../components/records';
+import { pullToRefresh, Badge, Chips, Muted, RecordCard, SearchBox, SyncBar, recordStyles as rs } from '../components/records';
 import { TreeEditor } from '../components/TreeEditors';
+import { AddFab, SectionTabs, SyncDot } from '../components/ownerNav';
 import { Header, Screen } from '../components/ui';
+import { fieldSections } from '../lib/ownerNav';
 import { useOwner } from '../lib/owner';
-import { agoLabel, daysSince } from '../lib/records/format';
+import { agoLabel } from '../lib/records/format';
+import { checkDue } from '../lib/records/summary';
 import { compact, nextTag } from '../lib/records/forms';
 import { HEALTH, HEALTH_TONE, label } from '../lib/records/labels';
 import { canSeeTrees, modeBadge } from '../lib/records/access';
 import { useRecords } from '../lib/records/useRecords';
-import type { TreeView } from '../lib/types';
-
-/** Trees not looked at for this many days show under "Check due". */
-export const CHECK_DUE_DAYS = 30;
+export { CHECK_DUE_DAYS, checkDue } from '../lib/records/summary';
 
 type Filter = 'ALL' | 'HEALTHY' | 'UNHEALTHY' | 'DEAD' | 'DUE';
-
-export function checkDue(t: TreeView, now: Date = new Date()): boolean {
-  return t.health !== 'DEAD' && (!t.lastCheckDate || daysSince(t.lastCheckDate, now) >= CHECK_DUE_DAYS);
-}
 
 /** Owner screen: every tagged tree with its health; tap one for its checks. */
 export default function TreesScreen() {
   const router = useRouter();
   const owner = useOwner();
   const r = useRecords();
+  // From the Today tab's "+ Add": open the tag-a-tree form at once.
+  const { add } = useLocalSearchParams<{ add?: string }>();
   const [filter, setFilter] = useState<Filter>('ALL');
   const [find, setFind] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(!!add && r.can.trees);
 
   const { trees, crops, zones } = r.data;
   const counts = useMemo(() => {
@@ -52,16 +50,16 @@ export default function TreesScreen() {
   if (!owner.ready) return null;
   if (!owner.farm) return <Redirect href="/" />;
   if (!canSeeTrees(owner.farm)) return <Redirect href="/owner" />;
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/owner'));
 
   return (
-    <Screen mode="owner">
-      <Header badge={modeBadge(owner.farm.role)} title="Trees · पेड़" subtitle={`${owner.farm.name} · ${trees.length} tagged`} onBack={leave} />
+    <Screen mode="owner" tab="field" fab={r.can.trees && !adding ? <AddFab label="Tree" onPress={() => setAdding(true)} testID="new-tree" /> : null}>
+      <Header badge={modeBadge(owner.farm.role)} title="Trees" subtitle={`${trees.length} tagged`} right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
       <ScrollView testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
+        <SectionTabs sections={fieldSections(owner.farm)} current="trees" />
         <SyncBar syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
         {r.can.trees ? (
           adding ? (
-            <RecordCard title="Tag a tree · पेड़ टैग करें" open>
+            <RecordCard title="Tag a tree" open>
               <TreeEditor
                 trees={trees}
                 crops={crops}
@@ -74,9 +72,7 @@ export default function TreesScreen() {
                 onCancel={() => setAdding(false)}
               />
             </RecordCard>
-          ) : (
-            <AddButton label="Tag a tree · पेड़ टैग करें" onPress={() => setAdding(true)} testID="new-tree" />
-          )
+          ) : null
         ) : null}
         <Chips
           label="Show"

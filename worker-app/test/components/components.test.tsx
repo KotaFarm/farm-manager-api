@@ -1,13 +1,24 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { Text, useWindowDimensions } from 'react-native';
 import { ActivityGrid, Stepper, ZoneChips, iconFor } from '../../src/components/pickers';
-import { Banner, Button, Header, Heading, Screen, TextLink, Tile } from '../../src/components/ui';
+import { paperSettings } from '../../src/app/_layout';
+import { Banner, Button, CheckBox, Header, Heading, Screen, TextField, TextLink, Tile } from '../../src/components/ui';
 import { colors, ownerColors } from '../../src/components/theme';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
-jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
 const windowSize = useWindowDimensions as jest.Mock;
-beforeEach(() => windowSize.mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1 }));
+beforeEach(() =>
+  windowSize.mockReturnValue({
+    width: 390,
+    height: 844,
+    scale: 2,
+    fontScale: 1,
+  }),
+);
 
 const types = [
   { id: '1', name: 'Irrigation', localName: 'सिंचाई', icon: 'irrigation' },
@@ -67,7 +78,9 @@ test('Button variants, busy and disabled states', async () => {
   await userEvent.setup().press(screen.getByRole('button', { name: 'Save' }));
   expect(onPress).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('button', { name: 'Later' })).toBeDisabled();
-  expect(screen.getByTestId('busy')).toBeBusy();
+  // Busy: a spinner, and it can't be pressed twice.
+  expect(screen.getByTestId('busy')).toBeDisabled();
+  expect(screen.getByRole('progressbar')).toBeOnTheScreen();
 });
 
 test('Header with back button and extra content; Banner tones; Heading', async () => {
@@ -93,22 +106,28 @@ test('Screen: worker screens are green, owner screens indigo with a mode label',
   await render(
     <Screen>
       <Header title="Home" />
-      <Button label="Go" onPress={jest.fn()} />
+      <Button label="Go" onPress={jest.fn()} testID="go" />
     </Screen>,
   );
-  expect(screen.getByRole('button', { name: 'Go' })).toHaveStyle({ backgroundColor: colors.primary });
+  expect(screen.getByTestId('go-container')).toHaveStyle({
+    backgroundColor: colors.primary,
+  });
   expect(screen.queryByTestId('mode-badge')).not.toBeOnTheScreen();
   await screen.unmount();
 
   await render(
     <Screen mode="owner">
       <Header title="Welcome" badge="Owner mode" />
-      <Button label="Go" onPress={jest.fn()} />
-      <Button label="Other" variant="secondary" onPress={jest.fn()} />
+      <Button label="Go" onPress={jest.fn()} testID="go" />
+      <Button label="Other" variant="secondary" onPress={jest.fn()} testID="other" />
     </Screen>,
   );
-  expect(screen.getByRole('button', { name: 'Go' })).toHaveStyle({ backgroundColor: ownerColors.primary });
-  expect(screen.getByRole('button', { name: 'Other' })).toHaveStyle({ borderColor: ownerColors.primary });
+  expect(screen.getByTestId('go-container')).toHaveStyle({
+    backgroundColor: ownerColors.primary,
+  });
+  expect(screen.getByTestId('other-container')).toHaveStyle({
+    borderColor: ownerColors.primary,
+  });
   expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner mode');
 });
 
@@ -118,18 +137,31 @@ test('Screen: phone width fills the screen; wide screens get a centred column', 
       <Text>Hi</Text>
     </Screen>,
   );
-  expect(screen.getByTestId('page')).toHaveStyle({ backgroundColor: colors.ground });
+  expect(screen.getByTestId('page')).toHaveStyle({
+    backgroundColor: colors.ground,
+  });
   expect(screen.getByTestId('screen')).not.toHaveStyle({ borderLeftWidth: 1 });
   await screen.unmount();
 
-  windowSize.mockReturnValue({ width: 1280, height: 800, scale: 1, fontScale: 1 });
+  windowSize.mockReturnValue({
+    width: 1280,
+    height: 800,
+    scale: 1,
+    fontScale: 1,
+  });
   await render(
     <Screen mode="owner">
       <Text>Hi</Text>
     </Screen>,
   );
-  expect(screen.getByTestId('page')).toHaveStyle({ backgroundColor: ownerColors.gutter });
-  expect(screen.getByTestId('screen')).toHaveStyle({ maxWidth: 640, borderLeftWidth: 1, borderColor: ownerColors.border });
+  expect(screen.getByTestId('page')).toHaveStyle({
+    backgroundColor: ownerColors.gutter,
+  });
+  expect(screen.getByTestId('screen')).toHaveStyle({
+    maxWidth: 640,
+    borderLeftWidth: 1,
+    borderColor: ownerColors.border,
+  });
 });
 
 test('Tile and TextLink work with just a label', async () => {
@@ -149,7 +181,9 @@ test('Tile and TextLink work with just a label', async () => {
 });
 
 test('Header shows the farm brand and a Home button for the right side of the app', async () => {
-  const { router } = jest.requireMock('expo-router') as { router: { replace: jest.Mock } };
+  const { router } = jest.requireMock('expo-router') as {
+    router: { replace: jest.Mock };
+  };
   router.replace.mockClear();
   const user = userEvent.setup();
   const r = await render(<Header title="Add Work" />);
@@ -157,15 +191,57 @@ test('Header shows the farm brand and a Home button for the right side of the ap
   await user.press(screen.getByRole('button', { name: 'Home' }));
   expect(router.replace).toHaveBeenLastCalledWith('/');
 
+  // Owner screens: one slim row, no brand strip and no Home button (the bottom tabs do that).
+  const onBack = jest.fn();
   await r.rerender(
     <Screen mode="owner">
-      <Header title="Reports" farm="Other Farm" />
+      <Header title="Reports" subtitle="This month" badge="Owner" onBack={onBack} right={<Text>R</Text>} />
     </Screen>,
   );
-  expect(screen.getByTestId('brand')).toHaveTextContent('Other Farm');
-  await user.press(screen.getByRole('button', { name: 'Home' }));
-  expect(router.replace).toHaveBeenLastCalledWith('/owner');
+  expect(screen.queryByTestId('brand')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Home' })).toBeNull();
+  expect(screen.getByText('This month')).toBeOnTheScreen();
+  expect(screen.getByText('R')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Back' }));
+  expect(onBack).toHaveBeenCalled();
+  await r.rerender(
+    <Screen mode="owner">
+      <Header title="Today" />
+      <Heading en="Only" hi="हिंदी" />
+    </Screen>,
+  );
+  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+  expect(screen.queryByText(/हिंदी/)).toBeNull(); // owner screens are English only
 
   await r.rerender(<Header title="Home" home={false} />);
   expect(screen.queryByRole('button', { name: 'Home' })).not.toBeOnTheScreen();
+});
+
+test('CheckBox: English · Hindi for workers, English only for owners; TextField labels', async () => {
+  const onPress = jest.fn();
+  const onChange = jest.fn();
+  const r = await render(
+    <>
+      <CheckBox en="Harvests" hi="तुड़ाई" checked onPress={onPress} />
+      <TextField label="Farm code" value="" onChangeText={onChange} />
+    </>,
+  );
+  expect(screen.getByText('Harvests · तुड़ाई', { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(screen.getByRole('checkbox', { name: 'Harvests' })).toBeChecked();
+  await userEvent.setup().press(screen.getByRole('checkbox', { name: 'Harvests' }));
+  expect(onPress).toHaveBeenCalled();
+  await userEvent.setup().type(screen.getByLabelText('Farm code'), 'A');
+  expect(onChange).toHaveBeenCalledWith('A');
+  await r.rerender(
+    <Screen mode="owner">
+      <CheckBox en="Harvests" hi="तुड़ाई" checked={false} onPress={onPress} />
+    </Screen>,
+  );
+  expect(screen.getByText('Harvests', { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(screen.getByRole('checkbox', { name: 'Harvests' })).not.toBeChecked();
+});
+
+test('Paper icons use the app icon set', async () => {
+  await render(paperSettings.icon({ name: 'home', size: 20, color: 'red' }));
+  expect(screen.toJSON()).toBeTruthy();
 });

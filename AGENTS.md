@@ -176,10 +176,10 @@ staging copy of each on a staging Supabase project.
 
 - Owner screens in the app: a new phone opens on a Worker / Owner choice
   (`start.tsx`); owners sign in on `owner-login.tsx` (also linked from the
-  worker setup and name screens) and land on the owner home (`owner.tsx`)
-  with tiles for Workers, Harvests, Sales, Plantings, Trees and Reports
-  (labour hours), each shown only to people with that permission. CSV
-  download screens are still to come.
+  worker setup and name screens) and land on the Today tab (`owner.tsx`)
+  of a four-tab owner app (Today · Field · Sales · Team, see
+  `worker-app/AGENTS.md`), each part shown only to people with that
+  permission. CSV download screens are still to come.
 - Audit: sales, customers, plantings, trees, tree checks and harvests keep
   `created_by` / `updated_by` (profiles) and `updated_at`; views carry
   `enteredByLabel` / `editedByLabel`. Set `updatedBy: editor(principal)`

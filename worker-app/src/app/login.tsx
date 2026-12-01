@@ -1,7 +1,8 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Banner, Button, Header, Heading, Screen, TextLink } from '../components/ui';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from 'react-native-paper';
+import { Banner, Button, Header, Heading, Screen, Tap, TextField, TextLink } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
 import { ApiError, api } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -59,7 +60,7 @@ export default function LoginScreen() {
           {farmDevice.workers.map((w) => {
             const on = w.id === workerId;
             return (
-              <Pressable
+              <Tap
                 key={w.id}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
@@ -70,7 +71,7 @@ export default function LoginScreen() {
                 style={[styles.name, on && styles.nameOn]}
               >
                 <Text style={[styles.nameText, on && styles.nameTextOn]}>{w.name}</Text>
-              </Pressable>
+              </Tap>
             );
           })}
           {farmDevice.workers.length === 0 ? (
@@ -81,14 +82,15 @@ export default function LoginScreen() {
         {workerId ? (
           <View style={styles.pinBlock}>
             <Heading en="Your PIN" hi="अपना पिन" />
-            <TextInput
+            <TextField
+              label="PIN · पिन"
+              big
               accessibilityLabel="PIN"
               keyboardType="number-pad"
               secureTextEntry
               maxLength={6}
               value={pin}
               onChangeText={(t) => setPin(t.replace(/\D/g, ''))}
-              style={styles.pin}
             />
             <Button label="Log in · लॉग इन" icon="account" onPress={logIn} busy={busy} disabled={pin.length < 4} />
           </View>
@@ -123,16 +125,5 @@ const styles = StyleSheet.create({
   nameTextOn: { color: colors.primary },
   muted: { color: colors.muted, fontSize: 14 },
   pinBlock: { gap: 10 },
-  pin: {
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    minHeight: 56,
-    fontSize: 28,
-    letterSpacing: 12,
-    textAlign: 'center',
-    color: colors.text,
-  },
   links: { gap: 10, marginTop: 8 },
 });

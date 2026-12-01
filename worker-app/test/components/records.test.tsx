@@ -9,16 +9,19 @@ describe('SyncBar', () => {
   test.each([
     [{ syncing: true, waiting: 2 }, /Sending 2 changes/],
     [{ syncing: true, waiting: 1 }, /Sending 1 change…/],
-    [{ syncing: true }, /Updating/],
     [{ waiting: 3, online: false }, /3 saved on phone · will send when online/],
     [{ waiting: 1 }, /1 waiting to send/],
     [{ online: false }, /Offline · showing saved copy$/],
     [{ online: false, syncedAt: new Date().toISOString() }, /Offline · showing saved copy \(just now\)/],
-    [{}, /Loading/],
-    [{ syncedAt: new Date().toISOString() }, /All saved · updated just now/],
+    [{ refused: 1 }, /not accepted\. Open them to fix/],
   ])('%o', async (over, text) => {
     await render(<SyncBar {...bar} {...over} />);
     expect(screen.getByText(text)).toBeOnTheScreen();
+  });
+
+  test.each([{}, { syncing: true }, { syncedAt: new Date().toISOString() }])('all well %o: no bar (the header dot says so)', async (over) => {
+    await render(<SyncBar {...bar} {...over} />);
+    expect(screen.queryByTestId('sync-bar')).toBeNull();
   });
 
   test('shows refused changes and refreshes on tap', async () => {
@@ -32,12 +35,13 @@ describe('SyncBar', () => {
 });
 
 describe('pickers', () => {
-  test('chips pick one; allowClear clears; counts and Hindi show', async () => {
+  test('chips pick one; allowClear clears; counts show; owner chips are English only', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();
     const opts = [{ value: 'a', en: 'A', hi: 'ए', count: 3 }, { value: 'b', en: 'B' }];
     const { rerender } = await render(<Chips options={opts} value="a" onChange={onChange} allowClear />);
-    expect(screen.getByText('ए', { exact: false })).toBeOnTheScreen();
+    expect(screen.queryByText('ए', { exact: false })).toBeNull();
+    expect(screen.getByText('3', { exact: false })).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'A' }));
     expect(onChange).toHaveBeenLastCalledWith(null);
     await rerender(<Chips options={opts} value="a" onChange={onChange} dark />);
@@ -100,7 +104,7 @@ describe('pickers', () => {
         <Input label="Amount" value="" onChangeText={onChange} prefix="₹" suffix="kg" big multiline />
       </>,
     );
-    expect(screen.getByText('A · ए (2)')).toBeOnTheScreen();
+    expect(screen.getByText('A (2)')).toBeOnTheScreen();
     await user.press(screen.getByRole('tab', { name: 'B' }));
     expect(onChange).toHaveBeenLastCalledWith('b');
     await user.press(screen.getByRole('button', { name: 'Clear search' }));

@@ -1,10 +1,13 @@
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
+import { Text } from 'react-native-paper';
 import { PlantingEditor } from '../components/PlantingEditor';
-import { pullToRefresh, AddButton, Chips, Muted, ReadOnly, RecordCard, SearchBox, SyncBar, recordStyles as rs } from '../components/records';
+import { pullToRefresh, Chips, Muted, ReadOnly, RecordCard, SearchBox, SyncBar, recordStyles as rs } from '../components/records';
 import { TOUCH, ownerColors as c, radius } from '../components/theme';
-import { Header, Screen } from '../components/ui';
+import { AddFab, SectionTabs, SyncDot } from '../components/ownerNav';
+import { Header, Screen, Tap } from '../components/ui';
+import { fieldSections } from '../lib/ownerNav';
 import { useOwner } from '../lib/owner';
 import { formatDate, formatKg } from '../lib/records/format';
 import { compact, diff, plantingForm, plantingBody } from '../lib/records/forms';
@@ -25,12 +28,13 @@ export function plantingLine(p: PlantingView): string {
 
 /** Owner screen: what was sown where, edit in place, one tap to mark finished. */
 export default function PlantingsScreen() {
-  const router = useRouter();
   const owner = useOwner();
   const r = useRecords();
+  // From the Today tab's "+ Add": open the new-planting form at once.
+  const { add } = useLocalSearchParams<{ add?: string }>();
   const [filter, setFilter] = useState<Filter>('GROWING');
   const [find, setFind] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(add && r.can.plantings ? 'new' : null);
 
   const { plantings, crops, zones } = r.data;
   const growing = plantings.filter(isGrowing).length;
@@ -48,7 +52,6 @@ export default function PlantingsScreen() {
   if (!owner.ready) return null;
   if (!owner.farm) return <Redirect href="/" />;
   if (!canSeePlantings(owner.farm)) return <Redirect href="/owner" />;
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/owner'));
 
   function save(p: PlantingView | undefined, body: Record<string, unknown>) {
     if (p) {
@@ -62,18 +65,21 @@ export default function PlantingsScreen() {
   }
 
   return (
-    <Screen mode="owner">
-      <Header badge={modeBadge(owner.farm.role)} title="Plantings · बुवाई" subtitle={owner.farm.name} onBack={leave} />
+    <Screen
+      mode="owner"
+      tab="field"
+      fab={r.can.plantings && open !== 'new' ? <AddFab label="Planting" onPress={() => setOpen('new')} testID="new-planting" /> : null}
+    >
+      <Header badge={modeBadge(owner.farm.role)} title="Plantings" right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
       <ScrollView testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
+        <SectionTabs sections={fieldSections(owner.farm)} current="plantings" />
         <SyncBar syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
         {r.can.plantings ? (
           open === 'new' ? (
-            <RecordCard title="New planting · नई बुवाई" open>
+            <RecordCard title="New planting" open>
               <PlantingEditor crops={crops} zones={zones} topCrops={topCrops} onSave={(b) => save(undefined, b)} onCancel={() => setOpen(null)} />
             </RecordCard>
-          ) : (
-            <AddButton label="New planting · नई बुवाई" onPress={() => setOpen('new')} testID="new-planting" />
-          )
+          ) : null
         ) : (
           <Muted>You can look, not add. Adding plantings needs the Plantings permission (ask an Admin).</Muted>
         )}
@@ -92,7 +98,7 @@ export default function PlantingsScreen() {
         {shown.map((p) => (
           <RecordCard
             key={p.id}
-            title={`${p.crop.name}${p.crop.localName ? ` · ${p.crop.localName}` : ''}`}
+            title={p.crop.name}
             subtitle={`${formatDate(p.sowDate)}${plantingLine(p) ? ` · ${plantingLine(p)}` : ''}`}
             pending={r.pending.has(p.id)}
             error={r.errors.get(p.id)}
@@ -100,14 +106,14 @@ export default function PlantingsScreen() {
             onPress={() => setOpen(open === p.id ? null : p.id)}
             badge={
               r.can.fixEntries ? (
-                <Pressable
+                <Tap
                   accessibilityRole="button"
                   accessibilityLabel={isGrowing(p) ? `Mark ${p.crop.name} finished` : `Mark ${p.crop.name} growing`}
                   onPress={() => void r.change({ type: 'update', kind: 'planting', id: p.id, body: { status: isGrowing(p) ? 'FINISHED' : 'GROWING' } })}
                   style={[styles.status, isGrowing(p) ? styles.growing : styles.finished]}
                 >
                   <Text style={[styles.statusText, { color: isGrowing(p) ? c.primary : c.muted }]}>{isGrowing(p) ? 'Growing' : 'Finished'}</Text>
-                </Pressable>
+                </Tap>
               ) : (
                 <Text style={[styles.statusText, { color: c.muted }]}>{isGrowing(p) ? 'Growing' : 'Finished'}</Text>
               )

@@ -1,10 +1,12 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Banner, Button, Header, Heading, Screen } from '../components/ui';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from 'react-native-paper';
+import { Banner, Button, Header, Heading, Screen, Tap } from '../components/ui';
 import { TOUCH, ownerColors as colors, radius } from '../components/theme';
 import { PERIODS, type Period } from '../lib/harvest';
 import { useOwner } from '../lib/owner';
+import { modeBadge } from '../lib/records/access';
 import { LABOUR_GROUPS, formatHours, useLabourReport } from '../lib/useLabourReport';
 import type { LabourGroup } from '../lib/types';
 
@@ -17,12 +19,12 @@ export default function ReportsScreen() {
   const data = useLabourReport(groupBy, period);
 
   if (!owner.farm) return <Redirect href="/" />;
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/owner'));
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
   const max = Math.max(1, ...(data.report?.groups.map((g) => g.labourHours) ?? []));
 
   return (
-    <Screen mode="owner">
-      <Header badge="Owner mode · मालिक" title="Reports · रिपोर्ट" farm={owner.farm.name} onBack={leave} />
+    <Screen mode="owner" tab="team">
+      <Header badge={modeBadge(owner.farm.role)} title="Hours worked" onBack={leave} />
       <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.card}>
           <Heading en="Labour hours" hi="मज़दूरी के घंटे" />
@@ -68,7 +70,7 @@ function Chips<T extends string>(props: { options: { value: T; en: string }[]; v
       {props.options.map((o) => {
         const on = o.value === props.value;
         return (
-          <Pressable
+          <Tap
             key={o.value}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
@@ -76,7 +78,7 @@ function Chips<T extends string>(props: { options: { value: T; en: string }[]; v
             style={[styles.chip, on && styles.chipOn]}
           >
             <Text style={[styles.chipText, on && styles.chipTextOn]}>{o.en}</Text>
-          </Pressable>
+          </Tap>
         );
       })}
     </View>

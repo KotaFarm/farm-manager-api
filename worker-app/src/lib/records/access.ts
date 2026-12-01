@@ -33,5 +33,5 @@ export const canSeeTrees = (farm: MemberFarm | null) => canSeePlantings(farm) ||
 
 /** The amber label in the header: which mode the signed-in person is in. */
 export function modeBadge(role: string | null | undefined): string {
-  return roleOf(role ?? '') === 'admin' ? 'Owner mode · मालिक' : 'Manager mode · मैनेजर';
+  return roleOf(role ?? '') === 'admin' ? 'Owner' : 'Manager';
 }

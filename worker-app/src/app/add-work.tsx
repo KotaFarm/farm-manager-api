@@ -1,9 +1,9 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Icon, Text } from 'react-native-paper';
 import { ActivityGrid, Stepper, ZoneChips } from '../components/pickers';
-import { Banner, Button, Header, Heading, Screen } from '../components/ui';
+import { Banner, Button, Header, Heading, Screen, Tap, TextField } from '../components/ui';
 import { colors, radius } from '../components/theme';
 import {
   buildPayload,
@@ -98,7 +98,7 @@ export default function AddWorkScreen() {
                 <Heading en="This entry" hi="इस एंट्री में" />
                 {lines.map((l, i) => (
                   <View key={i} style={styles.lineRow}>
-                    <MaterialCommunityIcons name="check" size={20} color={colors.primary} />
+                    <Icon source="check" size={20} color={colors.primary} />
                     <Text style={styles.lineText}>
                       {[zoneName(l.zoneId), typeName(l.activityTypeId)].filter(Boolean).join(' · ')}
                       {'\n'}
@@ -142,21 +142,20 @@ export default function AddWorkScreen() {
               {photos.map((p) => (
                 <Image key={p.uri} source={{ uri: p.uri }} style={styles.thumb} accessibilityLabel="Work photo" />
               ))}
-              <Pressable accessibilityRole="button" onPress={addPhoto} style={styles.photoButton}>
-                <MaterialCommunityIcons name="camera" size={24} color={colors.primary} />
+              <Tap accessibilityRole="button" onPress={addPhoto} style={styles.photoButton}>
+                <Icon source="camera" size={24} color={colors.primary} />
                 <Text style={styles.photoText}>Take photo</Text>
-              </Pressable>
+              </Tap>
             </View>
 
             <Heading en="Note" hi="टिप्पणी (optional)" />
-            <TextInput
+            <TextField
+              label="Note · टिप्पणी"
               accessibilityLabel="Note"
               multiline
               placeholder="Anything else to tell the owner?"
-              placeholderTextColor={colors.muted}
               value={note}
               onChangeText={setNote}
-              style={styles.note}
             />
           </ScrollView>
 
@@ -199,17 +198,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   photoText: { fontSize: 14, fontWeight: '600', color: colors.text },
-  note: {
-    minHeight: 80,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 12,
-    fontSize: 16, // 16+ stops phone browsers zooming in on focus
-    color: colors.text,
-    textAlignVertical: 'top',
-  },
   footer: { flexDirection: 'row', gap: 10, padding: 16, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   footerButton: { flex: 1 },
   footerSave: { flex: 1.4 },

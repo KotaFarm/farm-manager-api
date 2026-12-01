@@ -1,9 +1,11 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from 'react-native-paper';
 import { pullToRefresh, AddButton, AuditText, Badge, Chips, Muted, RecordCard, SyncBar, Thumbs, recordStyles as rs } from '../../components/records';
 import { ownerColors as c, radius } from '../../components/theme';
 import { CheckEditor, TreeEditor, type CheckDraft } from '../../components/TreeEditors';
+import { SyncDot } from '../../components/ownerNav';
 import { Header, Heading, Screen } from '../../components/ui';
 import { useOwner } from '../../lib/owner';
 import { agoLabel, formatDate } from '../../lib/records/format';
@@ -61,7 +63,7 @@ export default function TreeScreen() {
 
   return (
     <Screen mode="owner">
-      <Header badge={modeBadge(owner.farm.role)} title={`${tree.tag} · ${tree.crop.name}`} subtitle={tree.crop.localName ?? owner.farm.name} onBack={leave} />
+      <Header badge={modeBadge(owner.farm.role)} title={`${tree.tag} · ${tree.crop.name}`} onBack={leave} right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
       <ScrollView testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
         <SyncBar syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
 
@@ -105,11 +107,11 @@ export default function TreeScreen() {
 
         {r.can.plantings ? (
           mode === 'check' ? (
-            <RecordCard title="New check · नई जाँच" open>
+            <RecordCard title="New check" open>
               <CheckEditor health={tree.health} onSave={saveCheck} onCancel={() => setMode('view')} />
             </RecordCard>
           ) : (
-            <AddButton label="Add a check · जाँच जोड़ें" onPress={() => setMode('check')} testID="new-check" />
+            <AddButton label="Add a check" onPress={() => setMode('check')} testID="new-check" />
           )
         ) : null}
 
