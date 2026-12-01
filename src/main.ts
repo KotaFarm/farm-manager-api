@@ -24,6 +24,10 @@ async function bootstrap() {
     origin: process.env.CORS_ORIGIN?.split(',').map((s) => s.trim()) ?? true,
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Farm-Id'],
+    // Every call carries a token, so the browser asks "may I?" (an OPTIONS
+    // preflight) before each one: a whole extra round trip on a weak phone
+    // signal. Let it remember the answer for a day (Chrome caps it at 2 hours).
+    maxAge: 86400,
   });
 
   const swagger = new DocumentBuilder()

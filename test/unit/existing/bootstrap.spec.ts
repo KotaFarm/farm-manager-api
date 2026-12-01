@@ -38,6 +38,7 @@ describe('main.ts bootstrap', () => {
     expect(nest.app.useGlobalFilters).toHaveBeenCalled();
     expect(nest.app.enableCors).toHaveBeenCalledWith(expect.objectContaining({
       origin: ['https://a.com', 'https://b.com'],
+      maxAge: 86400, // browsers skip the preflight round trip for a day
     }));
     expect(nest.setup).toHaveBeenCalledWith('docs', nest.app, {});
     expect(nest.app.listen).toHaveBeenCalledWith(4321, '0.0.0.0');

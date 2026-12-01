@@ -116,4 +116,7 @@ for (const [label, path, init] of [
   out(`| ${label} | ${ms(median(xs))} | ${ms(first.ms)} | ${note} |`);
 }
 
+const docs = await fetch(API + '/docs-json', { headers: { 'accept-encoding': 'br, gzip' } });
+out(`| GET /docs-json (large JSON) | | | content-encoding ${docs.headers.get('content-encoding') ?? 'none'}, ${kb((await docs.arrayBuffer()).byteLength)} |`);
+
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
