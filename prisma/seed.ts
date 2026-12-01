@@ -179,7 +179,7 @@ async function main() {
   // The farm owner is an Owner (changes everything).
   const INVITES = [
     { email: 'gaganmani90@gmail.com', role: 'owner', permissions: [...PERMISSIONS] },
-    { email: 'ajaykumardostiya@gmail.com', role: 'manager' },
+    { email: 'shivanidwivedi168@gmail.com', role: 'owner', permissions: [...PERMISSIONS] },
   ];
   for (const inv of INVITES) {
     await prisma.userInvite.upsert({
