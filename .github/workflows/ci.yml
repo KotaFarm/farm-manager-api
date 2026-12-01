@@ -1,11 +1,11 @@
 name: API CI
 
+# Pull requests run this directly. Pushes to main run it through deploy.yml,
+# which only deploys after it passes.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['worker-app/**']
   pull_request:
     paths-ignore: ['worker-app/**']
+  workflow_call:
 
 jobs:
   test:
@@ -20,3 +20,41 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm run test:cov    # fails below 100% line/branch/function coverage
+
+  # Proves every migration applies cleanly to a real, empty Postgres, matches
+  # schema.prisma, is additive, and that old migrations were not edited.
+  migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/farm
+      SHADOW_URL: postgresql://postgres:postgres@localhost:5432/shadow
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0         # the "old migrations unchanged" check diffs history
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Migrations are additive and old ones unchanged
+        run: node scripts/ci/check-migrations.mjs "${{ github.event.pull_request.base.sha || github.event.before }}"
+      - name: Apply all migrations to an empty database
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/postgres" -c 'CREATE DATABASE farm' -c 'CREATE DATABASE shadow'
+          npx prisma migrate deploy
+      - name: Migrations match schema.prisma (no forgotten migration)
+        run: |
+          npx prisma migrate diff --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "$SHADOW_URL" --exit-code
+      - name: Seed runs, and is safe to run twice
+        run: npm run prisma:seed && npm run prisma:seed

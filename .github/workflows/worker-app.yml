@@ -1,11 +1,11 @@
 name: Worker app CI
 
+# Pull requests run this directly. Pushes to main run it through deploy.yml,
+# which only deploys after it passes.
 on:
-  push:
-    branches: [main]
-    paths: ['worker-app/**', '.github/workflows/worker-app.yml']
   pull_request:
     paths: ['worker-app/**', '.github/workflows/worker-app.yml']
+  workflow_call:
 
 defaults:
   run:

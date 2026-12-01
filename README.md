@@ -56,6 +56,7 @@ All paths are under `/v1`. Swagger docs at `/docs` when running.
 | Method | Path | Who | Purpose |
 |--------|------|-----|---------|
 | GET | `/health` | anyone | uptime check |
+| GET | `/health/ready` | anyone | checks the database too (503 if unreachable); deploys smoke-test it |
 | POST | `/auth/login-event` | member | record the current user's login |
 | GET | `/auth/me` | member | current profile + recent logins |
 | GET | `/farms` | member | my farms (for the farm switcher) |

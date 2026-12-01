@@ -91,9 +91,17 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 ## Deploy
 
 `DEPLOY.md`. Two Vercel projects from this repo: the API (root, runs
-`dist/main.js` per `vercel.json`) and the worker app (`worker-app/`). A push
-to `main` redeploys both once Vercel is connected, so `main` must stay green.
-CI: `.github/workflows/ci.yml` (API) and `worker-app.yml`.
+`dist/main.js` per `vercel.json`) and the worker app (`worker-app/`), plus a
+staging copy of each on a staging Supabase project.
+
+- Pull requests: `.github/workflows/ci.yml` (API + migration checks) and
+  `worker-app.yml`.
+- Push to `main`: `deploy.yml` runs both CI workflows, then `deploy-env.yml`
+  for staging, then production (backup → `prisma migrate deploy` → upload →
+  `scripts/ci/smoke.mjs` → promote → smoke → auto-rollback). Deploy jobs run
+  only when the repo variable `DEPLOY_PIPELINE` is `on`.
+- `scripts/ci/check-migrations.mjs` fails CI on non-additive SQL or edits to
+  old migrations. Keep `/v1/health/ready` and the smoke checks passing.
 
 ## Planned (agreed with the owner)
 

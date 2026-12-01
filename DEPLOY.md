@@ -123,4 +123,109 @@ Then, as a worker (sign out first, or use another phone):
   `farm-photos`, and `SUPABASE_SERVICE_ROLE_KEY` is set. Work still saves
   without the photo.
 
-Every later push to `main` redeploys both projects automatically.
+Every later push to `main` redeploys both projects automatically. To make
+that safe (tests, staging and automatic rollback first), do Part 2 below.
+
+---
+
+# Part 2: Automatic, safe deploys (one-time setup, about 40 minutes)
+
+Do this after Part 1 works. Until you finish it, Vercel keeps deploying
+every push on its own and GitHub only runs the tests.
+
+## What the pipeline does
+
+On every push to `main`, GitHub Actions (`.github/workflows/deploy.yml`):
+
+1. **Tests**: both packages' `npm run check`, plus migration checks on a
+   throwaway Postgres: every migration applies, matches `schema.prisma`, only
+   adds things (no drops, renames or type changes), and old migrations were
+   not edited.
+2. **Staging**: migrates and seeds the staging database, then deploys the
+   staging API and app.
+3. **Production**, only if staging passed: backs up the database (kept 7
+   days under the run's **Artifacts**), migrates, then deploys the API and app.
+
+Each deploy is uploaded without taking the live address, smoke-tested
+(`scripts/ci/smoke.mjs`: database reachable, docs load, login required, app
+has the right API address, CORS), and only then made live. If the live
+address fails its smoke test afterwards, the previous version is put back
+automatically. A failure at any step stops everything after it.
+
+## A. Staging database (Supabase, 10 min)
+
+1. Supabase → **New project** `kovana-staging`, region Mumbai. (Free plan
+   allows two free projects.)
+2. Repeat Part 1, step 1 for it: bucket `farm-photos` (public), Google
+   provider on (same Google client; add this project's callback URL in
+   Google Cloud → Credentials), and redirect URLs for the staging app.
+3. For **both** projects, copy the **Session pooler** string: Supabase →
+   **Connect** → **Session pooler** (host `…pooler.supabase.com`, port
+   **5432**). GitHub can't reach the "Direct" address (it's IPv6-only).
+
+## B. Staging Vercel projects (10 min)
+
+1. Make two more Vercel projects exactly like Part 1, steps 4 and 5, named
+   e.g. `kovana-api-staging` and `kovana-app-staging`, using the **staging**
+   Supabase values and a **different** `WORKER_JWT_SECRET`.
+2. In each staging project: **Settings → Git → Disconnect**. Only the
+   pipeline deploys staging.
+
+## C. Collect IDs and keys from Vercel (5 min)
+
+- **Team ID**: Vercel → Team **Settings → General** (starts `team_`).
+- **Project ID** of all four projects: project **Settings → General**.
+- **Token**: Vercel → **Account Settings → Tokens → Create**, name
+  `github-deploy`, scope your team.
+- **Bypass secrets** (only if Deployment Protection is on): in each project,
+  **Settings → Deployment Protection → Protection Bypass for Automation →
+  Add**. It lets the smoke tests open a new version before it goes live.
+
+## D. Put them in GitHub (10 min)
+
+GitHub → repo → **Settings → Secrets and variables → Actions**.
+
+**Secrets** tab (hidden values):
+
+| Name | Value |
+|------|-------|
+| `VERCEL_TOKEN` | the token from C |
+| `STAGING_MIGRATION_DATABASE_URL` | staging Session pooler string |
+| `PROD_MIGRATION_DATABASE_URL` | production Session pooler string |
+| `STAGING_VERCEL_BYPASS_API`, `STAGING_VERCEL_BYPASS_APP` | bypass secrets (optional) |
+| `PROD_VERCEL_BYPASS_API`, `PROD_VERCEL_BYPASS_APP` | bypass secrets (optional) |
+
+**Variables** tab (not secret):
+
+| Name | Value |
+|------|-------|
+| `VERCEL_ORG_ID` | the Team ID |
+| `STAGING_VERCEL_API_PROJECT_ID`, `STAGING_VERCEL_APP_PROJECT_ID` | staging project IDs |
+| `PROD_VERCEL_API_PROJECT_ID`, `PROD_VERCEL_APP_PROJECT_ID` | production project IDs |
+| `STAGING_API_URL`, `STAGING_APP_URL` | staging addresses, `https://…`, no trailing slash |
+| `PROD_API_URL`, `PROD_APP_URL` | production addresses, same format |
+| `PG_MAJOR` | optional; Postgres major version for backups (default `17`; Supabase shows it under **Settings → Infrastructure**) |
+
+## E. Switch it on (2 min)
+
+1. Add the variable `DEPLOY_PIPELINE` = `on`.
+2. Stop Vercel's own automatic deploys of `main`, so only the tested
+   pipeline deploys production: add `"git": { "deploymentEnabled": { "main": false } }`
+   to both `vercel.json` and `worker-app/vercel.json` (Claude can do this
+   for you) and push.
+3. GitHub → **Actions → Deploy → Run workflow** and watch it go green.
+
+## When something goes wrong
+
+- **A red Deploy run**: open it; the failing step names the problem. Nothing
+  after a failed step runs, so production is untouched if staging failed.
+- **Roll back by hand**: Vercel → project → **Deployments** → pick the last
+  good one → **Instant Rollback**. Safe because migrations only add things.
+  The next pipeline run promotes the new version again.
+- **Restore the database** (last resort, overwrites data written since the
+  backup): download `db-backup-production-<commit>` from the run's
+  Artifacts, then on your Mac
+  `pg_restore --clean --if-exists --no-owner -d "<Session pooler string>" db-backup.dump`.
+- **A migration that really must drop or rename** something: plan it with
+  Claude. Ship code that no longer uses the column first, then a migration
+  with the line `-- allow-destructive: <reason>`.

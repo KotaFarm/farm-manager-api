@@ -1,0 +1,129 @@
+name: Deploy one environment
+
+# Called by deploy.yml, once for staging and once for production.
+# Order: (backup) → migrate → API → app. Each one is uploaded without taking
+# the live address, smoke-tested, promoted, then smoke-tested again.
+# If a check fails after promotion, the previous version is put back.
+# Migrations are additive (checked in CI), so the previous code still runs on
+# the new schema. That is what makes the rollback safe.
+
+on:
+  workflow_call:
+    inputs:
+      environment: { type: string, required: true }     # label: staging | production
+      api_project_id: { type: string, required: true }
+      app_project_id: { type: string, required: true }
+      api_url: { type: string, required: true }         # live address, no trailing slash
+      app_url: { type: string, required: true }
+      backup: { type: boolean, default: false }
+      seed: { type: boolean, default: false }
+    secrets:
+      vercel_token: { required: true }
+      migration_database_url: { required: true }        # Supabase SESSION pooler (IPv4), port 5432
+      vercel_bypass_api: { required: false }
+      vercel_bypass_app: { required: false }
+
+env:
+  VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+  VERCEL_TOKEN: ${{ secrets.vercel_token }}
+  VERCEL_CLI: vercel@68
+
+jobs:
+  database:
+    name: ${{ inputs.environment }} · database
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.migration_database_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Back up the database (public schema, kept 7 days)
+        if: inputs.backup
+        run: |
+          docker run --rm -e DATABASE_URL postgres:${{ vars.PG_MAJOR || '17' }} \
+            sh -c 'pg_dump "$DATABASE_URL" --schema=public --no-owner --format=custom' > db-backup.dump
+          ls -lh db-backup.dump
+      - uses: actions/upload-artifact@v4
+        if: inputs.backup
+        with:
+          name: db-backup-${{ inputs.environment }}-${{ github.sha }}
+          path: db-backup.dump
+          retention-days: 7
+      - name: Apply migrations
+        run: npm run prisma:deploy
+      - name: Seed (safe to re-run)
+        if: inputs.seed
+        run: npm run prisma:seed
+
+  api:
+    name: ${{ inputs.environment }} · API
+    needs: database
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_PROJECT_ID: ${{ inputs.api_project_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build
+        run: |
+          npx $VERCEL_CLI pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx $VERCEL_CLI build --prod --token="$VERCEL_TOKEN"
+      - name: Upload (not live yet)
+        id: deploy
+        run: echo "url=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --token="$VERCEL_TOKEN")" >> "$GITHUB_OUTPUT"
+      - name: Smoke-test the new version
+        env:
+          VERCEL_BYPASS: ${{ secrets.vercel_bypass_api }}
+        run: node scripts/ci/smoke.mjs api "${{ steps.deploy.outputs.url }}"
+      - name: Remember the current live version
+        id: previous
+        run: echo "id=$(node scripts/ci/live-deployment.mjs "${{ inputs.api_url }}")" >> "$GITHUB_OUTPUT"
+      - name: Go live
+        id: promote
+        run: npx $VERCEL_CLI promote "${{ steps.deploy.outputs.url }}" --yes --token="$VERCEL_TOKEN"
+      - name: Smoke-test the live address
+        run: node scripts/ci/smoke.mjs api "${{ inputs.api_url }}"
+      - name: Roll back to the previous version
+        if: failure() && steps.promote.outcome == 'success' && steps.previous.outputs.id != ''
+        run: npx $VERCEL_CLI rollback "${{ steps.previous.outputs.id }}" --yes --token="$VERCEL_TOKEN"
+
+  app:
+    name: ${{ inputs.environment }} · worker app
+    needs: api
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_PROJECT_ID: ${{ inputs.app_project_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Run from the repo root: the Vercel project's Root Directory is worker-app.
+      - name: Build
+        run: |
+          npx $VERCEL_CLI pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx $VERCEL_CLI build --prod --token="$VERCEL_TOKEN"
+      - name: Upload (not live yet)
+        id: deploy
+        run: echo "url=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --token="$VERCEL_TOKEN")" >> "$GITHUB_OUTPUT"
+      - name: Smoke-test the new version
+        env:
+          VERCEL_BYPASS: ${{ secrets.vercel_bypass_app }}
+        run: node scripts/ci/smoke.mjs app "${{ steps.deploy.outputs.url }}" "${{ inputs.api_url }}"
+      - name: Remember the current live version
+        id: previous
+        run: echo "id=$(node scripts/ci/live-deployment.mjs "${{ inputs.app_url }}")" >> "$GITHUB_OUTPUT"
+      - name: Go live
+        id: promote
+        run: npx $VERCEL_CLI promote "${{ steps.deploy.outputs.url }}" --yes --token="$VERCEL_TOKEN"
+      - name: Smoke-test the live address
+        run: node scripts/ci/smoke.mjs app "${{ inputs.app_url }}" "${{ inputs.api_url }}"
+      - name: Roll back to the previous version
+        if: failure() && steps.promote.outcome == 'success' && steps.previous.outputs.id != ''
+        run: npx $VERCEL_CLI rollback "${{ steps.previous.outputs.id }}" --yes --token="$VERCEL_TOKEN"

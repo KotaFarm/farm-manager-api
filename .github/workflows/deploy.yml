@@ -1,0 +1,55 @@
+name: Deploy
+
+# Every push to main: tests → staging → production.
+# Production only changes if staging passed its smoke tests.
+# Deploy steps stay off until the repo variable DEPLOY_PIPELINE is "on"
+# (one-time setup in DEPLOY.md); until then this only runs the tests.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time, and never cancel one halfway through a migration.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  api-ci:
+    uses: ./.github/workflows/ci.yml
+  app-ci:
+    uses: ./.github/workflows/worker-app.yml
+
+  staging:
+    needs: [api-ci, app-ci]
+    if: vars.DEPLOY_PIPELINE == 'on'
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: staging
+      api_project_id: ${{ vars.STAGING_VERCEL_API_PROJECT_ID }}
+      app_project_id: ${{ vars.STAGING_VERCEL_APP_PROJECT_ID }}
+      api_url: ${{ vars.STAGING_API_URL }}
+      app_url: ${{ vars.STAGING_APP_URL }}
+      seed: true
+    secrets:
+      vercel_token: ${{ secrets.VERCEL_TOKEN }}
+      migration_database_url: ${{ secrets.STAGING_MIGRATION_DATABASE_URL }}
+      vercel_bypass_api: ${{ secrets.STAGING_VERCEL_BYPASS_API }}
+      vercel_bypass_app: ${{ secrets.STAGING_VERCEL_BYPASS_APP }}
+
+  production:
+    needs: staging
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: production
+      api_project_id: ${{ vars.PROD_VERCEL_API_PROJECT_ID }}
+      app_project_id: ${{ vars.PROD_VERCEL_APP_PROJECT_ID }}
+      api_url: ${{ vars.PROD_API_URL }}
+      app_url: ${{ vars.PROD_APP_URL }}
+      backup: true
+    secrets:
+      vercel_token: ${{ secrets.VERCEL_TOKEN }}
+      migration_database_url: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+      vercel_bypass_api: ${{ secrets.PROD_VERCEL_BYPASS_API }}
+      vercel_bypass_app: ${{ secrets.PROD_VERCEL_BYPASS_APP }}

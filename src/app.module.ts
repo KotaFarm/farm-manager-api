@@ -5,7 +5,7 @@ import { FarmsModule } from './modules/farms/farms.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CropsModule } from './modules/crops/crops.module';
 import { HarvestsModule } from './modules/harvests/harvests.module';
-import { HealthController } from './modules/health/health.controller';
+import { HealthModule } from './modules/health/health.module';
 import { WorkersModule } from './modules/workers/workers.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { ActivitiesModule } from './modules/activities/activities.module';
@@ -23,7 +23,7 @@ import { UploadsModule } from './modules/uploads/uploads.module';
     CatalogModule,
     ActivitiesModule,
     UploadsModule,
+    HealthModule,
   ],
-  controllers: [HealthController],
 })
 export class AppModule {}

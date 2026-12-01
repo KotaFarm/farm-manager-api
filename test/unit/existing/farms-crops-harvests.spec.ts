@@ -13,7 +13,6 @@ import { HarvestsController } from '../../../src/modules/harvests/harvests.contr
 import { PublicHarvestsController } from '../../../src/modules/harvests/public-harvests.controller';
 import { CreateHarvestDto } from '../../../src/modules/harvests/dto/create-harvest.dto';
 import { HarvestQueryDto } from '../../../src/modules/harvests/dto/harvest-query.dto';
-import { HealthController } from '../../../src/modules/health/health.controller';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
 import { mockPrisma, type PrismaMock } from '../../helpers/mocks';
 import { check } from '../../helpers/validate';
@@ -202,11 +201,5 @@ describe('Harvests', () => {
     expect(bad.properties.sort()).toEqual(['crop', 'harvestDate', 'weightKg']);
     expect((await check(HarvestQueryDto, { limit: '20' })).instance.limit).toBe(20);
     expect((await check(HarvestQueryDto, { limit: '0' })).properties).toEqual(['limit']);
-  });
-});
-
-describe('HealthController', () => {
-  it('reports ok', () => {
-    expect(new HealthController().check()).toEqual({ status: 'ok', ts: expect.any(String) });
   });
 });
