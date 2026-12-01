@@ -26,8 +26,32 @@ export class WorkersRepository {
     return this.prisma.worker.findFirst({ where: { id, farmId } });
   }
 
-  create(farmId: string, name: string, pinHash: string, permissions?: string[]) {
-    return this.prisma.worker.create({ data: { farmId, name, pinHash, permissions } });
+  create(farmId: string, name: string, pinHash: string, permissions?: string[], email?: string | null) {
+    return this.prisma.worker.create({ data: { farmId, name, pinHash, permissions, email } });
+  }
+
+  /**
+   * Active workers on active farms that this Google account may sign in
+   * as: already linked to the account, or with its email typed by an owner.
+   */
+  findForGoogle(authUserId: string, email: string | null) {
+    return this.prisma.worker.findMany({
+      where: {
+        active: true,
+        farm: { isActive: true },
+        OR: [{ authUserId }, ...(email ? [{ email }] : [])],
+      },
+      include: { farm: true },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  /** Remember which Google account this worker signs in with. */
+  linkGoogle(id: string, authUserId: string, email: string | null) {
+    return this.prisma.worker.update({
+      where: { id },
+      data: { authUserId, ...(email ? { email } : {}), failedPinAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
+    });
   }
 
   update(
@@ -37,6 +61,8 @@ export class WorkersRepository {
       pinHash?: string;
       active?: boolean;
       permissions?: string[];
+      /** A new Gmail (null clears it); the old Google link is dropped with it. */
+      email?: string | null;
       bumpTokenVersion?: boolean;
       clearLock?: boolean;
     },
@@ -48,6 +74,7 @@ export class WorkersRepository {
         pinHash: data.pinHash,
         active: data.active,
         permissions: data.permissions,
+        ...(data.email !== undefined ? { email: data.email, authUserId: null } : {}),
         tokenVersion: data.bumpTokenVersion ? { increment: 1 } : undefined,
         ...(data.clearLock ? { failedPinAttempts: 0, lockedUntil: null } : {}),
       },

@@ -56,9 +56,9 @@ export function useWorkers() {
   }, [farm, refresh]);
 
   const addWorker = useCallback(
-    (name: string, pin: string, permissions?: Permission[]) =>
+    (name: string, pin: string, permissions?: Permission[], email?: string) =>
       run(async (t) => {
-        await api.addWorker(t, farmId, name.trim(), pin, permissions);
+        await api.addWorker(t, farmId, name.trim(), pin, permissions, email?.trim() || undefined);
         setWorkers(await api.workers(t, farmId));
       }),
     [run, farmId, setWorkers],

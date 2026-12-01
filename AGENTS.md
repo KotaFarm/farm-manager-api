@@ -54,7 +54,12 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   **first**: that records the login and turns a pending invite into a farm
   membership. Only after that does it call `GET /v1/farms`. Keep that order,
   or invited people see "no farm".
-- **Worker (no email):** farm code → tap name → PIN (`/v1/worker-auth/*`).
+- **Worker:** farm code → tap name → PIN (`/v1/worker-auth/*`), or Google:
+  `POST /v1/worker-auth/google` with the Google token finds the worker by the
+  Gmail an owner typed (`workers.email`) or a linked account
+  (`workers.auth_user_id`, set by `POST /v1/worker-auth/link-google` after a
+  PIN login) and returns the same worker token. Both start on one sign-in
+  screen; the app tries owner membership first.
 - **Farm code:** stored hashed for lookup **and** readable (owner's choice)
   so the Workers screen can show it. People with `team:read` can read it;
   `team:write` manages workers and replaces the code.

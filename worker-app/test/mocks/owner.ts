@@ -8,6 +8,7 @@ export const ownerState: {
   name: string | null;
   signIn: jest.Mock;
   finishSignIn: jest.Mock;
+  linkGoogle: jest.Mock;
   signOut: jest.Mock;
   token: jest.Mock;
 } = {
@@ -15,8 +16,9 @@ export const ownerState: {
   ready: true,
   farm: null,
   name: 'Gagan Mani',
-  signIn: jest.fn(async () => true),
-  finishSignIn: jest.fn(async () => undefined),
+  signIn: jest.fn(async (): Promise<unknown> => ({ kind: 'owner' })),
+  finishSignIn: jest.fn(async (): Promise<unknown> => ({ kind: 'owner' })),
+  linkGoogle: jest.fn(async (): Promise<unknown> => ({ kind: 'linked' })),
   signOut: jest.fn(async () => undefined),
   token: jest.fn(async () => 'gtok'),
 };

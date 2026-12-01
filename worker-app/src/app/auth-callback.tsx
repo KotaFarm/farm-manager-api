@@ -5,11 +5,13 @@ import { Text } from 'react-native-paper';
 import { Banner, Button, Header, Screen } from '../components/ui';
 import { ownerColors as colors } from '../components/theme';
 import { useOwner } from '../lib/owner';
+import { useSession } from '../lib/session';
+import { useAfterSignIn } from '../lib/useSignIn';
 
 /**
  * Where Google sign-in returns to. On web the whole page went to Google
  * (Safari blocks sign-in popups), so this page finishes the sign-in and
- * opens the owner screens. Anywhere else (phones, or opened directly) it
+ * opens the owner screens or the worker home, whichever the account is. Anywhere else (phones, or opened directly) it
  * just goes to the start screen.
  */
 export default function AuthCallback() {
@@ -17,17 +19,17 @@ export default function AuthCallback() {
   const fromGoogle = Platform.OS === 'web' && !!(params.code || params.error_description);
   const owner = useOwner();
   const router = useRouter();
+  const { ready } = useSession();
+  const afterSignIn = useAfterSignIn();
   const [error, setError] = useState<string | null>(null);
   const started = useRef(false);
 
   useEffect(() => {
-    if (!fromGoogle || started.current) return;
+    // Wait for the saved worker login: "Link Google" updates it.
+    if (!fromGoogle || !ready || started.current) return;
     started.current = true; // a code works only once
-    owner.finishSignIn(window.location.href).then(
-      () => router.replace('/owner'),
-      (e: unknown) => setError((e as Error).message),
-    );
-  }, [fromGoogle, owner, router]);
+    owner.finishSignIn(window.location.href).then(afterSignIn, (e: unknown) => setError((e as Error).message));
+  }, [fromGoogle, ready, owner, afterSignIn]);
 
   if (!fromGoogle) return <Redirect href="/" />;
   return (
@@ -37,7 +39,7 @@ export default function AuthCallback() {
         {error ? (
           <>
             <Banner tone="error">{error}</Banner>
-            <Button label="Try again" icon="google" onPress={() => router.replace('/owner-login')} />
+            <Button label="Try again" icon="google" onPress={() => router.replace('/')} />
           </>
         ) : (
           <View style={styles.wait}>

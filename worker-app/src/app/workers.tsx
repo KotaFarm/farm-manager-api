@@ -108,10 +108,11 @@ function limited(list: Permission[] | undefined): string | null {
 function AddWorker({
   onAdd,
 }: {
-  onAdd: (name: string, pin: string) => Promise<string | null>;
+  onAdd: (name: string, pin: string, permissions?: Permission[], email?: string) => Promise<string | null>;
 }) {
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
+  const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
@@ -119,12 +120,13 @@ function AddWorker({
   async function add() {
     setBusy(true);
     setAdded(null);
-    const message = await onAdd(name, pin);
+    const message = await onAdd(name, pin, undefined, email);
     setError(message);
     if (!message) {
       setAdded(name.trim());
       setName('');
       setPin('');
+      setEmail('');
     }
     setBusy(false);
   }
@@ -149,6 +151,18 @@ function AddWorker({
         onChangeText={(t) => setPin(t.replace(/\D/g, ''))}
         maxLength={6}
       />
+      <TextField
+        label="Gmail (optional) · जीमेल"
+        accessibilityLabel="New worker Gmail"
+        placeholder="name@gmail.com"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        value={email}
+        onChangeText={setEmail}
+        maxLength={254}
+      />
+      <Text style={styles.muted}>With a Gmail they can also sign in with Google, no PIN needed.</Text>
       {error ? <Banner tone="error">{error}</Banner> : null}
       {added ? <Banner tone="info">{`${added} added. Tell them their PIN.`}</Banner> : null}
       <Button
@@ -187,6 +201,12 @@ function status(w: ManagedWorker): string {
   return `Last login ${new Date(w.lastLoginAt).toLocaleDateString()}`;
 }
 
+function googleNote(w: ManagedWorker): string {
+  if (w.googleLinked) return w.email ? `Google sign-in: ${w.email}` : 'Google sign-in linked';
+  if (w.email) return `Google sign-in: ${w.email} (not used yet)`;
+  return 'PIN only';
+}
+
 function WorkerRow(props: {
   worker: ManagedWorker;
   canChange: boolean;
@@ -195,6 +215,8 @@ function WorkerRow(props: {
   const w = props.worker;
   const note = limited(w.permissions);
   const [resetting, setResetting] = useState(false);
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [email, setEmail] = useState(w.email ?? '');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -206,6 +228,7 @@ function WorkerRow(props: {
     setBusy(false);
     if (!message) {
       setResetting(false);
+      setEditingEmail(false);
       setPin('');
     }
   }
@@ -215,8 +238,25 @@ function WorkerRow(props: {
       <Text style={styles.name}>{w.name}</Text>
       <Text style={styles.muted}>{status(w)}</Text>
       {note ? <Text style={styles.muted}>{note}</Text> : null}
+      <Text style={styles.muted} testID={`google-${w.id}`}>{googleNote(w)}</Text>
       {error ? <Banner tone="error">{error}</Banner> : null}
-      {resetting ? (
+      {editingEmail ? (
+        <View style={styles.gap}>
+          <TextField
+            label="Gmail · जीमेल"
+            accessibilityLabel={`Gmail for ${w.name}`}
+            placeholder="name@gmail.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={email}
+            onChangeText={setEmail}
+            maxLength={254}
+          />
+          <Button label={email.trim() ? 'Save Gmail' : 'Remove Gmail'} onPress={() => update({ email: email.trim() })} busy={busy} />
+          <Button label="Cancel" variant="secondary" onPress={() => setEditingEmail(false)} />
+        </View>
+      ) : resetting ? (
         <View style={styles.gap}>
           <TextField
             label="New PIN (4–6 digits)"
@@ -239,6 +279,18 @@ function WorkerRow(props: {
               icon="lock-reset"
               variant="secondary"
               onPress={() => setResetting(true)}
+            />
+          </View>
+          <View style={styles.flex}>
+            <Button
+              label={w.email ? 'Change Gmail' : 'Add Gmail'}
+              accessibilityLabel={`${w.email ? 'Change' : 'Add'} Gmail for ${w.name}`}
+              icon="google"
+              variant="secondary"
+              onPress={() => {
+                setEmail(w.email ?? '');
+                setEditingEmail(true);
+              }}
             />
           </View>
           {note ? (

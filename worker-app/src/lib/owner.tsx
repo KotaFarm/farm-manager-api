@@ -9,13 +9,19 @@ import {
   signInWithGoogle,
   signOutOwner,
 } from './supabase';
-import type { MemberFarm } from './types';
+import type { MemberFarm, Session } from './types';
 
 /** Roles that may use the owner screens (and the old names: 'admin' is Owner, 'supervisor' is Manager). */
 export const OWNER_ROLES = ['owner', 'manager', 'viewer', 'admin', 'supervisor'];
 
 export const NOT_AN_OWNER =
-  "This Google account isn't an owner or manager of a farm. Ask the farm owner to invite you.";
+  "This Google account isn't linked to a farm yet. Workers: ask the owner to add your Gmail, or use your farm code and PIN. Owners and managers: ask to be invited.";
+
+/**
+ * Where a Google sign-in leads: the owner screens, a worker's home (with
+ * their worker login), or back to the worker who just linked Google.
+ */
+export type SignInResult = { kind: 'owner' } | { kind: 'worker'; session: Session } | { kind: 'linked' };
 
 interface OwnerState {
   /** False when the app was built without the Supabase settings. */
@@ -26,10 +32,12 @@ interface OwnerState {
   farm: MemberFarm | null;
   /** The owner's name from their Google profile, or null if unknown. */
   name: string | null;
-  /** Google sign-in. Resolves false if the owner closed the window. */
-  signIn: () => Promise<boolean>;
+  /** Google sign-in for everyone; the account decides owner or worker. False if the window was closed. */
+  signIn: () => Promise<SignInResult | false>;
   /** Web: finishes Google sign-in when Google sends the page back (/auth-callback?code=…). */
-  finishSignIn: (returnUrl: string) => Promise<void>;
+  finishSignIn: (returnUrl: string) => Promise<SignInResult>;
+  /** "Link Google" for a worker logged in with their PIN. False if the window was closed. */
+  linkGoogle: (workerToken: string) => Promise<SignInResult | false>;
   signOut: () => Promise<void>;
   /** A fresh access token for API calls; signs out if the session is gone. */
   token: () => Promise<string>;
@@ -77,9 +85,24 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [clear]);
 
-  /** After Google: record the login (turns an invite into membership), then find the farm. */
-  const join = useCallback(async () => {
+  /**
+   * After Google. A worker linking Google: link and stop. Otherwise record
+   * the login (turns an invite into membership) and find a farm they
+   * manage; failing that, a worker linked to this Google account. Workers
+   * keep only their worker login, not the Google session.
+   */
+  const join = useCallback(async (): Promise<SignInResult> => {
     const token = (await ownerAccessToken()) as string;
+    const linking = await load<string>(KEYS.linkGoogle);
+    if (linking) {
+      await remove(KEYS.linkGoogle);
+      try {
+        await api.linkGoogle(token, linking);
+      } finally {
+        await signOutOwner();
+      }
+      return { kind: 'linked' };
+    }
     // First sign-in: this turns the owner's invite into farm membership.
     const invited = await api.recordLogin(token).then(
       () => true,
@@ -91,24 +114,41 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     const farms = invited ? await api.myFarms(token) : [];
     const managed = farms.find((f) => OWNER_ROLES.includes(f.role));
     if (!managed) {
-      await signOutOwner();
-      throw new Error(NOT_AN_OWNER);
+      try {
+        const session = await api.workerGoogleLogin(token).catch((e: unknown) => {
+          if (e instanceof ApiError && e.status === 403) throw new Error(NOT_AN_OWNER);
+          throw e;
+        });
+        return { kind: 'worker', session: { ...session, google: true } };
+      } finally {
+        await signOutOwner();
+      }
     }
     await save(KEYS.ownerFarm, managed);
     setName(await ownerName());
     setFarm(managed);
+    return { kind: 'owner' };
   }, []);
 
   const signIn = useCallback(async () => {
     if (!(await signInWithGoogle())) return false;
-    await join();
-    return true;
+    return join();
   }, [join]);
+
+  const linkGoogle = useCallback(
+    async (workerToken: string) => {
+      await save(KEYS.linkGoogle, workerToken);
+      if (await signInWithGoogle()) return join();
+      await remove(KEYS.linkGoogle);
+      return false;
+    },
+    [join],
+  );
 
   const finishSignIn = useCallback(
     async (returnUrl: string) => {
       await finishGoogleSignIn(returnUrl);
-      await join();
+      return join();
     },
     [join],
   );
@@ -126,8 +166,8 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
   }, [clear]);
 
   const value = useMemo(
-    () => ({ enabled: ownerSignInEnabled, ready, farm, name, signIn, finishSignIn, signOut, token }),
-    [ready, farm, name, signIn, finishSignIn, signOut, token],
+    () => ({ enabled: ownerSignInEnabled, ready, farm, name, signIn, finishSignIn, linkGoogle, signOut, token }),
+    [ready, farm, name, signIn, finishSignIn, linkGoogle, signOut, token],
   );
   return <OwnerContext.Provider value={value}>{children}</OwnerContext.Provider>;
 }

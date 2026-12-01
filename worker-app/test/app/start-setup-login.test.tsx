@@ -26,7 +26,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   Object.assign(state, { ready: true, device: null, session: null });
   Object.assign(ownerState, { enabled: true, ready: true, farm: null });
-  ownerState.signIn.mockResolvedValue(true);
+  ownerState.signIn.mockResolvedValue({ kind: 'owner' });
+  ownerState.finishSignIn.mockResolvedValue({ kind: 'owner' });
 });
 
 describe('start screen', () => {
@@ -36,13 +37,16 @@ describe('start screen', () => {
     expect(screen.queryByText(/redirect:/)).not.toBeOnTheScreen();
   });
 
-  test('routes to setup, login or home', async () => {
+  test('routes to sign-in, PIN login or home', async () => {
     const r = await render(<Index />);
     expect(screen.getByText('redirect:/start')).toBeOnTheScreen();
     state.device = device;
     await r.rerender(<Index />);
     expect(screen.getByText('redirect:/login')).toBeOnTheScreen();
     state.session = session;
+    await r.rerender(<Index />);
+    expect(screen.getByText('redirect:/home')).toBeOnTheScreen();
+    state.device = null; // signed in with Google: no farm code on this phone
     await r.rerender(<Index />);
     expect(screen.getByText('redirect:/home')).toBeOnTheScreen();
   });
@@ -90,17 +94,41 @@ describe('setup screen', () => {
   });
 });
 
-describe('choose worker or owner', () => {
-  test('two big choices: worker goes to setup, owner to Google sign-in', async () => {
-    const user = userEvent.setup();
+describe('one sign-in screen', () => {
+  test('Google for everyone: an owner lands on the owner screens', async () => {
     await render(<StartScreen />);
-    await user.press(screen.getByRole('button', { name: 'Worker · कर्मचारी' }));
-    expect(router.push).toHaveBeenCalledWith('/setup');
-    await user.press(screen.getByRole('button', { name: 'Owner / Manager · मालिक / मैनेजर' }));
-    expect(router.push).toHaveBeenCalledWith('/owner-login');
+    expect(screen.getByTestId('brand')).toHaveTextContent('Kovana Natural Farm');
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Sign in with Google' }));
+    expect(ownerState.signIn).toHaveBeenCalled();
+    expect(router.replace).toHaveBeenCalledWith('/owner');
   });
 
-  test('someone already signed in on this phone skips the choice', async () => {
+  test('a worker with Google lands on their home, logged in', async () => {
+    ownerState.signIn.mockResolvedValue({ kind: 'worker', session: { ...session, google: true } });
+    await render(<StartScreen />);
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Sign in with Google' }));
+    expect(state.setSession).toHaveBeenCalledWith({ ...session, google: true });
+    expect(router.replace).toHaveBeenCalledWith('/home');
+  });
+
+  test('closing the Google window stays put; a failure is shown', async () => {
+    ownerState.signIn.mockResolvedValueOnce(false);
+    const user = userEvent.setup();
+    await render(<StartScreen />);
+    await user.press(screen.getByRole('button', { name: 'Sign in with Google' }));
+    expect(router.replace).not.toHaveBeenCalled();
+    ownerState.signIn.mockRejectedValueOnce(new Error("This Google account isn't linked to a farm yet"));
+    await user.press(screen.getByRole('button', { name: 'Sign in with Google' }));
+    expect(await screen.findByText("This Google account isn't linked to a farm yet")).toBeOnTheScreen();
+  });
+
+  test('farm code and PIN below it', async () => {
+    await render(<StartScreen />);
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Use farm code and PIN' }));
+    expect(router.push).toHaveBeenCalledWith('/setup');
+  });
+
+  test('someone already signed in on this phone skips it', async () => {
     ownerState.farm = ownerFarm;
     const r = await render(<StartScreen />);
     expect(screen.getByText('redirect:/owner')).toBeOnTheScreen();
@@ -110,85 +138,34 @@ describe('choose worker or owner', () => {
     expect(screen.getByText('redirect:/home')).toBeOnTheScreen();
   });
 
-  test('shows the farm and asks who is using the phone', async () => {
-    await render(<StartScreen />);
-    expect(screen.getByTestId('brand')).toHaveTextContent('Kovana Natural Farm');
-    expect(screen.getByText('Who is using this phone?')).toBeOnTheScreen();
-  });
-
-  test('without owner sign-in in the app, goes straight to setup', async () => {
+  test('without Google sign-in in the app, goes straight to setup', async () => {
     ownerState.enabled = false;
     await render(<StartScreen />);
     expect(screen.getByText('redirect:/setup')).toBeOnTheScreen();
   });
 
-  test('setup has a Back button and an owner link', async () => {
+  test('the old owner sign-in address goes to the sign-in screen', async () => {
+    await render(<OwnerLoginScreen />);
+    expect(screen.getByText('redirect:/start')).toBeOnTheScreen();
+  });
+
+  test('setup has a Back button and a Google link', async () => {
     const user = userEvent.setup();
     await render(<SetupScreen />);
-    await user.press(screen.getByRole('link', { name: /Owner \/ Manager\? Sign in here/ }));
-    expect(router.push).toHaveBeenCalledWith('/owner-login');
+    await user.press(screen.getByRole('link', { name: /Sign in with Google instead/ }));
+    expect(router.replace).toHaveBeenCalledWith('/start');
     await user.press(screen.getByRole('button', { name: 'Back' }));
     expect(router.back).toHaveBeenCalled();
     router.canGoBack.mockReturnValueOnce(false);
     await user.press(screen.getByRole('button', { name: 'Back' }));
-    expect(router.replace).toHaveBeenCalledWith('/start');
+    expect(router.replace).toHaveBeenLastCalledWith('/start');
   });
 
-  test('the worker name screen links to owner login too', async () => {
+  test('the worker name screen links to Google sign-in too', async () => {
     state.device = device;
     await render(<LoginScreen />);
-    await userEvent.setup().press(screen.getByRole('link', { name: /Owner \/ Manager login/ }));
-    expect(router.push).toHaveBeenCalledWith('/owner-login');
-  });
-});
-
-describe('owner sign-in screen', () => {
-  test('signs in with Google and opens the owner home', async () => {
-    const user = userEvent.setup();
-    await render(<OwnerLoginScreen />);
-    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
-    await user.press(screen.getByRole('button', { name: 'Sign in with Google' }));
-    expect(ownerState.signIn).toHaveBeenCalled();
-    expect(router.replace).toHaveBeenCalledWith('/owner');
-  });
-
-  test('stays put if the Google window was closed', async () => {
-    ownerState.signIn.mockResolvedValue(false);
-    const user = userEvent.setup();
-    await render(<OwnerLoginScreen />);
-    await user.press(screen.getByRole('button', { name: 'Sign in with Google' }));
-    expect(router.replace).not.toHaveBeenCalled();
-  });
-
-  test('shows why sign-in failed', async () => {
-    ownerState.signIn.mockRejectedValue(new Error("This Google account isn't an owner"));
-    const user = userEvent.setup();
-    await render(<OwnerLoginScreen />);
-    await user.press(screen.getByRole('button', { name: 'Sign in with Google' }));
-    expect(await screen.findByText("This Google account isn't an owner")).toBeOnTheScreen();
-  });
-
-  test('already signed in: straight to the owner home', async () => {
-    ownerState.farm = ownerFarm;
-    await render(<OwnerLoginScreen />);
-    expect(screen.getByText('redirect:/owner')).toBeOnTheScreen();
-  });
-
-  test('says so when the app has no Supabase settings', async () => {
-    ownerState.enabled = false;
-    await render(<OwnerLoginScreen />);
-    expect(screen.queryByRole('button', { name: 'Sign in with Google' })).not.toBeOnTheScreen();
-    expect(screen.getByText(/not set up in this version/)).toBeOnTheScreen();
-  });
-
-  test('Back returns to where you came from, or the start', async () => {
-    const user = userEvent.setup();
-    await render(<OwnerLoginScreen />);
-    await user.press(screen.getByRole('button', { name: 'Back' }));
-    expect(router.back).toHaveBeenCalled();
-    router.canGoBack.mockReturnValueOnce(false);
-    await user.press(screen.getByRole('button', { name: 'Back' }));
-    expect(router.replace).toHaveBeenCalledWith('/');
+    await userEvent.setup().press(screen.getByRole('link', { name: /Sign in with Google instead/ }));
+    expect(router.replace).toHaveBeenCalledWith('/start');
   });
 });
 
@@ -213,6 +190,29 @@ describe('Google sign-in return page', () => {
     expect(router.replace).toHaveBeenCalledWith('/owner');
   });
 
+  test('on web, waits for the saved worker login, then a linked worker goes home', async () => {
+    onWeb({ code: 'abc' });
+    state.ready = false;
+    state.session = session;
+    ownerState.finishSignIn.mockResolvedValue({ kind: 'linked' });
+    const r = await render(<AuthCallback />);
+    expect(ownerState.finishSignIn).not.toHaveBeenCalled();
+    state.ready = true;
+    await r.rerender(<AuthCallback />);
+    await new Promise((res) => setTimeout(res, 0));
+    expect(state.setSession).toHaveBeenCalledWith({ ...session, google: true });
+    expect(router.replace).toHaveBeenCalledWith('/home');
+  });
+
+  test('a linked result with no saved worker login just goes home', async () => {
+    onWeb({ code: 'abc' });
+    ownerState.finishSignIn.mockResolvedValue({ kind: 'linked' });
+    await render(<AuthCallback />);
+    await new Promise((res) => setTimeout(res, 0));
+    expect(state.setSession).not.toHaveBeenCalled();
+    expect(router.replace).toHaveBeenCalledWith('/home');
+  });
+
   test('on web, shows why sign-in failed and offers to try again', async () => {
     const user = userEvent.setup();
     onWeb({ error_description: 'Access denied' });
@@ -220,7 +220,7 @@ describe('Google sign-in return page', () => {
     await render(<AuthCallback />);
     expect(await screen.findByText('Access denied')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Try again' }));
-    expect(router.replace).toHaveBeenCalledWith('/owner-login');
+    expect(router.replace).toHaveBeenCalledWith('/');
   });
 
   test('anywhere else, goes to the start screen', async () => {

@@ -7,6 +7,8 @@ export const KEYS = {
   catalog: 'farmwork.catalog',
   outbox: 'farmwork.outbox',
   ownerFarm: 'farmwork.ownerFarm',
+  /** Set while a worker's "Link Google" trip to Google is under way: their worker token. */
+  linkGoogle: 'farmwork.linkGoogle',
   /** The owner's Today numbers (harvest kg, hours), per farm: `${today}.${farmId}`. */
   today: 'farmwork.today',
   /** Saved copies of screen reads (useSaved): `${reads}.<what>.<farm or worker>...`. */

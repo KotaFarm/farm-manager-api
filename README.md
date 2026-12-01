@@ -84,7 +84,9 @@ All paths are under `/v1`. Swagger docs at `/docs` when running.
 | POST | `/worker-auth/device` | anyone | farm join code → farm name + workers to pick from |
 | POST | `/worker-auth/login` | anyone | join code + worker + PIN → worker token |
 | GET | `/worker-auth/me` | worker, member | who this token is |
-| GET, POST | `/workers` | list: `team:read`; add: `team:write` | list / add workers (name + PIN + optional `permissions`) |
+| POST | `/worker-auth/google` | Google token | Google sign-in for a worker whose Gmail an owner added (or who linked it) → worker token; 403 if not linked |
+| POST | `/worker-auth/link-google` | Google token + `workerToken` | "Link Google" after a PIN login |
+| GET, POST | `/workers` | list: `team:read`; add: `team:write` | list / add workers (name + PIN + optional `permissions`, optional `email` for Google sign-in) |
 | PATCH | `/workers/:id` | `team:write` | rename, reset PIN, deactivate (logs them out) |
 | GET | `/workers/join-code` | `team:read` | the farm code phones are set up with (`code` null if none yet) |
 | POST | `/workers/join-code` | `team:write` | replace the farm code (the old one stops working) |

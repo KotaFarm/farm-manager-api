@@ -101,7 +101,7 @@ export default function LoginScreen() {
         <View style={styles.links}>
           <Button label="Refresh names" variant="secondary" icon="sync" onPress={refreshWorkers} />
           <Button label="Use another farm code" variant="secondary" onPress={changeFarm} />
-          <TextLink label="Owner / Manager login · मालिक लॉग इन" icon="shield-account" onPress={() => router.push('/owner-login')} />
+          <TextLink label="Sign in with Google instead · Google से लॉग इन" icon="google" onPress={() => router.replace('/start')} />
         </View>
       </ScrollView>
     </Screen>

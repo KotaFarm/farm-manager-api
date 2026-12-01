@@ -1,9 +1,10 @@
-import { ArrayUnique, IsArray, IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { ArrayUnique, IsArray, IsBoolean, IsEmail, IsIn, IsJWT, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { ACCEPTED_NAMES } from '../../../common/auth/permissions';
 
 /** 4–6 digits. Short enough to type with dirty hands, long enough with lockout. */
 const PIN_PATTERN = /^\d{4,6}$/;
 const PIN_MESSAGE = 'PIN must be 4 to 6 digits';
+const EMAIL_MESSAGE = 'Enter a Gmail address like name@gmail.com';
 
 export class CreateWorkerDto {
   @IsString()
@@ -13,6 +14,13 @@ export class CreateWorkerDto {
 
   @Matches(PIN_PATTERN, { message: PIN_MESSAGE })
   pin!: string;
+
+  /** The worker's Gmail, so they can also sign in with Google. Optional. */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== '')
+  @IsEmail({}, { message: EMAIL_MESSAGE })
+  @MaxLength(254)
+  email?: string;
 
   /**
    * Field access on the farm phone ("field:write" or "field:read"). Leave
@@ -40,6 +48,13 @@ export class UpdateWorkerDto {
   @IsBoolean()
   active?: boolean;
 
+  /** The worker's Gmail for Google sign-in; an empty string removes it. */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== '')
+  @IsEmail({}, { message: EMAIL_MESSAGE })
+  @MaxLength(254)
+  email?: string;
+
   /** Field access on the farm phone ("field:write" or "field:read"). */
   @IsOptional()
   @IsArray()
@@ -61,4 +76,10 @@ export class WorkerLoginDto extends DeviceSetupDto {
 
   @Matches(PIN_PATTERN, { message: PIN_MESSAGE })
   pin!: string;
+}
+
+export class LinkGoogleDto {
+  /** The worker's current PIN-login token from this phone. */
+  @IsJWT()
+  workerToken!: string;
 }

@@ -21,7 +21,7 @@ jest.mock('../../src/lib/supabase', () => ({
 }));
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { myFarms: jest.fn(), recordLogin: jest.fn() },
+  api: { myFarms: jest.fn(), recordLogin: jest.fn(), workerGoogleLogin: jest.fn(), linkGoogle: jest.fn() },
 }));
 
 const mocked = sb as unknown as {
@@ -32,9 +32,12 @@ const mocked = sb as unknown as {
   signOutOwner: jest.Mock;
   autoRefresh: jest.Mock;
 };
+const kovana = { id: 'f1', name: 'Kovana Natural Farm', slug: 'kovana', role: 'owner' };
 const myFarms = api.myFarms as jest.Mock;
 const recordLogin = api.recordLogin as jest.Mock;
-const kovana = { id: 'f1', name: 'Kovana Natural Farm', slug: 'kovana', role: 'owner' };
+const workerGoogleLogin = api.workerGoogleLogin as jest.Mock;
+const linkGoogle = api.linkGoogle as jest.Mock;
+const workerSession = { token: 'wtok', expiresAt: '2099-01-01', worker: { id: 'w1', name: 'Ramesh' }, farm: kovana };
 
 const wrapper = ({ children }: { children: ReactNode }) => <OwnerProvider>{children}</OwnerProvider>;
 
@@ -53,10 +56,11 @@ beforeEach(async () => {
     return { remove: removeListener } as unknown as ReturnType<typeof AppState.addEventListener>;
   });
   mockFlags.enabled = true;
-  [mocked.signInWithGoogle, mocked.finishGoogleSignIn, mocked.ownerAccessToken, mocked.signOutOwner, myFarms, recordLogin, mocked.autoRefresh].forEach((f) =>
+  [mocked.signInWithGoogle, mocked.finishGoogleSignIn, mocked.ownerAccessToken, mocked.signOutOwner, myFarms, recordLogin, workerGoogleLogin, linkGoogle, mocked.autoRefresh].forEach((f) =>
     f.mockReset(),
   );
   recordLogin.mockResolvedValue(undefined);
+  workerGoogleLogin.mockRejectedValue(new ApiError('not a worker', 403));
   // Offline by default: a restored sign-in keeps the saved farm.
   myFarms.mockRejectedValue(new ApiError('No internet connection', 0));
   mocked.ownerName.mockReset().mockResolvedValue('Gagan Mani');
@@ -125,11 +129,11 @@ test('signs in and keeps the first farm they manage', async () => {
   mocked.ownerAccessToken.mockResolvedValue('gtok');
   myFarms.mockResolvedValue([{ ...kovana, id: 'f0', role: 'worker' }, kovana]);
   const { result } = await mount();
-  let ok = false;
+  let ok: unknown = false;
   await act(async () => {
     ok = await result.current.signIn();
   });
-  expect(ok).toBe(true);
+  expect(ok).toEqual({ kind: 'owner' });
   expect(recordLogin).toHaveBeenCalledWith('gtok');
   expect(myFarms).toHaveBeenCalledWith('gtok');
   expect(result.current.farm).toEqual(kovana);
@@ -153,7 +157,7 @@ test('on web, finishes the sign-in when Google sends the page back', async () =>
 test('closing the Google window changes nothing', async () => {
   mocked.signInWithGoogle.mockResolvedValue(false);
   const { result } = await mount();
-  let ok = true;
+  let ok: unknown = true;
   await act(async () => {
     ok = await result.current.signIn();
   });
@@ -183,6 +187,83 @@ test('a Google account with no invite (403) is told it is not an owner', async (
   });
   expect(myFarms).not.toHaveBeenCalled();
   expect(mocked.signOutOwner).toHaveBeenCalled();
+});
+
+test('a worker linked to this Google account gets their worker login, not owner mode', async () => {
+  mocked.signInWithGoogle.mockResolvedValue(true);
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  recordLogin.mockRejectedValue(new ApiError('not invited', 403));
+  workerGoogleLogin.mockResolvedValue(workerSession);
+  const { result } = await mount();
+  let res: unknown;
+  await act(async () => {
+    res = await result.current.signIn();
+  });
+  expect(res).toEqual({ kind: 'worker', session: { ...workerSession, google: true } });
+  expect(workerGoogleLogin).toHaveBeenCalledWith('gtok');
+  expect(mocked.signOutOwner).toHaveBeenCalled(); // workers keep only their worker login
+  expect(result.current.farm).toBeNull();
+});
+
+test('other errors from the worker sign-in are passed on', async () => {
+  mocked.signInWithGoogle.mockResolvedValue(true);
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  myFarms.mockResolvedValue([]);
+  workerGoogleLogin.mockRejectedValue(new ApiError('No internet connection', 0));
+  const { result } = await mount();
+  await act(async () => {
+    await expect(result.current.signIn()).rejects.toThrow('No internet connection');
+  });
+  expect(mocked.signOutOwner).toHaveBeenCalled();
+});
+
+test('Link Google: links the worker, then drops the Google session', async () => {
+  mocked.signInWithGoogle.mockResolvedValue(true);
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  linkGoogle.mockResolvedValue({});
+  const { result } = await mount();
+  let res: unknown;
+  await act(async () => {
+    res = await result.current.linkGoogle('wtok');
+  });
+  expect(res).toEqual({ kind: 'linked' });
+  expect(linkGoogle).toHaveBeenCalledWith('gtok', 'wtok');
+  expect(recordLogin).not.toHaveBeenCalled();
+  expect(mocked.signOutOwner).toHaveBeenCalled();
+  expect(await AsyncStorage.getItem(KEYS.linkGoogle)).toBeNull();
+});
+
+test('Link Google: closing the window forgets the trip; a failed link still signs out of Google', async () => {
+  mocked.signInWithGoogle.mockResolvedValueOnce(false);
+  const { result } = await mount();
+  let res: unknown = true;
+  await act(async () => {
+    res = await result.current.linkGoogle('wtok');
+  });
+  expect(res).toBe(false);
+  expect(await AsyncStorage.getItem(KEYS.linkGoogle)).toBeNull();
+
+  mocked.signInWithGoogle.mockResolvedValueOnce(true);
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  linkGoogle.mockRejectedValue(new ApiError('This Google account is already linked to another worker', 409));
+  await act(async () => {
+    await expect(result.current.linkGoogle('wtok')).rejects.toThrow(/already linked/);
+  });
+  expect(mocked.signOutOwner).toHaveBeenCalled();
+});
+
+test('on web, Link Google finishes when Google sends the page back', async () => {
+  await AsyncStorage.setItem(KEYS.linkGoogle, JSON.stringify('wtok'));
+  mocked.finishGoogleSignIn.mockResolvedValue(undefined);
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  linkGoogle.mockResolvedValue({});
+  const { result } = await mount();
+  let res: unknown;
+  await act(async () => {
+    res = await result.current.finishSignIn('https://app/auth-callback?code=abc');
+  });
+  expect(res).toEqual({ kind: 'linked' });
+  expect(linkGoogle).toHaveBeenCalledWith('gtok', 'wtok');
 });
 
 test('other errors while recording the sign-in are passed on', async () => {

@@ -77,8 +77,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `GET /v1/farms`); worker screens use `workerCan(session, ...)` (list from
   the PIN login). The API checks again, so hiding is for clarity only. After sign-in, call `api.recordLogin` **before** `api.myFarms`:
   recording the login is what turns a pending invite into a membership. Only the publishable key goes in the app, never the service-role key.
-- **Workers have no email.** Login is farm code + name + PIN; never add an
-  email or Google step to the worker flow (owner sign-in is a separate button).
+- **One sign-in screen** (`start.tsx`): "Sign in with Google" for everyone,
+  "Use farm code and PIN" below it. The account decides the screens: a farm
+  member (Owner/Manager/Viewer) gets the owner screens; otherwise
+  `POST /worker-auth/google` gives a worker login (Gmail added by the owner on
+  Workers, or linked with "Link Google" on the worker home). Workers keep only
+  the worker token, never the Google session. Google stays optional for
+  workers: farm code + name + PIN must always work.
 - **Labels are English · Hindi** for workers. Activity-type names come from
   the API (`name`, `localName`); add both when adding new UI text.
 - **Fast on a slow phone.** Never make the worker wait on the network or

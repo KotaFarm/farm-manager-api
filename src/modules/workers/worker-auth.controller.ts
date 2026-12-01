@@ -4,7 +4,9 @@ import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
 import { FarmAccessGuard } from '../access/farm-access.guard';
 import { WorkersService } from './workers.service';
-import { DeviceSetupDto, WorkerLoginDto } from './dto/worker.dto';
+import { DeviceSetupDto, LinkGoogleDto, WorkerLoginDto } from './dto/worker.dto';
+import { JwtAuthGuard, type AuthUser } from '../../common/guards/jwt-auth.guard';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
 /**
  * PIN login for workers — no email or Google account. A farm phone is set
@@ -26,6 +28,28 @@ export class WorkerAuthController {
   @HttpCode(200)
   login(@Body() dto: WorkerLoginDto) {
     return this.workers.login(dto);
+  }
+
+  /**
+   * Google sign-in for workers: send the Google (Supabase) token; get the
+   * same worker login as a PIN login. 403 if the account isn't linked to
+   * a worker (owners and managers use /auth/login-event and /farms).
+   */
+  @Post('google')
+  @HttpCode(200)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  google(@CurrentUser() user: AuthUser) {
+    return this.workers.googleLogin(user);
+  }
+
+  /** "Link Google" after a PIN login: Google token in the header, the worker's token in the body. */
+  @Post('link-google')
+  @HttpCode(200)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  linkGoogle(@CurrentUser() user: AuthUser, @Body() dto: LinkGoogleDto) {
+    return this.workers.linkGoogle(user, dto.workerToken);
   }
 
   /** Who this token belongs to (workers and members alike). */

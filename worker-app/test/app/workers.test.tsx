@@ -147,7 +147,7 @@ test('adds a worker with a name and a 4–6 digit PIN', async () => {
   expect(add).toBeDisabled(); // only digits kept: "123"
   await user.type(screen.getByLabelText('New worker PIN'), '4');
   await user.press(add);
-  expect(mockData.addWorker).toHaveBeenCalledWith('Geeta', '1234');
+  expect(mockData.addWorker).toHaveBeenCalledWith('Geeta', '1234', undefined, '');
   expect(await screen.findByText('Geeta added. Tell them their PIN.')).toBeOnTheScreen();
   expect(screen.getByLabelText('Worker name')).toHaveDisplayValue('');
 });
@@ -173,6 +173,52 @@ test('resets a PIN', async () => {
   await user.press(save);
   expect(mockData.updateWorker).toHaveBeenCalledWith('w1', { pin: '9876' });
   expect(screen.queryByLabelText('New PIN for Ramesh')).not.toBeOnTheScreen();
+});
+
+test('adds a worker with a Gmail for Google sign-in', async () => {
+  const user = userEvent.setup();
+  await render(<WorkersScreen />);
+  await user.type(screen.getByLabelText('Worker name'), 'Geeta');
+  await user.type(screen.getByLabelText('New worker PIN'), '1234');
+  await user.type(screen.getByLabelText('New worker Gmail'), 'geeta@gmail.com');
+  await user.press(screen.getByRole('button', { name: 'Add worker' }));
+  expect(mockData.addWorker).toHaveBeenCalledWith('Geeta', '1234', undefined, 'geeta@gmail.com');
+  expect(screen.getByLabelText('New worker Gmail')).toHaveDisplayValue('');
+});
+
+test('shows who can sign in with Google', async () => {
+  mockData.workers = [
+    { ...ramesh, email: 'r@gmail.com', googleLinked: true },
+    { ...sita, email: 's@gmail.com' },
+    { ...mohan, googleLinked: true },
+    babu,
+  ];
+  await render(<WorkersScreen />);
+  expect(screen.getByTestId('google-w1')).toHaveTextContent('Google sign-in: r@gmail.com');
+  expect(screen.getByTestId('google-w2')).toHaveTextContent('Google sign-in: s@gmail.com (not used yet)');
+  expect(screen.getByTestId('google-w3')).toHaveTextContent('Google sign-in linked');
+  expect(screen.getByTestId('google-w4')).toHaveTextContent('PIN only');
+});
+
+test('adds, changes and removes a worker\'s Gmail', async () => {
+  mockData.workers = [{ ...ramesh, email: 'r@gmail.com' }, babu];
+  const user = userEvent.setup();
+  await render(<WorkersScreen />);
+  await user.press(screen.getByRole('button', { name: 'Add Gmail for Babu' }));
+  await user.type(screen.getByLabelText('Gmail for Babu'), ' babu@gmail.com ');
+  await user.press(screen.getByRole('button', { name: 'Save Gmail' }));
+  expect(mockData.updateWorker).toHaveBeenCalledWith('w4', { email: 'babu@gmail.com' });
+  expect(screen.queryByLabelText('Gmail for Babu')).not.toBeOnTheScreen();
+
+  await user.press(screen.getByRole('button', { name: 'Change Gmail for Ramesh' }));
+  expect(screen.getByLabelText('Gmail for Ramesh')).toHaveDisplayValue('r@gmail.com');
+  await user.clear(screen.getByLabelText('Gmail for Ramesh'));
+  await user.press(screen.getByRole('button', { name: 'Remove Gmail' }));
+  expect(mockData.updateWorker).toHaveBeenLastCalledWith('w1', { email: '' });
+
+  await user.press(screen.getByRole('button', { name: 'Change Gmail for Ramesh' }));
+  await user.press(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByLabelText('Gmail for Ramesh')).not.toBeOnTheScreen();
 });
 
 test('a failed PIN reset keeps the form open with the error; cancel closes it', async () => {

@@ -96,6 +96,14 @@ export const api = {
   login: (joinCode: string, workerId: string, pin: string) =>
     request<Session>('/worker-auth/login', { method: 'POST', body: { joinCode, workerId, pin } }),
 
+  /** Google sign-in for a worker (Google token). 403 if the account isn't linked to a worker. */
+  workerGoogleLogin: (googleToken: string) =>
+    request<Session>('/worker-auth/google', { method: 'POST', body: {}, token: googleToken }),
+
+  /** "Link Google" after a PIN login. */
+  linkGoogle: (googleToken: string, workerToken: string) =>
+    request<ManagedWorker>('/worker-auth/link-google', { method: 'POST', body: { workerToken }, token: googleToken }),
+
   zones: (token: string) => request<Zone[]>('/zones', { token }),
 
   activityTypes: (token: string) => request<ActivityType[]>('/activity-types', { token }),
@@ -140,8 +148,8 @@ export const api = {
 
   workers: (token: string, farmId: string) => request<ManagedWorker[]>('/workers', { token, farmId }),
 
-  addWorker: (token: string, farmId: string, name: string, pin: string, permissions?: Permission[]) =>
-    request<ManagedWorker>('/workers', { method: 'POST', body: { name, pin, permissions }, token, farmId }),
+  addWorker: (token: string, farmId: string, name: string, pin: string, permissions?: Permission[], email?: string) =>
+    request<ManagedWorker>('/workers', { method: 'POST', body: { name, pin, permissions, email }, token, farmId }),
 
   updateWorker: (token: string, farmId: string, id: string, patch: WorkerPatch) =>
     request<ManagedWorker>(`/workers/${id}`, { method: 'PATCH', body: patch, token, farmId }),

@@ -2,14 +2,16 @@ import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text } from 'react-native-paper';
-import { Banner, Button, Header, Heading, Screen, Tap, Tile } from '../components/ui';
+import { Banner, Button, Header, Heading, Screen, Tap, TextLink, Tile } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
 import { api } from '../lib/api';
 import { todayISO } from '../lib/draft';
 import { formatKg } from '../lib/harvest';
 import { formatDate } from '../lib/records/format';
 import { discard, listPending, syncOutbox, type PendingEntry } from '../lib/outbox';
+import { useOwner } from '../lib/owner';
 import { useSession } from '../lib/session';
+import { useAfterSignIn } from '../lib/useSignIn';
 import { KEYS } from '../lib/storage';
 import { useSaved } from '../lib/useSaved';
 import { workerCan } from '../lib/permissions';
@@ -29,6 +31,9 @@ export default function HomeScreen() {
   const [pending, setPending] = useState<PendingEntry[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const owner = useOwner();
+  const afterSignIn = useAfterSignIn();
 
   const refresh = useCallback(async () => {
     if (!session) return;
@@ -37,7 +42,7 @@ export default function HomeScreen() {
     setPending(await listPending());
     if (result.needsLogin) {
       await setSession(null);
-      router.replace('/login');
+      router.replace('/');
       return;
     }
     // Waiting entries say so on their own card; only good news needs a line.
@@ -63,7 +68,8 @@ export default function HomeScreen() {
     }, [refresh]),
   );
 
-  if (!session) return <Redirect href="/login" />;
+  if (!session) return <Redirect href="/" />;
+  const worker = session;
 
   async function remove(clientId: string) {
     await discard(clientId);
@@ -72,7 +78,17 @@ export default function HomeScreen() {
 
   async function switchWorker() {
     await setSession(null);
-    router.replace('/login');
+    router.replace('/');
+  }
+
+  async function linkGoogle() {
+    setLinkError(null);
+    try {
+      const result = await owner.linkGoogle(worker.token);
+      if (result) await afterSignIn(result);
+    } catch (e) {
+      setLinkError((e as Error).message);
+    }
   }
 
   const day = workerDay({ pending, work: recent, harvests, today: todayISO() });
@@ -128,6 +144,14 @@ export default function HomeScreen() {
             {day.earlier.map((item) => (
               <EntryCard key={item.key} item={item} showDate />
             ))}
+          </View>
+        ) : null}
+
+        {owner.enabled && !session.google ? (
+          <View style={styles.link} testID="link-google">
+            <Text style={styles.empty}>Sign in with Google next time instead of your PIN · अगली बार Google से लॉग इन करें</Text>
+            {linkError ? <Banner tone="error">{linkError}</Banner> : null}
+            <TextLink label="Link Google · Google जोड़ें" icon="google" onPress={linkGoogle} />
           </View>
         ) : null}
       </ScrollView>
@@ -207,6 +231,7 @@ const styles = StyleSheet.create({
   cardError: { fontSize: 13, color: colors.errorText },
   removeText: { fontSize: 14, fontWeight: '700', color: colors.errorText, minHeight: TOUCH, textAlignVertical: 'center', lineHeight: TOUCH },
   empty: { color: colors.muted, fontSize: 14 },
+  link: { gap: 6, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },
   thumbs: { flexDirection: 'row', gap: 8, marginTop: 4 },
   thumb: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.ground },
 });

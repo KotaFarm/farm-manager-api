@@ -5,9 +5,11 @@ import { discard, listPending, syncOutbox } from '../../src/lib/outbox';
 import { router } from '../mocks/expo-router';
 import { session, state } from '../mocks/session';
 import HomeScreen from '../../src/app/home';
+import { ownerState } from '../mocks/owner';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
+jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
   api: { recentActivities: jest.fn(), recentHarvests: jest.fn() },
@@ -59,7 +61,7 @@ beforeEach(async () => {
 test('needs a login', async () => {
   state.session = null;
   await render(<HomeScreen />);
-  expect(screen.getByText('redirect:/login')).toBeOnTheScreen();
+  expect(screen.getByText('redirect:/')).toBeOnTheScreen();
   expect(mockSync).not.toHaveBeenCalled();
 });
 
@@ -160,7 +162,7 @@ test('an expired login goes back to the PIN screen', async () => {
   await screen.findByText('Namaste, Ramesh');
   await new Promise((r) => setTimeout(r, 0));
   expect(state.setSession).toHaveBeenCalledWith(null);
-  expect(router.replace).toHaveBeenCalledWith('/login');
+  expect(router.replace).toHaveBeenCalledWith('/');
 });
 
 test('harvests: today\'s kg (sent and waiting), grades, notes, photos, earlier ones', async () => {
@@ -195,7 +197,7 @@ test('Add work, Add harvest and Switch', async () => {
   expect(router.push).toHaveBeenCalledWith('/add-harvest');
   await user.press(screen.getByRole('button', { name: 'Switch' }));
   expect(state.setSession).toHaveBeenCalledWith(null);
-  expect(router.replace).toHaveBeenCalledWith('/login');
+  expect(router.replace).toHaveBeenCalledWith('/');
 });
 
 test('a worker limited to looking sees their entries but no add buttons; with nothing, nothing is fetched', async () => {
@@ -216,4 +218,43 @@ test('a worker limited to looking sees their entries but no add buttons; with no
   expect(await screen.findByText(/Namaste/)).toBeOnTheScreen();
   expect(mockApi.recentHarvests).not.toHaveBeenCalled();
   expect(mockApi.recentActivities).not.toHaveBeenCalled();
+});
+
+describe('Link Google', () => {
+  beforeEach(() => {
+    state.session = session;
+    ownerState.enabled = true;
+    ownerState.linkGoogle.mockReset();
+  });
+
+  test('links Google and remembers it on this phone', async () => {
+    ownerState.linkGoogle.mockResolvedValue({ kind: 'linked' });
+    await render(<HomeScreen />);
+    await userEvent.setup().press(await screen.findByRole('link', { name: /Link Google/ }));
+    expect(ownerState.linkGoogle).toHaveBeenCalledWith('tok');
+    expect(state.setSession).toHaveBeenCalledWith({ ...session, google: true });
+    expect(router.replace).toHaveBeenCalledWith('/home');
+  });
+
+  test('closing the window changes nothing; a failure is shown', async () => {
+    ownerState.linkGoogle.mockResolvedValueOnce(false);
+    const user = userEvent.setup();
+    await render(<HomeScreen />);
+    await user.press(await screen.findByRole('link', { name: /Link Google/ }));
+    expect(router.replace).not.toHaveBeenCalledWith('/home');
+    ownerState.linkGoogle.mockRejectedValueOnce(new Error('This Google account is already linked to another worker'));
+    await user.press(screen.getByRole('link', { name: /Link Google/ }));
+    expect(await screen.findByText(/already linked/)).toBeOnTheScreen();
+  });
+
+  test('hidden once linked, or when the app has no Google sign-in', async () => {
+    state.session = { ...session, google: true };
+    const r = await render(<HomeScreen />);
+    await screen.findByText('Namaste, Ramesh');
+    expect(screen.queryByTestId('link-google')).not.toBeOnTheScreen();
+    state.session = session;
+    ownerState.enabled = false;
+    await r.rerender(<HomeScreen />);
+    expect(screen.queryByTestId('link-google')).not.toBeOnTheScreen();
+  });
 });

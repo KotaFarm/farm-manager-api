@@ -154,6 +154,18 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[2][0]).toBe('http://localhost:3000/v1/uploads/photo');
   });
 
+  test('Google sign-in for workers and Link Google', async () => {
+    fetchMock.mockResolvedValue(reply(200, {}));
+    await api.workerGoogleLogin('gtok');
+    await api.linkGoogle('gtok', 'wtok');
+    expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
+      'POST http://localhost:3000/v1/worker-auth/google',
+      'POST http://localhost:3000/v1/worker-auth/link-google',
+    ]);
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer gtok');
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ workerToken: 'wtok' });
+  });
+
   test('turns API errors into readable ApiErrors', async () => {
     fetchMock.mockResolvedValueOnce(reply(401, { statusCode: 401, error: { message: 'Wrong PIN — 4 tries left' } }));
     await expect(api.login('A', 'w', '0000')).rejects.toMatchObject({ message: 'Wrong PIN — 4 tries left', status: 401 });

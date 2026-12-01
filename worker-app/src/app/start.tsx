@@ -1,27 +1,47 @@
 import { Redirect, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from 'react-native-paper';
-import { FARM_NAME, FARM_NAME_HI, ModeScope, Screen, Tile } from '../components/ui';
+import { Banner, Button, FARM_NAME, FARM_NAME_HI, Screen } from '../components/ui';
 import { colors } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { useSession } from '../lib/session';
+import { useAfterSignIn } from '../lib/useSignIn';
 
 const LOGO = require('../../assets/logo-mark.png');
 
 /**
- * First screen on a new phone: worker (farm code + PIN) or owner (Google)?
+ * The one sign-in screen. Google for everyone (the account decides:
+ * owners, managers and viewers get the owner screens, workers their home);
+ * farm code + PIN below it for workers without Google or on a shared phone.
  * Someone already signed in on this phone goes straight to their home.
  */
 export default function StartScreen() {
   const router = useRouter();
   const owner = useOwner();
   const { session } = useSession();
+  const afterSignIn = useAfterSignIn();
   const insets = useSafeAreaInsets();
-  // Built without owner sign-in: there is only one way in.
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Built without Google sign-in: there is only one way in.
   if (!owner.enabled) return <Redirect href="/setup" />;
   if (owner.farm) return <Redirect href="/owner" />;
   if (session) return <Redirect href="/home" />;
+
+  async function google() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await owner.signIn();
+      if (result) await afterSignIn(result);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <Screen>
@@ -38,28 +58,24 @@ export default function StartScreen() {
 
         <View style={styles.body}>
           <Text variant="titleMedium" style={styles.question}>
-            Who is using this phone?
+            Sign in · लॉग इन करें
           </Text>
-          <Text style={styles.questionHi}>यह फ़ोन कौन चला रहा है?</Text>
-          <Tile
-            en="Worker"
-            hi="कर्मचारी"
-            note="Farm code, your name and PIN"
-            icon="account-hard-hat"
+          {error ? <Banner tone="error">{error}</Banner> : null}
+          <Button label="Sign in with Google" icon="google" onPress={google} busy={busy} testID="google-sign-in" />
+          <Text style={styles.help}>Owners, managers and workers with Google · Google वाले सभी</Text>
+          <View style={styles.or}>
+            <View style={styles.line} />
+            <Text style={styles.orText}>or · या</Text>
+            <View style={styles.line} />
+          </View>
+          <Button
+            label="Use farm code and PIN"
+            icon="key-variant"
+            variant="secondary"
             onPress={() => router.push('/setup')}
-            testID="choose-worker"
+            testID="use-pin"
           />
-          <ModeScope mode="owner">
-            <Tile
-              en="Owner / Manager"
-              hi="मालिक / मैनेजर"
-              note="Sign in with Google"
-              icon="shield-account"
-              onPress={() => router.push('/owner-login')}
-              testID="choose-owner"
-            />
-          </ModeScope>
-          <Text style={styles.help}>Not sure? Pick Worker. · पता नहीं? कर्मचारी चुनें।</Text>
+          <Text style={styles.help}>Workers without Google · फ़ार्म कोड और पिन से</Text>
         </View>
       </ScrollView>
     </Screen>
@@ -81,7 +97,9 @@ const styles = StyleSheet.create({
   farm: { color: colors.onPrimary, fontWeight: '800', textAlign: 'center' },
   farmHi: { color: colors.primaryTint, fontSize: 15, marginTop: 2 },
   body: { padding: 16, gap: 14, marginTop: 8 },
-  question: { color: colors.text, fontWeight: '700', textAlign: 'center' },
-  questionHi: { color: colors.muted, fontSize: 15, textAlign: 'center', marginTop: -10, marginBottom: 4 },
-  help: { fontSize: 14, color: colors.muted, textAlign: 'center' },
+  question: { color: colors.text, fontWeight: '700', textAlign: 'center', marginBottom: 4 },
+  help: { fontSize: 13, color: colors.muted, textAlign: 'center', marginTop: -6 },
+  or: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 6 },
+  line: { flex: 1, height: 1, backgroundColor: colors.border },
+  orText: { fontSize: 14, color: colors.muted },
 });

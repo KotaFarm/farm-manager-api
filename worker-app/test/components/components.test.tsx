@@ -171,6 +171,7 @@ test('Tile and TextLink work with just a label', async () => {
   await render(
     <>
       <Tile en="Workers" icon="account-group" onPress={onTile} />
+      <Tile en="Harvests" hi="तुड़ाई" note="Kilograms by crop" icon="basket" onPress={onTile} />
       <TextLink label="Owner login" onPress={onLink} />
     </>,
   );

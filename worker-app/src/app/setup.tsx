@@ -50,7 +50,7 @@ export default function SetupScreen() {
         {error ? <Banner tone="error">{error}</Banner> : null}
         <Button label="Connect · जोड़ें" icon="check" onPress={connect} busy={busy} disabled={code.trim().length < 4} />
         <View style={styles.owner}>
-          <TextLink label="Owner / Manager? Sign in here · मालिक लॉग इन" icon="shield-account" onPress={() => router.push('/owner-login')} />
+          <TextLink label="Sign in with Google instead · Google से लॉग इन" icon="google" onPress={() => router.replace('/start')} />
         </View>
       </View>
     </Screen>

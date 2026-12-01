@@ -26,6 +26,8 @@ export interface Session {
   farm: Farm;
   /** What this worker may use. Missing on logins saved by older app versions. */
   permissions?: Permission[];
+  /** True when this worker signed in with Google or linked it, so "Link Google" is hidden. */
+  google?: boolean;
 }
 
 export interface Zone {
@@ -193,6 +195,10 @@ export interface ManagedWorker {
   locked: boolean;
   /** Field access for this worker (usually Write). */
   permissions?: Permission[];
+  /** Gmail they can sign in with, if the owner added one. */
+  email?: string | null;
+  /** True once they have signed in with Google. */
+  googleLinked?: boolean;
 }
 
 export interface JoinCode {
@@ -204,6 +210,8 @@ export interface JoinCode {
 export interface WorkerPatch {
   name?: string;
   pin?: string;
+  /** Gmail for Google sign-in; '' removes it. */
+  email?: string;
   active?: boolean;
   permissions?: Permission[];
 }

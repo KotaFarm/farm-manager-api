@@ -18,6 +18,7 @@ import { WorkerAuthController } from '../../../src/modules/workers/worker-auth.c
 import {
   CreateWorkerDto,
   DeviceSetupDto,
+  LinkGoogleDto,
   UpdateWorkerDto,
   WorkerLoginDto,
 } from '../../../src/modules/workers/dto/worker.dto';
@@ -40,9 +41,11 @@ function repoMock() {
     listActive: vi.fn(async () => [{ id: WORKER_ID, name: 'Ramesh' }]),
     findById: vi.fn(),
     findInFarm: vi.fn(),
-    create: vi.fn(async (_f: string, name: string, _hash: string, _permissions?: string[]) => ({
-      id: WORKER_ID, name, active: true, permissions: null as unknown,
+    create: vi.fn(async (_f: string, name: string, _hash: string, _permissions?: string[], _email?: string | null) => ({
+      id: WORKER_ID, name, active: true, permissions: null as unknown, email: null as string | null, authUserId: null as string | null,
     })),
+    findForGoogle: vi.fn(),
+    linkGoogle: vi.fn(async () => ({ id: WORKER_ID, name: 'Ramesh', active: true, permissions: null, email: 'r@gmail.com', authUserId: 'u1' })),
     update: vi.fn(async () => ({ id: WORKER_ID, name: 'Ramesh', active: true })),
     incrementFailedPin: vi.fn(),
     lock: vi.fn(),
@@ -72,7 +75,7 @@ describe('WorkersService — owner side', () => {
 
   it('creates a worker with a hashed PIN (never the PIN itself)', async () => {
     expect(await svc.create('f1', { name: ' Ramesh ', pin: '1234' })).toEqual({
-      id: WORKER_ID, name: 'Ramesh', active: true, permissions: ['field:write'],
+      id: WORKER_ID, name: 'Ramesh', active: true, permissions: ['field:write'], email: null, googleLinked: false,
     });
     const [, name, pinHash] = repo.create.mock.calls[0];
     expect(name).toBe('Ramesh');
@@ -80,7 +83,7 @@ describe('WorkersService — owner side', () => {
   });
 
   it('saves Field access for a worker (from older apps too), and lists it', async () => {
-    repo.create.mockResolvedValueOnce({ id: WORKER_ID, name: 'Sita', active: true, permissions: ['field:read'] });
+    repo.create.mockResolvedValueOnce({ id: WORKER_ID, name: 'Sita', active: true, permissions: ['field:read'], email: null, authUserId: null });
     const made = await svc.create('f1', { name: 'Sita', pin: '1234', permissions: ['harvests:read', 'sales:write'] });
     expect(made.permissions).toEqual(['field:read']);
     expect(repo.create.mock.calls[0][3]).toEqual(['field:read']); // saved clean: Field only
@@ -129,6 +132,36 @@ describe('WorkersService — owner side', () => {
     await expect(svc.update('f1', WORKER_ID, { name: 'X' })).rejects.toBeInstanceOf(ConflictException);
     repo.update.mockRejectedValueOnce(new Error('db'));
     await expect(svc.update('f1', WORKER_ID, { name: 'X' })).rejects.toThrow('db');
+  });
+
+  it('saves a worker\'s Gmail in lower case, lists it with the Google link', async () => {
+    await svc.create('f1', { name: 'R', pin: '1234', email: ' Ramesh@Gmail.com ' });
+    expect(repo.create.mock.calls[0][4]).toBe('ramesh@gmail.com');
+    await svc.create('f1', { name: 'R', pin: '1234', email: '' });
+    expect(repo.create.mock.calls[1][4]).toBeNull();
+    repo.list.mockResolvedValue([
+      { id: 'a', name: 'A', active: true, lastLoginAt: null, lockedUntil: null, email: 'a@gmail.com', authUserId: 'u1' },
+    ]);
+    expect(await svc.list('f1')).toEqual([expect.objectContaining({ email: 'a@gmail.com', googleLinked: true })]);
+  });
+
+  it('changing the Gmail drops the old Google link; the same Gmail changes nothing', async () => {
+    repo.findInFarm.mockResolvedValue({ id: WORKER_ID, email: 'old@gmail.com' });
+    await svc.update('f1', WORKER_ID, { email: 'New@gmail.com' });
+    expect(repo.update).toHaveBeenLastCalledWith(WORKER_ID, expect.objectContaining({ email: 'new@gmail.com' }));
+    await svc.update('f1', WORKER_ID, { email: 'old@gmail.com' });
+    expect(repo.update).toHaveBeenLastCalledWith(WORKER_ID, expect.objectContaining({ email: undefined }));
+    await svc.update('f1', WORKER_ID, { email: '' });
+    expect(repo.update).toHaveBeenLastCalledWith(WORKER_ID, expect.objectContaining({ email: null }));
+  });
+
+  it('a Gmail another worker uses is reported as such', async () => {
+    const dupEmail = Object.assign(new Error('dup'), { code: 'P2002', meta: { target: ['farm_id', 'email'] } });
+    repo.create.mockRejectedValueOnce(dupEmail);
+    await expect(svc.create('f1', { name: 'R', pin: '1234', email: 'a@gmail.com' })).rejects.toThrow(/already uses this Gmail/);
+    repo.findInFarm.mockResolvedValue({ id: WORKER_ID, email: null });
+    repo.update.mockRejectedValueOnce(dupEmail);
+    await expect(svc.update('f1', WORKER_ID, { email: 'a@gmail.com' })).rejects.toThrow(/already uses this Gmail/);
   });
 
   it('regenerates the join code, storing it readable and hashed for lookup', async () => {
@@ -238,6 +271,74 @@ describe('WorkersService — PIN login', () => {
   });
 });
 
+describe('WorkersService — Google sign-in for workers', () => {
+  let repo: ReturnType<typeof repoMock>;
+  let tokens: { sign: ReturnType<typeof vi.fn>; verify: ReturnType<typeof vi.fn> };
+  let svc: WorkersService;
+  const ramesh = {
+    id: WORKER_ID, name: 'Ramesh', active: true, farmId: 'f1', tokenVersion: 2, permissions: null,
+    email: null as string | null, authUserId: null, farm,
+  };
+
+  beforeEach(() => {
+    repo = repoMock();
+    tokens = {
+      sign: vi.fn(async () => ({ token: 'jwt', expiresAt: new Date(0) })),
+      verify: vi.fn(async () => ({ workerId: WORKER_ID, farmId: 'f1', version: 2 })),
+    };
+    svc = new WorkersService(repo as unknown as WorkersRepository, tokens as unknown as WorkerTokenService);
+  });
+
+  it('a linked Google account gets the same login as a PIN', async () => {
+    repo.findForGoogle.mockResolvedValue([{ ...ramesh, email: 'ramesh@gmail.com' }]);
+    const res = await svc.googleLogin({ id: 'u1', email: 'Ramesh@Gmail.com' });
+    expect(repo.findForGoogle).toHaveBeenCalledWith('u1', 'ramesh@gmail.com');
+    expect(repo.linkGoogle).toHaveBeenCalledWith(WORKER_ID, 'u1', null); // owner's Gmail kept
+    expect(res).toEqual({
+      token: 'jwt', expiresAt: new Date(0), worker: { id: WORKER_ID, name: 'Ramesh' }, farm, permissions: ['field:write'],
+    });
+  });
+
+  it('fills in the Gmail when the worker had none', async () => {
+    repo.findForGoogle.mockResolvedValue([ramesh]);
+    await svc.googleLogin({ id: 'u1', email: 'r@gmail.com' });
+    expect(repo.linkGoogle).toHaveBeenCalledWith(WORKER_ID, 'u1', 'r@gmail.com');
+  });
+
+  it('an account with no worker is refused (owners use their own sign-in)', async () => {
+    repo.findForGoogle.mockResolvedValue([]);
+    await expect(svc.googleLogin({ id: 'u9' })).rejects.toThrow(/isn't linked to a worker/);
+    expect(repo.findForGoogle).toHaveBeenCalledWith('u9', null);
+  });
+
+  it('Link Google after a PIN login', async () => {
+    repo.findById.mockResolvedValue(ramesh);
+    expect(await svc.linkGoogle({ id: 'u1', email: 'R@gmail.com' }, 'worker-jwt')).toEqual(
+      expect.objectContaining({ id: WORKER_ID, googleLinked: true, email: 'r@gmail.com' }),
+    );
+    expect(tokens.verify).toHaveBeenCalledWith('worker-jwt');
+    expect(repo.linkGoogle).toHaveBeenCalledWith(WORKER_ID, 'u1', 'r@gmail.com');
+    await svc.linkGoogle({ id: 'u1' }, 'worker-jwt');
+    expect(repo.linkGoogle).toHaveBeenLastCalledWith(WORKER_ID, 'u1', null);
+  });
+
+  it('Link Google refuses old, other-farm or turned-off logins', async () => {
+    for (const w of [null, { ...ramesh, active: false }, { ...ramesh, farmId: 'f2' }, { ...ramesh, tokenVersion: 3 }]) {
+      repo.findById.mockResolvedValueOnce(w);
+      await expect(svc.linkGoogle({ id: 'u1' }, 'worker-jwt')).rejects.toBeInstanceOf(UnauthorizedException);
+    }
+    expect(repo.linkGoogle).not.toHaveBeenCalled();
+  });
+
+  it('Link Google: an account already on another worker, and other errors', async () => {
+    repo.findById.mockResolvedValue(ramesh);
+    repo.linkGoogle.mockRejectedValueOnce(unique);
+    await expect(svc.linkGoogle({ id: 'u1' }, 'worker-jwt')).rejects.toThrow(/already linked to another worker/);
+    repo.linkGoogle.mockRejectedValueOnce(new Error('db down'));
+    await expect(svc.linkGoogle({ id: 'u1' }, 'worker-jwt')).rejects.toThrow('db down');
+  });
+});
+
 describe('WorkersRepository', () => {
   let prisma: PrismaMock;
   let repo: WorkersRepository;
@@ -276,6 +377,34 @@ describe('WorkersRepository', () => {
     expect(prisma.worker.update).toHaveBeenLastCalledWith({
       where: { id: 'w1' },
       data: { name: undefined, pinHash: undefined, active: true, tokenVersion: undefined },
+    });
+  });
+
+  it('finds and links Google accounts', async () => {
+    await repo.findForGoogle('u1', 'r@gmail.com');
+    expect(prisma.worker.findMany).toHaveBeenLastCalledWith({
+      where: { active: true, farm: { isActive: true }, OR: [{ authUserId: 'u1' }, { email: 'r@gmail.com' }] },
+      include: { farm: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    await repo.findForGoogle('u1', null);
+    expect(prisma.worker.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { active: true, farm: { isActive: true }, OR: [{ authUserId: 'u1' }] },
+    }));
+    await repo.linkGoogle('w1', 'u1', 'r@gmail.com');
+    expect(prisma.worker.update).toHaveBeenLastCalledWith({
+      where: { id: 'w1' },
+      data: { authUserId: 'u1', email: 'r@gmail.com', failedPinAttempts: 0, lockedUntil: null, lastLoginAt: expect.any(Date) },
+    });
+    await repo.linkGoogle('w1', 'u1', null);
+    expect(prisma.worker.update).toHaveBeenLastCalledWith({
+      where: { id: 'w1' },
+      data: { authUserId: 'u1', failedPinAttempts: 0, lockedUntil: null, lastLoginAt: expect.any(Date) },
+    });
+    await repo.update('w1', { email: null });
+    expect(prisma.worker.update).toHaveBeenLastCalledWith({
+      where: { id: 'w1' },
+      data: { name: undefined, pinHash: undefined, active: undefined, email: null, authUserId: null, tokenVersion: undefined },
     });
   });
 
@@ -325,6 +454,8 @@ describe('worker controllers', () => {
     getJoinCode: vi.fn(async () => 'current'),
     deviceSetup: vi.fn(async () => 'device'),
     login: vi.fn(async () => 'login'),
+    googleLogin: vi.fn(async () => 'google'),
+    linkGoogle: vi.fn(async () => 'linked'),
   };
 
   it('owner endpoints use the guarded farm', async () => {
@@ -356,6 +487,10 @@ describe('worker controllers', () => {
     expect(await ctl.deviceSetup({ joinCode: 'X' })).toBe('device');
     expect(await ctl.login({ joinCode: 'X', workerId: WORKER_ID, pin: '1234' })).toBe('login');
     expect(ctl.me(ctx)).toBe(ctx);
+    const user = { id: 'u1', email: 'r@gmail.com' };
+    expect(await ctl.google(user)).toBe('google');
+    expect(await ctl.linkGoogle(user, { workerToken: 'jwt' })).toBe('linked');
+    expect(svc.linkGoogle).toHaveBeenCalledWith(user, 'jwt');
   });
 });
 
@@ -368,6 +503,14 @@ describe('worker DTOs', () => {
     expect((await check(CreateWorkerDto, { name: 'R', pin: '123456' })).errors).toHaveLength(0);
     expect((await check(CreateWorkerDto, { name: '', pin: '12a4' })).properties.sort()).toEqual(['name', 'pin']);
     expect((await check(CreateWorkerDto, { name: 'R', pin: '1234567' })).properties).toEqual(['pin']);
+  });
+
+  it('a Gmail is optional, empty clears it, junk is refused', async () => {
+    expect((await check(CreateWorkerDto, { name: 'R', pin: '1234', email: 'r@gmail.com' })).errors).toHaveLength(0);
+    expect((await check(UpdateWorkerDto, { email: '' })).errors).toHaveLength(0);
+    expect((await check(UpdateWorkerDto, { email: 'not-an-email' })).properties).toEqual(['email']);
+    expect((await check(LinkGoogleDto, { workerToken: 'nope' })).properties).toEqual(['workerToken']);
+    expect((await check(LinkGoogleDto, { workerToken: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln' })).errors).toHaveLength(0);
   });
 
   it('updates are all optional', async () => {

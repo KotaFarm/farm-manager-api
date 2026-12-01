@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -16,6 +17,7 @@ import {
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { WorkersRepository } from './workers.repository';
 import type { CreateWorkerDto, UpdateWorkerDto, WorkerLoginDto } from './dto/worker.dto';
+import type { AuthUser } from '../../common/guards/jwt-auth.guard';
 import { workerPermissions } from '../../common/auth/permissions';
 
 /** Wrong PINs allowed before the worker is locked out for a while. */
@@ -23,6 +25,21 @@ export const MAX_FAILED_PINS = 5;
 export const LOCK_MINUTES = 15;
 
 const DUPLICATE_NAME = 'A worker with this name already exists on this farm';
+const DUPLICATE_EMAIL = 'Another worker on this farm already uses this Gmail';
+export const NOT_A_WORKER =
+  "This Google account isn't linked to a worker. Ask the farm owner to add your Gmail, or log in with your PIN and tap Link Google.";
+
+/** Lower-case and trim a typed email; '' means none. undefined = not sent. */
+function cleanEmail(email: string | undefined): string | null | undefined {
+  if (email === undefined) return undefined;
+  return email.trim().toLowerCase() || null;
+}
+
+/** Which unique rule a save broke: the Gmail or (otherwise) the name. */
+function duplicateError(e: unknown) {
+  const target = (e as { meta?: { target?: unknown } }).meta?.target;
+  return new ConflictException(String(target ?? '').includes('email') ? DUPLICATE_EMAIL : DUPLICATE_NAME);
+}
 
 /** All rules for farm workers: managing them, and their PIN login. */
 /** What to save for a worker: Field access only (old names translated); undefined = unchanged / preset. */
@@ -30,8 +47,15 @@ function employeeList(list: string[] | undefined): string[] | undefined {
   return list ? workerPermissions(list) : undefined;
 }
 
-function summary(w: { id: string; name: string; active: boolean; permissions: unknown }) {
-  return { id: w.id, name: w.name, active: w.active, permissions: workerPermissions(w.permissions) };
+function summary(w: { id: string; name: string; active: boolean; permissions: unknown; email: string | null; authUserId: string | null }) {
+  return {
+    id: w.id,
+    name: w.name,
+    active: w.active,
+    permissions: workerPermissions(w.permissions),
+    email: w.email,
+    googleLinked: !!w.authUserId,
+  };
 }
 
 @Injectable()
@@ -53,15 +77,25 @@ export class WorkersService {
       lastLoginAt: w.lastLoginAt,
       locked: !!w.lockedUntil && w.lockedUntil.getTime() > now,
       permissions: workerPermissions(w.permissions),
+      /** Gmail the worker can sign in with, if any. */
+      email: w.email,
+      /** True once they have signed in with Google at least once. */
+      googleLinked: !!w.authUserId,
     }));
   }
 
   async create(farmId: string, dto: CreateWorkerDto) {
     try {
-      const worker = await this.repo.create(farmId, dto.name.trim(), await hashPin(dto.pin), employeeList(dto.permissions));
+      const worker = await this.repo.create(
+        farmId,
+        dto.name.trim(),
+        await hashPin(dto.pin),
+        employeeList(dto.permissions),
+        cleanEmail(dto.email),
+      );
       return summary(worker);
     } catch (e) {
-      if (isUniqueViolation(e)) throw new ConflictException(DUPLICATE_NAME);
+      if (isUniqueViolation(e)) throw duplicateError(e);
       throw e;
     }
   }
@@ -81,12 +115,13 @@ export class WorkersService {
         pinHash,
         active: dto.active,
         permissions: employeeList(dto.permissions),
+        email: cleanEmail(dto.email) === existing.email ? undefined : cleanEmail(dto.email),
         bumpTokenVersion: !!pinHash || dto.active === false,
         clearLock: !!pinHash,
       });
       return summary(worker);
     } catch (e) {
-      if (isUniqueViolation(e)) throw new ConflictException(DUPLICATE_NAME);
+      if (isUniqueViolation(e)) throw duplicateError(e);
       throw e;
     }
   }
@@ -148,6 +183,51 @@ export class WorkersService {
     }
 
     await this.repo.recordLogin(worker.id);
+    return this.session(worker, farm);
+  }
+
+  /**
+   * Google sign-in for a worker: the account must be linked to a worker
+   * already, or carry the Gmail an owner typed for one (Google has verified
+   * the address). The first match on an active farm wins. Links the account
+   * on first use, so a later Gmail change by Google still finds the worker.
+   */
+  async googleLogin(user: AuthUser) {
+    const email = user.email?.trim().toLowerCase() || null;
+    const [worker] = await this.repo.findForGoogle(user.id, email);
+    if (!worker) throw new ForbiddenException(NOT_A_WORKER);
+    // Keep the Gmail an owner typed; fill it in only when there is none.
+    await this.repo.linkGoogle(worker.id, user.id, worker.email ? null : email);
+    return this.session(worker, worker.farm);
+  }
+
+  /**
+   * "Link Google" after a PIN login: the worker proves who they are with
+   * their PIN-login token, and Google proves the account. From then on
+   * they can sign in with Google on any phone.
+   */
+  async linkGoogle(user: AuthUser, workerToken: string) {
+    const claims = await this.tokens.verify(workerToken);
+    const worker = await this.repo.findById(claims.workerId);
+    if (!worker || !worker.active || worker.farmId !== claims.farmId || worker.tokenVersion !== claims.version) {
+      throw new UnauthorizedException('Login expired — please log in again');
+    }
+    const email = user.email?.trim().toLowerCase() || null;
+    try {
+      const linked = await this.repo.linkGoogle(worker.id, user.id, email);
+      return summary(linked);
+    } catch (e) {
+      if (isUniqueViolation(e)) {
+        throw new ConflictException('This Google account is already linked to another worker on this farm');
+      }
+      throw e;
+    }
+  }
+
+  private async session(
+    worker: { id: string; farmId: string; tokenVersion: number; name: string; permissions: unknown },
+    farm: { id: string; name: string; slug: string },
+  ) {
     const { token, expiresAt } = await this.tokens.sign(worker);
     return {
       token,
