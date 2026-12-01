@@ -47,11 +47,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: worker-app/package-lock.json
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
-          cache: gradle
       - run: npm ci
 
       # The publishable sign-in key is public by design (it is in the live
