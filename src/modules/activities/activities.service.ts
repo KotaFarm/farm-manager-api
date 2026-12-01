@@ -38,12 +38,14 @@ export class ActivitiesService {
       throw new BadRequestException('Add a description or at least one line of work');
     }
 
-    if (dto.clientId) {
-      const existing = await this.repo.findByClientId(ctx.farmId, dto.clientId);
-      if (existing) return toActivityView(existing);
-    }
-
-    await this.checkReferences(ctx.farmId, lines);
+    // The retry lookup and the zone/type checks run together: one database
+    // round trip instead of three. An entry already saved wins, as before.
+    const [existing, problem] = await Promise.all([
+      dto.clientId ? this.repo.findByClientId(ctx.farmId, dto.clientId) : null,
+      this.findReferenceProblem(ctx.farmId, lines),
+    ]);
+    if (existing) return toActivityView(existing);
+    if (problem) throw new BadRequestException(problem);
 
     const p = ctx.principal;
     try {
@@ -175,18 +177,17 @@ export class ActivitiesService {
     };
   }
 
-  /** Every activity type / zone on the lines must belong to this farm. */
-  private async checkReferences(farmId: string, lines: ActivityLineInput[]) {
+  /** Every activity type / zone on the lines must belong to this farm. Returns what's wrong, if anything. */
+  private async findReferenceProblem(farmId: string, lines: ActivityLineInput[]): Promise<string | null> {
     const typeIds = unique(lines.map((l) => l.activityTypeId));
     const zoneIds = unique(lines.flatMap((l) => (l.zoneId ? [l.zoneId] : [])));
-    if (typeIds.length) {
-      const found = await this.repo.existingActivityTypeIds(farmId, typeIds.map((id) => BigInt(id)));
-      if (found.length !== typeIds.length) throw new BadRequestException('Unknown activity type');
-    }
-    if (zoneIds.length) {
-      const found = await this.repo.existingZoneIds(farmId, zoneIds.map((id) => BigInt(id)));
-      if (found.length !== zoneIds.length) throw new BadRequestException('Unknown zone');
-    }
+    const [types, zones] = await Promise.all([
+      typeIds.length ? this.repo.existingActivityTypeIds(farmId, typeIds.map((id) => BigInt(id))) : [],
+      zoneIds.length ? this.repo.existingZoneIds(farmId, zoneIds.map((id) => BigInt(id))) : [],
+    ]);
+    if (types.length !== typeIds.length) return 'Unknown activity type';
+    if (zones.length !== zoneIds.length) return 'Unknown zone';
+    return null;
   }
 }
 

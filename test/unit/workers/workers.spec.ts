@@ -38,6 +38,7 @@ function repoMock() {
   return {
     list: vi.fn(),
     listActive: vi.fn(async () => [{ id: WORKER_ID, name: 'Ramesh' }]),
+    findById: vi.fn(),
     findInFarm: vi.fn(),
     create: vi.fn(async (_f: string, name: string, _hash: string) => ({ id: WORKER_ID, name, active: true })),
     update: vi.fn(async () => ({ id: WORKER_ID, name: 'Ramesh', active: true })),
@@ -145,7 +146,7 @@ describe('WorkersService — PIN login', () => {
     tokens = { sign: vi.fn(async () => ({ token: 'jwt', expiresAt: new Date(0) })) };
     svc = new WorkersService(repo as unknown as WorkersRepository, tokens as unknown as WorkerTokenService);
     pinHash = await hashPin('1234');
-    repo.findInFarm.mockResolvedValue({
+    repo.findById.mockResolvedValue({
       id: WORKER_ID, name: 'Ramesh', active: true, pinHash, lockedUntil: null, tokenVersion: 0, farmId: 'f1',
     });
   });
@@ -171,9 +172,11 @@ describe('WorkersService — PIN login', () => {
   });
 
   it('unknown or deactivated workers cannot log in', async () => {
-    repo.findInFarm.mockResolvedValueOnce(null);
+    repo.findById.mockResolvedValueOnce(null);
     await expect(login()).rejects.toThrow('Unknown worker');
-    repo.findInFarm.mockResolvedValueOnce({ id: WORKER_ID, active: false });
+    repo.findById.mockResolvedValueOnce({ id: WORKER_ID, active: false, farmId: 'f1' });
+    await expect(login()).rejects.toThrow('Unknown worker');
+    repo.findById.mockResolvedValueOnce({ id: WORKER_ID, active: true, pinHash, farmId: 'other-farm' });
     await expect(login()).rejects.toThrow('Unknown worker');
   });
 
@@ -196,24 +199,25 @@ describe('WorkersService — PIN login', () => {
   });
 
   it('while locked, even the right PIN is refused', async () => {
-    repo.findInFarm.mockResolvedValueOnce({
-      id: WORKER_ID, active: true, pinHash, lockedUntil: new Date(Date.now() + 30_000),
+    repo.findById.mockResolvedValueOnce({
+      id: WORKER_ID, active: true, pinHash, lockedUntil: new Date(Date.now() + 30_000), farmId: 'f1',
     });
     await expect(login()).rejects.toThrow('Try again in 1 minute.');
     expect(tokens.sign).not.toHaveBeenCalled();
   });
 
   it('an expired lock no longer blocks', async () => {
-    repo.findInFarm.mockResolvedValueOnce({
-      id: WORKER_ID, name: 'Ramesh', active: true, pinHash, lockedUntil: new Date(Date.now() - 1000),
+    repo.findById.mockResolvedValueOnce({
+      id: WORKER_ID, name: 'Ramesh', active: true, pinHash, lockedUntil: new Date(Date.now() - 1000), farmId: 'f1',
     });
     await expect(login()).resolves.toEqual(expect.objectContaining({ token: 'jwt' }));
   });
 
-  it('wrong PIN with an unknown farm code never reaches the worker', async () => {
+  it('an unknown farm code is refused before the PIN is ever checked', async () => {
     repo.findFarmByJoinCode.mockResolvedValueOnce(null as never);
-    await expect(login()).rejects.toBeInstanceOf(UnauthorizedException);
-    expect(repo.findInFarm).not.toHaveBeenCalled();
+    await expect(login()).rejects.toThrow('Unknown farm code');
+    expect(repo.incrementFailedPin).not.toHaveBeenCalled();
+    expect(tokens.sign).not.toHaveBeenCalled();
   });
 });
 
@@ -234,6 +238,8 @@ describe('WorkersRepository', () => {
     }));
     await repo.findInFarm('f1', 'w1');
     expect(prisma.worker.findFirst).toHaveBeenCalledWith({ where: { id: 'w1', farmId: 'f1' } });
+    await repo.findById('w1');
+    expect(prisma.worker.findUnique).toHaveBeenCalledWith({ where: { id: 'w1' } });
   });
 
   it('writes workers', async () => {

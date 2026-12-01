@@ -111,9 +111,14 @@ export class WorkersService {
 
   /** Tap your name, enter your PIN → a login token for this phone. */
   async login(dto: WorkerLoginDto) {
-    const farm = await this.farmForCode(dto.joinCode);
-    const worker = await this.repo.findInFarm(farm.id, dto.workerId);
-    if (!worker || !worker.active) throw new UnauthorizedException('Unknown worker');
+    // Both lookups in one database round trip; the farm code is still checked first.
+    const [farm, worker] = await Promise.all([
+      this.farmForCode(dto.joinCode),
+      this.repo.findById(dto.workerId),
+    ]);
+    if (!worker || worker.farmId !== farm.id || !worker.active) {
+      throw new UnauthorizedException('Unknown worker');
+    }
 
     if (worker.lockedUntil && worker.lockedUntil.getTime() > Date.now()) {
       throw this.lockedError(worker.lockedUntil);

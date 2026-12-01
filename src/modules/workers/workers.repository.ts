@@ -18,6 +18,10 @@ export class WorkersRepository {
     });
   }
 
+  findById(id: string) {
+    return this.prisma.worker.findUnique({ where: { id } });
+  }
+
   findInFarm(farmId: string, id: string) {
     return this.prisma.worker.findFirst({ where: { id, farmId } });
   }
