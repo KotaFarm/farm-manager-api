@@ -61,5 +61,7 @@ export function useRecords() {
     discard,
     refresh,
     newClientId,
+    /** The records as they are right now (for Undo, which runs after later changes). */
+    latest: store.getState,
   };
 }

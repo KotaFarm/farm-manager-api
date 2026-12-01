@@ -1,8 +1,8 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Text } from 'react-native-paper';
-import { pullToRefresh, AddButton, Chips, Muted, ReadOnly, RecordCard, Segmented, SyncBar, recordStyles as rs } from '../components/records';
+import { pullToRefresh, AddButton, Chips, EditSheet, Muted, ReadOnly, RecordCard, Segmented, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { CustomerEditor, SaleEditor } from '../components/SalesEditors';
 import { AddFab, SyncDot } from '../components/ownerNav';
 import { Header, Screen } from '../components/ui';
@@ -19,7 +19,7 @@ import type { CustomerView, SaleView } from '../lib/types';
 /** Sales shown at first; "Show more" adds this many. */
 export const PAGE = 40;
 
-/** Owner screen: sales with totals, and customers. Everything edits in place and works offline. */
+/** Owner screen: sales with totals, and customers. Forms slide up from the bottom; every change says Saved, with Undo; works offline. */
 export default function SalesScreen() {
   const owner = useOwner();
   const r = useRecords();
@@ -29,6 +29,7 @@ export default function SalesScreen() {
   const [period, setPeriod] = useState<Period>('month');
   const [open, setOpen] = useState<string | null>(add && r.can.sales ? 'new-sale' : null);
   const [limit, setLimit] = useState(PAGE);
+  const { notify, notice } = useSavedNotice();
 
   const { sales, customers, crops } = r.data;
   const inPeriod = useMemo(() => salesInPeriod(sales, period), [sales, period]);
@@ -41,7 +42,6 @@ export default function SalesScreen() {
   if (!owner.ready) return null;
   if (!owner.farm) return <Redirect href="/" />;
   if (!canSeeSales(owner.farm)) return <Redirect href="/owner" />;
-  const toggle = (id: string) => setOpen((o) => (o === id ? null : id));
   const refused = r.ops.filter((o) => o.stuck).length;
 
   function newCustomer(name: string): string {
@@ -50,20 +50,52 @@ export default function SalesScreen() {
     return localId(clientId);
   }
 
+  /** Undo a new sale: delete it by the id it has now (local until sent, then the server's). */
+  const undoNewSale = (clientId: string) => () => {
+    const id = r.latest().data.sales.find((x) => x.clientId === clientId)?.id ?? localId(clientId);
+    void r.change({ type: 'delete', kind: 'sale', id });
+  };
+
   function saveSale(sale: SaleView | undefined, body: Record<string, unknown>) {
     if (sale) {
-      const changed = diff(saleBody(saleForm(sale)), body);
-      if (Object.keys(changed).length) void r.change({ type: 'update', kind: 'sale', id: sale.id, body: changed });
-    } else void r.change({ type: 'create', kind: 'sale', clientId: r.newClientId(), body: compact(body) });
+      const before = saleBody(saleForm(sale));
+      const changed = diff(before, body);
+      if (Object.keys(changed).length) {
+        void r.change({ type: 'update', kind: 'sale', id: sale.id, body: changed });
+        notify('Sale saved', () => void r.change({ type: 'update', kind: 'sale', id: sale.id, body: diff(body, before) }));
+      }
+    } else {
+      const clientId = r.newClientId();
+      void r.change({ type: 'create', kind: 'sale', clientId, body: compact(body) });
+      notify('Sale added', undoNewSale(clientId));
+    }
     setOpen(null);
   }
 
   function saveCustomer(c: CustomerView | undefined, body: Record<string, unknown>) {
     if (c) {
-      const changed = diff(customerBody(customerForm(c)), body);
-      if (Object.keys(changed).length) void r.change({ type: 'update', kind: 'customer', id: c.id, body: changed });
-    } else void r.change({ type: 'create', kind: 'customer', clientId: r.newClientId(), body: compact(body) });
+      const before = customerBody(customerForm(c));
+      const changed = diff(before, body);
+      if (Object.keys(changed).length) {
+        void r.change({ type: 'update', kind: 'customer', id: c.id, body: changed });
+        notify('Customer saved', () => void r.change({ type: 'update', kind: 'customer', id: c.id, body: diff(body, before) }));
+      }
+    } else {
+      void r.change({ type: 'create', kind: 'customer', clientId: r.newClientId(), body: compact(body) });
+      notify('Customer added');
+    }
     setOpen(null);
+  }
+
+  function deleteSale(s: SaleView) {
+    void r.change({ type: 'delete', kind: 'sale', id: s.id });
+    setOpen(null);
+    notify('Sale deleted', () => void r.change({ type: 'create', kind: 'sale', clientId: r.newClientId(), body: compact(saleBody(saleForm(s))) }));
+  }
+
+  function toggleCustomer(c: CustomerView) {
+    void r.change({ type: 'update', kind: 'customer', id: c.id, body: { active: !c.active } });
+    notify(c.active ? 'Customer turned off' : 'Customer turned on', () => void r.change({ type: 'update', kind: 'customer', id: c.id, body: { active: c.active } }));
   }
 
   const saleEditor = (s?: SaleView) => (
@@ -75,14 +107,7 @@ export default function SalesScreen() {
       topCrops={topCrops}
       onSave={(body) => saveSale(s, body)}
       onCancel={() => setOpen(null)}
-      onDelete={
-        s
-          ? () => {
-              void r.change({ type: 'delete', kind: 'sale', id: s.id });
-              setOpen(null);
-            }
-          : undefined
-      }
+      onDelete={s ? () => deleteSale(s) : undefined}
       onNewCustomer={newCustomer}
     />
   );
@@ -93,6 +118,23 @@ export default function SalesScreen() {
     if (tab === 'sales') return open === 'new-sale' ? null : <AddFab label="Sale" onPress={() => setOpen('new-sale')} testID="new-sale" />;
     return open === 'new-customer' ? null : <AddFab label="Customer" onPress={() => setOpen('new-customer')} testID="new-customer" />;
   }
+
+  // Sales and customers are numbered separately, so the open one is named with its kind.
+  const openSale = sales.find((s) => `sale:${s.id}` === open);
+  const openCustomer = customers.find((c) => `customer:${c.id}` === open);
+  let sheet: { title: string; body: ReactNode } | null = null;
+  if (open === 'new-sale') sheet = { title: 'New sale', body: saleEditor() };
+  else if (open === 'new-customer') sheet = { title: 'New customer', body: <CustomerEditor onSave={(b) => saveCustomer(undefined, b)} onCancel={() => setOpen(null)} /> };
+  else if (openSale) sheet = { title: 'Sale', body: r.can.sales ? saleEditor(openSale) : <ReadOnly row={openSale} /> };
+  else if (openCustomer)
+    sheet = {
+      title: openCustomer.name,
+      body: r.can.sales ? (
+        <CustomerEditor customer={openCustomer} onSave={(b) => saveCustomer(openCustomer, b)} onCancel={() => setOpen(null)} onToggleActive={() => toggleCustomer(openCustomer)} />
+      ) : (
+        <ReadOnly row={openCustomer} />
+      ),
+    };
 
   return (
     <Screen mode="owner" tab="sales" fab={fab()}>
@@ -117,8 +159,8 @@ export default function SalesScreen() {
 
         {tab === 'sales' ? (
           <>
+            <Chips row label="Period" options={PERIODS.map((p) => ({ value: p.value, en: p.en }))} value={period} onChange={(v) => v && setPeriod(v as Period)} />
             <View style={rs.summary} testID="sales-summary">
-              <Chips dark options={PERIODS.map((p) => ({ value: p.value, en: p.en }))} value={period} onChange={(v) => v && setPeriod(v as Period)} />
               <Text style={rs.summaryLabel}>Received</Text>
               <Text testID="sales-total" style={rs.summaryValue}>
                 {formatInr(totals.amountInr)}
@@ -138,13 +180,7 @@ export default function SalesScreen() {
               ))}
             </View>
 
-            {r.can.sales ? (
-              open === 'new-sale' ? (
-                <RecordCard title="New sale" open>
-                  {saleEditor()}
-                </RecordCard>
-              ) : null
-            ) : (
+            {r.can.sales ? null : (
               <Muted>You can look, not change. Adding sales needs Write on Sales (ask the Owner).</Muted>
             )}
 
@@ -160,11 +196,8 @@ export default function SalesScreen() {
                     value={formatInr(s.amountInr)}
                     pending={r.pending.has(s.id)}
                     error={r.errors.get(s.id)}
-                    open={open === s.id}
-                    onPress={() => toggle(s.id)}
-                  >
-                    {open === s.id ? (r.can.sales ? saleEditor(s) : <ReadOnly row={s} />) : null}
-                  </RecordCard>
+                    onPress={() => setOpen(`sale:${s.id}`)}
+                  />
                 ))}
               </View>
             ))}
@@ -172,13 +205,6 @@ export default function SalesScreen() {
           </>
         ) : (
           <>
-            {r.can.sales ? (
-              open === 'new-customer' ? (
-                <RecordCard title="New customer" open>
-                  <CustomerEditor onSave={(b) => saveCustomer(undefined, b)} onCancel={() => setOpen(null)} />
-                </RecordCard>
-              ) : null
-            ) : null}
             {r.ready && customers.length === 0 ? <Muted>No customers yet.</Muted> : null}
             {customers.map((c) => {
               const st = stats.get(c.id);
@@ -190,27 +216,17 @@ export default function SalesScreen() {
                   value={st ? formatInr(st.amountInr) : null}
                   pending={r.pending.has(c.id)}
                   error={r.errors.get(c.id)}
-                  open={open === c.id}
-                  onPress={() => toggle(c.id)}
-                >
-                  {open === c.id ? (
-                    r.can.sales ? (
-                      <CustomerEditor
-                        customer={c}
-                        onSave={(b) => saveCustomer(c, b)}
-                        onCancel={() => setOpen(null)}
-                        onToggleActive={() => void r.change({ type: 'update', kind: 'customer', id: c.id, body: { active: !c.active } })}
-                      />
-                    ) : (
-                      <ReadOnly row={c} />
-                    )
-                  ) : null}
-                </RecordCard>
+                  onPress={() => setOpen(`customer:${c.id}`)}
+                />
               );
             })}
           </>
         )}
       </ScrollView>
+      <EditSheet visible={!!sheet} title={sheet?.title ?? ''} onClose={() => setOpen(null)}>
+        {sheet?.body}
+      </EditSheet>
+      {notice}
     </Screen>
   );
 }

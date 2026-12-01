@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
-import { Image, RefreshControl, StyleSheet, TextInput as NativeTextInput, View, type KeyboardTypeOptions } from 'react-native';
-import { ActivityIndicator, Button, Chip, HelperText, Icon, IconButton, Surface, Text, TextInput, TouchableRipple } from 'react-native-paper';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { Image, KeyboardAvoidingView, Modal, Platform, RefreshControl, ScrollView, StyleSheet, TextInput as NativeTextInput, View, type KeyboardTypeOptions } from 'react-native';
+import { ActivityIndicator, Button, Chip, HelperText, Icon, IconButton, Snackbar, Surface, Text, TextInput, TouchableRipple } from 'react-native-paper';
 import { todayISO } from '../lib/draft';
 import { auditLine, formatDate, shiftDate, sinceLabel } from '../lib/records/format';
 import { TOUCH, ownerColors as c, radius } from './theme';
@@ -82,12 +82,10 @@ export function Chips(props: {
   onChange: (value: string | null) => void;
   allowClear?: boolean;
   label?: string;
-  /** On an indigo card. */
-  dark?: boolean;
+  /** One line that scrolls sideways (filters), instead of wrapping. */
+  row?: boolean;
 }) {
-  return (
-    <View style={styles.chips} accessibilityLabel={props.label}>
-      {props.options.map((o) => {
+  const chips = props.options.map((o) => {
         const on = o.value === props.value;
         return (
           <Chip
@@ -98,17 +96,96 @@ export function Chips(props: {
             hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
             accessibilityLabel={o.en}
             onPress={() => props.onChange(on && props.allowClear ? null : o.value)}
-            style={[styles.chip, on && styles.chipOn, props.dark && (on ? styles.chipDarkOn : styles.chipDark)]}
-            textStyle={[styles.chipText, on && styles.chipTextOn, props.dark && !on && styles.chipTextDark]}
-            selectedColor={props.dark && !on ? c.onPrimary : on ? c.primary : c.text}
+            style={[styles.chip, on && styles.chipOn]}
+            textStyle={[styles.chipText, on && styles.chipTextOn]}
+            selectedColor={on ? c.primary : c.text}
           >
             {o.en}
             {o.count !== undefined ? <Text style={styles.chipHi}> {o.count}</Text> : null}
           </Chip>
         );
-      })}
+  });
+  if (props.row) {
+    return (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={props.label} contentContainerStyle={styles.chipRow} style={styles.chipRowWrap}>
+        {chips}
+      </ScrollView>
+    );
+  }
+  return (
+    <View style={styles.chips} accessibilityLabel={props.label}>
+      {chips}
     </View>
   );
+}
+
+/**
+ * A form that slides up from the bottom (the usual phone pattern for
+ * editing), over the list, which stays where it was. Tap outside or ✕ to close.
+ */
+export function EditSheet(props: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
+      <KeyboardAvoidingView behavior={Platform.select({ ios: 'padding' as const })} style={styles.sheetBackdrop}>
+        <TouchableRipple accessibilityRole="button" accessibilityLabel="Close" onPress={props.onClose} style={styles.sheetOutside}>
+          <View />
+        </TouchableRipple>
+        <Surface elevation={4} style={styles.sheet} testID="edit-sheet">
+          <View style={styles.sheetHandle} />
+          <View style={styles.sheetHead}>
+            <Text variant="titleLarge" style={styles.sheetTitle} numberOfLines={1}>
+              {props.title}
+            </Text>
+            <IconButton accessibilityLabel="Close form" icon="close" size={24} onPress={props.onClose} style={styles.sheetClose} />
+          </View>
+          <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+            {props.children}
+          </ScrollView>
+        </Surface>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+/** How long "Saved · Undo" stays (ms). */
+export const UNDO_MS = 6000;
+
+/**
+ * "Saved" for a moment after a change, with Undo when it can be taken back.
+ * `notify(text, undo?)` shows it; put `notice` at the end of the screen.
+ */
+export function useSavedNotice() {
+  const [shown, setShown] = useState<{ text: string; undo?: () => void; n: number } | null>(null);
+  const count = useRef(0);
+  const notify = useCallback((text: string, undo?: () => void) => {
+    count.current += 1;
+    setShown({ text, undo, n: count.current });
+  }, []);
+  const close = () => setShown(null);
+  const notice = (
+    <Snackbar
+      key={shown?.n}
+      visible={!!shown}
+      onDismiss={close}
+      duration={UNDO_MS}
+      style={styles.snack}
+      action={
+        shown?.undo
+          ? {
+              label: 'Undo',
+              accessibilityLabel: 'Undo',
+              onPress: () => {
+                (shown.undo as () => void)();
+                close();
+              },
+            }
+          : undefined
+      }
+    >
+      {shown?.text ?? ''}
+    </Snackbar>
+  );
+  return { notify, notice };
 }
 
 /** How many choices a long list shows before "More". */
@@ -514,26 +591,22 @@ export function Hint(props: { text: string | null }) {
 
 export const recordStyles = StyleSheet.create({
   body: { padding: 16, gap: 12, paddingBottom: 96 }, // room for the + button
-  editor: {
-    gap: 14,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: c.border,
-    marginTop: 10,
-  },
+  editor: { gap: 14 },
   summary: {
-    backgroundColor: c.primary,
+    backgroundColor: c.surface,
     borderRadius: radius.lg,
-    padding: 16,
-    gap: 8,
+    borderWidth: 1,
+    borderColor: c.border,
+    padding: 14,
+    gap: 6,
   },
-  summaryLabel: { color: c.primaryTint, fontSize: 13, fontWeight: '600' },
-  summaryValue: { color: c.onPrimary, fontSize: 30, fontWeight: '800' },
-  summaryMeta: { color: c.primaryTint, fontSize: 14 },
+  summaryLabel: { color: c.muted, fontSize: 13, fontWeight: '600' },
+  summaryValue: { color: c.primary, fontSize: 26, fontWeight: '800' },
+  summaryMeta: { color: c.muted, fontSize: 14 },
   summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  summaryRowLabel: { flex: 1, color: c.onPrimary, fontSize: 14 },
-  summaryRowValue: { color: c.onPrimary, fontSize: 14, fontWeight: '700' },
-  bar: { height: 6, borderRadius: 3, backgroundColor: c.badgeBg },
+  summaryRowLabel: { flex: 1, color: c.text, fontSize: 14 },
+  summaryRowValue: { color: c.text, fontSize: 14, fontWeight: '700' },
+  bar: { height: 4, borderRadius: 2, backgroundColor: c.primary, opacity: 0.4 },
   dayHeader: {
     fontSize: 13,
     fontWeight: '700',
@@ -562,6 +635,17 @@ const styles = StyleSheet.create({
   syncText: { flex: 1, fontSize: 14, fontWeight: '600' },
   syncRefused: { fontSize: 12, fontWeight: '800', color: c.errorText },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chipRowWrap: { flexGrow: 0, marginHorizontal: -16 },
+  chipRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16 },
+  sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(22,27,46,0.45)' },
+  sheetOutside: { flex: 1 },
+  sheet: { maxHeight: '92%', width: '100%', maxWidth: 640, alignSelf: 'center', backgroundColor: c.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
+  sheetHandle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.border, marginTop: 8 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 4 },
+  sheetTitle: { flex: 1, fontWeight: '800', color: c.text },
+  sheetClose: { width: TOUCH, height: TOUCH },
+  sheetBody: { padding: 16, paddingTop: 4, gap: 14, paddingBottom: 32 },
+  snack: { marginBottom: 8 },
   chip: {
     borderRadius: 20,
     borderWidth: 1.5,
@@ -575,12 +659,6 @@ const styles = StyleSheet.create({
     color: c.text,
   },
   chipTextOn: { color: c.primary },
-  chipDark: {
-    backgroundColor: 'transparent',
-    borderColor: 'rgba(255,255,255,0.35)',
-  },
-  chipDarkOn: { backgroundColor: c.surface, borderColor: c.surface },
-  chipTextDark: { color: c.onPrimary },
   chipHi: { fontSize: 13, fontWeight: '500', color: c.muted },
   field: { gap: 8 },
   pick: { gap: 4 },

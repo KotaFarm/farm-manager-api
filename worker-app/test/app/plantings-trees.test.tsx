@@ -1,4 +1,4 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { render, screen, userEvent, within } from '@testing-library/react-native';
 import PlantingsScreen, { plantingLine } from '../../src/app/plantings';
 import TreeScreen from '../../src/app/tree/[id]';
 import TreesScreen, { CHECK_DUE_DAYS, checkDue } from '../../src/app/trees';
@@ -128,6 +128,9 @@ describe('Plantings', () => {
     await user.press(screen.getByTestId('new-planting'));
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByTestId('new-planting')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('new-planting'));
+    await user.press(screen.getByRole('button', { name: 'Close form' }));
+    expect(screen.queryByTestId('edit-sheet')).toBeNull();
   });
 
   test('edit in place: only changes; status; photos and audit; delete', async () => {
@@ -153,6 +156,44 @@ describe('Plantings', () => {
     await user.press(screen.getByRole('button', { name: 'Delete' }));
     await user.press(screen.getByRole('button', { name: 'Yes, delete' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'delete', kind: 'planting', id: '3' });
+  });
+
+  test('every change says so, with Undo: add, edit, finish, delete', async () => {
+    const user = userEvent.setup();
+    recordsState.data = base({ plantings: [planting()] });
+    await render(<PlantingsScreen />);
+    // Add, then Undo: deleted by its local id (not sent yet).
+    await user.press(screen.getByTestId('new-planting'));
+    await user.press(within(screen.getByTestId('edit-sheet')).getByRole('button', { name: 'Neem' }));
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Planting added')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'delete', kind: 'planting', id: 'local:cid-1' });
+    // Once sent, Undo deletes it by the server's id.
+    await user.press(screen.getByTestId('new-planting'));
+    await user.press(within(screen.getByTestId('edit-sheet')).getByRole('button', { name: 'Neem' }));
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+    recordsState.data = base({ plantings: [planting(), planting({ id: '77', clientId: 'cid-1' })] });
+    await user.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'delete', kind: 'planting', id: '77' });
+    recordsState.data = base({ plantings: [planting()] });
+    // Edit, then Undo puts the old value back.
+    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getByRole('button', { name: 'Own seed' }));
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+    await user.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '3', body: { method: planting().method } });
+    // One-tap finish, then Undo.
+    await user.press(screen.getByRole('button', { name: 'Mark Okra finished' }));
+    expect(screen.getByText('Okra marked finished')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '3', body: { status: planting().status } });
+    // Delete, then Undo adds it back.
+    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getByRole('button', { name: 'Delete' }));
+    await user.press(screen.getByRole('button', { name: 'Yes, delete' }));
+    await user.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'create', kind: 'planting', clientId: 'cid-1', body: expect.objectContaining({ cropId: planting().crop.id }) });
   });
 
   test('planting without a status counts as growing', async () => {
@@ -254,7 +295,7 @@ describe('Trees', () => {
     await user.press(screen.getByRole('button', { name: 'Neem' }));
     await user.press(screen.getByRole('button', { name: 'Vegetable Beds' }));
     await user.press(screen.getByRole('button', { name: 'No date' }));
-    await user.press(screen.getAllByRole('button', { name: 'Unhealthy' })[0]);
+    await user.press(within(screen.getByTestId('edit-sheet')).getByRole('button', { name: 'Unhealthy' }));
     await user.type(screen.getByLabelText('Note'), 'near gate');
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({
@@ -263,6 +304,9 @@ describe('Trees', () => {
     await user.press(screen.getByTestId('new-tree'));
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByTestId('new-tree')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('new-tree'));
+    await user.press(screen.getByRole('button', { name: 'Close form' }));
+    expect(screen.queryByTestId('edit-sheet')).toBeNull();
   });
 
   test('read only: no tagging; species list puts trees first', async () => {

@@ -100,6 +100,9 @@ test('add a sale: amount first, a new buyer by name, sent without empty fields',
     type: 'create', kind: 'sale', clientId: 'sale-1', body: { saleDate: today, amountInr: 1250, cropId: '1', customerId: 'local:cust-1' },
   });
   expect(screen.queryByLabelText('Amount in rupees')).toBeNull();
+  expect(screen.getByText('Sale added')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Undo' }));
+  expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'delete', kind: 'sale', id: 'local:sale-1' });
 });
 
 test('buyer search finds by name or phone; an exact name offers no add; walk-in clears', async () => {
@@ -137,13 +140,22 @@ test('edit in place sends only what changed; nothing changed sends nothing; dele
   await user.press(screen.getByRole('button', { name: 'Day before' }));
   await user.press(screen.getByRole('button', { name: 'Save' }));
   expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'sale', id: '5', body: { saleDate: expect.any(String), amountInr: 300, quantityKg: 40, notes: 'UPI' } });
+  // The form slides up in a sheet; Undo puts the old values back.
+  await user.press(screen.getByRole('button', { name: 'Undo' }));
+  expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'sale', id: '5', body: { saleDate: expect.any(String), amountInr: 240, quantityKg: 4, notes: null } });
   await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
+  expect(screen.getByTestId('edit-sheet')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Close form' }));
+  expect(screen.queryByLabelText('Amount in rupees')).toBeNull();
   await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
+  await user.press(screen.getByRole('button', { name: 'Close' }));
   expect(screen.queryByLabelText('Amount in rupees')).toBeNull();
   await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
   await user.press(screen.getByRole('button', { name: 'Delete' }));
   await user.press(screen.getByRole('button', { name: 'Yes, delete' }));
   expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'delete', kind: 'sale', id: '5' });
+  await user.press(screen.getByRole('button', { name: 'Undo' }));
+  expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'create', kind: 'sale', clientId: 'cid-1', body: expect.objectContaining({ amountInr: 240 }) });
   await user.press(screen.getByTestId('new-sale'));
   await user.press(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.getByTestId('new-sale')).toBeOnTheScreen();
@@ -206,12 +218,17 @@ describe('customers tab', () => {
     await user.clear(screen.getByLabelText('Phone'));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'customer', id: '7', body: { phone: null } });
+    expect(screen.getByText('Customer saved')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'customer', id: '7', body: { phone: '9876500011' } });
     await user.press(screen.getByRole('button', { name: 'Ravi' }));
     await user.press(screen.getByRole('button', { name: 'Save' }));
-    expect(recordsState.change).toHaveBeenCalledTimes(3);
+    expect(recordsState.change).toHaveBeenCalledTimes(4);
     await user.press(screen.getByRole('button', { name: 'Asha (off)' }));
     await user.press(screen.getByRole('button', { name: 'Active' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'customer', id: '8', body: { active: true } });
+    await user.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'customer', id: '8', body: { active: false } });
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByLabelText('Customer name')).toBeNull();
     await user.press(screen.getByTestId('new-customer'));

@@ -44,7 +44,7 @@ describe('pickers', () => {
     expect(screen.getByText('3', { exact: false })).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'A' }));
     expect(onChange).toHaveBeenLastCalledWith(null);
-    await rerender(<Chips options={opts} value="a" onChange={onChange} dark />);
+    await rerender(<Chips options={opts} value="a" onChange={onChange} row />);
     await user.press(screen.getByRole('button', { name: 'A' }));
     expect(onChange).toHaveBeenLastCalledWith('a');
     await user.press(screen.getByRole('button', { name: 'B' }));

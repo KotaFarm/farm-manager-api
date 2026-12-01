@@ -1,7 +1,7 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView } from 'react-native';
-import { pullToRefresh, Badge, Chips, Muted, RecordCard, SearchBox, SyncBar, recordStyles as rs } from '../components/records';
+import { pullToRefresh, Badge, Chips, EditSheet, Muted, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { TreeEditor } from '../components/TreeEditors';
 import { AddFab, SectionTabs, SyncDot } from '../components/ownerNav';
 import { Header, Screen } from '../components/ui';
@@ -27,6 +27,7 @@ export default function TreesScreen() {
   const [filter, setFilter] = useState<Filter>('ALL');
   const [find, setFind] = useState('');
   const [adding, setAdding] = useState(!!add && r.can.trees);
+  const { notify, notice } = useSavedNotice();
 
   const { trees, crops, zones } = r.data;
   const counts = useMemo(() => {
@@ -57,24 +58,8 @@ export default function TreesScreen() {
       <ScrollView testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
         <SectionTabs sections={fieldSections(owner.farm)} current="trees" />
         <SyncBar syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
-        {r.can.trees ? (
-          adding ? (
-            <RecordCard title="Tag a tree" open>
-              <TreeEditor
-                trees={trees}
-                crops={crops}
-                zones={zones}
-                suggestedTag={nextTag(trees)}
-                onSave={(body) => {
-                  void r.change({ type: 'create', kind: 'tree', clientId: r.newClientId(), body: compact(body) });
-                  setAdding(false);
-                }}
-                onCancel={() => setAdding(false)}
-              />
-            </RecordCard>
-          ) : null
-        ) : null}
         <Chips
+          row
           label="Show"
           options={[
             { value: 'ALL', en: 'All', count: trees.length },
@@ -99,6 +84,21 @@ export default function TreesScreen() {
           />
         ))}
       </ScrollView>
+      <EditSheet visible={adding} title="Tag a tree" onClose={() => setAdding(false)}>
+        <TreeEditor
+          trees={trees}
+          crops={crops}
+          zones={zones}
+          suggestedTag={nextTag(trees)}
+          onSave={(body) => {
+            void r.change({ type: 'create', kind: 'tree', clientId: r.newClientId(), body: compact(body) });
+            setAdding(false);
+            notify('Tree tagged');
+          }}
+          onCancel={() => setAdding(false)}
+        />
+      </EditSheet>
+      {notice}
     </Screen>
   );
 }

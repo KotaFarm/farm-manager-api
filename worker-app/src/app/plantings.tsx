@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { Text } from 'react-native-paper';
 import { PlantingEditor } from '../components/PlantingEditor';
-import { pullToRefresh, Chips, Muted, ReadOnly, RecordCard, SearchBox, SyncBar, recordStyles as rs } from '../components/records';
+import { pullToRefresh, Chips, EditSheet, Muted, ReadOnly, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { TOUCH, ownerColors as c, radius } from '../components/theme';
 import { AddFab, SectionTabs, SyncDot } from '../components/ownerNav';
 import { Header, Screen, Tap } from '../components/ui';
@@ -11,6 +11,7 @@ import { fieldSections } from '../lib/ownerNav';
 import { useOwner } from '../lib/owner';
 import { formatDate, formatKg } from '../lib/records/format';
 import { compact, diff, plantingForm, plantingBody } from '../lib/records/forms';
+import { localId } from '../lib/records/ops';
 import { METHODS, label } from '../lib/records/labels';
 import { canSeePlantings, modeBadge } from '../lib/records/access';
 import { mostUsed } from '../lib/records/summary';
@@ -26,7 +27,7 @@ export function plantingLine(p: PlantingView): string {
   return [p.zone?.name, p.saplings ? `${p.saplings} plants` : null, seed, label(METHODS, p.method)].filter(Boolean).join(' · ');
 }
 
-/** Owner screen: what was sown where, edit in place, one tap to mark finished. */
+/** Owner screen: what was sown where; edit in a sheet from the bottom, one tap to mark finished, Undo after each change. */
 export default function PlantingsScreen() {
   const owner = useOwner();
   const r = useRecords();
@@ -35,6 +36,7 @@ export default function PlantingsScreen() {
   const [filter, setFilter] = useState<Filter>('GROWING');
   const [find, setFind] = useState('');
   const [open, setOpen] = useState<string | null>(add && r.can.plantings ? 'new' : null);
+  const { notify, notice } = useSavedNotice();
 
   const { plantings, crops, zones } = r.data;
   const growing = plantings.filter(isGrowing).length;
@@ -55,14 +57,40 @@ export default function PlantingsScreen() {
 
   function save(p: PlantingView | undefined, body: Record<string, unknown>) {
     if (p) {
-      const changed = diff(plantingBody(plantingForm(p)), body);
-      if (Object.keys(changed).length) void r.change({ type: 'update', kind: 'planting', id: p.id, body: changed });
+      const before = plantingBody(plantingForm(p));
+      const changed = diff(before, body);
+      if (Object.keys(changed).length) {
+        void r.change({ type: 'update', kind: 'planting', id: p.id, body: changed });
+        notify('Planting saved', () => void r.change({ type: 'update', kind: 'planting', id: p.id, body: diff(body, before) }));
+      }
     } else {
       const { status: _s, ...rest } = body;
-      void r.change({ type: 'create', kind: 'planting', clientId: r.newClientId(), body: compact(rest) });
+      const clientId = r.newClientId();
+      void r.change({ type: 'create', kind: 'planting', clientId, body: compact(rest) });
+      notify('Planting added', () => {
+        const id = r.latest().data.plantings.find((x) => x.clientId === clientId)?.id ?? localId(clientId);
+        void r.change({ type: 'delete', kind: 'planting', id });
+      });
     }
     setOpen(null);
   }
+
+  function remove(p: PlantingView) {
+    void r.change({ type: 'delete', kind: 'planting', id: p.id });
+    setOpen(null);
+    const { status: _s, ...rest } = plantingBody(plantingForm(p));
+    notify('Planting deleted', () => void r.change({ type: 'create', kind: 'planting', clientId: r.newClientId(), body: compact(rest) }));
+  }
+
+  function toggleStatus(p: PlantingView) {
+    const status = isGrowing(p) ? 'FINISHED' : 'GROWING';
+    void r.change({ type: 'update', kind: 'planting', id: p.id, body: { status } });
+    notify(`${p.crop.name} marked ${status === 'FINISHED' ? 'finished' : 'growing'}`, () =>
+      void r.change({ type: 'update', kind: 'planting', id: p.id, body: { status: p.status } }),
+    );
+  }
+
+  const openPlanting = plantings.find((p) => p.id === open);
 
   return (
     <Screen
@@ -74,16 +102,11 @@ export default function PlantingsScreen() {
       <ScrollView testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
         <SectionTabs sections={fieldSections(owner.farm)} current="plantings" />
         <SyncBar syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
-        {r.can.plantings ? (
-          open === 'new' ? (
-            <RecordCard title="New planting" open>
-              <PlantingEditor crops={crops} zones={zones} topCrops={topCrops} onSave={(b) => save(undefined, b)} onCancel={() => setOpen(null)} />
-            </RecordCard>
-          ) : null
-        ) : (
+        {r.can.plantings ? null : (
           <Muted>You can look, not add. Adding plantings needs Write on Field (ask the Owner).</Muted>
         )}
         <Chips
+          row
           label="Show"
           options={[
             { value: 'GROWING', en: 'Growing', hi: 'बढ़ रही', count: growing },
@@ -102,14 +125,13 @@ export default function PlantingsScreen() {
             subtitle={`${formatDate(p.sowDate)}${plantingLine(p) ? ` · ${plantingLine(p)}` : ''}`}
             pending={r.pending.has(p.id)}
             error={r.errors.get(p.id)}
-            open={open === p.id}
-            onPress={() => setOpen(open === p.id ? null : p.id)}
+            onPress={() => setOpen(p.id)}
             badge={
               r.can.fixEntries ? (
                 <Tap
                   accessibilityRole="button"
                   accessibilityLabel={isGrowing(p) ? `Mark ${p.crop.name} finished` : `Mark ${p.crop.name} growing`}
-                  onPress={() => void r.change({ type: 'update', kind: 'planting', id: p.id, body: { status: isGrowing(p) ? 'FINISHED' : 'GROWING' } })}
+                  onPress={() => toggleStatus(p)}
                   style={[styles.status, isGrowing(p) ? styles.growing : styles.finished]}
                 >
                   <Text style={[styles.statusText, { color: isGrowing(p) ? c.primary : c.muted }]}>{isGrowing(p) ? 'Growing' : 'Finished'}</Text>
@@ -118,28 +140,29 @@ export default function PlantingsScreen() {
                 <Text style={[styles.statusText, { color: c.muted }]}>{isGrowing(p) ? 'Growing' : 'Finished'}</Text>
               )
             }
-          >
-            {open === p.id ? (
-              r.can.fixEntries ? (
-                <PlantingEditor
-                  planting={p}
-                  crops={crops}
-                  zones={zones}
-                  topCrops={topCrops}
-                  onSave={(b) => save(p, b)}
-                  onCancel={() => setOpen(null)}
-                  onDelete={() => {
-                    void r.change({ type: 'delete', kind: 'planting', id: p.id });
-                    setOpen(null);
-                  }}
-                />
-              ) : (
-                <ReadOnly row={p} />
-              )
-            ) : null}
-          </RecordCard>
+          />
         ))}
       </ScrollView>
+      <EditSheet visible={open === 'new' || !!openPlanting} title={openPlanting ? openPlanting.crop.name : 'New planting'} onClose={() => setOpen(null)}>
+        {openPlanting ? (
+          r.can.fixEntries ? (
+            <PlantingEditor
+              planting={openPlanting}
+              crops={crops}
+              zones={zones}
+              topCrops={topCrops}
+              onSave={(b) => save(openPlanting, b)}
+              onCancel={() => setOpen(null)}
+              onDelete={() => remove(openPlanting)}
+            />
+          ) : (
+            <ReadOnly row={openPlanting} />
+          )
+        ) : (
+          <PlantingEditor crops={crops} zones={zones} topCrops={topCrops} onSave={(b) => save(undefined, b)} onCancel={() => setOpen(null)} />
+        )}
+      </EditSheet>
+      {notice}
     </Screen>
   );
 }

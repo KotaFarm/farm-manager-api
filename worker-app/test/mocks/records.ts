@@ -20,6 +20,7 @@ export const recordsState: {
   discard: jest.Mock;
   refresh: jest.Mock;
   newClientId: jest.Mock;
+  latest: () => { data: Collections };
 } = {
   ready: true,
   data: EMPTY,
@@ -37,5 +38,6 @@ export const recordsState: {
   discard: jest.fn(async () => undefined),
   refresh: jest.fn(async () => undefined),
   newClientId: jest.fn(() => 'cid-1'),
+  latest: () => ({ data: recordsState.data }),
 };
 export const useRecords = () => recordsState;
