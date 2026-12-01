@@ -39,7 +39,7 @@ describe('Plantings', () => {
   });
 
   test('without permission: back to the owner home; refused changes are counted', async () => {
-    ownerState.farm = { ...ownerFarm, permissions: ['work:write'] };
+    ownerState.farm = { ...ownerFarm, permissions: ['sales:write'] };
     await render(<PlantingsScreen />);
     expect(screen.getByText('redirect:/owner')).toBeOnTheScreen();
     await render(<TreesScreen />);
@@ -170,7 +170,7 @@ describe('Plantings', () => {
     await render(<PlantingsScreen />);
     await user.press(screen.getAllByRole('button', { name: 'All' })[0]);
     expect(screen.getByText('Finished')).toBeOnTheScreen();
-    expect(screen.getByText(/Adding plantings needs the Plantings permission/)).toBeOnTheScreen();
+    expect(screen.getByText(/Adding plantings needs Write on Field/)).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: /Mark Okra/ })).toBeNull();
     await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
     expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();

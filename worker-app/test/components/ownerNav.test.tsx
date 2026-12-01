@@ -25,16 +25,17 @@ describe('SyncDot', () => {
 });
 
 test('section tabs hide when there is only one screen', async () => {
-  await render(<SectionTabs sections={fieldSections({ ...managerFarm, permissions: ['harvests:write'] })} current="harvests" />);
+  await render(<SectionTabs sections={fieldSections({ ...managerFarm, permissions: ['sales:write'] })} current="sales" />);
   expect(screen.queryByRole('tab')).toBeNull();
 });
 
 test('tabs, sections and + Add follow permissions', () => {
   expect(ownerTabs(ownerFarm).map((t) => t.key)).toEqual(['today', 'field', 'sales', 'team']);
   expect(ownerTabs(null).map((t) => t.key)).toEqual(['today', 'team']);
-  // Trees only (setup.manage): the Field tab opens on Trees.
-  expect(ownerTabs({ ...managerFarm, permissions: ['trees:write'] }).find((t) => t.key === 'field')?.path).toBe('/trees');
+  // A Viewer: every tab, opening on Harvests.
+  expect(ownerTabs({ ...managerFarm, role: 'viewer' }).find((t) => t.key === 'field')?.path).toBe('/harvests');
+  expect(ownerTabs({ ...managerFarm, permissions: ['sales:read'] }).map((t) => t.key)).toEqual(['today', 'sales', 'team']);
   expect(teamSections(ownerFarm).map((s) => s.key)).toEqual(['workers', 'reports', 'people']);
   expect(addActions(ownerFarm).map((a) => a.key)).toEqual(['sale', 'harvest', 'planting', 'tree']);
-  expect(addActions({ ...managerFarm, permissions: ['reports:read'] })).toEqual([]);
+  expect(addActions({ ...managerFarm, role: 'viewer' })).toEqual([]);
 });

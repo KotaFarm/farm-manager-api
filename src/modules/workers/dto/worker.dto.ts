@@ -15,9 +15,8 @@ export class CreateWorkerDto {
   pin!: string;
 
   /**
-   * What this Employee may use on the farm phone: Read or Write on work,
-   * harvests, plantings, trees (e.g. "harvests:write"). Leave out for the
-   * usual (work and harvests). Other areas are ignored.
+   * Field access on the farm phone ("field:write" or "field:read"). Leave
+   * out for the usual (add field entries). Other areas are ignored.
    */
   @IsOptional()
   @IsArray()
@@ -41,7 +40,7 @@ export class UpdateWorkerDto {
   @IsBoolean()
   active?: boolean;
 
-  /** What this Employee may use: Read or Write on work, harvests, plantings, trees. */
+  /** Field access on the farm phone ("field:write" or "field:read"). */
   @IsOptional()
   @IsArray()
   @ArrayUnique()

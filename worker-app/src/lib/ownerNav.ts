@@ -4,7 +4,7 @@ import { canSeePlantings, canSeeSales, canSeeTrees, recordsAccess } from './reco
 import type { MemberFarm } from './types';
 
 /**
- * Where an Admin or Manager can go: four bottom tabs, and the screens
+ * Where an Owner, Manager or Viewer can go: four bottom tabs, and the screens
  * inside Field and Team. Everything here follows the person's farm
  * permissions (farmCan); the API checks them again on every request.
  */
@@ -21,7 +21,7 @@ export interface NavLink {
 /** Screens under the Field tab, in order. */
 export function fieldSections(farm: MemberFarm | null): NavLink[] {
   return [
-    farmCan(farm, 'harvests:read') ? { key: 'harvests', label: 'Harvests', icon: 'basket', path: '/harvests' } : null,
+    farmCan(farm, 'field:read') ? { key: 'harvests', label: 'Harvests', icon: 'basket', path: '/harvests' } : null,
     canSeePlantings(farm) ? { key: 'plantings', label: 'Plantings', icon: 'sprout', path: '/plantings' } : null,
     canSeeTrees(farm) ? { key: 'trees', label: 'Trees', icon: 'pine-tree', path: '/trees' } : null,
   ].filter((x): x is NavLink => x !== null);
@@ -30,9 +30,9 @@ export function fieldSections(farm: MemberFarm | null): NavLink[] {
 /** Screens under the Team tab, in order. The Team tab itself (/team) is always there: it holds Sign out. */
 export function teamSections(farm: MemberFarm | null): NavLink[] {
   return [
-    farmCan(farm, 'workers:read') ? { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers' } : null,
-    farmCan(farm, 'reports:read') ? { key: 'reports', label: 'Hours', icon: 'clock-outline', path: '/reports' } : null,
-    farmCan(farm, 'people:read') ? { key: 'people', label: 'People', icon: 'account-key', path: '/people' } : null,
+    farmCan(farm, 'team:read') ? { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers' } : null,
+    farmCan(farm, 'field:read') ? { key: 'reports', label: 'Hours', icon: 'clock-outline', path: '/reports' } : null,
+    farmCan(farm, 'team:read') ? { key: 'people', label: 'People', icon: 'account-key', path: '/people' } : null,
   ].filter((x): x is NavLink => x !== null);
 }
 
@@ -52,7 +52,7 @@ export function addActions(farm: MemberFarm | null): NavLink[] {
   const can = recordsAccess(farm);
   return [
     can.sales ? { key: 'sale', label: 'New sale', icon: 'cash-plus', path: '/sales?add=1' } : null,
-    farmCan(farm, 'harvests:write') ? { key: 'harvest', label: 'Harvest', icon: 'basket-plus', path: '/owner-add-harvest' } : null,
+    farmCan(farm, 'field:write') ? { key: 'harvest', label: 'Harvest', icon: 'basket-plus', path: '/owner-add-harvest' } : null,
     can.plantings ? { key: 'planting', label: 'Planting', icon: 'sprout', path: '/plantings?add=1' } : null,
     can.trees ? { key: 'tree', label: 'Tag a tree', icon: 'pine-tree', path: '/trees?add=1' } : null,
   ].filter((x): x is NavLink => x !== null);

@@ -5,8 +5,6 @@ import {
   AREAS,
   PERMISSIONS,
   PRESETS,
-  READ_ONLY_AREAS,
-  READ_ONLY_EVERYTHING,
   expandPermissions,
   memberPermissions,
   memberRole,
@@ -17,17 +15,16 @@ import type { InviteDto, SetAccessDto } from './dto/people.dto';
 
 /**
  * Who can sign in to a farm with Google, and what each person may do.
- * Admins (people:write) invite people, pick a starting role and set
- * None / Read / Write per area. You may change your own access (the owner
- * gives themselves Write everywhere to be Admin and Manager at once), but
- * not drop your own people:write or remove yourself, so a farm can't lock
- * itself out.
+ * People with team:write invite people and pick a role (Owner, Manager,
+ * Viewer) or Custom (None / Read / Write per area). You may change your
+ * own access, but not drop your own team:write or remove yourself, so a
+ * farm can't lock itself out.
  */
 @Injectable()
 export class PeopleService {
   constructor(private readonly repo: PeopleRepository) {}
 
-  /** Members, invites not yet used, and the tick-box list with each role's preset. */
+  /** Members, invites not yet used, and the areas with each role's preset. */
   async list(ctx: FarmContext) {
     const [members, invites] = await Promise.all([
       this.repo.listMembers(ctx.farmId),
@@ -56,8 +53,7 @@ export class PeopleService {
         })),
       allPermissions: PERMISSIONS,
       areas: AREAS,
-      readOnlyAreas: READ_ONLY_AREAS,
-      presets: { ...PRESETS, readOnly: READ_ONLY_EVERYTHING },
+      presets: PRESETS,
     };
   }
 
@@ -68,13 +64,13 @@ export class PeopleService {
     if (existing && existing.farmId !== ctx.farmId) {
       throw new ConflictException('This email is already invited to another farm');
     }
-    return this.repo.upsertInvite(ctx.farmId, existing?.email ?? email, dto.role, stored(dto));
+    return this.repo.upsertInvite(ctx.farmId, existing?.email ?? email, memberRole(dto.role), stored(dto));
   }
 
   async updateInvite(ctx: FarmContext, id: string, dto: SetAccessDto) {
     const invite = await this.repo.findInvite(ctx.farmId, BigInt(id));
     if (!invite) throw new NotFoundException('Invite not found');
-    return this.repo.updateInvite(invite.id, dto.role, stored(dto));
+    return this.repo.updateInvite(invite.id, memberRole(dto.role), stored(dto));
   }
 
   async removeInvite(ctx: FarmContext, id: string): Promise<void> {
@@ -87,16 +83,16 @@ export class PeopleService {
     const member = await this.findMember(ctx, id);
     const permissions = stored(dto);
     const after = expandPermissions(memberPermissions(dto.role, dto.permissions));
-    if (isYou(ctx, member.userId) && !after.includes('people:write')) {
-      throw new ForbiddenException("You can't take away your own right to manage people. Ask another Admin.");
+    if (isYou(ctx, member.userId) && !after.includes('team:write')) {
+      throw new ForbiddenException("You can't take away your own right to change the team. Ask another Owner.");
     }
-    return this.repo.updateMember(member.id, dto.role, permissions);
+    return this.repo.updateMember(member.id, memberRole(dto.role), permissions);
   }
 
   /** Remove someone's access to this farm. Their past entries stay. */
   async removeMember(ctx: FarmContext, id: string): Promise<void> {
     const member = await this.findMember(ctx, id);
-    if (isYou(ctx, member.userId)) throw new ForbiddenException("You can't remove yourself. Ask another Admin.");
+    if (isYou(ctx, member.userId)) throw new ForbiddenException("You can't remove yourself. Ask another Owner.");
     await this.repo.deleteMember(member.id);
   }
 
@@ -111,7 +107,7 @@ function isYou(ctx: FarmContext, userId: string): boolean {
   return ctx.principal.kind === 'member' && ctx.principal.userId === userId;
 }
 
-/** Ticked list to save, or NULL to follow the role's preset. */
+/** Custom list to save, or NULL to follow the role's preset. */
 function stored(dto: SetAccessDto): JsonList {
   return dto.permissions ? normalizePermissions(dto.permissions) : Prisma.DbNull;
 }

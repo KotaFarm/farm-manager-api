@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
-import { AREA_LABELS, READ_ONLY_AREAS, levelOf, withLevel, type Area, type Level } from '../lib/permissions';
+import { AREA_LABELS, levelOf, withLevel, type Area, type Level } from '../lib/permissions';
 import type { Permission } from '../lib/types';
 import { TOUCH, radius, usePalette } from './theme';
 import { Tap } from './ui';
@@ -12,8 +12,8 @@ const CHOICES: { level: Level | null; en: string }[] = [
 ];
 
 /**
- * One row per area with None / Read / Write, like AWS access levels.
- * Write includes Read; read-only areas (Reports) offer None / Read only.
+ * One row per area with None / Read / Write (the "Custom" choice).
+ * Write includes Read.
  */
 export function AccessGrid(props: { areas: Area[]; value: Permission[]; onChange: (next: Permission[]) => void }) {
   const p = usePalette();
@@ -22,7 +22,6 @@ export function AccessGrid(props: { areas: Area[]; value: Permission[]; onChange
       {props.areas.map((area) => {
         const current = levelOf(props.value, area);
         const label = AREA_LABELS[area];
-        const choices = READ_ONLY_AREAS.includes(area) ? CHOICES.slice(0, 2) : CHOICES;
         return (
           <View key={area} style={[styles.row, { borderColor: p.border }]} testID={`access-${area}`}>
             <View style={styles.label}>
@@ -32,7 +31,7 @@ export function AccessGrid(props: { areas: Area[]; value: Permission[]; onChange
               <Text style={[styles.note, { color: p.muted }]}>{label.note}</Text>
             </View>
             <View style={styles.choices}>
-              {choices.map((c) => {
+              {CHOICES.map((c) => {
                 const on = c.level === current;
                 return (
                   <Tap

@@ -15,7 +15,7 @@ export class AuthService {
    * assigns their id at first login. So their (Google-verified) email must
    * be on the invite allowlist; the invite names the farm, role and
    * permissions, and becomes a membership of that farm only. An existing
-   * membership is never overwritten (the Admin may have changed it since).
+   * membership is never overwritten (an Owner may have changed it since).
    * Old invites with no farm join every active farm, as they used to.
    * Unknown emails with no membership are rejected with 403.
    */

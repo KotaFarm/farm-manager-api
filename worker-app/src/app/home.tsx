@@ -50,9 +50,10 @@ export default function HomeScreen() {
     }
     try {
       // Only ask for what this worker may see.
+      const sees = workerCan(session, 'field:read');
       const [work, picked] = await Promise.all([
-        workerCan(session, 'work:read') ? api.recentActivities(session.token) : [],
-        workerCan(session, 'harvests:read') ? api.recentHarvests(session.token, 10) : [],
+        sees ? api.recentActivities(session.token) : [],
+        sees ? api.recentHarvests(session.token, 10) : [],
       ]);
       setRecent(work);
       setHarvests(picked);
@@ -94,17 +95,17 @@ export default function HomeScreen() {
       />
       <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.actions}>
-          {workerCan(session, 'work:write') ? (
-            <Button label="Add work · काम जोड़ें" icon="plus" onPress={() => router.push('/add-work')} testID="add-work" />
-          ) : null}
-          {workerCan(session, 'harvests:write') ? (
-            <Button
-              label="Add harvest · तुड़ाई जोड़ें"
-              icon="basket"
-              variant={workerCan(session, 'work:write') ? 'secondary' : 'primary'}
-              onPress={() => router.push('/add-harvest')}
-              testID="add-harvest"
-            />
+          {workerCan(session, 'field:write') ? (
+            <>
+              <Button label="Add work · काम जोड़ें" icon="plus" onPress={() => router.push('/add-work')} testID="add-work" />
+              <Button
+                label="Add harvest · तुड़ाई जोड़ें"
+                icon="basket"
+                variant="secondary"
+                onPress={() => router.push('/add-harvest')}
+                testID="add-harvest"
+              />
+            </>
           ) : null}
         </View>
 

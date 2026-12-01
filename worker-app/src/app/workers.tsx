@@ -3,22 +3,21 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text } from 'react-native-paper';
 import { Banner, Button, Header, Heading, Screen, TextField } from '../components/ui';
-import { AccessGrid } from '../components/AccessGrid';
 import { ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
-import { EMPLOYEE_AREAS, PRESETS, describeAccess, farmCan } from '../lib/permissions';
+import { farmCan, levelOf } from '../lib/permissions';
 import { useWorkers, validPin } from '../lib/useWorkers';
 import type { ManagedWorker, Permission, WorkerPatch } from '../lib/types';
 
-/** Owner screen: the farm code, adding workers, resetting PINs. Read on Workers to look; Write to change. */
+/** Team screen: the farm code, adding workers, resetting PINs. Read on Team to look; Write to change. */
 export default function WorkersScreen() {
   const router = useRouter();
   const owner = useOwner();
   const data = useWorkers();
 
   if (!owner.farm) return <Redirect href="/" />;
-  const canChange = farmCan(owner.farm, 'workers:write');
+  const canChange = farmCan(owner.farm, 'team:write');
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
 
@@ -92,28 +91,24 @@ function FarmCode(props: {
   );
 }
 
-/** None / Read / Write for the areas an Employee can have on the farm phone. Read = see their own entries. */
-function FeatureTicks(props: { value: Permission[]; onChange: (next: Permission[]) => void }) {
-  return (
-    <View style={styles.gap}>
-      <Text style={styles.muted}>What they see on the phone: Read shows their own entries, Write also lets them add.</Text>
-      <AccessGrid areas={EMPLOYEE_AREAS} value={props.value} onChange={props.onChange} />
-    </View>
-  );
-}
-
-function features(list: Permission[] | undefined): string {
-  return `Can use: ${describeAccess(list ?? PRESETS.worker)}`;
+/**
+ * Every worker adds field entries. Someone limited by an older version
+ * (look only, or nothing) is shown as such, with a button to put it back.
+ */
+function limited(list: Permission[] | undefined): string | null {
+  if (!list) return null;
+  const level = levelOf(list, 'field');
+  if (level === 'write') return null;
+  return level === 'read' ? 'Can only look at their entries' : 'Can’t use the farm phone';
 }
 
 function AddWorker({
   onAdd,
 }: {
-  onAdd: (name: string, pin: string, permissions?: Permission[]) => Promise<string | null>;
+  onAdd: (name: string, pin: string) => Promise<string | null>;
 }) {
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
-  const [ticked, setTicked] = useState<Permission[]>(PRESETS.worker);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
@@ -121,7 +116,7 @@ function AddWorker({
   async function add() {
     setBusy(true);
     setAdded(null);
-    const message = await onAdd(name, pin, ticked);
+    const message = await onAdd(name, pin);
     setError(message);
     if (!message) {
       setAdded(name.trim());
@@ -151,7 +146,6 @@ function AddWorker({
         onChangeText={(t) => setPin(t.replace(/\D/g, ''))}
         maxLength={6}
       />
-      <FeatureTicks value={ticked} onChange={setTicked} />
       {error ? <Banner tone="error">{error}</Banner> : null}
       {added ? <Banner tone="info">{`${added} added. Tell them their PIN.`}</Banner> : null}
       <Button
@@ -195,9 +189,8 @@ function WorkerRow(props: {
   onUpdate: (id: string, patch: WorkerPatch) => Promise<string | null>;
 }) {
   const w = props.worker;
+  const note = limited(w.permissions);
   const [resetting, setResetting] = useState(false);
-  const [choosing, setChoosing] = useState(false);
-  const [ticked, setTicked] = useState<Permission[]>(w.permissions ?? PRESETS.worker);
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -209,7 +202,6 @@ function WorkerRow(props: {
     setBusy(false);
     if (!message) {
       setResetting(false);
-      setChoosing(false);
       setPin('');
     }
   }
@@ -218,15 +210,9 @@ function WorkerRow(props: {
     <View style={[styles.card, !w.active && styles.off]} testID={`worker-${w.id}`}>
       <Text style={styles.name}>{w.name}</Text>
       <Text style={styles.muted}>{status(w)}</Text>
-      <Text style={styles.muted}>{features(w.permissions)}</Text>
+      {note ? <Text style={styles.muted}>{note}</Text> : null}
       {error ? <Banner tone="error">{error}</Banner> : null}
-      {choosing ? (
-        <View style={styles.gap}>
-          <FeatureTicks value={ticked} onChange={setTicked} />
-          <Button label="Save" onPress={() => update({ permissions: ticked })} busy={busy} />
-          <Button label="Cancel" variant="secondary" onPress={() => setChoosing(false)} />
-        </View>
-      ) : resetting ? (
+      {resetting ? (
         <View style={styles.gap}>
           <TextField
             label="New PIN (4–6 digits)"
@@ -251,15 +237,18 @@ function WorkerRow(props: {
               onPress={() => setResetting(true)}
             />
           </View>
-          <View style={styles.flex}>
-            <Button
-              label="What they see"
-              accessibilityLabel={`Choose what ${w.name} sees`}
-              icon="eye-check"
-              variant="secondary"
-              onPress={() => setChoosing(true)}
-            />
-          </View>
+          {note ? (
+            <View style={styles.flex}>
+              <Button
+                label="Let them add entries"
+                accessibilityLabel={`Let ${w.name} add entries`}
+                icon="check"
+                variant="secondary"
+                busy={busy}
+                onPress={() => update({ permissions: ['field:write'] })}
+              />
+            </View>
+          ) : null}
           <View style={styles.flex}>
             <Button
               label={w.active ? 'Turn off' : 'Turn on'}

@@ -29,20 +29,20 @@ export default function HarvestsScreen() {
   );
 
   if (!owner.farm) return <Redirect href="/" />;
-  const canDelete = farmCan(owner.farm, 'harvests:write');
+  const canDelete = farmCan(owner.farm, 'field:write');
 
   return (
     <Screen
       mode="owner"
       tab="field"
-      fab={farmCan(owner.farm, 'harvests:write') ? <AddFab label="Harvest" onPress={() => router.push('/owner-add-harvest')} testID="add-harvest" /> : null}
+      fab={farmCan(owner.farm, 'field:write') ? <AddFab label="Harvest" onPress={() => router.push('/owner-add-harvest')} testID="add-harvest" /> : null}
     >
       <Header badge={modeBadge(owner.farm.role)} title="Harvests" />
       <ScrollView contentContainerStyle={styles.body}>
         <SectionTabs sections={fieldSections(owner.farm)} current="harvests" />
         {data.error ? <Banner tone="error">{data.error}</Banner> : null}
 
-        {farmCan(owner.farm, 'reports:read') ? (
+        {farmCan(owner.farm, 'field:read') ? (
           <View style={styles.card}>
             <Heading en="Totals by crop" hi="फसल अनुसार कुल" />
             <View style={styles.periods}>

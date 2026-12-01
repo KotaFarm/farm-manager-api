@@ -32,8 +32,8 @@ test('waits for the saved sign-in, then needs one', async () => {
   expect(screen.getByText('redirect:/')).toBeOnTheScreen();
 });
 
-test('without the Sales or Reports permission: back to the owner home', async () => {
-  ownerState.farm = { ...ownerFarm, permissions: ['work:write'] };
+test('without Sales access: back to the owner home', async () => {
+  ownerState.farm = { ...ownerFarm, permissions: ['field:write'] };
   await render(<SalesScreen />);
   expect(screen.getByText('redirect:/owner')).toBeOnTheScreen();
 });
@@ -166,7 +166,7 @@ test('read only for admins: totals and who added, no editing', async () => {
   ownerState.farm = ownerFarm;
   await render(<SalesScreen />);
   expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
-  expect(screen.getByText(/Adding sales needs the Sales permission/)).toBeOnTheScreen();
+  expect(screen.getByText(/Adding sales needs Write on Sales/)).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
   expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();
   expect(screen.queryByLabelText('Amount in rupees')).toBeNull();

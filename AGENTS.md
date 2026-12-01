@@ -56,8 +56,8 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   or invited people see "no farm".
 - **Worker (no email):** farm code → tap name → PIN (`/v1/worker-auth/*`).
 - **Farm code:** stored hashed for lookup **and** readable (owner's choice)
-  so the Workers screen can show it. People with `workers:read` can read it;
-  `workers:write` manages workers and replaces the code.
+  so the Workers screen can show it. People with `team:read` can read it;
+  `team:write` manages workers and replaces the code.
 
 ## Performance rules (the API is serverless and far from phones)
 
@@ -89,9 +89,9 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    (`src/modules/access`) and reads the farm with `@CurrentFarm()`. Never take
    a farm id from the body. Every query filters by `farmId`. Ids sent by a
    client (zone, activity type…) must be checked to belong to that farm.
-4. **Two kinds of caller:** members (Google/Supabase JWT, roles `admin`,
-   `manager`) and workers (PIN login, API-issued JWT, role `worker` =
-   Employee). Restrict with `@Can('<area>:read|write')` (Write includes Read;
+4. **Two kinds of caller:** members (Google/Supabase JWT, roles `owner`,
+   `manager`, `viewer`; old `admin` = Owner) and workers (PIN login,
+   API-issued JWT, role `worker`). Three areas: `field`, `sales`, `team`. Restrict with `@Can('<area>:read|write')` (Write includes Read;
    `@MembersOnly()` keeps workers off edit/delete); areas, role presets,
    per-person access and old-name translation live in `src/common/auth/permissions.ts`.
    Never check a role name in a service. Workers only ever see their own entries.
@@ -115,7 +115,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 - Don't weaken worker auth: PINs are scrypt-hashed (`src/common/auth/secrets.ts`),
   5 wrong PINs lock for 15 minutes, `tokenVersion` revokes old tokens. Join
   codes are looked up by hash; the readable code is also kept (owner's
-  choice, so the Workers screen can show it) and only Admins/Managers can read it.
+  choice, so the Workers screen can show it) and only people with `team:read` can read it.
 - The service-role key stays on the server; phones get signed upload URLs.
 - CSV output goes through `csvCell` (defuses spreadsheet formulas).
 

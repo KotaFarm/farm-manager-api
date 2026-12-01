@@ -28,7 +28,7 @@ import { AccessRepository } from './access.repository';
  *     comes from X-Farm-Id (must be a member) or their primary farm.
  *  3. Enforce @Can(...): the caller needs one of the listed permissions
  *     (their saved Read/Write list or their role's preset; Write includes
- *     Read), and @MembersOnly() keeps Employees out.
+ *     Read), and @MembersOnly() keeps workers out.
  * FarmContext.permissions is the expanded list (every Read a Write gives).
  * Puts the result on req.farmContext (read it with @CurrentFarm()).
  */
@@ -65,7 +65,7 @@ export class FarmAccessGuard implements CanActivate {
       context.getClass(),
     ]);
     if (membersOnly && farmContext.principal.kind === 'worker') {
-      throw new ForbiddenException('Only an Admin or Manager can change or delete entries');
+      throw new ForbiddenException('Only someone who signs in with Google can change or delete entries');
     }
 
     req.farmContext = farmContext;

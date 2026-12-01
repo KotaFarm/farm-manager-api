@@ -64,16 +64,11 @@ test('returns the error message when something fails', async () => {
   expect(await act(() => result.current.removePerson('1'))).toBe("You can't remove yourself.");
 });
 
-test('accessFor sends only the role when the ticks match its preset', () => {
-  const preset = [
-    'setup:write', 'work:write', 'harvests:write', 'plantings:write', 'trees:write', 'sales:write', 'reports:read',
-    'workers:write', 'people:read',
-  ] as const;
-  expect(accessFor('manager', [...preset])).toEqual({
-    role: 'manager',
-  });
-  expect(accessFor('manager', ['sales:read', 'work:write'])).toEqual({ role: 'manager', permissions: ['work:write', 'sales:read'] });
-  expect(accessFor('admin', [])).toEqual({ role: 'admin', permissions: [] });
+test('accessFor sends only a role when the Custom choices match one', () => {
+  expect(accessFor('manager', ['team:read', 'field:write', 'sales:write'])).toEqual({ role: 'manager' });
+  expect(accessFor('owner', ['field:read', 'sales:read', 'team:read'])).toEqual({ role: 'viewer' });
+  expect(accessFor('manager', ['sales:read', 'field:write'])).toEqual({ role: 'manager', permissions: ['field:write', 'sales:read'] });
+  expect(accessFor('owner', [])).toEqual({ role: 'owner', permissions: [] });
 });
 
 test('looksLikeEmail', () => {

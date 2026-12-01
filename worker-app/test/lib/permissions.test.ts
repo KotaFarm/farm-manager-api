@@ -2,72 +2,84 @@ import {
   AREAS,
   AREA_LABELS,
   PRESETS,
-  READ_ONLY_EVERYTHING,
+  ROLE_LABELS,
   describeAccess,
   farmCan,
   levelOf,
   normalize,
+  presetOf,
   roleOf,
   withLevel,
   workerCan,
 } from '../../src/lib/permissions';
 import { managerFarm, ownerFarm } from '../mocks/owner';
 
-test('every area has an English and Hindi label; read-only everything reads them all', () => {
+test('three areas and three roles, each with English and Hindi labels', () => {
+  expect(AREAS).toEqual(['field', 'sales', 'team']);
   for (const a of AREAS) expect(AREA_LABELS[a].hi).toBeTruthy();
-  expect(READ_ONLY_EVERYTHING).toHaveLength(AREAS.length);
+  for (const r of ['owner', 'manager', 'viewer'] as const) expect(ROLE_LABELS[r].note).toBeTruthy();
 });
 
-test('Admins read everything and manage people; Managers write in the field', () => {
-  expect(PRESETS.admin).toContain('sales:read');
-  expect(PRESETS.admin).not.toContain('work:write');
-  expect(PRESETS.manager).toContain('work:write');
-  expect(PRESETS.manager).toContain('people:read');
+test('Owner changes everything; Manager changes Field and Sales and views Team; Viewer only views', () => {
+  expect(PRESETS.owner).toEqual(['field:write', 'sales:write', 'team:write']);
+  expect(PRESETS.manager).toEqual(['field:write', 'sales:write', 'team:read']);
+  expect(PRESETS.viewer).toEqual(['field:read', 'sales:read', 'team:read']);
+  expect(PRESETS.worker).toEqual(['field:write']);
 });
 
-test("roleOf reads Manager's old name", () => {
-  expect(roleOf('admin')).toBe('admin');
+test('roleOf reads old names: admin is Owner, supervisor is Manager', () => {
+  expect(roleOf('admin')).toBe('owner');
+  expect(roleOf('owner')).toBe('owner');
+  expect(roleOf('viewer')).toBe('viewer');
   expect(roleOf('supervisor')).toBe('manager');
 });
 
-test('levels: Write includes Read; Reports have no Write; old names are understood', () => {
-  expect(levelOf(['harvests:write'], 'harvests')).toBe('write');
-  expect(levelOf(['harvests:read'], 'harvests')).toBe('read');
-  expect(levelOf([], 'harvests')).toBeNull();
-  expect(levelOf(['reports:write'], 'reports')).toBe('read');
-  expect(levelOf(['staff.manage'], 'workers')).toBe('write');
+test('levels: Write includes Read; older names are merged into the three areas', () => {
+  expect(levelOf(['field:write'], 'field')).toBe('write');
+  expect(levelOf(['field:read'], 'field')).toBe('read');
+  expect(levelOf([], 'field')).toBeNull();
+  expect(levelOf(['harvests:read', 'trees:write'], 'field')).toBe('write');
+  expect(levelOf(['staff.manage'], 'team')).toBe('write');
   expect(levelOf(['reports'], 'sales')).toBe('read');
-  expect(normalize(['sales:write', 'work:read', 'sales:read', 'fly'])).toEqual(['work:read', 'sales:write']);
+  expect(levelOf(['reports:read'], 'sales')).toBe('read');
+  expect(normalize(['team:write', 'work:read', 'sales:read', 'fly'])).toEqual(['field:read', 'sales:read', 'team:write']);
 });
 
 test('withLevel sets one area and keeps the rest', () => {
-  expect(withLevel(['work:write'], 'sales', 'read')).toEqual(['work:write', 'sales:read']);
-  expect(withLevel(['work:write', 'sales:read'], 'sales', 'write')).toEqual(['work:write', 'sales:write']);
-  expect(withLevel(['work:write', 'sales:read'], 'work', null)).toEqual(['sales:read']);
+  expect(withLevel(['field:write'], 'sales', 'read')).toEqual(['field:write', 'sales:read']);
+  expect(withLevel(['field:write', 'sales:read'], 'sales', 'write')).toEqual(['field:write', 'sales:write']);
+  expect(withLevel(['field:write', 'sales:read'], 'field', null)).toEqual(['sales:read']);
+});
+
+test('presetOf names the role a list matches, or null for Custom', () => {
+  expect(presetOf(['team:write', 'sales:write', 'field:write'])).toBe('owner');
+  expect(presetOf(['work:read', 'reports:read', 'people:read'])).toBe('viewer'); // older names
+  expect(presetOf(['field:write'])).toBeNull();
 });
 
 test("farmCan uses the farm's list, or the role preset for older saved farms", () => {
-  expect(farmCan(null, 'work:read')).toBe(false);
-  expect(farmCan(ownerFarm, 'work:write')).toBe(true);
-  expect(farmCan({ ...ownerFarm, permissions: [] }, 'reports:read')).toBe(false);
-  expect(farmCan({ ...ownerFarm, permissions: ['work:read'] }, 'work:read')).toBe(true);
-  expect(farmCan({ ...ownerFarm, permissions: ['work:read'] }, 'work:write')).toBe(false);
-  expect(farmCan(managerFarm, 'work:write')).toBe(true);
-  expect(farmCan(managerFarm, 'people:write')).toBe(false);
-  expect(farmCan({ ...managerFarm, role: 'admin' }, 'people:write')).toBe(true);
+  expect(farmCan(null, 'field:read')).toBe(false);
+  expect(farmCan(ownerFarm, 'team:write')).toBe(true);
+  expect(farmCan({ ...ownerFarm, permissions: [] }, 'field:read')).toBe(false);
+  expect(farmCan({ ...ownerFarm, permissions: ['field:read'] }, 'field:read')).toBe(true);
+  expect(farmCan({ ...ownerFarm, permissions: ['field:read'] }, 'field:write')).toBe(false);
+  expect(farmCan(managerFarm, 'field:write')).toBe(true);
+  expect(farmCan(managerFarm, 'team:write')).toBe(false);
+  expect(farmCan({ ...managerFarm, role: 'admin' }, 'team:write')).toBe(true);
+  expect(farmCan({ ...managerFarm, role: 'viewer' }, 'sales:write')).toBe(false);
 });
 
-test("workerCan uses the login's list, or the Employee preset for older saved logins", () => {
+test("workerCan uses the login's list, or the worker preset for older saved logins", () => {
   const session = { token: 't', expiresAt: '2099-01-01', worker: { id: 'w1', name: 'R' }, farm: ownerFarm };
-  expect(workerCan(null, 'work:write')).toBe(false);
-  expect(workerCan(session, 'harvests:write')).toBe(true);
-  expect(workerCan(session, 'plantings:read')).toBe(false);
-  expect(workerCan({ ...session, permissions: ['plantings:read'] }, 'plantings:read')).toBe(true);
-  expect(workerCan({ ...session, permissions: ['plantings:read'] }, 'plantings:write')).toBe(false);
-  expect(workerCan({ ...session, permissions: ['plantings'] as never }, 'trees:write')).toBe(true); // old name
+  expect(workerCan(null, 'field:write')).toBe(false);
+  expect(workerCan(session, 'field:write')).toBe(true);
+  expect(workerCan(session, 'sales:read')).toBe(false);
+  expect(workerCan({ ...session, permissions: ['field:read'] }, 'field:write')).toBe(false);
+  expect(workerCan({ ...session, permissions: ['harvests:write'] as never }, 'field:write')).toBe(true); // older app
 });
 
-test('describeAccess', () => {
-  expect(describeAccess(['harvests:write', 'trees:read'])).toBe('Harvests (write), Trees (read)');
-  expect(describeAccess([])).toBe('nothing yet');
+test('describeAccess names the role, or lists a Custom set', () => {
+  expect(describeAccess(PRESETS.manager)).toBe('Manager');
+  expect(describeAccess(['field:write', 'team:read'])).toBe('Custom: Field (write), Team (read)');
+  expect(describeAccess([])).toBe('Custom: nothing yet');
 });

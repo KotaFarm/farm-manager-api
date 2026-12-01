@@ -24,7 +24,7 @@ import { mockPrisma } from '../../helpers/mocks';
 import { check } from '../../helpers/validate';
 
 const ownerCtx: FarmContext = { farmId: 'f1', role: 'admin', permissions: [], principal: { kind: 'member', userId: 'u1', email: 'o@x.y' } };
-const workerCtx: FarmContext = { farmId: 'f1', role: 'worker', permissions: ['work:write', 'work:read'], principal: { kind: 'worker', workerId: 'w1', name: 'Ramesh' } };
+const workerCtx: FarmContext = { farmId: 'f1', role: 'worker', permissions: ['field:write', 'field:read'], principal: { kind: 'worker', workerId: 'w1', name: 'Ramesh' } };
 
 const brinjal = { id: 2n, name: 'Brinjal', localName: 'बैंगन' };
 const beds = { id: 10n, name: 'Vegetable Beds' };

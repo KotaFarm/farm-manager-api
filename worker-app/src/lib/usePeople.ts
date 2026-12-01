@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from './api';
 import { useOwner } from './owner';
-import { PRESETS, normalize } from './permissions';
+import { normalize, presetOf } from './permissions';
 import type { AccessInput, MemberRole, PeopleList, Permission } from './types';
 
 /**
- * Data and actions for the People screen (Admins with people.manage).
+ * Data and actions for the People screen (team:read to look, team:write to change).
  * Like Workers, changes go straight to the server for a clear answer.
  * Each action resolves to an error message, or null when it worked.
  */
@@ -53,10 +53,8 @@ export function usePeople() {
 
 /** What to send: just the role when the ticks match its preset (so it follows the preset), else the ticks too. */
 export function accessFor(role: MemberRole, granted: Permission[]): AccessInput {
-  const list = normalize(granted);
-  const preset = PRESETS[role];
-  const same = preset.length === list.length && preset.every((p) => list.includes(p));
-  return same ? { role } : { role, permissions: list };
+  const preset = presetOf(granted);
+  return preset ? { role: preset } : { role, permissions: normalize(granted) };
 }
 
 /** A loose email check before asking the server. */

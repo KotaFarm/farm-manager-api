@@ -27,13 +27,13 @@ const FARM_HEADER = {
 export class ActivitiesController {
   constructor(private readonly activities: ActivitiesService) {}
 
-  @Can('work:write')
+  @Can('field:write')
   @Post()
   create(@CurrentFarm() farm: FarmContext, @Body() dto: CreateActivityDto) {
     return this.activities.create(farm, dto);
   }
 
-  @Can('work:read')
+  @Can('field:read')
   @Get()
   list(@CurrentFarm() farm: FarmContext, @Query() q: ActivityQueryDto) {
     return this.activities.list(farm, q);
@@ -41,7 +41,7 @@ export class ActivitiesController {
 
   /** Spreadsheet download: one row per line of work. */
   @Get('export.csv')
-  @Can('reports:read')
+  @Can('field:read')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="work-log.csv"')
   export(@CurrentFarm() farm: FarmContext, @Query() q: ExportQueryDto) {
@@ -54,7 +54,7 @@ export class ActivitiesController {
 @ApiBearerAuth()
 @ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
-@Can('reports:read')
+@Can('field:read')
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly activities: ActivitiesService) {}

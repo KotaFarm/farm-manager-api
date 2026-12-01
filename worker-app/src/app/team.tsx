@@ -12,7 +12,7 @@ import { modeBadge } from '../lib/records/access';
 const NOTES: Record<string, string> = {
   workers: 'Farm code, add workers, reset PINs',
   reports: 'Labour hours by worker, work and field',
-  people: 'Invite Admins and Managers, choose what each can do',
+  people: 'Invite Owners, Managers and Viewers, choose their role',
 };
 
 /** Team tab: who is signed in, the people screens they may use, and Sign out. */

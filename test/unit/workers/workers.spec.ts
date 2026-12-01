@@ -72,25 +72,25 @@ describe('WorkersService — owner side', () => {
 
   it('creates a worker with a hashed PIN (never the PIN itself)', async () => {
     expect(await svc.create('f1', { name: ' Ramesh ', pin: '1234' })).toEqual({
-      id: WORKER_ID, name: 'Ramesh', active: true, permissions: ['work:write', 'harvests:write'],
+      id: WORKER_ID, name: 'Ramesh', active: true, permissions: ['field:write'],
     });
     const [, name, pinHash] = repo.create.mock.calls[0];
     expect(name).toBe('Ramesh');
     expect(pinHash).toMatch(/^scrypt\$/);
   });
 
-  it('saves the features an Employee may use, and lists them', async () => {
-    repo.create.mockResolvedValueOnce({ id: WORKER_ID, name: 'Sita', active: true, permissions: ['work:write', 'harvests:read'] });
-    const made = await svc.create('f1', { name: 'Sita', pin: '1234', permissions: ['harvests:read', 'work:write', 'sales:write'] });
-    expect(made.permissions).toEqual(['work:write', 'harvests:read']);
-    expect(repo.create.mock.calls[0][3]).toEqual(['work:write', 'harvests:read']); // saved clean: field areas only
+  it('saves Field access for a worker (from older apps too), and lists it', async () => {
+    repo.create.mockResolvedValueOnce({ id: WORKER_ID, name: 'Sita', active: true, permissions: ['field:read'] });
+    const made = await svc.create('f1', { name: 'Sita', pin: '1234', permissions: ['harvests:read', 'sales:write'] });
+    expect(made.permissions).toEqual(['field:read']);
+    expect(repo.create.mock.calls[0][3]).toEqual(['field:read']); // saved clean: Field only
     repo.findInFarm.mockResolvedValueOnce({ id: WORKER_ID });
     await svc.update('f1', WORKER_ID, { permissions: ['plantings'] }); // old name from an older app
-    expect(repo.update).toHaveBeenCalledWith(WORKER_ID, expect.objectContaining({ permissions: ['plantings:write', 'trees:write'], bumpTokenVersion: false }));
+    expect(repo.update).toHaveBeenCalledWith(WORKER_ID, expect.objectContaining({ permissions: ['field:write'], bumpTokenVersion: false }));
     repo.list.mockResolvedValueOnce([
       { id: 'a', name: 'A', active: true, lastLoginAt: null, lockedUntil: null, permissions: ['harvests:read', 'sales:write'] },
     ]);
-    expect((await svc.list('f1'))[0].permissions).toEqual(['harvests:read']); // never more than field features
+    expect((await svc.list('f1'))[0].permissions).toEqual(['field:read']); // never more than Field
   });
 
   it('reports duplicate names, and passes other errors on', async () => {
@@ -183,7 +183,7 @@ describe('WorkersService — PIN login', () => {
   it('the right PIN logs in and resets failures', async () => {
     expect(await login()).toEqual({
       token: 'jwt', expiresAt: new Date(0), worker: { id: WORKER_ID, name: 'Ramesh' }, farm,
-      permissions: ['work:write', 'harvests:write'],
+      permissions: ['field:write'],
     });
     expect(repo.recordLogin).toHaveBeenCalledWith(WORKER_ID);
   });
@@ -337,18 +337,18 @@ describe('worker controllers', () => {
     expect(svc.update).toHaveBeenCalledWith('f1', WORKER_ID, { active: false });
   });
 
-  it('workers:read sees workers and the farm code; workers:write changes them', () => {
+  it('team:read sees workers and the farm code; team:write changes them', () => {
     const reflector = new Reflector();
     const roles = (handler: keyof WorkersController) =>
       reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, [
         WorkersController.prototype[handler],
         WorkersController,
       ]);
-    expect(roles('list')).toEqual(['workers:read']);
-    expect(roles('create')).toEqual(['workers:write']);
-    expect(roles('update')).toEqual(['workers:write']);
-    expect(roles('getJoinCode')).toEqual(['workers:read']);
-    expect(roles('regenerateJoinCode')).toEqual(['workers:write']);
+    expect(roles('list')).toEqual(['team:read']);
+    expect(roles('create')).toEqual(['team:write']);
+    expect(roles('update')).toEqual(['team:write']);
+    expect(roles('getJoinCode')).toEqual(['team:read']);
+    expect(roles('regenerateJoinCode')).toEqual(['team:write']);
   });
 
   it('worker-auth endpoints', async () => {
@@ -363,7 +363,7 @@ describe('worker DTOs', () => {
   it('PINs are 4–6 digits', async () => {
     expect((await check(CreateWorkerDto, { name: 'R', pin: '1234' })).errors).toHaveLength(0);
     expect((await check(CreateWorkerDto, { name: 'R', pin: '1234', permissions: ['harvests:write', 'trees:read'] })).errors).toHaveLength(0);
-    expect((await check(CreateWorkerDto, { name: 'R', pin: '1234', permissions: ['reports:write'] })).properties).toEqual(['permissions']);
+    expect((await check(CreateWorkerDto, { name: 'R', pin: '1234', permissions: ['fly:write'] })).properties).toEqual(['permissions']);
     expect((await check(UpdateWorkerDto, { permissions: ['work:read', 'work:read'] })).properties).toEqual(['permissions']);
     expect((await check(CreateWorkerDto, { name: 'R', pin: '123456' })).errors).toHaveLength(0);
     expect((await check(CreateWorkerDto, { name: '', pin: '12a4' })).properties.sort()).toEqual(['name', 'pin']);

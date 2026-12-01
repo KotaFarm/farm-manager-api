@@ -89,7 +89,7 @@ export class CustomersController {
 @ApiBearerAuth()
 @ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
-@Can('reports:read')
+@Can('sales:read')
 @Controller('reports')
 export class SalesReportsController {
   constructor(private readonly sales: SalesService) {}

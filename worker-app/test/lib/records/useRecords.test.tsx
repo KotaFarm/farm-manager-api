@@ -66,10 +66,10 @@ test('shows the copy, fetches, and hands out actions; managers can edit', async 
 
 test('edit rights follow the ticked permissions', async () => {
   // Saved by an older app with the old names: still understood.
-  ownerState.farm = { ...ownerFarm, role: 'admin', permissions: ['reports', 'setup.manage'] as never };
+  ownerState.farm = { ...ownerFarm, role: 'admin', permissions: ['reports', 'work'] as never };
   const { result } = await renderHook(() => useRecords());
   await waitFor(() => expect(result.current.ready).toBe(true));
-  expect(result.current.can).toEqual({ sales: false, plantings: false, fixEntries: false, trees: true });
+  expect(result.current.can).toEqual({ sales: false, plantings: true, fixEntries: true, trees: true });
 });
 
 test('no signal: keeps trying with growing waits; a refused change can be thrown away', async () => {

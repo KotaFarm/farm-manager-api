@@ -145,7 +145,7 @@ export default function SalesScreen() {
                 </RecordCard>
               ) : null
             ) : (
-              <Muted>You can look, not change. Adding sales needs the Sales permission (ask an Admin).</Muted>
+              <Muted>You can look, not change. Adding sales needs Write on Sales (ask the Owner).</Muted>
             )}
 
             {r.ready && inPeriod.length === 0 ? <Muted>No sales in this period.</Muted> : null}

@@ -25,7 +25,7 @@ import { check } from '../../helpers/validate';
 const workerCtx: FarmContext = {
   farmId: 'f1',
   role: 'worker',
-  permissions: ['work:write', 'work:read'],
+  permissions: ['field:write', 'field:read'],
   principal: { kind: 'worker', workerId: 'w1', name: 'Ramesh' },
 };
 const memberCtx: FarmContext = {

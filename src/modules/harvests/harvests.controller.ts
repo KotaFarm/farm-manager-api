@@ -29,13 +29,13 @@ const FARM_HEADER = {
 export class HarvestsController {
   constructor(private readonly harvests: HarvestsService) {}
 
-  @Can('harvests:write')
+  @Can('field:write')
   @Post()
   create(@CurrentFarm() farm: FarmContext, @Body() dto: CreateHarvestDto) {
     return this.harvests.create(farm, dto);
   }
 
-  @Can('harvests:read')
+  @Can('field:read')
   @Get()
   list(@CurrentFarm() farm: FarmContext, @Query() q: HarvestQueryDto) {
     return this.harvests.list(farm, q);
@@ -43,7 +43,7 @@ export class HarvestsController {
 
   /** Spreadsheet download: one row per harvest. */
   @Get('export.csv')
-  @Can('reports:read')
+  @Can('field:read')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="harvests.csv"')
   export(@CurrentFarm() farm: FarmContext, @Query() q: HarvestExportQueryDto) {
@@ -51,7 +51,7 @@ export class HarvestsController {
   }
 
   @Patch(':id')
-  @Can('harvests:write')
+  @Can('field:write')
   @MembersOnly()
   update(
     @CurrentFarm() farm: FarmContext,
@@ -62,7 +62,7 @@ export class HarvestsController {
   }
 
   @Delete(':id')
-  @Can('harvests:write')
+  @Can('field:write')
   @MembersOnly()
   remove(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string) {
     return this.harvests.remove(farm, id);
@@ -74,7 +74,7 @@ export class HarvestsController {
 @ApiBearerAuth()
 @ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
-@Can('reports:read')
+@Can('field:read')
 @Controller('reports')
 export class HarvestReportsController {
   constructor(private readonly harvests: HarvestsService) {}

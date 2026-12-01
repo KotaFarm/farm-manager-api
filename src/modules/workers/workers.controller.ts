@@ -9,18 +9,18 @@ import { CreateWorkerDto, UpdateWorkerDto } from './dto/worker.dto';
 
 /**
  * Owner screens: manage the farm's workers and the phone join code.
- * People with staff.manage (Admin by default) manage workers and see the farm code;
- * replacing the code needs farmCode.reset, because the old one stops working.
+ * People with team:write (Owner by default) manage workers; team:read sees them and the farm code;
+ * replacing the code (the old one stops working) is a team:write change too.
  */
 @ApiTags('workers')
 @ApiBearerAuth()
 @UseGuards(FarmAccessGuard)
-@Can('workers:write')
+@Can('team:write')
 @Controller('workers')
 export class WorkersController {
   constructor(private readonly workers: WorkersService) {}
 
-  @Can('workers:read')
+  @Can('team:read')
   @Get()
   list(@CurrentFarm() farm: FarmContext) {
     return this.workers.list(farm.farmId);
@@ -41,7 +41,7 @@ export class WorkersController {
   }
 
   /** The code workers type once to connect a new phone to this farm. */
-  @Can('workers:read')
+  @Can('team:read')
   @Get('join-code')
   getJoinCode(@CurrentFarm() farm: FarmContext) {
     return this.workers.getJoinCode(farm.farmId);

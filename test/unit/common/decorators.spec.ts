@@ -10,10 +10,10 @@ import { httpContext } from '../../helpers/mocks';
 describe('decorators', () => {
   it('@Can stores the permissions as metadata', () => {
     class Ctl {
-      @Can('sales:write', 'reports:read')
+      @Can('sales:write', 'field:read')
       handler() {}
     }
-    expect(new Reflector().get(PERMISSIONS_KEY, Ctl.prototype.handler)).toEqual(['sales:write', 'reports:read']);
+    expect(new Reflector().get(PERMISSIONS_KEY, Ctl.prototype.handler)).toEqual(['sales:write', 'field:read']);
   });
 
   it('@CurrentUser / @CurrentFarm read what the guards put on the request', () => {

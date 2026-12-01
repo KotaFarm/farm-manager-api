@@ -40,8 +40,8 @@ test('loads the totals, recent harvests and crops for the owner farm', async () 
   expect(mockApi.recentHarvests).toHaveBeenCalledWith('gtok', 30, 'f1');
 });
 
-test('skips the totals for people who may not see reports', async () => {
-  ownerState.farm = { ...ownerFarm, permissions: ['work:write'] };
+test('skips the totals for people who may not see the Field', async () => {
+  ownerState.farm = { ...ownerFarm, permissions: ['sales:write'] };
   const { result } = await renderHook(() => useHarvests());
   await waitFor(() => expect(result.current.crops).toEqual(crops));
   expect(result.current.report).toBeNull();

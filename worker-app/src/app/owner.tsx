@@ -47,7 +47,7 @@ export default function OwnerHomeScreen() {
       path: '/sales',
     });
   }
-  if (farmCan(farm, 'reports:read')) {
+  if (farmCan(farm, 'field:read')) {
     stats.push({ key: 'harvest', label: 'Harvest this month', value: today ? formatKg(today.harvestKg) : '—', icon: 'basket', path: '/harvests' });
     stats.push({
       key: 'hours',

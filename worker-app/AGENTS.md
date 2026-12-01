@@ -71,7 +71,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   use `useRecords()`; what a person may change comes from `access.ts`
   (`recordsAccess`, `canSee*`), which reads farm permissions via `farmCan`.
 - **Owners sign in with Google** (Supabase, `src/lib/supabase.ts`,
-  `src/lib/owner.tsx`); every Admin/Manager gets the owner home, and each
+  `src/lib/owner.tsx`); every Owner, Manager and Viewer gets the owner home (areas `field`, `sales`, `team`), and each
   tile shows only if `farmCan(owner.farm, '<area>:read')` and each button
   only with `'<area>:write'` (Write includes Read; list from
   `GET /v1/farms`); worker screens use `workerCan(session, ...)` (list from

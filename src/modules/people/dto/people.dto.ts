@@ -1,17 +1,17 @@
 import { ArrayUnique, IsArray, IsEmail, IsIn, IsOptional, MaxLength } from 'class-validator';
-import { ACCEPTED_NAMES, MEMBER_ROLES, type MemberRole } from '../../../common/auth/permissions';
+import { ACCEPTED_NAMES, ACCEPTED_ROLES } from '../../../common/auth/permissions';
 
-/** Role and tick boxes for an Admin or Manager. */
+/** Role, and optionally Custom access, for someone who signs in with Google. */
 export class SetAccessDto {
-  /** Starting role: 'admin' or 'manager'. */
-  @IsIn(MEMBER_ROLES)
-  role!: MemberRole;
+  /** 'owner', 'manager' or 'viewer' (old 'admin' is read as 'owner'). */
+  @IsIn(ACCEPTED_ROLES)
+  role!: string;
 
   /**
-   * What this person gets, one entry per area: "harvests:read" or
-   * "harvests:write" (Write includes Read; leave an area out for None).
+   * Custom access, one entry per area: "field", "sales" or "team" with
+   * ":read" or ":write" (Write includes Read; leave an area out for None).
    * Leave the list out to use the role's preset (and follow it if the
-   * preset changes later). Old names such as "harvests" are accepted.
+   * preset changes later). Old names such as "harvests:write" are accepted.
    */
   @IsOptional()
   @IsArray()

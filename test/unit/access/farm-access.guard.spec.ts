@@ -42,14 +42,14 @@ const req = (authorization?: string, farmId?: string) =>
 
 describe('FarmAccessGuard — workers', () => {
   it('accepts a valid worker token and fixes the farm', async () => {
-    const { guard } = setup(['work:read']);
+    const { guard } = setup(['field:read']);
     const r = req('Bearer worker-token');
     expect(await guard.canActivate(httpContext(r))).toBe(true);
     expect(r.farmContext).toEqual({
       farmId: 'f1',
       role: 'worker',
-      // The Employee preset (work and harvests Write), with the Read each Write includes.
-      permissions: ['work:read', 'work:write', 'harvests:read', 'harvests:write'],
+      // The worker preset (Field Write), with the Read it includes.
+      permissions: ['field:read', 'field:write'],
       principal: { kind: 'worker', workerId: 'w1', name: 'Ramesh' },
     });
   });
@@ -95,39 +95,39 @@ describe('FarmAccessGuard — members', () => {
     expect(farms.resolveFarmForUser).toHaveBeenCalledWith('u1', 'f1');
     expect(r.farmContext).toEqual({
       farmId: 'f1',
-      role: 'admin',
-      permissions: [
-        'work:read', 'harvests:read', 'plantings:read', 'trees:read', 'sales:read', 'reports:read',
-        'workers:read', 'workers:write', 'people:read', 'people:write', 'setup:read', 'setup:write',
-      ],
+      role: 'owner', // saved as 'admin': Owner's old name
+      permissions: ['field:read', 'field:write', 'sales:read', 'sales:write', 'team:read', 'team:write'],
       principal: { kind: 'member', userId: 'u1', email: 'o@x.y' },
     });
   });
 
   it('checks a member against their own tick boxes, or their role preset', async () => {
-    const { guard, farms } = setup(['work:write']);
-    // Admin preset: no work entries.
+    const { guard, farms } = setup(['field:write']);
+    // Viewer preset: looks, adds nothing.
+    farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'viewer' } as never);
     await expect(guard.canActivate(httpContext(req('Bearer g')))).rejects.toBeInstanceOf(ForbiddenException);
     // Manager (old name "supervisor") preset: may record work.
     farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'supervisor' } as never);
     const r = req('Bearer g');
     expect(await guard.canActivate(httpContext(r))).toBe(true);
     expect((r.farmContext as { role: string }).role).toBe('manager');
-    // An Admin the owner ticked "record work" for.
-    farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'admin', permissions: ['work:write'] } as never);
+    // A Viewer given Custom Field Write.
+    farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'viewer', permissions: ['field:write'] } as never);
     expect(await guard.canActivate(httpContext(req('Bearer g')))).toBe(true);
-    // Saved before Read/Write: the old name still works.
+    // Saved by older versions: old names still work.
     farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'admin', permissions: ['work'] } as never);
     expect(await guard.canActivate(httpContext(req('Bearer g')))).toBe(true);
-    // Read-only everything: may look, not add.
-    farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'manager', permissions: ['work:read'] } as never);
-    await expect(guard.canActivate(httpContext(req('Bearer g')))).rejects.toThrow('needs work:write');
+    farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'manager', permissions: ['harvests:write'] } as never);
+    expect(await guard.canActivate(httpContext(req('Bearer g')))).toBe(true);
+    // Custom Field Read: may look, not add.
+    farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'manager', permissions: ['field:read'] } as never);
+    await expect(guard.canActivate(httpContext(req('Bearer g')))).rejects.toThrow('needs field:write');
   });
 
-  it('keeps Employees out of members-only endpoints (fixing or deleting entries), even with Write', async () => {
-    const { guard } = setup(['harvests:write'], true);
-    await expect(guard.canActivate(httpContext(req('Bearer worker-t')))).rejects.toThrow('Only an Admin or Manager');
-    const { guard: forMembers, farms } = setup(['harvests:write'], true);
+  it('keeps workers out of members-only endpoints (fixing or deleting entries), even with Write', async () => {
+    const { guard } = setup(['field:write'], true);
+    await expect(guard.canActivate(httpContext(req('Bearer worker-t')))).rejects.toThrow('Only someone who signs in with Google');
+    const { guard: forMembers, farms } = setup(['field:write'], true);
     farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'manager' } as never);
     expect(await forMembers.canActivate(httpContext(req('Bearer g')))).toBe(true);
   });

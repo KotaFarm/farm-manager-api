@@ -166,19 +166,19 @@ async function main() {
     if (ownerId) {
       await prisma.farmMembership.upsert({
         where: { userId_farmId: { userId: ownerId, farmId: farm.id } },
-        update: { role: 'admin' },
-        create: { userId: ownerId, farmId: farm.id, role: 'admin', permissions: [...PERMISSIONS] },
+        update: { role: 'owner' },
+        create: { userId: ownerId, farmId: farm.id, role: 'owner', permissions: [...PERMISSIONS] },
       });
-      console.log(`  ✓ Linked owner ${ownerId} as admin`);
+      console.log(`  ✓ Linked owner ${ownerId} as Owner`);
     }
   }
 
   if (!ownerId) console.log('… OWNER_USER_ID not set — skipped owner link.');
 
   // Email allowlist — membership is created automatically on first login.
-  // The owner is Admin with every permission (Admin + Manager in one).
+  // The farm owner is an Owner (changes everything).
   const INVITES = [
-    { email: 'gaganmani90@gmail.com', role: 'admin', permissions: [...PERMISSIONS] },
+    { email: 'gaganmani90@gmail.com', role: 'owner', permissions: [...PERMISSIONS] },
     { email: 'ajaykumardostiya@gmail.com', role: 'manager' },
   ];
   for (const inv of INVITES) {

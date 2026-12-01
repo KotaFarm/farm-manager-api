@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACCEPTED_NAMES,
+  ACCEPTED_ROLES,
   AREAS,
   PERMISSIONS,
   PRESETS,
-  READ_ONLY_EVERYTHING,
   expandPermissions,
   memberPermissions,
   memberRole,
@@ -13,33 +13,30 @@ import {
 } from '../../../src/common/auth/permissions';
 
 describe('permission list', () => {
-  it('has Read and Write for every area, but only Read for reports', () => {
-    expect(PERMISSIONS).toContain('harvests:read');
-    expect(PERMISSIONS).toContain('harvests:write');
-    expect(PERMISSIONS).toContain('reports:read');
-    expect(PERMISSIONS).not.toContain('reports:write');
-    expect(PERMISSIONS).toHaveLength(AREAS.length * 2 - 1);
-    expect(ACCEPTED_NAMES).toContain('staff.manage');
-  });
-
-  it('read-only everything is Read on every area', () => {
-    expect(READ_ONLY_EVERYTHING).toHaveLength(AREAS.length);
-    expect(READ_ONLY_EVERYTHING.every((p) => p.endsWith(':read'))).toBe(true);
+  it('has Read and Write for each of the three areas', () => {
+    expect(AREAS).toEqual(['field', 'sales', 'team']);
+    expect(PERMISSIONS).toHaveLength(6);
+    expect(ACCEPTED_NAMES).toEqual(expect.arrayContaining(['field:write', 'harvests:read', 'staff.manage']));
+    expect(ACCEPTED_ROLES).toEqual(expect.arrayContaining(['owner', 'manager', 'viewer', 'admin']));
   });
 });
 
 describe('role presets', () => {
-  it('Admin reads everything and manages people, workers and setup, but writes no field entries', () => {
-    const admin = expandPermissions(PRESETS.admin);
-    expect(admin).toEqual(expect.arrayContaining(['work:read', 'sales:read', 'reports:read', 'people:write']));
-    expect(admin).not.toContain('work:write');
-    expect(admin).not.toContain('harvests:write');
+  it('Owner changes everything', () => {
+    expect(PRESETS.owner).toEqual(['field:write', 'sales:write', 'team:write']);
   });
 
-  it('Manager writes everything in the field; Employees record work and harvests', () => {
-    expect(PRESETS.manager).toEqual(expect.arrayContaining(['work:write', 'sales:write', 'trees:write']));
-    expect(PRESETS.manager).toContain('people:read');
-    expect(PRESETS.worker).toEqual(['work:write', 'harvests:write']);
+  it('Manager changes Field and Sales, and only views Team', () => {
+    expect(PRESETS.manager).toEqual(['field:write', 'sales:write', 'team:read']);
+  });
+
+  it('Viewer views everything and changes nothing', () => {
+    expect(PRESETS.viewer.every((p) => p.endsWith(':read'))).toBe(true);
+    expect(PRESETS.viewer).toHaveLength(AREAS.length);
+  });
+
+  it('Worker adds field entries', () => {
+    expect(PRESETS.worker).toEqual(['field:write']);
   });
 
   it('presets are already clean', () => {
@@ -49,45 +46,45 @@ describe('role presets', () => {
 
 describe('normalizePermissions', () => {
   it('keeps one grant per area, the highest, in a fixed order', () => {
-    expect(normalizePermissions(['sales:write', 'work:read', 'sales:read', 'work:read'])).toEqual([
-      'work:read',
-      'sales:write',
+    expect(normalizePermissions(['team:read', 'field:read', 'team:write', 'field:read'])).toEqual([
+      'field:read',
+      'team:write',
     ]);
   });
 
-  it('drops unknown entries and Write on read-only areas', () => {
-    expect(normalizePermissions(['reports:write', 'fly:read', 'work:delete', 3, null, 'toString'])).toEqual([]);
+  it('drops unknown entries', () => {
+    expect(normalizePermissions(['fly:read', 'field:delete', 'field', 3, null, 'toString', 'toString:read'])).toEqual([]);
   });
 
-  it('translates names saved before Read/Write, so nobody loses access', () => {
-    expect(normalizePermissions(['reports'])).toEqual([
-      'work:read', 'harvests:read', 'plantings:read', 'trees:read', 'sales:read', 'reports:read',
+  it('merges the nine older areas into the three, at the highest level', () => {
+    expect(normalizePermissions(['work:read', 'harvests:write', 'reports:read', 'people:read', 'workers:write'])).toEqual([
+      'field:write',
+      'sales:read',
+      'team:write',
     ]);
-    expect(normalizePermissions(['work', 'staff.manage', 'farmCode.reset', 'entries.edit'])).toEqual([
-      'work:write',
-      'workers:write',
-    ]);
-    expect(normalizePermissions(['setup.manage', 'people.manage', 'plantings', 'sales', 'harvests'])).toEqual([
-      'harvests:write', 'plantings:write', 'trees:write', 'sales:write', 'people:write', 'setup:write',
-    ]);
-    // An old broad grant never lowers a newer Write.
-    expect(normalizePermissions(['work:write', 'reports'])).toContain('work:write');
+    expect(normalizePermissions(['trees:read', 'setup:read'])).toEqual(['field:read', 'team:read']);
+  });
+
+  it('translates the one-word names saved before Read/Write', () => {
+    expect(normalizePermissions(['work'])).toEqual(['field:write']);
+    expect(normalizePermissions(['reports'])).toEqual(['field:read', 'sales:read']);
+    expect(normalizePermissions(['reports', 'sales'])).toEqual(['field:read', 'sales:write']);
+    expect(normalizePermissions(['staff.manage'])).toEqual(['team:write']);
+    expect(normalizePermissions(['entries.edit'])).toEqual([]);
   });
 });
 
 describe('expandPermissions', () => {
   it('adds the Read that each Write includes', () => {
-    expect(expandPermissions(['harvests:write', 'reports:read'])).toEqual([
-      'harvests:read',
-      'harvests:write',
-      'reports:read',
-    ]);
+    expect(expandPermissions(['field:write', 'team:read'])).toEqual(['field:read', 'field:write', 'team:read']);
   });
 });
 
 describe('memberRole', () => {
-  it('reads admin, and treats manager, the old supervisor and anything else as manager', () => {
-    expect(memberRole('admin')).toBe('admin');
+  it('reads old names: admin is Owner, supervisor and unknown are Manager', () => {
+    expect(memberRole('owner')).toBe('owner');
+    expect(memberRole('admin')).toBe('owner');
+    expect(memberRole('viewer')).toBe('viewer');
     expect(memberRole('manager')).toBe('manager');
     expect(memberRole('supervisor')).toBe('manager');
     expect(memberRole(null)).toBe('manager');
@@ -95,23 +92,25 @@ describe('memberRole', () => {
 });
 
 describe('memberPermissions', () => {
-  it("uses the person's own saved list, cleaned", () => {
-    expect(memberPermissions('admin', ['work:write', 'work:write', 'fly', 3])).toEqual(['work:write']);
-    expect(memberPermissions('manager', [])).toEqual([]);
+  it('uses the role preset when nothing is saved', () => {
+    expect(memberPermissions('admin', null)).toEqual(PRESETS.owner);
+    expect(memberPermissions('viewer', undefined)).toEqual(PRESETS.viewer);
   });
 
-  it("falls back to the role's preset when nothing is saved", () => {
-    expect(memberPermissions('admin', null)).toEqual([...PRESETS.admin]);
-    expect(memberPermissions('supervisor', undefined)).toEqual([...PRESETS.manager]);
+  it('uses the saved Custom list, translated', () => {
+    expect(memberPermissions('manager', ['sales'])).toEqual(['sales:write']);
+    expect(memberPermissions('owner', [])).toEqual([]);
   });
 });
 
 describe('workerPermissions', () => {
-  it('gives Employees their saved field areas only, or the Employee preset', () => {
-    expect(workerPermissions(null)).toEqual(['work:write', 'harvests:write']);
-    expect(workerPermissions(['trees:read', 'plantings:write'])).toEqual(['plantings:write', 'trees:read']);
-    expect(workerPermissions(['reports:read', 'sales:write', 'people:write', 'work:read'])).toEqual(['work:read']);
-    expect(workerPermissions(['harvests'])).toEqual(['harvests:write']); // old name
+  it('is the worker preset unless a list is saved', () => {
+    expect(workerPermissions(null)).toEqual(['field:write']);
+  });
+
+  it('keeps only Field from a saved list', () => {
+    expect(workerPermissions(['harvests', 'sales:write', 'staff.manage'])).toEqual(['field:write']);
+    expect(workerPermissions(['trees:read'])).toEqual(['field:read']);
     expect(workerPermissions([])).toEqual([]);
   });
 });

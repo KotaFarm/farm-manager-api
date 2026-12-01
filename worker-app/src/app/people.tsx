@@ -7,17 +7,16 @@ import { AccessGrid } from '../components/AccessGrid';
 import { TOUCH, ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
-import { AREAS, PRESETS, READ_ONLY_EVERYTHING, ROLE_LABELS, describeAccess, farmCan, normalize } from '../lib/permissions';
+import { AREAS, MEMBER_ROLES, PRESETS, ROLE_LABELS, describeAccess, farmCan, normalize, presetOf } from '../lib/permissions';
 import { accessFor, looksLikeEmail, usePeople } from '../lib/usePeople';
 import type { AccessInput, FarmInvite, FarmPerson, MemberRole, Permission } from '../lib/types';
 
 type Save = (access: AccessInput) => Promise<string | null>;
 
 /**
- * Admin screen: who can sign in with Google, as Admin or Manager, and
- * what each person may do: None / Read / Write per area, like AWS.
- * Picking a role sets its usual levels; "Read-only everything" lets a
- * person look at every area without changing anything.
+ * Team screen: who can sign in with Google, and their role: Owner (changes
+ * everything), Manager (changes Field and Sales, views Team) or Viewer
+ * (views everything). "Custom" sets None / Read / Write for each area.
  */
 export default function PeopleScreen() {
   const router = useRouter();
@@ -25,8 +24,8 @@ export default function PeopleScreen() {
   const data = usePeople();
 
   if (!owner.farm) return <Redirect href="/" />;
-  if (!farmCan(owner.farm, 'people:read')) return <Redirect href="/owner" />;
-  const canChange = farmCan(owner.farm, 'people:write');
+  if (!farmCan(owner.farm, 'team:read')) return <Redirect href="/owner" />;
+  const canChange = farmCan(owner.farm, 'team:write');
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
 
   return (
@@ -92,7 +91,7 @@ function Invite({ onInvite }: { onInvite: (email: string, access: AccessInput) =
     if (!message) {
       setSent(email.trim());
       setEmail('');
-      setKey((k) => k + 1); // fresh tick boxes for the next person
+      setKey((k) => k + 1); // fresh choices for the next person
     }
     setBusy(false);
     return message;
@@ -127,7 +126,13 @@ function Invite({ onInvite }: { onInvite: (email: string, access: AccessInput) =
   );
 }
 
-/** Role chips, "Read-only everything", then None / Read / Write per area. */
+type Choice = MemberRole | 'custom';
+const CHOICES: { key: Choice; en: string; hi: string; note: string }[] = [
+  ...MEMBER_ROLES.map((r) => ({ key: r, ...ROLE_LABELS[r] })),
+  { key: 'custom', en: 'Custom', hi: 'अपनी पसंद', note: 'Pick None, Read or Write for each area' },
+];
+
+/** Owner / Manager / Viewer / Custom; Custom opens None / Read / Write per area. */
 function AccessEditor(props: {
   role: MemberRole;
   permissions: Permission[];
@@ -137,68 +142,56 @@ function AccessEditor(props: {
   busy?: boolean;
   disabled?: boolean;
 }) {
-  const [role, setRole] = useState<MemberRole>(props.role);
+  const [choice, setChoice] = useState<Choice>(presetOf(props.permissions) ?? 'custom');
   const [granted, setGranted] = useState<Permission[]>(normalize(props.permissions));
+  const picked = CHOICES.find((c) => c.key === choice) as (typeof CHOICES)[number];
 
-  function pickRole(r: MemberRole) {
-    setRole(r);
-    setGranted(PRESETS[r]);
+  function save() {
+    const access = choice === 'custom' ? accessFor(props.role, granted) : { role: choice };
+    void props.onSave(access);
   }
 
   return (
     <View style={styles.gap}>
       <View style={styles.row}>
-        {(['admin', 'manager'] as MemberRole[]).map((r) => {
-          const on = r === role;
+        {CHOICES.map((c) => {
+          const on = c.key === choice;
           return (
             <Tap
-              key={r}
+              key={c.key}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={`Role ${ROLE_LABELS[r].en}`}
-              onPress={() => pickRole(r)}
+              accessibilityLabel={`Role ${c.en}`}
+              onPress={() => {
+                setChoice(c.key);
+                if (c.key !== 'custom') setGranted(PRESETS[c.key]);
+              }}
               style={[styles.chip, on && styles.chipOn]}
             >
               <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                {ROLE_LABELS[r].en} · {ROLE_LABELS[r].hi}
+                {c.en} · {c.hi}
               </Text>
             </Tap>
           );
         })}
       </View>
-      <Button
-        label="Read-only everything"
-        accessibilityLabel="Read-only everything"
-        icon="eye"
-        variant="secondary"
-        onPress={() => setGranted(READ_ONLY_EVERYTHING)}
-      />
-      <AccessGrid areas={AREAS} value={granted} onChange={setGranted} />
-      <Button
-        label={props.saveLabel}
-        icon="check"
-        busy={props.busy}
-        disabled={props.disabled}
-        onPress={() => void props.onSave(accessFor(role, granted))}
-      />
+      <Text style={styles.muted}>{picked.note}</Text>
+      {choice === 'custom' ? <AccessGrid areas={AREAS} value={granted} onChange={setGranted} /> : null}
+      <Button label={props.saveLabel} icon="check" busy={props.busy} disabled={props.disabled} onPress={save} />
       {props.onCancel ? <Button label="Cancel" variant="secondary" onPress={props.onCancel} /> : null}
     </View>
   );
 }
 
-function summary(a: { role: MemberRole; permissions: Permission[]; usesPreset: boolean }): string {
-  const role = ROLE_LABELS[a.role].en;
-  return a.usesPreset ? `${role} · usual access` : `${role} · ${describeAccess(a.permissions)}`;
-}
 
 /** A person or an invite: summary, then Change / Remove. */
 function AccessCard(props: {
   title: string;
   subtitle: string;
   testID: string;
-  access: { role: MemberRole; permissions: Permission[]; usesPreset: boolean };
+  access: { role: MemberRole; permissions: Permission[] };
   removeLabel?: string;
-  /** False for people with Read only on People: they see the list, no buttons. */
+  /** False for people with Read only on Team: they see the list, no buttons. */
   canChange: boolean;
   onSave: Save;
   onRemove: () => Promise<string | null>;
@@ -224,7 +217,7 @@ function AccessCard(props: {
     <View style={styles.card} testID={props.testID}>
       <Text style={styles.name}>{props.title}</Text>
       <Text style={styles.muted}>{props.subtitle}</Text>
-      <Text style={styles.muted}>{summary(props.access)}</Text>
+      <Text style={styles.muted}>{describeAccess(props.access.permissions)}</Text>
       {error ? <Banner tone="error">{error}</Banner> : null}
       {editing ? (
         <AccessEditor

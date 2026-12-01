@@ -8,24 +8,24 @@ import { FarmAccessGuard } from '../access/farm-access.guard';
 import { PeopleService } from './people.service';
 import { InviteDto, SetAccessDto } from './dto/people.dto';
 
-/** Admins and Managers who sign in with Google: invites, roles and tick boxes. Needs people.manage. */
+/** People who sign in with Google: invites, roles and Custom access. Needs team:read to see, team:write to change. */
 @ApiTags('people')
 @ApiBearerAuth()
 @ApiHeader({ name: 'X-Farm-Id', required: false, description: 'Farm this request is for (defaults to your primary farm).' })
 @UseGuards(FarmAccessGuard)
-@Can('people:write')
+@Can('team:write')
 @Controller('people')
 export class PeopleController {
   constructor(private readonly people: PeopleService) {}
 
   /** Everyone with Google access, pending invites, and the permission list with role presets. */
-  @Can('people:read')
+  @Can('team:read')
   @Get()
   list(@CurrentFarm() farm: FarmContext) {
     return this.people.list(farm);
   }
 
-  /** Invite a Google email with a role and (optionally) their own tick boxes. */
+  /** Invite a Google email with a role (or Custom access). */
   @Post('invites')
   invite(@CurrentFarm() farm: FarmContext, @Body() dto: InviteDto) {
     return this.people.invite(farm, dto);
@@ -42,7 +42,7 @@ export class PeopleController {
     return this.people.removeInvite(farm, id);
   }
 
-  /** Change a person's role or tick boxes (not your own). */
+  /** Change a person's role or Custom access (you can't drop your own team:write). */
   @Patch(':id')
   updateMember(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: SetAccessDto) {
     return this.people.updateMember(farm, id, dto);

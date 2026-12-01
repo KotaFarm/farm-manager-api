@@ -11,8 +11,8 @@ import {
 } from './supabase';
 import type { MemberFarm } from './types';
 
-/** Roles that may use the owner screens (Admin and Manager; 'supervisor' is Manager's old name). */
-export const OWNER_ROLES = ['admin', 'manager', 'supervisor'];
+/** Roles that may use the owner screens (and the old names: 'admin' is Owner, 'supervisor' is Manager). */
+export const OWNER_ROLES = ['owner', 'manager', 'viewer', 'admin', 'supervisor'];
 
 export const NOT_AN_OWNER =
   "This Google account isn't an owner or manager of a farm. Ask the farm owner to invite you.";
@@ -60,7 +60,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
         setName(await ownerName());
       } else if (saved) await remove(KEYS.ownerFarm);
       setReady(true);
-      // The Admin may have changed this person's permissions since: refresh quietly.
+      // An Owner may have changed this person's access since: refresh quietly.
       if (saved && token) {
         const fresh = await api.myFarms(token).then(
           (farms) => farms.find((f) => f.id === saved.id && OWNER_ROLES.includes(f.role)),

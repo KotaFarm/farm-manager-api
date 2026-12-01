@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { api } from '../../src/lib/api';
 import { discard, listPending, syncOutbox } from '../../src/lib/outbox';
 import { router } from '../mocks/expo-router';
@@ -155,19 +155,20 @@ test('Add work, Add harvest and Switch', async () => {
   expect(router.replace).toHaveBeenCalledWith('/login');
 });
 
-test('shows only the features this worker may use', async () => {
-  state.session = { ...session, permissions: ['harvests:write'] };
+test('a worker limited to looking sees their entries but no add buttons; with nothing, nothing is fetched', async () => {
+  state.session = { ...session, permissions: ['field:read'] };
   await render(<HomeScreen />);
-  expect(screen.queryByRole('button', { name: /Add work/ })).not.toBeOnTheScreen();
-  expect(screen.getByRole('button', { name: /Add harvest/ })).toBeOnTheScreen();
   expect(await screen.findByText(/Namaste/)).toBeOnTheScreen();
-  expect(mockApi.recentActivities).not.toHaveBeenCalled();
-  expect(mockApi.recentHarvests).toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: /Add work/ })).not.toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: /Add harvest/ })).not.toBeOnTheScreen();
+  await waitFor(() => expect(mockApi.recentHarvests).toHaveBeenCalled());
+  expect(mockApi.recentActivities).toHaveBeenCalled();
 
   mockApi.recentHarvests.mockClear();
-  state.session = { ...session, permissions: ['work:write'] };
+  mockApi.recentActivities.mockClear();
+  state.session = { ...session, permissions: [] };
   await render(<HomeScreen />);
-  expect(screen.queryByRole('button', { name: /Add harvest/ })).not.toBeOnTheScreen();
-  expect(await screen.findByRole('button', { name: /Add work/ })).toBeOnTheScreen();
+  expect(await screen.findByText(/Namaste/)).toBeOnTheScreen();
   expect(mockApi.recentHarvests).not.toHaveBeenCalled();
+  expect(mockApi.recentActivities).not.toHaveBeenCalled();
 });

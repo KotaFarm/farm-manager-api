@@ -1,79 +1,78 @@
 import type { MemberFarm, MemberRole, Permission, Session } from './types';
 
 /**
- * What a signed-in person may see and change, like AWS: Read or Write per
- * area ("harvests:read", "harvests:write"); Write includes Read; Reports
- * are read only. Mirrors the API's src/common/auth/permissions.ts. The API
- * checks again on every request, so the app only uses this to hide what a
- * person can't use.
+ * What a signed-in person may see and change. Three areas, matching the
+ * owner tabs, each with Read or Write ("field:read", "field:write"); Write
+ * includes Read. People get a role (Owner, Manager, Viewer); "Custom" sets
+ * each area by hand. Mirrors the API's src/common/auth/permissions.ts. The
+ * API checks again on every request, so the app only uses this to hide
+ * what a person can't use.
  */
-export type Area = 'work' | 'harvests' | 'plantings' | 'trees' | 'sales' | 'reports' | 'workers' | 'people' | 'setup';
+export type Area = 'field' | 'sales' | 'team';
 export type Level = 'read' | 'write';
 
 export const AREA_LABELS: Record<Area, { en: string; hi: string; note: string }> = {
-  work: { en: 'Work log', hi: 'काम', note: 'Daily work entries' },
-  harvests: { en: 'Harvests', hi: 'तुड़ाई', note: 'Harvest entries' },
-  plantings: { en: 'Plantings', hi: 'रोपाई', note: 'Sowing and transplanting' },
-  trees: { en: 'Trees', hi: 'पेड़', note: 'Tagged trees and tree checks' },
-  sales: { en: 'Sales', hi: 'बिक्री', note: 'Sales, customers and money' },
-  reports: { en: 'Reports', hi: 'रिपोर्ट', note: 'Hours, totals and CSV' },
-  workers: { en: 'Workers', hi: 'कर्मचारी', note: 'PIN workers and the farm code' },
-  people: { en: 'People', hi: 'लोग', note: 'Admins, Managers and their access' },
-  setup: { en: 'Setup', hi: 'सेटअप', note: 'Fields and work types' },
+  field: { en: 'Field', hi: 'खेत', note: 'Work log, harvests, plantings, trees and their reports' },
+  sales: { en: 'Sales', hi: 'बिक्री', note: 'Sales, customers and sales reports' },
+  team: { en: 'Team', hi: 'टीम', note: 'Workers, farm code, people, fields and work types' },
 };
 
 export const AREAS = Object.keys(AREA_LABELS) as Area[];
 
-/** Areas with Read only. */
-export const READ_ONLY_AREAS: Area[] = ['reports'];
-
-/** The only areas an Employee (PIN login) can be given. */
-export const EMPLOYEE_AREAS: Area[] = ['work', 'harvests', 'plantings', 'trees'];
-
-/** Read on every area: "read-only everything". */
-export const READ_ONLY_EVERYTHING: Permission[] = AREAS.map((a): Permission => `${a}:read`);
+/** The only area a worker (PIN login) can be given. */
+export const EMPLOYEE_AREAS: Area[] = ['field'];
 
 /** What each role starts with (same as the API). */
 export const PRESETS: Record<MemberRole | 'worker', Permission[]> = {
-  admin: [
-    'work:read', 'harvests:read', 'plantings:read', 'trees:read', 'sales:read', 'reports:read',
-    'workers:write', 'people:write', 'setup:write',
-  ],
-  manager: [
-    'work:write', 'harvests:write', 'plantings:write', 'trees:write', 'sales:write', 'reports:read',
-    'workers:write', 'people:read', 'setup:write',
-  ],
-  worker: ['work:write', 'harvests:write'],
+  owner: ['field:write', 'sales:write', 'team:write'],
+  manager: ['field:write', 'sales:write', 'team:read'],
+  viewer: ['field:read', 'sales:read', 'team:read'],
+  worker: ['field:write'],
 };
 
-/** Names saved by older app versions, and what each meant (same as the API). */
-const LEGACY: Record<string, Permission[]> = {
-  work: ['work:write'],
-  harvests: ['harvests:write'],
-  plantings: ['plantings:write', 'trees:write'],
+export const MEMBER_ROLES: MemberRole[] = ['owner', 'manager', 'viewer'];
+
+export const ROLE_LABELS: Record<MemberRole, { en: string; hi: string; note: string }> = {
+  owner: { en: 'Owner', hi: 'मालिक', note: 'Can change everything' },
+  manager: { en: 'Manager', hi: 'मैनेजर', note: 'Changes Field and Sales, views Team' },
+  viewer: { en: 'Viewer', hi: 'दर्शक', note: 'Views everything, changes nothing' },
+};
+
+/** Names saved by older app versions, and the area each is now part of (same as the API). */
+const OLD_AREA: Record<string, Area> = {
+  work: 'field', harvests: 'field', plantings: 'field', trees: 'field',
+  sales: 'sales', reports: 'sales',
+  workers: 'team', people: 'team', setup: 'team',
+};
+const OLD_WORDS: Record<string, Permission[]> = {
+  work: ['field:write'],
+  harvests: ['field:write'],
+  plantings: ['field:write'],
   sales: ['sales:write'],
-  reports: ['reports:read', 'work:read', 'harvests:read', 'plantings:read', 'trees:read', 'sales:read'],
+  reports: ['sales:read', 'field:read'],
   'entries.edit': [],
-  'staff.manage': ['workers:write'],
-  'farmCode.reset': ['workers:write'],
-  'people.manage': ['people:write'],
-  'setup.manage': ['setup:write', 'trees:write'],
+  'staff.manage': ['team:write'],
+  'farmCode.reset': ['team:write'],
+  'people.manage': ['team:write'],
+  'setup.manage': ['team:write'],
 };
 
-export const ROLE_LABELS: Record<MemberRole, { en: string; hi: string }> = {
-  admin: { en: 'Admin', hi: 'एडमिन' },
-  manager: { en: 'Manager', hi: 'मैनेजर' },
-};
-
-/** 'supervisor' is the old name for manager. */
+/** "admin" is Owner's old name; "supervisor" and anything unknown is Manager. */
 export function roleOf(role: string): MemberRole {
-  return role === 'admin' ? 'admin' : 'manager';
+  if (role === 'owner' || role === 'admin') return 'owner';
+  return role === 'viewer' ? 'viewer' : 'manager';
+}
+
+function translate(name: string): string[] {
+  if (Object.prototype.hasOwnProperty.call(OLD_WORDS, name)) return OLD_WORDS[name];
+  const [area, level] = name.split(':');
+  return Object.prototype.hasOwnProperty.call(OLD_AREA, area) ? [`${OLD_AREA[area]}:${level}`] : [name];
 }
 
 /** The level given for an area, or null for None. Old names are understood. */
 export function levelOf(list: readonly string[], area: Area): Level | null {
-  const grants = list.flatMap((p) => LEGACY[p] ?? [p]);
-  if (grants.includes(`${area}:write`)) return READ_ONLY_AREAS.includes(area) ? 'read' : 'write';
+  const grants = list.flatMap(translate);
+  if (grants.includes(`${area}:write`)) return 'write';
   return grants.includes(`${area}:read`) ? 'read' : null;
 }
 
@@ -91,6 +90,12 @@ export function withLevel(list: readonly string[], area: Area, level: Level | nu
   return normalize(level ? [...rest, `${area}:${level}`] : rest);
 }
 
+/** The role whose preset is exactly this list, or null when it is Custom. */
+export function presetOf(list: readonly string[]): MemberRole | null {
+  const clean = normalize(list).join();
+  return MEMBER_ROLES.find((r) => PRESETS[r].join() === clean) ?? null;
+}
+
 /** Does the list allow this? Write includes Read. */
 function allows(list: readonly string[], permission: Permission): boolean {
   const [area, wanted] = permission.split(':') as [Area, Level];
@@ -104,17 +109,19 @@ export function farmCan(farm: MemberFarm | null, permission: Permission): boolea
   return allows(farm.permissions ?? PRESETS[roleOf(farm.role)], permission);
 }
 
-/** May the logged-in Employee do `permission`? Logins saved by older versions have no list: the Employee preset. */
+/** May the logged-in worker do `permission`? Logins saved by older versions have no list: the worker preset. */
 export function workerCan(session: Session | null, permission: Permission): boolean {
   if (!session) return false;
   return allows(session.permissions ?? PRESETS.worker, permission);
 }
 
-/** "Harvests (write), Trees (read)" or "nothing yet", for a summary line. */
+/** "Owner", or "Custom: Field (write), Team (read)", for a summary line. */
 export function describeAccess(list: readonly string[]): string {
+  const role = presetOf(list);
+  if (role) return ROLE_LABELS[role].en;
   const parts = normalize(list).map((p) => {
     const [area, level] = p.split(':') as [Area, Level];
     return `${AREA_LABELS[area].en} (${level})`;
   });
-  return parts.length ? parts.join(', ') : 'nothing yet';
+  return `Custom: ${parts.length ? parts.join(', ') : 'nothing yet'}`;
 }

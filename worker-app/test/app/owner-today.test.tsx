@@ -102,7 +102,7 @@ describe('Today tab', () => {
     expect(screen.queryByText('Latest sales')).toBeNull();
   });
 
-  test('a Manager with no ticked boxes: no numbers, no + button, only Today and Team tabs', async () => {
+  test('a Manager with no access: no numbers, no + button, only Today and Team tabs', async () => {
     ownerState.farm = { ...managerFarm, permissions: [] };
     ownerState.name = null;
     recordsState.data = base({ trees: [tree({ health: 'UNHEALTHY' })] });
@@ -157,7 +157,7 @@ describe('Team tab', () => {
     const user = userEvent.setup();
     await render(<TeamScreen />);
     expect(screen.getByText('Gagan Mani')).toBeOnTheScreen();
-    expect(screen.getByText('Admin · Kovana Natural Farm')).toBeOnTheScreen();
+    expect(screen.getByText('Owner · Kovana Natural Farm')).toBeOnTheScreen();
     await user.press(screen.getByTestId('open-workers'));
     expect(router.push).toHaveBeenLastCalledWith('/workers');
     await user.press(screen.getByTestId('open-reports'));

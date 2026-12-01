@@ -1,4 +1,4 @@
-import { farmCan, roleOf } from '../permissions';
+import { ROLE_LABELS, farmCan, roleOf } from '../permissions';
 import type { MemberFarm } from '../types';
 
 /**
@@ -20,18 +20,18 @@ export type RecordsAccess = {
 export function recordsAccess(farm: MemberFarm | null): RecordsAccess {
   return {
     sales: farmCan(farm, 'sales:write'),
-    plantings: farmCan(farm, 'plantings:write'),
-    fixEntries: farmCan(farm, 'plantings:write'),
-    trees: farmCan(farm, 'trees:write'),
+    plantings: farmCan(farm, 'field:write'),
+    fixEntries: farmCan(farm, 'field:write'),
+    trees: farmCan(farm, 'field:write'),
   };
 }
 
 /** Who sees each screen (and its tile on the owner home): Read is enough to look. */
 export const canSeeSales = (farm: MemberFarm | null) => farmCan(farm, 'sales:read');
-export const canSeePlantings = (farm: MemberFarm | null) => farmCan(farm, 'plantings:read');
-export const canSeeTrees = (farm: MemberFarm | null) => farmCan(farm, 'trees:read');
+export const canSeePlantings = (farm: MemberFarm | null) => farmCan(farm, 'field:read');
+export const canSeeTrees = (farm: MemberFarm | null) => farmCan(farm, 'field:read');
 
 /** The amber label in the header: which mode the signed-in person is in. */
 export function modeBadge(role: string | null | undefined): string {
-  return roleOf(role ?? '') === 'admin' ? 'Owner' : 'Manager';
+  return ROLE_LABELS[roleOf(role ?? '')].en;
 }

@@ -20,7 +20,7 @@ export interface TodayNumbers {
 export function useToday(): TodayNumbers | null {
   const { farm, token } = useOwner();
   const farmId = farm?.id;
-  const allowed = farmCan(farm, 'reports:read');
+  const allowed = farmCan(farm, 'field:read');
   const [numbers, setNumbers] = useState<TodayNumbers | null>(null);
 
   useEffect(() => {

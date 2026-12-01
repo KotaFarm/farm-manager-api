@@ -24,7 +24,7 @@ export interface Session {
   expiresAt: string;
   worker: WorkerSummary;
   farm: Farm;
-  /** Features this Employee may use. Missing on logins saved by older app versions. */
+  /** What this worker may use. Missing on logins saved by older app versions. */
   permissions?: Permission[];
 }
 
@@ -141,10 +141,10 @@ export interface SignedUpload {
 
 // ── Owner screens (Google sign-in) ─────────────────────────
 
-export type MemberRole = 'admin' | 'manager';
+export type MemberRole = 'owner' | 'manager' | 'viewer';
 
-/** One tick box an Admin can give a person (see lib/permissions.ts). */
-export type Permission = `${'work' | 'harvests' | 'plantings' | 'trees' | 'sales' | 'reports' | 'workers' | 'people' | 'setup'}:${'read' | 'write'}`;
+/** Read or Write on one area (see lib/permissions.ts). */
+export type Permission = `${'field' | 'sales' | 'team'}:${'read' | 'write'}`;
 
 /** A farm the signed-in owner belongs to (GET /farms). */
 export interface MemberFarm extends Farm {
@@ -178,7 +178,7 @@ export interface PeopleList {
   invites: FarmInvite[];
 }
 
-/** Role plus tick boxes. Leave permissions out to follow the role's preset. */
+/** A role, plus a Custom list. Leave permissions out to follow the role's preset. */
 export interface AccessInput {
   role: MemberRole;
   permissions?: Permission[];
@@ -191,7 +191,7 @@ export interface ManagedWorker {
   active: boolean;
   lastLoginAt: string | null;
   locked: boolean;
-  /** Features this Employee may use (work, harvests, plantings). */
+  /** Field access for this worker (usually Write). */
   permissions?: Permission[];
 }
 

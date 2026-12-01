@@ -32,9 +32,9 @@ export class RecordsService {
     const [sales, customers, plantings, trees, checks, crops, zones] = await Promise.all([
       has('sales:read') ? this.sales.list(ctx, { limit: SNAPSHOT_LIMIT }) : none,
       has('sales:read') ? this.sales.listCustomers(ctx, true) : none,
-      has('plantings:read') ? this.plantings.listPlantings(ctx, { limit: SNAPSHOT_LIMIT }) : none,
-      has('trees:read') ? this.plantings.listTrees(ctx, {}) : none,
-      has('trees:read') ? this.plantings.listAllChecks(ctx, SNAPSHOT_LIMIT) : none,
+      has('field:read') ? this.plantings.listPlantings(ctx, { limit: SNAPSHOT_LIMIT }) : none,
+      has('field:read') ? this.plantings.listTrees(ctx, {}) : none,
+      has('field:read') ? this.plantings.listAllChecks(ctx, SNAPSHOT_LIMIT) : none,
       this.crops.list(ctx.farmId),
       this.catalog.listZones(ctx.farmId),
     ]);

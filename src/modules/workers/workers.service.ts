@@ -25,7 +25,7 @@ export const LOCK_MINUTES = 15;
 const DUPLICATE_NAME = 'A worker with this name already exists on this farm';
 
 /** All rules for farm workers: managing them, and their PIN login. */
-/** What to save for an Employee: their field areas only (old names translated); undefined = unchanged / preset. */
+/** What to save for a worker: Field access only (old names translated); undefined = unchanged / preset. */
 function employeeList(list: string[] | undefined): string[] | undefined {
   return list ? workerPermissions(list) : undefined;
 }
@@ -154,7 +154,7 @@ export class WorkersService {
       expiresAt,
       worker: { id: worker.id, name: worker.name },
       farm: { id: farm.id, name: farm.name, slug: farm.slug },
-      /** What this Employee may use, so the phone shows only those screens. */
+      /** What this worker may use, so the phone shows only those screens. */
       permissions: workerPermissions(worker.permissions),
     };
   }

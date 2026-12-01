@@ -34,7 +34,7 @@ const mocked = sb as unknown as {
 };
 const myFarms = api.myFarms as jest.Mock;
 const recordLogin = api.recordLogin as jest.Mock;
-const kovana = { id: 'f1', name: 'Kovana Natural Farm', slug: 'kovana', role: 'admin' };
+const kovana = { id: 'f1', name: 'Kovana Natural Farm', slug: 'kovana', role: 'owner' };
 
 const wrapper = ({ children }: { children: ReactNode }) => <OwnerProvider>{children}</OwnerProvider>;
 

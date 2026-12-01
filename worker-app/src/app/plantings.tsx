@@ -81,7 +81,7 @@ export default function PlantingsScreen() {
             </RecordCard>
           ) : null
         ) : (
-          <Muted>You can look, not add. Adding plantings needs the Plantings permission (ask an Admin).</Muted>
+          <Muted>You can look, not add. Adding plantings needs Write on Field (ask the Owner).</Muted>
         )}
         <Chips
           label="Show"

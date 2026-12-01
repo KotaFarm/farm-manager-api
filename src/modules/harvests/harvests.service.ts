@@ -82,7 +82,7 @@ export class HarvestsService {
     return rows.map(toHarvestView);
   }
 
-  /** Admins and Managers fix a wrong entry. */
+  /** Members with Field write fix a wrong entry. */
   async update(ctx: FarmContext, id: string, dto: UpdateHarvestDto) {
     const [harvest, crop] = await Promise.all([
       this.repo.findById(ctx.farmId, BigInt(id)),
@@ -101,7 +101,7 @@ export class HarvestsService {
     return toHarvestView(updated);
   }
 
-  /** Admins and Managers delete a wrong entry. */
+  /** Members with Field write delete a wrong entry. */
   async remove(ctx: FarmContext, id: string) {
     const harvest = await this.repo.findById(ctx.farmId, BigInt(id));
     if (!harvest) throw new NotFoundException('Harvest not found');
