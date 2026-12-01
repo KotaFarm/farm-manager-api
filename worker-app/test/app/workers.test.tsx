@@ -35,7 +35,7 @@ const ramesh: ManagedWorker = {
   active: true,
   lastLoginAt: '2026-11-30T10:00:00Z',
   locked: false,
-  permissions: ['work', 'plantings'],
+  permissions: ['work:write', 'plantings:read'],
 };
 const sita: ManagedWorker = { id: 'w2', name: 'Sita', active: true, lastLoginAt: null, locked: true, permissions: [] };
 const mohan: ManagedWorker = { id: 'w3', name: 'Mohan', active: false, lastLoginAt: null, locked: false };
@@ -123,12 +123,15 @@ test('shows an error when a new code could not be made', async () => {
   expect(await screen.findByText('No internet connection')).toBeOnTheScreen();
 });
 
-test('Managers allowed to manage workers see the code but cannot replace it without farmCode.reset', async () => {
-  ownerState.farm = { ...ownerFarm, role: 'supervisor', permissions: ['staff.manage'] };
+test('Read on Workers: sees the code and the list, but no buttons to change anything', async () => {
+  ownerState.farm = { ...ownerFarm, role: 'supervisor', permissions: ['workers:read'] };
   await render(<WorkersScreen />);
   expect(screen.getByTestId('mode-badge')).toHaveTextContent('Manager');
   expect(screen.getByTestId('farm-code')).toBeOnTheScreen();
+  expect(screen.getByText('Ramesh')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Make a new code' })).not.toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Add worker' })).not.toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Reset PIN for Ramesh' })).not.toBeOnTheScreen();
 });
 
 test('adds a worker with a name and a 4–6 digit PIN', async () => {
@@ -141,7 +144,7 @@ test('adds a worker with a name and a 4–6 digit PIN', async () => {
   expect(add).toBeDisabled(); // only digits kept: "123"
   await user.type(screen.getByLabelText('New worker PIN'), '4');
   await user.press(add);
-  expect(mockData.addWorker).toHaveBeenCalledWith('Geeta', '1234', ['work', 'harvests']);
+  expect(mockData.addWorker).toHaveBeenCalledWith('Geeta', '1234', ['work:write', 'harvests:write']);
   expect(await screen.findByText('Geeta added. Tell them their PIN.')).toBeOnTheScreen();
   expect(screen.getByLabelText('Worker name')).toHaveDisplayValue('');
 });
@@ -204,16 +207,18 @@ test("shows what each worker can use, and the Admin can change it", async () => 
   const user = userEvent.setup();
   await render(<WorkersScreen />);
   const r = within(screen.getByTestId('worker-w1'));
-  expect(r.getByText('Can use: Work log, Plantings and trees')).toBeOnTheScreen();
+  expect(r.getByText('Can use: Work log (write), Plantings (read)')).toBeOnTheScreen();
   expect(within(screen.getByTestId('worker-w2')).getByText('Can use: nothing yet')).toBeOnTheScreen();
-  expect(within(screen.getByTestId('worker-w3')).getByText('Can use: Work log, Harvests')).toBeOnTheScreen();
+  expect(within(screen.getByTestId('worker-w3')).getByText('Can use: Work log (write), Harvests (write)')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Choose what Ramesh sees' }));
   await user.press(r.getByRole('button', { name: 'Cancel' }));
   await user.press(screen.getByRole('button', { name: 'Choose what Ramesh sees' }));
-  await user.press(r.getByRole('checkbox', { name: 'Harvests' }));
-  await user.press(r.getByRole('checkbox', { name: 'Work log' }));
+  expect(r.getByRole('button', { name: 'Work log: Write' })).toBeSelected();
+  expect(r.queryByRole('button', { name: 'Sales: Read' })).not.toBeOnTheScreen(); // field areas only
+  await user.press(r.getByRole('button', { name: 'Harvests: Read' }));
+  await user.press(r.getByRole('button', { name: 'Work log: None' }));
   await user.press(r.getByRole('button', { name: 'Save' }));
-  expect(mockData.updateWorker).toHaveBeenCalledWith('w1', { permissions: ['harvests', 'plantings'] });
+  expect(mockData.updateWorker).toHaveBeenCalledWith('w1', { permissions: ['harvests:read', 'plantings:read'] });
   expect(await r.findByText('No internet connection')).toBeOnTheScreen();
   await user.press(r.getByRole('button', { name: 'Save' }));
   expect(r.queryByRole('button', { name: 'Save' })).not.toBeOnTheScreen();
@@ -225,7 +230,13 @@ test('a new worker can be given more than the usual features', async () => {
   await user.type(screen.getByLabelText('Worker name'), 'Geeta');
   await user.type(screen.getByLabelText('New worker PIN'), '1234');
   const add = within(screen.getByTestId('add-worker-card'));
-  await user.press(add.getByRole('checkbox', { name: 'Plantings and trees' }));
+  await user.press(add.getByRole('button', { name: 'Plantings: Write' }));
+  await user.press(add.getByRole('button', { name: 'Trees: Read' }));
   await user.press(screen.getByRole('button', { name: 'Add worker' }));
-  expect(mockData.addWorker).toHaveBeenCalledWith('Geeta', '1234', ['work', 'harvests', 'plantings']);
+  expect(mockData.addWorker).toHaveBeenCalledWith('Geeta', '1234', [
+    'work:write',
+    'harvests:write',
+    'plantings:write',
+    'trees:read',
+  ]);
 });

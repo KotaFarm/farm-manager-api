@@ -11,8 +11,8 @@ import { httpContext, mockPrisma } from '../../helpers/mocks';
 
 const worker = { id: 'w1', farmId: 'f1', name: 'Ramesh', tokenVersion: 2 };
 
-function setup(required?: string[]) {
-  const reflector = { getAllAndOverride: vi.fn(() => required) };
+function setup(required?: string[], membersOnly = false) {
+  const reflector = { getAllAndOverride: vi.fn((key: string) => (key === 'permissions' ? required : membersOnly)) };
   const farms = { resolveFarmForUser: vi.fn(async () => ({ farmId: 'f1', role: 'admin' })) };
   const tokens = {
     isWorkerToken: vi.fn((t: string) => t.startsWith('worker')),
@@ -42,13 +42,14 @@ const req = (authorization?: string, farmId?: string) =>
 
 describe('FarmAccessGuard — workers', () => {
   it('accepts a valid worker token and fixes the farm', async () => {
-    const { guard } = setup(['work']);
+    const { guard } = setup(['work:read']);
     const r = req('Bearer worker-token');
     expect(await guard.canActivate(httpContext(r))).toBe(true);
     expect(r.farmContext).toEqual({
       farmId: 'f1',
       role: 'worker',
-      permissions: ['work', 'harvests'],
+      // The Employee preset (work and harvests Write), with the Read each Write includes.
+      permissions: ['work:read', 'work:write', 'harvests:read', 'harvests:write'],
       principal: { kind: 'worker', workerId: 'w1', name: 'Ramesh' },
     });
   });
@@ -95,13 +96,16 @@ describe('FarmAccessGuard — members', () => {
     expect(r.farmContext).toEqual({
       farmId: 'f1',
       role: 'admin',
-      permissions: ['reports', 'staff.manage', 'farmCode.reset', 'people.manage', 'setup.manage'],
+      permissions: [
+        'work:read', 'harvests:read', 'plantings:read', 'trees:read', 'sales:read', 'reports:read',
+        'workers:read', 'workers:write', 'people:read', 'people:write', 'setup:read', 'setup:write',
+      ],
       principal: { kind: 'member', userId: 'u1', email: 'o@x.y' },
     });
   });
 
   it('checks a member against their own tick boxes, or their role preset', async () => {
-    const { guard, farms } = setup(['work']);
+    const { guard, farms } = setup(['work:write']);
     // Admin preset: no work entries.
     await expect(guard.canActivate(httpContext(req('Bearer g')))).rejects.toBeInstanceOf(ForbiddenException);
     // Manager (old name "supervisor") preset: may record work.
@@ -110,8 +114,22 @@ describe('FarmAccessGuard — members', () => {
     expect(await guard.canActivate(httpContext(r))).toBe(true);
     expect((r.farmContext as { role: string }).role).toBe('manager');
     // An Admin the owner ticked "record work" for.
+    farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'admin', permissions: ['work:write'] } as never);
+    expect(await guard.canActivate(httpContext(req('Bearer g')))).toBe(true);
+    // Saved before Read/Write: the old name still works.
     farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'admin', permissions: ['work'] } as never);
     expect(await guard.canActivate(httpContext(req('Bearer g')))).toBe(true);
+    // Read-only everything: may look, not add.
+    farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'manager', permissions: ['work:read'] } as never);
+    await expect(guard.canActivate(httpContext(req('Bearer g')))).rejects.toThrow('needs work:write');
+  });
+
+  it('keeps Employees out of members-only endpoints (fixing or deleting entries), even with Write', async () => {
+    const { guard } = setup(['harvests:write'], true);
+    await expect(guard.canActivate(httpContext(req('Bearer worker-t')))).rejects.toThrow('Only an Admin or Manager');
+    const { guard: forMembers, farms } = setup(['harvests:write'], true);
+    farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'manager' } as never);
+    expect(await forMembers.canActivate(httpContext(req('Bearer g')))).toBe(true);
   });
 
   it('sends requests without a bearer token to the member guard (which rejects)', async () => {

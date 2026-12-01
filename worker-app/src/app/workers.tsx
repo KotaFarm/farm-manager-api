@@ -2,21 +2,23 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text } from 'react-native-paper';
-import { Banner, Button, CheckBox, Header, Heading, Screen, TextField } from '../components/ui';
+import { Banner, Button, Header, Heading, Screen, TextField } from '../components/ui';
+import { AccessGrid } from '../components/AccessGrid';
 import { ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
-import { EMPLOYEE_PERMISSIONS, PERMISSION_LABELS, PRESETS, farmCan } from '../lib/permissions';
+import { EMPLOYEE_AREAS, PRESETS, describeAccess, farmCan } from '../lib/permissions';
 import { useWorkers, validPin } from '../lib/useWorkers';
 import type { ManagedWorker, Permission, WorkerPatch } from '../lib/types';
 
-/** Owner screen: the farm code, adding workers, resetting PINs. Needs staff.manage (Admins by default). */
+/** Owner screen: the farm code, adding workers, resetting PINs. Read on Workers to look; Write to change. */
 export default function WorkersScreen() {
   const router = useRouter();
   const owner = useOwner();
   const data = useWorkers();
 
   if (!owner.farm) return <Redirect href="/" />;
+  const canChange = farmCan(owner.farm, 'workers:write');
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
 
@@ -30,9 +32,9 @@ export default function WorkersScreen() {
             <Button label="Try again" icon="refresh" variant="secondary" onPress={data.refresh} />
           </View>
         ) : null}
-        <FarmCode code={data.joinCode?.code ?? null} loaded={!!data.joinCode} canChange={farmCan(owner.farm, 'farmCode.reset')} onNew={data.newJoinCode} />
-        <AddWorker onAdd={data.addWorker} />
-        <WorkerList workers={data.workers} onUpdate={data.updateWorker} />
+        <FarmCode code={data.joinCode?.code ?? null} loaded={!!data.joinCode} canChange={canChange} onNew={data.newJoinCode} />
+        {canChange ? <AddWorker onAdd={data.addWorker} /> : null}
+        <WorkerList workers={data.workers} canChange={canChange} onUpdate={data.updateWorker} />
       </ScrollView>
     </Screen>
   );
@@ -90,29 +92,18 @@ function FarmCode(props: {
   );
 }
 
-/** Tick boxes for the features an Employee may use on the farm phone. */
+/** None / Read / Write for the areas an Employee can have on the farm phone. Read = see their own entries. */
 function FeatureTicks(props: { value: Permission[]; onChange: (next: Permission[]) => void }) {
-  const toggle = (p: Permission) =>
-    props.onChange(EMPLOYEE_PERMISSIONS.filter((x) => (x === p ? !props.value.includes(p) : props.value.includes(x))));
   return (
-    <View>
-      <Text style={styles.muted}>What they see on the phone</Text>
-      {EMPLOYEE_PERMISSIONS.map((p) => (
-        <CheckBox
-          key={p}
-          en={PERMISSION_LABELS[p].en}
-          hi={PERMISSION_LABELS[p].hi}
-          checked={props.value.includes(p)}
-          onPress={() => toggle(p)}
-        />
-      ))}
+    <View style={styles.gap}>
+      <Text style={styles.muted}>What they see on the phone: Read shows their own entries, Write also lets them add.</Text>
+      <AccessGrid areas={EMPLOYEE_AREAS} value={props.value} onChange={props.onChange} />
     </View>
   );
 }
 
 function features(list: Permission[] | undefined): string {
-  const names = (list ?? PRESETS.worker).map((p) => PERMISSION_LABELS[p].en);
-  return names.length ? `Can use: ${names.join(', ')}` : 'Can use: nothing yet';
+  return `Can use: ${describeAccess(list ?? PRESETS.worker)}`;
 }
 
 function AddWorker({
@@ -176,6 +167,7 @@ function AddWorker({
 
 function WorkerList(props: {
   workers: ManagedWorker[] | null;
+  canChange: boolean;
   onUpdate: (id: string, patch: WorkerPatch) => Promise<string | null>;
 }) {
   if (!props.workers) return <ActivityIndicator color={colors.primary} />;
@@ -184,7 +176,7 @@ function WorkerList(props: {
       <Heading en={`Workers (${props.workers.length})`} hi="मज़दूर" />
       {props.workers.length === 0 ? <Text style={styles.muted}>No workers yet.</Text> : null}
       {props.workers.map((w) => (
-        <WorkerRow key={w.id} worker={w} onUpdate={props.onUpdate} />
+        <WorkerRow key={w.id} worker={w} canChange={props.canChange} onUpdate={props.onUpdate} />
       ))}
     </View>
   );
@@ -197,7 +189,11 @@ function status(w: ManagedWorker): string {
   return `Last login ${new Date(w.lastLoginAt).toLocaleDateString()}`;
 }
 
-function WorkerRow(props: { worker: ManagedWorker; onUpdate: (id: string, patch: WorkerPatch) => Promise<string | null> }) {
+function WorkerRow(props: {
+  worker: ManagedWorker;
+  canChange: boolean;
+  onUpdate: (id: string, patch: WorkerPatch) => Promise<string | null>;
+}) {
   const w = props.worker;
   const [resetting, setResetting] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -244,7 +240,7 @@ function WorkerRow(props: { worker: ManagedWorker; onUpdate: (id: string, patch:
           <Button label="Save PIN" onPress={() => update({ pin })} busy={busy} disabled={!validPin(pin)} />
           <Button label="Cancel" variant="secondary" onPress={() => setResetting(false)} />
         </View>
-      ) : (
+      ) : !props.canChange ? null : (
         <View style={styles.row}>
           <View style={styles.flex}>
             <Button

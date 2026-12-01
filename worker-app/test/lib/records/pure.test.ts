@@ -145,12 +145,12 @@ describe('labels and roles', () => {
     const manager = farm('manager');
     expect(recordsAccess(manager)).toEqual({ sales: true, plantings: true, fixEntries: true, trees: true });
     expect([canSeeSales(manager), canSeePlantings(manager), canSeeTrees(manager)]).toEqual([true, true, true]);
-    // Admin preset: looks at sales and plantings through reports, edits trees (setup), adds nothing.
+    // Admin preset: reads sales, plantings and trees, changes nothing there.
     const admin = farm('admin');
-    expect(recordsAccess(admin)).toEqual({ sales: false, plantings: false, fixEntries: false, trees: true });
+    expect(recordsAccess(admin)).toEqual({ sales: false, plantings: false, fixEntries: false, trees: false });
     expect([canSeeSales(admin), canSeePlantings(admin), canSeeTrees(admin)]).toEqual([true, true, true]);
-    // Only setup: trees, nothing else.
-    const setup = farm('manager', ['setup.manage']);
+    // Only trees (Read): trees, nothing else.
+    const setup = farm('manager', ['trees:read']);
     expect([canSeeSales(setup), canSeePlantings(setup), canSeeTrees(setup)]).toEqual([false, false, true]);
     expect([canSeeSales(farm('manager', [])), canSeeTrees(farm('manager', []))]).toEqual([false, false]);
     expect(recordsAccess(null).sales).toBe(false);

@@ -78,7 +78,10 @@ describe('FarmsController', () => {
         name: 'Kovana',
         slug: 'kovana',
         role: 'admin',
-        permissions: ['reports', 'staff.manage', 'farmCode.reset', 'people.manage', 'setup.manage'],
+        permissions: [
+          'work:read', 'harvests:read', 'plantings:read', 'trees:read', 'sales:read', 'reports:read',
+          'workers:write', 'people:write', 'setup:write',
+        ],
       },
     ]);
   });

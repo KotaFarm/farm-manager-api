@@ -56,8 +56,8 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   or invited people see "no farm".
 - **Worker (no email):** farm code → tap name → PIN (`/v1/worker-auth/*`).
 - **Farm code:** stored hashed for lookup **and** readable (owner's choice)
-  so the Workers screen can show it. People with `staff.manage` can read it
-  and manage workers; replacing it needs `farmCode.reset`.
+  so the Workers screen can show it. People with `workers:read` can read it;
+  `workers:write` manages workers and replaces the code.
 
 ## Performance rules (the API is serverless and far from phones)
 
@@ -91,8 +91,9 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    client (zone, activity type…) must be checked to belong to that farm.
 4. **Two kinds of caller:** members (Google/Supabase JWT, roles `admin`,
    `manager`) and workers (PIN login, API-issued JWT, role `worker` =
-   Employee). Restrict with `@Can('<permission>')`; permissions, role
-   presets and per-person tick boxes live in `src/common/auth/permissions.ts`.
+   Employee). Restrict with `@Can('<area>:read|write')` (Write includes Read;
+   `@MembersOnly()` keeps workers off edit/delete); areas, role presets,
+   per-person access and old-name translation live in `src/common/auth/permissions.ts`.
    Never check a role name in a service. Workers only ever see their own entries.
 5. **Ids are BigInt** in the database and strings in JSON (`main.ts` patches
    `BigInt.prototype.toJSON`). Accept ids as digit strings (`ID_PATTERN`,
@@ -123,7 +124,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 1. DTO in `src/modules/<feature>/dto/` with class-validator decorators and
    a JSDoc comment per non-obvious field.
 2. Repository method (Prisma only) → service method (rules, errors as Nest
-   exceptions) → controller with `@UseGuards(FarmAccessGuard)` and `@Roles`.
+   exceptions) → controller with `@UseGuards(FarmAccessGuard)` and `@Can('<area>:read|write')`.
 3. New module? Import `AccessModule` and add the module to `app.module.ts`.
 4. Tests in `test/unit/<feature>/` (see below). Keep coverage at 100%.
 5. Add a row to the endpoint table in `README.md`.

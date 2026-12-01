@@ -37,7 +37,7 @@ const gagan: FarmPerson = {
   name: 'Gagan',
   lastLoginAt: '2026-11-30T10:00:00Z',
   role: 'admin',
-  permissions: ['people.manage'],
+  permissions: ['people:write'],
   usesPreset: false,
   isYou: true,
 };
@@ -47,12 +47,15 @@ const ajay: FarmPerson = {
   name: null,
   lastLoginAt: null,
   role: 'manager',
-  permissions: ['work', 'harvests', 'plantings', 'sales', 'reports', 'entries.edit', 'staff.manage', 'setup.manage'],
+  permissions: [
+    'work:write', 'harvests:write', 'plantings:write', 'trees:write', 'sales:write', 'reports:read',
+    'workers:write', 'people:read', 'setup:write',
+  ],
   usesPreset: true,
   isYou: false,
 };
 const noName: FarmPerson = { ...ajay, id: '3', email: null };
-const invite: FarmInvite = { id: '8', email: 'new@x.co', role: 'admin', permissions: ['reports'], usesPreset: false };
+const invite: FarmInvite = { id: '8', email: 'new@x.co', role: 'admin', permissions: ['reports:read'], usesPreset: false };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -63,11 +66,11 @@ beforeEach(() => {
   }
 });
 
-test('signed out: back to the start screen; without people.manage: back to owner home', async () => {
+test('signed out: back to the start screen; without People access: back to owner home', async () => {
   ownerState.farm = null;
   await render(<PeopleScreen />);
   expect(screen.getByText('redirect:/')).toBeOnTheScreen();
-  ownerState.farm = managerFarm;
+  ownerState.farm = { ...managerFarm, permissions: [] };
   await render(<PeopleScreen />);
   expect(screen.getByText('redirect:/owner')).toBeOnTheScreen();
 });
@@ -78,12 +81,12 @@ test('lists people and invites with a summary of their permissions', async () =>
   const me = within(screen.getByTestId('person-1'));
   expect(me.getByText('Gagan (you)')).toBeOnTheScreen();
   expect(me.getByText(/g@x.co · Last sign-in/)).toBeOnTheScreen();
-  expect(me.getByText('Admin · 1 permissions chosen')).toBeOnTheScreen();
+  expect(me.getByText('Admin · People (write)')).toBeOnTheScreen();
   expect(me.queryByRole('button', { name: /Remove access/ })).not.toBeOnTheScreen();
   const a = within(screen.getByTestId('person-2'));
   expect(a.getByText('ajay@x.co')).toBeOnTheScreen();
   expect(a.getByText('Never signed in')).toBeOnTheScreen();
-  expect(a.getByText('Manager · usual permissions')).toBeOnTheScreen();
+  expect(a.getByText('Manager · usual access')).toBeOnTheScreen();
   expect(within(screen.getByTestId('person-3')).getByText('Someone')).toBeOnTheScreen();
   expect(within(screen.getByTestId('invite-8')).getByText('Invited, not signed in yet')).toBeOnTheScreen();
 });
@@ -120,15 +123,20 @@ test('invites an Admin with extra ticks, and shows errors', async () => {
   await render(<PeopleScreen />);
   await user.type(screen.getByLabelText('Google email'), 'ravi@gmail.com');
   await user.press(screen.getAllByRole('button', { name: 'Role Admin' })[0]);
-  const box = screen.getAllByRole('checkbox', { name: 'Work log' })[0];
-  expect(box).not.toBeChecked();
-  await user.press(box);
-  expect(box).toBeChecked();
-  await user.press(screen.getAllByRole('checkbox', { name: 'Make a new farm code' })[0]); // untick
+  const write = screen.getAllByRole('button', { name: 'Work log: Write' })[0];
+  expect(screen.getAllByRole('button', { name: 'Work log: Read' })[0]).toBeSelected();
+  await user.press(write);
+  expect(write).toBeSelected();
+  await user.press(screen.getAllByRole('button', { name: 'Workers: Read' })[0]);
+  await user.press(screen.getAllByRole('button', { name: 'Setup: None' })[0]);
+  expect(screen.queryByRole('button', { name: 'Reports: Write' })).not.toBeOnTheScreen(); // reports are read only
   await user.press(screen.getByRole('button', { name: 'Send invite' }));
   expect(mockData.invite).toHaveBeenCalledWith('ravi@gmail.com', {
     role: 'admin',
-    permissions: ['work', 'reports', 'staff.manage', 'people.manage', 'setup.manage'],
+    permissions: [
+      'work:write', 'harvests:read', 'plantings:read', 'trees:read', 'sales:read', 'reports:read',
+      'workers:read', 'people:write',
+    ],
   });
   expect(await screen.findByText('This email is already invited to another farm')).toBeOnTheScreen();
 });
@@ -141,17 +149,46 @@ test("changes a person's ticks, with cancel and errors", async () => {
   await user.press(screen.getByRole('button', { name: 'Cancel' }));
   await user.press(screen.getByRole('button', { name: 'Change ajay@x.co' }));
   const card = within(screen.getByTestId('person-2'));
-  await user.press(card.getByRole('checkbox', { name: 'Sales and customers' }));
+  await user.press(card.getByRole('button', { name: 'Sales: Read' }));
   await user.press(card.getByRole('button', { name: 'Save' }));
   const expected = {
     role: 'manager',
-    permissions: ['work', 'harvests', 'plantings', 'reports', 'entries.edit', 'staff.manage', 'setup.manage'],
+    permissions: [
+      'work:write', 'harvests:write', 'plantings:write', 'trees:write', 'sales:read', 'reports:read',
+      'workers:write', 'people:read', 'setup:write',
+    ],
   };
   expect(mockData.updatePerson).toHaveBeenCalledWith('2', expected);
   expect(await card.findByText('Not allowed')).toBeOnTheScreen();
   await user.press(card.getByRole('button', { name: 'Save' }));
   expect(screen.queryByText('Not allowed')).not.toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Save' })).not.toBeOnTheScreen();
+});
+
+test('Read-only everything: one tap gives Read on every area', async () => {
+  const user = userEvent.setup();
+  await render(<PeopleScreen />);
+  await user.press(screen.getByRole('button', { name: 'Change ajay@x.co' }));
+  const card = within(screen.getByTestId('person-2'));
+  await user.press(card.getByRole('button', { name: 'Read-only everything' }));
+  expect(card.getByRole('button', { name: 'Sales: Read' })).toBeSelected();
+  await user.press(card.getByRole('button', { name: 'Save' }));
+  expect(mockData.updatePerson).toHaveBeenCalledWith('2', {
+    role: 'manager',
+    permissions: [
+      'work:read', 'harvests:read', 'plantings:read', 'trees:read', 'sales:read', 'reports:read',
+      'workers:read', 'people:read', 'setup:read',
+    ],
+  });
+});
+
+test('Read on People: sees everyone, but cannot invite or change anyone', async () => {
+  ownerState.farm = managerFarm; // Manager preset: People (read)
+  await render(<PeopleScreen />);
+  expect(screen.getByText('Gagan (you)')).toBeOnTheScreen();
+  expect(screen.queryByLabelText('Google email')).not.toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Change ajay@x.co' })).not.toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Cancel invite new@x.co' })).not.toBeOnTheScreen();
 });
 
 test('removes a person after asking', async () => {

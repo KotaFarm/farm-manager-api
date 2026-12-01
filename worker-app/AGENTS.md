@@ -72,7 +72,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   (`recordsAccess`, `canSee*`), which reads farm permissions via `farmCan`.
 - **Owners sign in with Google** (Supabase, `src/lib/supabase.ts`,
   `src/lib/owner.tsx`); every Admin/Manager gets the owner home, and each
-  tile or button shows only if `farmCan(owner.farm, '<permission>')` (list from
+  tile shows only if `farmCan(owner.farm, '<area>:read')` and each button
+  only with `'<area>:write'` (Write includes Read; list from
   `GET /v1/farms`); worker screens use `workerCan(session, ...)` (list from
   the PIN login). The API checks again, so hiding is for clarity only. After sign-in, call `api.recordLogin` **before** `api.myFarms`:
   recording the login is what turns a pending invite into a membership. Only the publishable key goes in the app, never the service-role key.

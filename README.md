@@ -61,67 +61,69 @@ All paths are under `/v1`. Swagger docs at `/docs` when running.
 | GET | `/auth/me` | member | current profile + recent logins |
 | GET | `/farms` | member | my farms with my role and permissions (for the farm switcher and hiding screens) |
 | GET | `/crops` | worker, member | crops with Hindi names (harvest crop tiles) |
-| POST, GET | `/harvests` | add: `harvests`; list: `harvests` or `reports` | add a harvest (offline-safe `clientId`) / list (workers see their own) |
-| PATCH, DELETE | `/harvests/:id` | `entries.edit` | fix or delete a harvest |
-| GET | `/harvests/export.csv` | `reports` | harvest spreadsheet |
-| GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | `reports` | kilograms by group |
+| POST, GET | `/harvests` | add: `harvests:write`; list: `harvests:read` | add a harvest (offline-safe `clientId`) / list (workers see their own) |
+| PATCH, DELETE | `/harvests/:id` | `harvests:write` (members only) | fix or delete a harvest |
+| GET | `/harvests/export.csv` | `reports:read` | harvest spreadsheet |
+| GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | `reports:read` | kilograms by group |
 | GET | `/public/farms/:slug/harvests` | anyone | public harvest feed |
 | **Sales** | | | |
-| POST, GET | `/sales` | `sales` (list also `reports`) | add a sale (crop, kg, ₹, customer; offline-safe `clientId`) / list |
-| PATCH, DELETE | `/sales/:id` | `sales` | fix or delete a sale |
-| GET | `/reports/sales?groupBy=crop\|month\|customer` | `reports` | rupees and kilograms by group |
-| GET, POST | `/customers` | `sales` | buyers A–Z (`?all=true` includes turned-off) / add one |
-| PATCH | `/customers/:id` | `sales` | rename, change phone or place, turn off |
+| POST, GET | `/sales` | add: `sales:write`; list: `sales:read` | add a sale (crop, kg, ₹, customer; offline-safe `clientId`) / list |
+| PATCH, DELETE | `/sales/:id` | `sales:write` (members only) | fix or delete a sale |
+| GET | `/reports/sales?groupBy=crop\|month\|customer` | `reports:read` | rupees and kilograms by group |
+| GET, POST | `/customers` | list: `sales:read`; add: `sales:write` | buyers A–Z (`?all=true` includes turned-off) / add one |
+| PATCH | `/customers/:id` | `sales:write` | rename, change phone or place, turn off |
 | **Plantings and trees** | | | |
-| POST, GET | `/plantings` | add: `plantings`; list: `plantings` or `reports` | add a planting (crop, zone, method, seed/saplings, photos; offline-safe) / list (workers see their own) |
-| PATCH, DELETE | `/plantings/:id` | `entries.edit` | fix, mark finished, or delete |
-| GET | `/trees` | `plantings`, `reports` or `setup.manage` | tagged trees with health and last check date |
-| POST | `/trees` | `setup.manage` | tag a tree (e.g. S-048; offline-safe with `clientId`) |
-| PATCH | `/trees/:id` | `setup.manage` | change tag, species, zone, health |
-| GET, POST | `/trees/:id/checks` | add: `plantings`; list: `plantings` or `reports` | a tree's checks / add one (photos, notes, health; offline-safe) |
-| GET | `/records` | `sales` or `plantings` | one-trip copy for the phone: sales, customers, plantings, trees, tree checks, crops, zones (sections you can't see come back empty) |
+| POST, GET | `/plantings` | add: `plantings:write`; list: `plantings:read` | add a planting (crop, zone, method, seed/saplings, photos; offline-safe) / list (workers see their own) |
+| PATCH, DELETE | `/plantings/:id` | `plantings:write` (members only) | fix, mark finished, or delete |
+| GET | `/trees` | `trees:read` | tagged trees with health and last check date |
+| POST | `/trees` | `trees:write` (members only) | tag a tree (e.g. S-048; offline-safe with `clientId`) |
+| PATCH | `/trees/:id` | `trees:write` (members only) | change tag, species, zone, health |
+| GET, POST | `/trees/:id/checks` | list: `trees:read`; add: `trees:write` | a tree's checks / add one (photos, notes, health; offline-safe) |
+| GET | `/records` | `sales:read`, `plantings:read` or `trees:read` | one-trip copy for the phone: sales, customers, plantings, trees, tree checks, crops, zones (sections you can't see come back empty) |
 | **Workers** | | | |
 | POST | `/worker-auth/device` | anyone | farm join code → farm name + workers to pick from |
 | POST | `/worker-auth/login` | anyone | join code + worker + PIN → worker token |
 | GET | `/worker-auth/me` | worker, member | who this token is |
-| GET, POST | `/workers` | `staff.manage` | list / add workers (name + PIN + optional `permissions`) |
-| PATCH | `/workers/:id` | `staff.manage` | rename, reset PIN, deactivate (logs them out) |
-| GET | `/workers/join-code` | `staff.manage` | the farm code phones are set up with (`code` null if none yet) |
-| POST | `/workers/join-code` | `farmCode.reset` | replace the farm code (the old one stops working) |
+| GET, POST | `/workers` | list: `workers:read`; add: `workers:write` | list / add workers (name + PIN + optional `permissions`) |
+| PATCH | `/workers/:id` | `workers:write` | rename, reset PIN, deactivate (logs them out) |
+| GET | `/workers/join-code` | `workers:read` | the farm code phones are set up with (`code` null if none yet) |
+| POST | `/workers/join-code` | `workers:write` | replace the farm code (the old one stops working) |
 | **Work log** | | | |
 | GET | `/zones`, `/activity-types` | worker, member | pick-lists (`?includeInactive=true`) |
-| POST, PATCH | `/zones`, `/activity-types` | `setup.manage` | edit pick-lists |
-| POST | `/activities` | `work` | record work: `description` and/or `lines` |
-| GET | `/activities` | `work` or `reports` | recent entries (workers see only their own) |
-| GET | `/activities/export.csv` | `reports` | spreadsheet, one row per line |
-| GET | `/reports/labour?groupBy=` | `reports` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
+| POST, PATCH | `/zones`, `/activity-types` | `setup:write` | edit pick-lists |
+| POST | `/activities` | `work:write` | record work: `description` and/or `lines` |
+| GET | `/activities` | `work:read` | recent entries (workers see only their own) |
+| GET | `/activities/export.csv` | `reports:read` | spreadsheet, one row per line |
+| GET | `/reports/labour?groupBy=` | `reports:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
 | POST | `/uploads/photo` | worker, member | signed URL to upload a photo to Supabase Storage |
 | **People (Google sign-in)** | | | |
-| GET | `/people` | `people.manage` | Admins and Managers with their permissions, unused invites, the permission list and role presets |
-| POST | `/people/invites` | `people.manage` | invite a Google email to this farm with a role and optional tick boxes |
-| PATCH, DELETE | `/people/invites/:id` | `people.manage` | change or cancel an invite |
-| PATCH, DELETE | `/people/:id` | `people.manage` | change a person's role and tick boxes / remove their access (never your own `people.manage`) |
+| GET | `/people` | `people:read` | Admins and Managers with their permissions, unused invites, the permission list and role presets |
+| POST | `/people/invites` | `people:write` | invite a Google email to this farm with a role and optional tick boxes |
+| PATCH, DELETE | `/people/invites/:id` | `people:write` | change or cancel an invite |
+| PATCH, DELETE | `/people/:id` | `people:write` | change a person's role and access / remove their access (never your own `people:write`) |
 
-**Who can do what.** One permission per feature. Each person starts from a
-role preset and the Admin ticks or unticks permissions per person
-(`src/common/auth/permissions.ts`); the app shows a feature only to people
-who have it:
+**Who can do what.** Like AWS: each area has **None**, **Read** or
+**Write**, and Write includes Read. Each person starts from a role preset and
+the Admin changes any area per person (`src/common/auth/permissions.ts`); one
+tap gives **Read-only everything**. The app shows a feature only to people
+who can read it, and its buttons only to people who can write it:
 
-| Permission | Admin | Manager | Employee (PIN) |
+| Area | Admin | Manager | Employee (PIN) |
 |---|---|---|---|
-| `work` (see and record work entries) | | ✓ | ✓ own only |
-| `harvests` | | ✓ | can be ticked, own only |
-| `plantings` (plantings, tree checks) | | ✓ | can be ticked, own only |
-| `sales` (sales, customers) | | ✓ | |
-| `reports` (reports, CSV, sales money, read-only entries) | ✓ | ✓ | |
-| `entries.edit` (fix/delete anyone's) | | ✓ | |
-| `staff.manage` (workers, PINs, their tick boxes, farm code) | ✓ | ✓ | |
-| `farmCode.reset` | ✓ | | |
-| `people.manage` (invite Admins/Managers, their tick boxes) | ✓ | | |
-| `setup.manage` (zones, activity types, trees) | ✓ | ✓ | |
+| `work` (work entries) | Read | Write | Write, own only |
+| `harvests` | Read | Write | Write, own only |
+| `plantings` | Read | Write | can be given, own only |
+| `trees` (tagged trees, tree checks) | Read | Write | can be given |
+| `sales` (sales, customers) | Read | Write | |
+| `reports` (reports, CSV; Read only) | Read | Read | |
+| `workers` (workers, PINs, their access, farm code) | Write | Write | |
+| `people` (invite Admins/Managers, their access) | Write | Read | |
+| `setup` (zones, activity types) | Write | Write | |
 
-"✓" is the preset. Employees can only get `work`, `harvests` and
-`plantings`. The owner is an Admin with every box ticked.
+Employees can only get `work`, `harvests`, `plantings` and `trees`, and never
+fix or delete entries even with Write (`@MembersOnly()`). The owner is an
+Admin with Write on everything. Lists saved with the old one-word names
+(`staff.manage`, `reports`…) are read as their nearest new grant.
 
 **Members** log in with Google (Supabase JWT). **Workers** have no email: a
 farm phone is set up once with the farm's join code, then each worker taps

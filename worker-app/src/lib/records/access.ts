@@ -9,27 +9,27 @@ import type { MemberFarm } from '../types';
 export type RecordsAccess = {
   /** Add, fix and delete sales and customers. */
   sales: boolean;
-  /** Add plantings and tree checks. */
+  /** Add plantings. */
   plantings: boolean;
   /** Fix, finish or delete any planting. */
   fixEntries: boolean;
-  /** Tag trees and change their details or health. */
+  /** Tag trees, change their details or health, add tree checks. */
   trees: boolean;
 };
 
 export function recordsAccess(farm: MemberFarm | null): RecordsAccess {
   return {
-    sales: farmCan(farm, 'sales'),
-    plantings: farmCan(farm, 'plantings'),
-    fixEntries: farmCan(farm, 'entries.edit'),
-    trees: farmCan(farm, 'setup.manage'),
+    sales: farmCan(farm, 'sales:write'),
+    plantings: farmCan(farm, 'plantings:write'),
+    fixEntries: farmCan(farm, 'plantings:write'),
+    trees: farmCan(farm, 'trees:write'),
   };
 }
 
-/** Who sees each screen (and its tile on the owner home). Reports lets you look without changing anything. */
-export const canSeeSales = (farm: MemberFarm | null) => farmCan(farm, 'sales') || farmCan(farm, 'reports');
-export const canSeePlantings = (farm: MemberFarm | null) => farmCan(farm, 'plantings') || farmCan(farm, 'reports');
-export const canSeeTrees = (farm: MemberFarm | null) => canSeePlantings(farm) || farmCan(farm, 'setup.manage');
+/** Who sees each screen (and its tile on the owner home): Read is enough to look. */
+export const canSeeSales = (farm: MemberFarm | null) => farmCan(farm, 'sales:read');
+export const canSeePlantings = (farm: MemberFarm | null) => farmCan(farm, 'plantings:read');
+export const canSeeTrees = (farm: MemberFarm | null) => farmCan(farm, 'trees:read');
 
 /** The amber label in the header: which mode the signed-in person is in. */
 export function modeBadge(role: string | null | undefined): string {

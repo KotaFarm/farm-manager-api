@@ -65,11 +65,14 @@ test('returns the error message when something fails', async () => {
 });
 
 test('accessFor sends only the role when the ticks match its preset', () => {
-  const preset = ['setup.manage', 'work', 'harvests', 'plantings', 'sales', 'entries.edit', 'reports', 'staff.manage'] as const;
+  const preset = [
+    'setup:write', 'work:write', 'harvests:write', 'plantings:write', 'trees:write', 'sales:write', 'reports:read',
+    'workers:write', 'people:read',
+  ] as const;
   expect(accessFor('manager', [...preset])).toEqual({
     role: 'manager',
   });
-  expect(accessFor('manager', ['work'])).toEqual({ role: 'manager', permissions: ['work'] });
+  expect(accessFor('manager', ['sales:read', 'work:write'])).toEqual({ role: 'manager', permissions: ['work:write', 'sales:read'] });
   expect(accessFor('admin', [])).toEqual({ role: 'admin', permissions: [] });
 });
 

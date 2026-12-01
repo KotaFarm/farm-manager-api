@@ -25,6 +25,11 @@ export const LOCK_MINUTES = 15;
 const DUPLICATE_NAME = 'A worker with this name already exists on this farm';
 
 /** All rules for farm workers: managing them, and their PIN login. */
+/** What to save for an Employee: their field areas only (old names translated); undefined = unchanged / preset. */
+function employeeList(list: string[] | undefined): string[] | undefined {
+  return list ? workerPermissions(list) : undefined;
+}
+
 function summary(w: { id: string; name: string; active: boolean; permissions: unknown }) {
   return { id: w.id, name: w.name, active: w.active, permissions: workerPermissions(w.permissions) };
 }
@@ -53,7 +58,7 @@ export class WorkersService {
 
   async create(farmId: string, dto: CreateWorkerDto) {
     try {
-      const worker = await this.repo.create(farmId, dto.name.trim(), await hashPin(dto.pin), dto.permissions);
+      const worker = await this.repo.create(farmId, dto.name.trim(), await hashPin(dto.pin), employeeList(dto.permissions));
       return summary(worker);
     } catch (e) {
       if (isUniqueViolation(e)) throw new ConflictException(DUPLICATE_NAME);
@@ -75,7 +80,7 @@ export class WorkersService {
         name: dto.name?.trim(),
         pinHash,
         active: dto.active,
-        permissions: dto.permissions,
+        permissions: employeeList(dto.permissions),
         bumpTokenVersion: !!pinHash || dto.active === false,
         clearLock: !!pinHash,
       });

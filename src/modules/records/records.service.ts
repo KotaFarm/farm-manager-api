@@ -30,11 +30,11 @@ export class RecordsService {
     const has = (...any: Permission[]) => any.some((p) => ctx.permissions.includes(p));
     const none = Promise.resolve([]);
     const [sales, customers, plantings, trees, checks, crops, zones] = await Promise.all([
-      has('sales', 'reports') ? this.sales.list(ctx, { limit: SNAPSHOT_LIMIT }) : none,
-      has('sales') ? this.sales.listCustomers(ctx, true) : none,
-      has('plantings', 'reports') ? this.plantings.listPlantings(ctx, { limit: SNAPSHOT_LIMIT }) : none,
-      has('plantings', 'reports', 'setup.manage') ? this.plantings.listTrees(ctx, {}) : none,
-      has('plantings', 'reports') ? this.plantings.listAllChecks(ctx, SNAPSHOT_LIMIT) : none,
+      has('sales:read') ? this.sales.list(ctx, { limit: SNAPSHOT_LIMIT }) : none,
+      has('sales:read') ? this.sales.listCustomers(ctx, true) : none,
+      has('plantings:read') ? this.plantings.listPlantings(ctx, { limit: SNAPSHOT_LIMIT }) : none,
+      has('trees:read') ? this.plantings.listTrees(ctx, {}) : none,
+      has('trees:read') ? this.plantings.listAllChecks(ctx, SNAPSHOT_LIMIT) : none,
       this.crops.list(ctx.farmId),
       this.catalog.listZones(ctx.farmId),
     ]);

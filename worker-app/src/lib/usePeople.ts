@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from './api';
 import { useOwner } from './owner';
-import { PRESETS } from './permissions';
+import { PRESETS, normalize } from './permissions';
 import type { AccessInput, MemberRole, PeopleList, Permission } from './types';
 
 /**
@@ -52,10 +52,11 @@ export function usePeople() {
 }
 
 /** What to send: just the role when the ticks match its preset (so it follows the preset), else the ticks too. */
-export function accessFor(role: MemberRole, ticked: Permission[]): AccessInput {
+export function accessFor(role: MemberRole, granted: Permission[]): AccessInput {
+  const list = normalize(granted);
   const preset = PRESETS[role];
-  const same = preset.length === ticked.length && preset.every((p) => ticked.includes(p));
-  return same ? { role } : { role, permissions: ticked };
+  const same = preset.length === list.length && preset.every((p) => list.includes(p));
+  return same ? { role } : { role, permissions: list };
 }
 
 /** A loose email check before asking the server. */

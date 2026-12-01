@@ -37,7 +37,7 @@ test('no signal: shows the saved copy', async () => {
 });
 
 test('without the reports permission: nothing, and no requests', async () => {
-  ownerState.farm = { ...managerFarm, permissions: ['sales'] };
+  ownerState.farm = { ...managerFarm, permissions: ['sales:read'] };
   const { result } = await renderHook(() => useToday());
   expect(result.current).toBeNull();
   expect(mockApi.harvestReport).not.toHaveBeenCalled();

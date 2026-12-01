@@ -19,7 +19,7 @@ import type { Crop, HarvestReport, HarvestView } from './types';
 export function useHarvests(period: Period = 'month', autoLoad = true) {
   const { farm, token } = useOwner();
   const farmId = farm?.id as string;
-  const showTotals = farmCan(farm, 'reports');
+  const showTotals = farmCan(farm, 'reports:read');
   // Last time's lists show at once (and with no signal); the server's answer replaces them.
   const scope = farmId ? `${farmId}.${period}` : null;
   const [report, setReport] = useSaved<HarvestReport | null>(scope && showTotals ? `${KEYS.reads}.harvestTotals.${scope}` : null, null);

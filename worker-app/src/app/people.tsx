@@ -2,11 +2,12 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text } from 'react-native-paper';
-import { Banner, Button, CheckBox, Header, Heading, Screen, Tap, TextField } from '../components/ui';
+import { Banner, Button, Header, Heading, Screen, Tap, TextField } from '../components/ui';
+import { AccessGrid } from '../components/AccessGrid';
 import { TOUCH, ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
-import { PERMISSIONS, PERMISSION_LABELS, PRESETS, ROLE_LABELS, farmCan } from '../lib/permissions';
+import { AREAS, PRESETS, READ_ONLY_EVERYTHING, ROLE_LABELS, describeAccess, farmCan, normalize } from '../lib/permissions';
 import { accessFor, looksLikeEmail, usePeople } from '../lib/usePeople';
 import type { AccessInput, FarmInvite, FarmPerson, MemberRole, Permission } from '../lib/types';
 
@@ -14,8 +15,9 @@ type Save = (access: AccessInput) => Promise<string | null>;
 
 /**
  * Admin screen: who can sign in with Google, as Admin or Manager, and
- * what each person may do. Picking a role ticks its usual boxes; the
- * Admin can then tick or untick any box for that person.
+ * what each person may do: None / Read / Write per area, like AWS.
+ * Picking a role sets its usual levels; "Read-only everything" lets a
+ * person look at every area without changing anything.
  */
 export default function PeopleScreen() {
   const router = useRouter();
@@ -23,7 +25,8 @@ export default function PeopleScreen() {
   const data = usePeople();
 
   if (!owner.farm) return <Redirect href="/" />;
-  if (!farmCan(owner.farm, 'people.manage')) return <Redirect href="/owner" />;
+  if (!farmCan(owner.farm, 'people:read')) return <Redirect href="/owner" />;
+  const canChange = farmCan(owner.farm, 'people:write');
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
 
   return (
@@ -36,7 +39,7 @@ export default function PeopleScreen() {
             <Button label="Try again" icon="refresh" variant="secondary" onPress={data.refresh} />
           </View>
         ) : null}
-        <Invite onInvite={data.invite} />
+        {canChange ? <Invite onInvite={data.invite} /> : null}
         {data.people ? (
           <>
             <View style={styles.gap}>
@@ -45,6 +48,7 @@ export default function PeopleScreen() {
                 <PersonCard
                   key={m.id}
                   person={m}
+                  canChange={canChange}
                   onSave={(a) => data.updatePerson(m.id, a)}
                   onRemove={() => data.removePerson(m.id)}
                 />
@@ -57,6 +61,7 @@ export default function PeopleScreen() {
                   <InviteCard
                     key={i.id}
                     invite={i}
+                    canChange={canChange}
                     onSave={(a) => data.updateInvite(i.id, a)}
                     onRemove={() => data.removeInvite(i.id)}
                   />
@@ -122,7 +127,7 @@ function Invite({ onInvite }: { onInvite: (email: string, access: AccessInput) =
   );
 }
 
-/** Role chips plus one tick box per permission. */
+/** Role chips, "Read-only everything", then None / Read / Write per area. */
 function AccessEditor(props: {
   role: MemberRole;
   permissions: Permission[];
@@ -133,15 +138,11 @@ function AccessEditor(props: {
   disabled?: boolean;
 }) {
   const [role, setRole] = useState<MemberRole>(props.role);
-  const [ticked, setTicked] = useState<Permission[]>(props.permissions);
+  const [granted, setGranted] = useState<Permission[]>(normalize(props.permissions));
 
   function pickRole(r: MemberRole) {
     setRole(r);
-    setTicked(PRESETS[r]);
-  }
-
-  function toggle(p: Permission) {
-    setTicked((now) => (now.includes(p) ? now.filter((x) => x !== p) : [...now, p]));
+    setGranted(PRESETS[r]);
   }
 
   return (
@@ -165,18 +166,20 @@ function AccessEditor(props: {
           );
         })}
       </View>
-      {PERMISSIONS.map((p) => {
-        const on = ticked.includes(p);
-        return (
-          <CheckBox key={p} en={PERMISSION_LABELS[p].en} hi={PERMISSION_LABELS[p].hi} checked={on} onPress={() => toggle(p)} />
-        );
-      })}
+      <Button
+        label="Read-only everything"
+        accessibilityLabel="Read-only everything"
+        icon="eye"
+        variant="secondary"
+        onPress={() => setGranted(READ_ONLY_EVERYTHING)}
+      />
+      <AccessGrid areas={AREAS} value={granted} onChange={setGranted} />
       <Button
         label={props.saveLabel}
         icon="check"
         busy={props.busy}
         disabled={props.disabled}
-        onPress={() => void props.onSave(accessFor(role, PERMISSIONS.filter((p) => ticked.includes(p))))}
+        onPress={() => void props.onSave(accessFor(role, granted))}
       />
       {props.onCancel ? <Button label="Cancel" variant="secondary" onPress={props.onCancel} /> : null}
     </View>
@@ -185,7 +188,7 @@ function AccessEditor(props: {
 
 function summary(a: { role: MemberRole; permissions: Permission[]; usesPreset: boolean }): string {
   const role = ROLE_LABELS[a.role].en;
-  return a.usesPreset ? `${role} · usual permissions` : `${role} · ${a.permissions.length} permissions chosen`;
+  return a.usesPreset ? `${role} · usual access` : `${role} · ${describeAccess(a.permissions)}`;
 }
 
 /** A person or an invite: summary, then Change / Remove. */
@@ -195,6 +198,8 @@ function AccessCard(props: {
   testID: string;
   access: { role: MemberRole; permissions: Permission[]; usesPreset: boolean };
   removeLabel?: string;
+  /** False for people with Read only on People: they see the list, no buttons. */
+  canChange: boolean;
   onSave: Save;
   onRemove: () => Promise<string | null>;
 }) {
@@ -236,7 +241,7 @@ function AccessCard(props: {
           <Button label={`Yes, ${props.removeLabel?.toLowerCase()}`} busy={busy} onPress={() => void act(props.onRemove)} />
           <Button label="Cancel" variant="secondary" onPress={() => setConfirming(false)} />
         </View>
-      ) : (
+      ) : !props.canChange ? null : (
         <View style={styles.row}>
           <View style={styles.flex}>
             <Button
@@ -264,7 +269,7 @@ function AccessCard(props: {
   );
 }
 
-function PersonCard(props: { person: FarmPerson; onSave: Save; onRemove: () => Promise<string | null> }) {
+function PersonCard(props: { person: FarmPerson; canChange: boolean; onSave: Save; onRemove: () => Promise<string | null> }) {
   const m = props.person;
   const title = (m.name ?? m.email ?? 'Someone') + (m.isYou ? ' (you)' : '');
   const login = m.lastLoginAt ? `Last sign-in ${new Date(m.lastLoginAt).toLocaleDateString()}` : 'Never signed in';
@@ -275,13 +280,14 @@ function PersonCard(props: { person: FarmPerson; onSave: Save; onRemove: () => P
       testID={`person-${m.id}`}
       access={m}
       removeLabel={m.isYou ? undefined : 'Remove access'}
+      canChange={props.canChange}
       onSave={props.onSave}
       onRemove={props.onRemove}
     />
   );
 }
 
-function InviteCard(props: { invite: FarmInvite; onSave: Save; onRemove: () => Promise<string | null> }) {
+function InviteCard(props: { invite: FarmInvite; canChange: boolean; onSave: Save; onRemove: () => Promise<string | null> }) {
   const i = props.invite;
   return (
     <AccessCard
@@ -290,6 +296,7 @@ function InviteCard(props: { invite: FarmInvite; onSave: Save; onRemove: () => P
       testID={`invite-${i.id}`}
       access={i}
       removeLabel="Cancel invite"
+      canChange={props.canChange}
       onSave={props.onSave}
       onRemove={props.onRemove}
     />

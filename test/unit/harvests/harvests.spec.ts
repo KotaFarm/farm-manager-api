@@ -30,7 +30,7 @@ import { check } from '../../helpers/validate';
 const workerCtx: FarmContext = {
   farmId: 'f1',
   role: 'worker',
-  permissions: ['work'],
+  permissions: ['work:write', 'work:read'],
   principal: { kind: 'worker', workerId: 'w1', name: 'Ramesh' },
 };
 const memberCtx: FarmContext = {

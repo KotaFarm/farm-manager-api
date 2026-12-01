@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
-import { Can } from '../../common/decorators/can.decorator';
+import { Can, MembersOnly } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
 import { IdParamPipe } from '../../common/utils/id-param.pipe';
@@ -29,13 +29,13 @@ const FARM_HEADER = {
 export class HarvestsController {
   constructor(private readonly harvests: HarvestsService) {}
 
-  @Can('harvests')
+  @Can('harvests:write')
   @Post()
   create(@CurrentFarm() farm: FarmContext, @Body() dto: CreateHarvestDto) {
     return this.harvests.create(farm, dto);
   }
 
-  @Can('harvests', 'reports')
+  @Can('harvests:read')
   @Get()
   list(@CurrentFarm() farm: FarmContext, @Query() q: HarvestQueryDto) {
     return this.harvests.list(farm, q);
@@ -43,7 +43,7 @@ export class HarvestsController {
 
   /** Spreadsheet download: one row per harvest. */
   @Get('export.csv')
-  @Can('reports')
+  @Can('reports:read')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="harvests.csv"')
   export(@CurrentFarm() farm: FarmContext, @Query() q: HarvestExportQueryDto) {
@@ -51,7 +51,8 @@ export class HarvestsController {
   }
 
   @Patch(':id')
-  @Can('entries.edit')
+  @Can('harvests:write')
+  @MembersOnly()
   update(
     @CurrentFarm() farm: FarmContext,
     @Param('id', IdParamPipe) id: string,
@@ -61,7 +62,8 @@ export class HarvestsController {
   }
 
   @Delete(':id')
-  @Can('entries.edit')
+  @Can('harvests:write')
+  @MembersOnly()
   remove(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string) {
     return this.harvests.remove(farm, id);
   }
@@ -72,7 +74,7 @@ export class HarvestsController {
 @ApiBearerAuth()
 @ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
-@Can('reports')
+@Can('reports:read')
 @Controller('reports')
 export class HarvestReportsController {
   constructor(private readonly harvests: HarvestsService) {}

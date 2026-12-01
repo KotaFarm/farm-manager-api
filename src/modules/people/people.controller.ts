@@ -13,12 +13,13 @@ import { InviteDto, SetAccessDto } from './dto/people.dto';
 @ApiBearerAuth()
 @ApiHeader({ name: 'X-Farm-Id', required: false, description: 'Farm this request is for (defaults to your primary farm).' })
 @UseGuards(FarmAccessGuard)
-@Can('people.manage')
+@Can('people:write')
 @Controller('people')
 export class PeopleController {
   constructor(private readonly people: PeopleService) {}
 
   /** Everyone with Google access, pending invites, and the permission list with role presets. */
+  @Can('people:read')
   @Get()
   list(@CurrentFarm() farm: FarmContext) {
     return this.people.list(farm);

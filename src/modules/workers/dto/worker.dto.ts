@@ -1,5 +1,5 @@
 import { ArrayUnique, IsArray, IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
-import { EMPLOYEE_PERMISSIONS, type Permission } from '../../../common/auth/permissions';
+import { ACCEPTED_NAMES } from '../../../common/auth/permissions';
 
 /** 4–6 digits. Short enough to type with dirty hands, long enough with lockout. */
 const PIN_PATTERN = /^\d{4,6}$/;
@@ -14,12 +14,16 @@ export class CreateWorkerDto {
   @Matches(PIN_PATTERN, { message: PIN_MESSAGE })
   pin!: string;
 
-  /** Features this Employee may use: work, harvests, plantings. Leave out for the usual (work only). */
+  /**
+   * What this Employee may use on the farm phone: Read or Write on work,
+   * harvests, plantings, trees (e.g. "harvests:write"). Leave out for the
+   * usual (work and harvests). Other areas are ignored.
+   */
   @IsOptional()
   @IsArray()
   @ArrayUnique()
-  @IsIn(EMPLOYEE_PERMISSIONS, { each: true })
-  permissions?: Permission[];
+  @IsIn(ACCEPTED_NAMES, { each: true })
+  permissions?: string[];
 }
 
 export class UpdateWorkerDto {
@@ -37,12 +41,12 @@ export class UpdateWorkerDto {
   @IsBoolean()
   active?: boolean;
 
-  /** Features this Employee may use: work, harvests, plantings. */
+  /** What this Employee may use: Read or Write on work, harvests, plantings, trees. */
   @IsOptional()
   @IsArray()
   @ArrayUnique()
-  @IsIn(EMPLOYEE_PERMISSIONS, { each: true })
-  permissions?: Permission[];
+  @IsIn(ACCEPTED_NAMES, { each: true })
+  permissions?: string[];
 }
 
 export class DeviceSetupDto {

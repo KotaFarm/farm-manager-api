@@ -81,7 +81,7 @@ test('restores a saved owner sign-in when the Google session is still there', as
 test('after restoring, picks up permission changes the Admin made', async () => {
   await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
   mocked.ownerAccessToken.mockResolvedValue('gtok');
-  const fresh = { ...kovana, role: 'manager', permissions: ['work'] };
+  const fresh = { ...kovana, role: 'manager', permissions: ['work:write'] };
   myFarms.mockResolvedValue([{ ...kovana, id: 'f2' }, fresh]);
   const { result } = await mount();
   expect(result.current.farm).toEqual(fresh);

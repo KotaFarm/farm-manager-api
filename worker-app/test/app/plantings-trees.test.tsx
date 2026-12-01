@@ -39,7 +39,7 @@ describe('Plantings', () => {
   });
 
   test('without permission: back to the owner home; refused changes are counted', async () => {
-    ownerState.farm = { ...ownerFarm, permissions: ['work'] };
+    ownerState.farm = { ...ownerFarm, permissions: ['work:write'] };
     await render(<PlantingsScreen />);
     expect(screen.getByText('redirect:/owner')).toBeOnTheScreen();
     await render(<TreesScreen />);

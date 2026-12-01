@@ -2,21 +2,26 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException } 
 import { Prisma } from '@prisma/client';
 import type { FarmContext } from '../../common/auth/principal';
 import {
+  AREAS,
   PERMISSIONS,
   PRESETS,
-  cleanPermissions,
+  READ_ONLY_AREAS,
+  READ_ONLY_EVERYTHING,
+  expandPermissions,
   memberPermissions,
   memberRole,
+  normalizePermissions,
 } from '../../common/auth/permissions';
 import { PeopleRepository, type JsonList } from './people.repository';
 import type { InviteDto, SetAccessDto } from './dto/people.dto';
 
 /**
  * Who can sign in to a farm with Google, and what each person may do.
- * Admins (people.manage) invite people, pick a starting role and tick
- * permissions. You may change your own tick boxes (the owner ticks
- * everything to be Admin and Manager at once), but not untick
- * people.manage or remove yourself, so a farm can't lock itself out.
+ * Admins (people:write) invite people, pick a starting role and set
+ * None / Read / Write per area. You may change your own access (the owner
+ * gives themselves Write everywhere to be Admin and Manager at once), but
+ * not drop your own people:write or remove yourself, so a farm can't lock
+ * itself out.
  */
 @Injectable()
 export class PeopleService {
@@ -50,7 +55,9 @@ export class PeopleService {
           usesPreset: i.permissions === null,
         })),
       allPermissions: PERMISSIONS,
-      presets: PRESETS,
+      areas: AREAS,
+      readOnlyAreas: READ_ONLY_AREAS,
+      presets: { ...PRESETS, readOnly: READ_ONLY_EVERYTHING },
     };
   }
 
@@ -79,7 +86,8 @@ export class PeopleService {
   async updateMember(ctx: FarmContext, id: string, dto: SetAccessDto) {
     const member = await this.findMember(ctx, id);
     const permissions = stored(dto);
-    if (isYou(ctx, member.userId) && !memberPermissions(dto.role, dto.permissions).includes('people.manage')) {
+    const after = expandPermissions(memberPermissions(dto.role, dto.permissions));
+    if (isYou(ctx, member.userId) && !after.includes('people:write')) {
       throw new ForbiddenException("You can't take away your own right to manage people. Ask another Admin.");
     }
     return this.repo.updateMember(member.id, dto.role, permissions);
@@ -105,5 +113,5 @@ function isYou(ctx: FarmContext, userId: string): boolean {
 
 /** Ticked list to save, or NULL to follow the role's preset. */
 function stored(dto: SetAccessDto): JsonList {
-  return dto.permissions ? cleanPermissions(dto.permissions) : Prisma.DbNull;
+  return dto.permissions ? normalizePermissions(dto.permissions) : Prisma.DbNull;
 }

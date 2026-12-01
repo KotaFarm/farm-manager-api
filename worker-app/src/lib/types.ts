@@ -144,17 +144,7 @@ export interface SignedUpload {
 export type MemberRole = 'admin' | 'manager';
 
 /** One tick box an Admin can give a person (see lib/permissions.ts). */
-export type Permission =
-  | 'work'
-  | 'harvests'
-  | 'plantings'
-  | 'sales'
-  | 'reports'
-  | 'entries.edit'
-  | 'staff.manage'
-  | 'farmCode.reset'
-  | 'people.manage'
-  | 'setup.manage';
+export type Permission = `${'work' | 'harvests' | 'plantings' | 'trees' | 'sales' | 'reports' | 'workers' | 'people' | 'setup'}:${'read' | 'write'}`;
 
 /** A farm the signed-in owner belongs to (GET /farms). */
 export interface MemberFarm extends Farm {

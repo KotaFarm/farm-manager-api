@@ -105,7 +105,7 @@ export default function TreeScreen() {
           </View>
         ) : null}
 
-        {r.can.plantings ? (
+        {r.can.trees ? (
           mode === 'check' ? (
             <RecordCard title="New check" open>
               <CheckEditor health={tree.health} onSave={saveCheck} onCancel={() => setMode('view')} />

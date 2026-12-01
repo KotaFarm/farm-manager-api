@@ -10,7 +10,7 @@ import type { SalesService } from '../../../src/modules/sales/sales.service';
 const ctx: FarmContext = {
   farmId: 'f1',
   role: 'manager',
-  permissions: ['sales', 'plantings', 'reports'],
+  permissions: ['sales:read', 'plantings:read', 'trees:read'],
   principal: { kind: 'member', userId: 'u1' },
 };
 
@@ -51,14 +51,13 @@ describe('RecordsService', () => {
 
   it('leaves out what the caller may not see, without asking the database', async () => {
     const { svc, sales, plantings } = setup();
-    const out = await svc.snapshot({ ...ctx, permissions: ['setup.manage'] });
-    expect(out).toMatchObject({ sales: [], customers: [], plantings: [], trees: ['tree'], checks: [], crops: ['crop'], zones: ['zone'] });
+    const out = await svc.snapshot({ ...ctx, permissions: ['trees:read'] });
+    expect(out).toMatchObject({ sales: [], customers: [], plantings: [], trees: ['tree'], checks: ['check'], crops: ['crop'], zones: ['zone'] });
     expect(sales.list).not.toHaveBeenCalled();
     expect(sales.listCustomers).not.toHaveBeenCalled();
     expect(plantings.listPlantings).not.toHaveBeenCalled();
-    expect(plantings.listAllChecks).not.toHaveBeenCalled();
 
-    const seller = await setup().svc.snapshot({ ...ctx, permissions: ['sales'] });
+    const seller = await setup().svc.snapshot({ ...ctx, permissions: ['sales:read'] });
     expect(seller).toMatchObject({ sales: ['sale'], customers: ['customer'], plantings: [], trees: [], checks: [] });
   });
 

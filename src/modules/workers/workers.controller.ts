@@ -15,11 +15,12 @@ import { CreateWorkerDto, UpdateWorkerDto } from './dto/worker.dto';
 @ApiTags('workers')
 @ApiBearerAuth()
 @UseGuards(FarmAccessGuard)
-@Can('staff.manage')
+@Can('workers:write')
 @Controller('workers')
 export class WorkersController {
   constructor(private readonly workers: WorkersService) {}
 
+  @Can('workers:read')
   @Get()
   list(@CurrentFarm() farm: FarmContext) {
     return this.workers.list(farm.farmId);
@@ -40,6 +41,7 @@ export class WorkersController {
   }
 
   /** The code workers type once to connect a new phone to this farm. */
+  @Can('workers:read')
   @Get('join-code')
   getJoinCode(@CurrentFarm() farm: FarmContext) {
     return this.workers.getJoinCode(farm.farmId);
@@ -47,7 +49,6 @@ export class WorkersController {
 
   /** Replace the farm code. The old code stops working. */
   @Post('join-code')
-  @Can('farmCode.reset')
   regenerateJoinCode(@CurrentFarm() farm: FarmContext) {
     return this.workers.regenerateJoinCode(farm.farmId);
   }

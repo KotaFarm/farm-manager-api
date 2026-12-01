@@ -15,13 +15,13 @@ import { check } from '../../helpers/validate';
 const admin: FarmContext = {
   farmId: 'f1',
   role: 'admin',
-  permissions: ['people.manage'],
+  permissions: ['people:read', 'people:write'],
   principal: { kind: 'member', userId: 'u1', email: 'o@x.y' },
 };
 const asWorker: FarmContext = {
   farmId: 'f1',
   role: 'worker',
-  permissions: ['work'],
+  permissions: ['work:read', 'work:write'],
   principal: { kind: 'worker', workerId: 'w1', name: 'R' },
 };
 
@@ -33,7 +33,7 @@ function repoMock() {
     ]),
     listInvites: vi.fn(async () => [
       { id: 7n, email: 'o@x.y', role: 'admin', permissions: null },
-      { id: 8n, email: 'new@x.y', role: 'manager', permissions: ['reports'] },
+      { id: 8n, email: 'new@x.y', role: 'manager', permissions: ['reports:read'] },
     ]),
     findMember: vi.fn(async (_f: string, id: bigint) => ({ id, userId: id === 1n ? 'u1' : 'u2' })),
     updateMember: vi.fn(async () => 'updated'),
@@ -58,14 +58,17 @@ describe('PeopleService', () => {
     const out = await svc.list(admin);
     expect(out.members).toEqual([
       expect.objectContaining({ id: 1n, role: 'admin', usesPreset: true, isYou: true, name: 'Gagan' }),
-      expect.objectContaining({ id: 2n, role: 'manager', permissions: ['work'], usesPreset: false, isYou: false }),
+      expect.objectContaining({ id: 2n, role: 'manager', permissions: ['work:write'], usesPreset: false, isYou: false }),
     ]);
     // The invite for someone who already joined is left out.
     expect(out.invites).toEqual([
-      { id: 8n, email: 'new@x.y', role: 'manager', permissions: ['reports'], usesPreset: false },
+      { id: 8n, email: 'new@x.y', role: 'manager', permissions: ['reports:read'], usesPreset: false },
     ]);
-    expect(out.allPermissions).toContain('people.manage');
-    expect(out.presets.manager).toContain('work');
+    expect(out.allPermissions).toContain('people:write');
+    expect(out.areas).toContain('trees');
+    expect(out.readOnlyAreas).toEqual(['reports']);
+    expect(out.presets.manager).toContain('work:write');
+    expect(out.presets.readOnly).toContain('sales:read');
     expect((await svc.list(asWorker)).members.every((m) => !m.isYou)).toBe(true);
   });
 
@@ -73,8 +76,8 @@ describe('PeopleService', () => {
     await svc.invite(admin, { email: ' New@X.y ', role: 'manager' });
     expect(repo.upsertInvite).toHaveBeenCalledWith('f1', 'new@x.y', 'manager', Prisma.DbNull);
     repo.findInviteByEmail.mockResolvedValueOnce({ email: 'New@X.y', farmId: 'f1' });
-    await svc.invite(admin, { email: 'new@x.y', role: 'admin', permissions: ['setup.manage', 'work'] });
-    expect(repo.upsertInvite).toHaveBeenLastCalledWith('f1', 'New@X.y', 'admin', ['work', 'setup.manage']);
+    await svc.invite(admin, { email: 'new@x.y', role: 'admin', permissions: ['setup:write', 'work:read', 'work:write'] });
+    expect(repo.upsertInvite).toHaveBeenLastCalledWith('f1', 'New@X.y', 'admin', ['work:write', 'setup:write']);
   });
 
   it("won't take over an invite for another farm", async () => {
@@ -94,21 +97,22 @@ describe('PeopleService', () => {
   });
 
   it("changes another person's role and ticks, or removes them", async () => {
-    expect(await svc.updateMember(admin, '2', { role: 'manager', permissions: ['reports'] })).toBe('updated');
-    expect(repo.updateMember).toHaveBeenCalledWith(2n, 'manager', ['reports']);
+    expect(await svc.updateMember(admin, '2', { role: 'manager', permissions: ['reports:read'] })).toBe('updated');
+    expect(repo.updateMember).toHaveBeenCalledWith(2n, 'manager', ['reports:read']);
     await svc.removeMember(admin, '2');
     expect(repo.deleteMember).toHaveBeenCalledWith(2n);
     repo.findMember.mockResolvedValue(null as never);
     await expect(svc.updateMember(admin, '3', { role: 'admin' })).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('lets you add to your own ticks, but not drop people.manage or remove yourself', async () => {
-    await svc.updateMember(admin, '1', { role: 'admin', permissions: ['people.manage', 'work'] });
-    expect(repo.updateMember).toHaveBeenCalledWith(1n, 'admin', ['work', 'people.manage']);
-    await svc.updateMember(admin, '1', { role: 'admin' }); // the Admin preset keeps people.manage
+  it('lets you change your own access, but not drop people:write or remove yourself', async () => {
+    await svc.updateMember(admin, '1', { role: 'admin', permissions: ['people:write', 'work:write'] });
+    expect(repo.updateMember).toHaveBeenCalledWith(1n, 'admin', ['work:write', 'people:write']);
+    await svc.updateMember(admin, '1', { role: 'admin' }); // the Admin preset keeps people:write
+    await svc.updateMember(admin, '1', { role: 'admin', permissions: ['people.manage'] }); // old name
     await expect(svc.updateMember(admin, '1', { role: 'manager' })).rejects.toBeInstanceOf(ForbiddenException);
     await expect(
-      svc.updateMember(admin, '1', { role: 'admin', permissions: ['work'] }),
+      svc.updateMember(admin, '1', { role: 'admin', permissions: ['people:read', 'work:write'] }),
     ).rejects.toThrow('manage people');
     await expect(svc.removeMember(admin, '1')).rejects.toThrow("can't remove yourself");
   });
@@ -162,8 +166,9 @@ describe('PeopleRepository', () => {
 });
 
 describe('PeopleController', () => {
-  it('needs people.manage and delegates to the service', async () => {
-    expect(new Reflector().get(PERMISSIONS_KEY, PeopleController)).toEqual(['people.manage']);
+  it('reading needs people:read, changes need people:write; delegates to the service', async () => {
+    expect(new Reflector().get(PERMISSIONS_KEY, PeopleController)).toEqual(['people:write']);
+    expect(new Reflector().get(PERMISSIONS_KEY, PeopleController.prototype.list)).toEqual(['people:read']);
     const svc = {
       list: vi.fn(async () => 'list'),
       invite: vi.fn(async () => 'inv'),
@@ -188,7 +193,8 @@ describe('PeopleController', () => {
 describe('people DTOs', () => {
   it('accepts a role with optional known permissions', async () => {
     expect((await check(SetAccessDto, { role: 'admin' })).errors).toHaveLength(0);
-    expect((await check(SetAccessDto, { role: 'manager', permissions: ['work'] })).errors).toHaveLength(0);
+    expect((await check(SetAccessDto, { role: 'manager', permissions: ['work:write', 'sales:read'] })).errors).toHaveLength(0);
+    expect((await check(SetAccessDto, { role: 'manager', permissions: ['work'] })).errors).toHaveLength(0); // old app
     expect((await check(SetAccessDto, { role: 'worker' })).properties).toEqual(['role']);
     expect((await check(SetAccessDto, { role: 'admin', permissions: ['fly'] })).properties).toEqual(['permissions']);
     expect((await check(SetAccessDto, { role: 'admin', permissions: ['work', 'work'] })).properties).toEqual([

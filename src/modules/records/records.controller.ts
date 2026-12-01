@@ -11,7 +11,7 @@ import { RecordsService } from './records.service';
 @ApiBearerAuth()
 @ApiHeader({ name: 'X-Farm-Id', required: false, description: 'Farm this request is for (defaults to your primary farm).' })
 @UseGuards(FarmAccessGuard)
-@Can('sales', 'plantings', 'reports', 'setup.manage')
+@Can('sales:read', 'plantings:read', 'trees:read')
 @Controller('records')
 export class RecordsController {
   constructor(private readonly records: RecordsService) {}
