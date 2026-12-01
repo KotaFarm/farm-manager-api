@@ -49,6 +49,23 @@ describe('owner home', () => {
     expect(router.push).toHaveBeenCalledWith('/reports');
     await user.press(screen.getByTestId('open-people'));
     expect(router.push).toHaveBeenCalledWith('/people');
+    await user.press(screen.getByTestId('open-sales'));
+    expect(router.push).toHaveBeenCalledWith('/sales');
+    await user.press(screen.getByTestId('open-plantings'));
+    expect(router.push).toHaveBeenCalledWith('/plantings');
+    await user.press(screen.getByTestId('open-trees'));
+    expect(router.push).toHaveBeenCalledWith('/trees');
+  });
+
+  test('Sales, Plantings and Trees tiles follow permissions', async () => {
+    ownerState.farm = { ...managerFarm, permissions: ['setup.manage'] }; // trees only
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByTestId('open-trees')).toBeOnTheScreen();
+    expect(screen.queryByTestId('open-sales')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('open-plantings')).not.toBeOnTheScreen();
+    ownerState.farm = { ...managerFarm, permissions: [] };
+    await render(<OwnerHomeScreen />);
+    expect(screen.queryByTestId('open-trees')).not.toBeOnTheScreen();
   });
 
   test('shows only the tiles a person may use', async () => {

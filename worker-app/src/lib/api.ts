@@ -21,7 +21,15 @@ import type {
   SignedUpload,
   WorkerPatch,
   Zone,
+  RecordsSnapshot,
+  SaleView,
+  CustomerView,
+  PlantingView,
+  TreeView,
+  TreeCheckView,
 } from './types';
+
+type Body = Record<string, unknown>;
 
 /** An API failure. status 0 means the phone couldn't reach the server. */
 export class ApiError extends Error {
@@ -161,6 +169,37 @@ export const api = {
 
   removePerson: (token: string, farmId: string, id: string) =>
     request<void>(`/people/${id}`, { method: 'DELETE', token, farmId }),
+
+  // ── Owner records (sales, customers, plantings, trees) ──
+
+  /** One trip: everything the Sales, Plantings and Trees screens show. */
+  records: (token: string, farmId: string) => request<RecordsSnapshot>('/records', { token, farmId }),
+
+  createSale: (token: string, farmId: string, body: Body) =>
+    request<SaleView>('/sales', { method: 'POST', body, token, farmId }),
+  updateSale: (token: string, farmId: string, id: string, body: Body) =>
+    request<SaleView>(`/sales/${id}`, { method: 'PATCH', body, token, farmId }),
+  deleteSale: (token: string, farmId: string, id: string) =>
+    request<{ deleted: boolean }>(`/sales/${id}`, { method: 'DELETE', token, farmId }),
+
+  createCustomer: (token: string, farmId: string, body: Body) =>
+    request<CustomerView>('/customers', { method: 'POST', body, token, farmId }),
+  updateCustomer: (token: string, farmId: string, id: string, body: Body) =>
+    request<CustomerView>(`/customers/${id}`, { method: 'PATCH', body, token, farmId }),
+
+  createPlanting: (token: string, farmId: string, body: Body) =>
+    request<PlantingView>('/plantings', { method: 'POST', body, token, farmId }),
+  updatePlanting: (token: string, farmId: string, id: string, body: Body) =>
+    request<PlantingView>(`/plantings/${id}`, { method: 'PATCH', body, token, farmId }),
+  deletePlanting: (token: string, farmId: string, id: string) =>
+    request<{ deleted: boolean }>(`/plantings/${id}`, { method: 'DELETE', token, farmId }),
+
+  createTree: (token: string, farmId: string, body: Body) =>
+    request<TreeView>('/trees', { method: 'POST', body, token, farmId }),
+  updateTree: (token: string, farmId: string, id: string, body: Body) =>
+    request<TreeView>(`/trees/${id}`, { method: 'PATCH', body, token, farmId }),
+  createTreeCheck: (token: string, farmId: string, treeId: string, body: Body) =>
+    request<TreeCheckView>(`/trees/${treeId}/checks`, { method: 'POST', body, token, farmId }),
 };
 
 /** Send a local photo (file:// or blob: URI) to a signed storage URL. */

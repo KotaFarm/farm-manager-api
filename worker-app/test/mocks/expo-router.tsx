@@ -19,3 +19,6 @@ export function Stack(_: { screenOptions?: object; children?: ReactNode }) {
 export function useFocusEffect(effect: () => void) {
   useEffect(effect, [effect]);
 }
+/** Route params for screen tests (e.g. /tree/[id]). */
+export const params: Record<string, string> = {};
+export const useLocalSearchParams = () => params;

@@ -1,0 +1,191 @@
+import { agoLabel, auditLine, daysSince, formatDate, formatInr, formatKg, parseAmount, parseCount, shiftDate, sinceLabel } from '../../../src/lib/records/format';
+import {
+  compact, customerBody, customerForm, customerProblem, diff, nextTag, plantingBody, plantingForm, plantingProblem,
+  saleBody, saleForm, saleProblem, treeBody, treeForm, treeProblem,
+} from '../../../src/lib/records/forms';
+import { HEALTH, METHODS, label } from '../../../src/lib/records/labels';
+import { canSeePlantings, canSeeSales, canSeeTrees, modeBadge, recordsAccess } from '../../../src/lib/records/access';
+import type { MemberFarm } from '../../../src/lib/types';
+import { byDay, customerStats, mostUsed, regulars, salesInPeriod, salesTotals } from '../../../src/lib/records/summary';
+import { customer, planting, sale, tree } from './fixtures';
+
+const now = new Date('2026-12-01T09:00:00');
+
+describe('format', () => {
+  test('rupees with Indian grouping', () => {
+    expect(formatInr(0)).toBe('₹0');
+    expect(formatInr(540)).toBe('₹540');
+    expect(formatInr(120500)).toBe('₹1,20,500');
+    expect(formatInr(12345678.5)).toBe('₹1,23,45,678.50');
+    expect(formatInr(-1500)).toBe('-₹1,500');
+    expect(formatKg(2.499)).toBe('2.5 kg');
+  });
+
+  test('dates: short this year, with year otherwise; days ago', () => {
+    expect(formatDate('2026-12-01T00:00:00.000Z', now)).toBe('1 Dec');
+    expect(formatDate('2025-03-09', now)).toBe('9 Mar 2025');
+    expect(daysSince('2026-11-27', now)).toBe(4);
+    expect(agoLabel('2026-12-01', now)).toBe('today');
+    expect(agoLabel('2026-12-05', now)).toBe('today');
+    expect(agoLabel('2026-11-30', now)).toBe('yesterday');
+    expect(agoLabel('2026-11-20', now)).toBe('11 days ago');
+    expect(shiftDate('2026-12-01', -1)).toBe('2026-11-30');
+    expect(shiftDate('2026-12-31T00:00:00Z', 1)).toBe('2027-01-01');
+  });
+
+  test('"updated" labels', () => {
+    const t = now.getTime();
+    expect(sinceLabel(new Date(t - 20_000).toISOString(), now)).toBe('just now');
+    expect(sinceLabel(new Date(t - 5 * 60_000).toISOString(), now)).toBe('5 min ago');
+    expect(sinceLabel(new Date(t - 3 * 3600_000).toISOString(), now)).toBe('3 h ago');
+    expect(sinceLabel('2026-11-20T00:00:00.000Z', now)).toBe('20 Nov');
+  });
+
+  test('audit line: who added, and who last edited', () => {
+    expect(auditLine({ enteredByLabel: 'Gagan', editedByLabel: null, createdAt: '2026-11-30T10:00:00Z' }, now)).toBe('Added by Gagan · 30 Nov');
+    expect(auditLine({ enteredByLabel: null, editedByLabel: 'Asha', createdAt: '2026-11-30T10:00:00Z', updatedAt: '2026-12-01T10:00:00Z' }, now))
+      .toBe('Added by unknown · 30 Nov · Edited by Asha · 1 Dec');
+    expect(auditLine({ enteredByLabel: 'G', editedByLabel: 'A', createdAt: '2026-11-30T10:00:00Z' }, now)).toBe('Added by G · 30 Nov · Edited by A · 30 Nov');
+  });
+
+  test('defaults to the phone clock', () => {
+    const today = new Date().toISOString().slice(0, 10);
+    expect(typeof formatDate(today)).toBe('string');
+    expect(daysSince('2000-01-01')).toBeGreaterThan(1000);
+    expect(agoLabel('2000-01-01')).toMatch(/days ago/);
+    expect(sinceLabel(new Date().toISOString())).toBe('just now');
+    expect(auditLine({ enteredByLabel: 'G', editedByLabel: null, createdAt: '2000-01-01T00:00:00Z' })).toBe('Added by G · 1 Jan 2000');
+    expect(salesInPeriod([sale({ saleDate: '2000-01-01' })], 'year')).toEqual([]);
+  });
+
+  test('numbers people type', () => {
+    expect(parseAmount('1250', 1e6)).toBe(1250);
+    expect(parseAmount(' 2,5 ', 1e6)).toBe(2.5);
+    expect(parseAmount('1,20,000', 1e6)).toBe(120000);
+    expect(parseAmount('0.333', 1e6)).toBe(0.33);
+    expect(parseAmount('abc', 1e6)).toBeNull();
+    expect(parseAmount('0', 1e6)).toBeNull();
+    expect(parseAmount('2000', 1000)).toBeNull();
+    expect(parseCount('35', 100)).toBe(35);
+    expect(parseCount('3.5', 100)).toBeNull();
+    expect(parseCount('0', 100)).toBeNull();
+    expect(parseCount('500', 100)).toBeNull();
+  });
+});
+
+describe('forms', () => {
+  test('diff keeps only changed fields; compact drops empty ones', () => {
+    expect(diff({ a: 1, b: null, c: 'x' }, { a: 1, b: 2, c: 'y' })).toEqual({ b: 2, c: 'y' });
+    expect(compact({ a: 1, b: null, c: '', d: undefined, e: 0 })).toEqual({ a: 1, e: 0 });
+  });
+
+  test('sale form round trip, problems and body', () => {
+    const f = saleForm(sale({ notes: 'cash' }));
+    expect(f).toEqual({ date: '2026-11-30', amount: '240', cropId: '1', kg: '4', customerId: '7', note: 'cash' });
+    expect(saleForm()).toMatchObject({ amount: '', cropId: null, kg: '', customerId: null, note: '' });
+    expect(saleForm(sale({ crop: null, customer: null, quantityKg: null, notes: null }))).toMatchObject({ cropId: null, kg: '', customerId: null, note: '' });
+    expect(saleProblem({ ...f, amount: '' })).toMatch(/amount/);
+    expect(saleProblem({ ...f, kg: 'x' })).toMatch(/Kilograms/);
+    expect(saleProblem(f)).toBeNull();
+    expect(saleBody({ ...f, kg: '2,5' }).quantityKg).toBe(2.5);
+    expect(saleBody({ ...f, kg: ' ', note: '  ' })).toEqual({ saleDate: '2026-11-30', amountInr: 240, cropId: '1', quantityKg: null, customerId: '7', notes: null });
+  });
+
+  test('customer form', () => {
+    const f = customerForm(customer({ phone: null, location: null }));
+    expect(f).toEqual({ name: 'Ravi', phone: '', location: '' });
+    expect(customerForm()).toEqual({ name: '', phone: '', location: '' });
+    expect(customerProblem({ ...f, name: ' ' })).toMatch(/name/);
+    expect(customerProblem({ ...f, phone: 'abc' })).toMatch(/Phone/);
+    expect(customerProblem({ ...f, phone: '+91 98765 00011' })).toBeNull();
+    expect(customerBody({ name: ' Ravi ', phone: ' ', location: ' Kota ' })).toEqual({ name: 'Ravi', phone: null, location: 'Kota' });
+  });
+
+  test('planting form keeps seed in grams', () => {
+    const f = plantingForm(planting({ notes: 'n' }));
+    expect(f).toMatchObject({ date: '2026-11-20', cropId: '1', zoneId: '10', method: 'OWN_SEED', status: 'GROWING', seedGrams: '120', saplings: '', note: 'n' });
+    expect(plantingForm()).toMatchObject({ cropId: null, zoneId: null, method: null, status: null, seedGrams: '' });
+    expect(plantingForm(planting({ zone: null, seedKg: null, saplings: 35 }))).toMatchObject({ zoneId: null, seedGrams: '', saplings: '35' });
+    expect(plantingProblem({ ...f, cropId: null })).toMatch(/crop/);
+    expect(plantingProblem({ ...f, seedGrams: 'x' })).toMatch(/Seed/);
+    expect(plantingProblem({ ...f, saplings: '1.5' })).toMatch(/Plants/);
+    expect(plantingProblem(f)).toBeNull();
+    expect(plantingBody({ ...f, seedGrams: '0.2', saplings: '' })).toMatchObject({ seedKg: 0.001, saplings: null, notes: 'n' });
+    expect(plantingBody({ ...f, seedGrams: '' })).toMatchObject({ seedKg: null });
+  });
+
+  test('tree form: tag required and free, species required', () => {
+    const f = treeForm(tree());
+    expect(f).toEqual({ tag: 'S-001', cropId: '40', zoneId: '10', taggedDate: '2026-09-01', health: 'HEALTHY', note: '' });
+    expect(treeForm(tree({ zone: null, taggedDate: null, health: null, notes: 'x' }))).toMatchObject({ zoneId: null, taggedDate: '', health: null, note: 'x' });
+    expect(treeForm()).toMatchObject({ tag: '', health: 'HEALTHY', cropId: null });
+    const trees = [tree(), tree({ id: '10', tag: 'S-002' })];
+    expect(treeProblem({ ...f, tag: ' ' }, trees)).toMatch(/tag/);
+    expect(treeProblem({ ...f, tag: 's-002' }, trees, '9')).toMatch(/already used/);
+    expect(treeProblem(f, trees, '9')).toBeNull();
+    expect(treeProblem({ ...f, cropId: null }, trees, '9')).toMatch(/species/);
+    expect(treeBody({ ...f, tag: ' S-3 ', taggedDate: '' })).toMatchObject({ tag: 'S-3', taggedDate: null, notes: null });
+  });
+
+  test('next tag follows the highest number', () => {
+    expect(nextTag([tree({ tag: 'S-009' }), tree({ tag: 'S-047' }), tree({ tag: 'old' })])).toBe('S-048');
+    expect(nextTag([tree({ tag: 'old' })])).toBe('');
+    expect(nextTag([])).toBe('');
+  });
+});
+
+describe('labels and roles', () => {
+  test('labels', () => {
+    expect(label(METHODS, 'NURSERY')).toBe('Nursery');
+    expect(label(HEALTH, null)).toBeNull();
+  });
+
+  test('screens and edit rights follow permissions; the badge says which mode', () => {
+    const farm = (role: string, permissions?: MemberFarm['permissions']): MemberFarm => ({ id: 'f', name: 'F', slug: 'f', role, permissions });
+    const manager = farm('manager');
+    expect(recordsAccess(manager)).toEqual({ sales: true, plantings: true, fixEntries: true, trees: true });
+    expect([canSeeSales(manager), canSeePlantings(manager), canSeeTrees(manager)]).toEqual([true, true, true]);
+    // Admin preset: looks at sales and plantings through reports, edits trees (setup), adds nothing.
+    const admin = farm('admin');
+    expect(recordsAccess(admin)).toEqual({ sales: false, plantings: false, fixEntries: false, trees: true });
+    expect([canSeeSales(admin), canSeePlantings(admin), canSeeTrees(admin)]).toEqual([true, true, true]);
+    // Only setup: trees, nothing else.
+    const setup = farm('manager', ['setup.manage']);
+    expect([canSeeSales(setup), canSeePlantings(setup), canSeeTrees(setup)]).toEqual([false, false, true]);
+    expect([canSeeSales(farm('manager', [])), canSeeTrees(farm('manager', []))]).toEqual([false, false]);
+    expect(recordsAccess(null).sales).toBe(false);
+    expect(modeBadge('admin')).toMatch(/Owner/);
+    expect(modeBadge('supervisor')).toMatch(/Manager/);
+    expect(modeBadge(undefined)).toMatch(/Manager/);
+  });
+});
+
+describe('sales summary', () => {
+  const list = [
+    sale({ id: 'a', saleDate: '2026-12-01', amountInr: 300 }),
+    sale({ id: 'b', saleDate: '2026-11-15', amountInr: 100, quantityKg: null, crop: null, customer: { id: '8', name: 'Asha' } }),
+    sale({ id: 'c', saleDate: '2025-05-01', amountInr: 50, customer: null }),
+    sale({ id: 'd', saleDate: '2026-12-01', amountInr: 100 }),
+  ];
+
+  test('period filter and totals by crop', () => {
+    expect(salesInPeriod(list, 'month', now).map((s) => s.id)).toEqual(['a', 'd']);
+    expect(salesInPeriod(list, 'all', now)).toHaveLength(4);
+    const t = salesTotals(list);
+    expect(t).toMatchObject({ amountInr: 550, quantityKg: 12, count: 4 });
+    expect(t.byCrop.map((g) => g.label)).toEqual(['Okra', 'Other goods']);
+    expect(t.byCrop[0].share).toBeCloseTo(450 / 550);
+    expect(salesTotals([]).byCrop).toEqual([]);
+    expect(salesTotals([sale({ amountInr: 0 })]).byCrop[0].share).toBe(0);
+    const tie = salesTotals([sale({ crop: { id: '2', name: 'Bean', localName: null }, amountInr: 5 }), sale({ amountInr: 5 })]);
+    expect(tie.byCrop.map((g) => g.label)).toEqual(['Bean', 'Okra']);
+  });
+
+  test('per customer, regulars, most used, days', () => {
+    expect(customerStats(list).get('7')).toEqual({ count: 2, amountInr: 400 });
+    expect(regulars(list)).toEqual(['7', '8']);
+    expect(mostUsed([{ k: 'x' }, { k: null }, { k: 'y' }, { k: 'y' }], (r) => r.k)).toEqual(['y', 'x']);
+    expect(byDay(list, (s) => s.saleDate).map((g) => [g.day, g.rows.length])).toEqual([['2026-12-01', 1], ['2026-11-15', 1], ['2025-05-01', 1], ['2026-12-01', 1]]);
+    expect(byDay([list[0], list[3]], (s) => s.saleDate)).toHaveLength(1);
+  });
+});

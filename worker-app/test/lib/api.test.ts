@@ -56,6 +56,39 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
   });
 
+  test('owner record calls: one-trip copy, then create / edit / delete each kind', async () => {
+    fetchMock.mockResolvedValue(reply(200, {}));
+    const b = { x: 1 };
+    await api.records('gtok', 'f1');
+    await api.createSale('gtok', 'f1', b);
+    await api.updateSale('gtok', 'f1', '3', b);
+    await api.deleteSale('gtok', 'f1', '3');
+    await api.createCustomer('gtok', 'f1', b);
+    await api.updateCustomer('gtok', 'f1', '4', b);
+    await api.createPlanting('gtok', 'f1', b);
+    await api.updatePlanting('gtok', 'f1', '5', b);
+    await api.deletePlanting('gtok', 'f1', '5');
+    await api.createTree('gtok', 'f1', b);
+    await api.updateTree('gtok', 'f1', '6', b);
+    await api.createTreeCheck('gtok', 'f1', '6', b);
+    const body = JSON.stringify(b);
+    expect(fetchMock.mock.calls.map((c) => [c[0].replace('http://localhost:3000/v1', ''), c[1].method, c[1].body])).toEqual([
+      ['/records', 'GET', undefined],
+      ['/sales', 'POST', body],
+      ['/sales/3', 'PATCH', body],
+      ['/sales/3', 'DELETE', undefined],
+      ['/customers', 'POST', body],
+      ['/customers/4', 'PATCH', body],
+      ['/plantings', 'POST', body],
+      ['/plantings/5', 'PATCH', body],
+      ['/plantings/5', 'DELETE', undefined],
+      ['/trees', 'POST', body],
+      ['/trees/6', 'PATCH', body],
+      ['/trees/6/checks', 'POST', body],
+    ]);
+    expect(fetchMock.mock.calls.every((c) => c[1].headers['X-Farm-Id'] === 'f1')).toBe(true);
+  });
+
   test('sends JSON with the token and returns the body', async () => {
     fetchMock.mockResolvedValue(reply(201, { id: '1' }));
     const payload = { activityDate: '2026-11-29', clientId: 'c', lines: [] };

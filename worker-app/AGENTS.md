@@ -64,6 +64,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   an entry on a network error; only "stuck" (server-rejected) entries may be removed.
   Exception: owner screens (`/workers`) write straight to the API, because
   they need an immediate answer (e.g. "name already taken").
+- **Owner records (Sales, Plantings, Trees) work from a copy on the phone**
+  (`src/lib/records/`): `store.ts` keeps the server copy from `GET /records`
+  plus a queue of changes applied on top, so edits show at once and are sent
+  in order when there is signal (local ids are `local:<clientId>`). Screens
+  use `useRecords()`; what a person may change comes from `access.ts`
+  (`recordsAccess`, `canSee*`), which reads farm permissions via `farmCan`.
 - **Owners sign in with Google** (Supabase, `src/lib/supabase.ts`,
   `src/lib/owner.tsx`); every Admin/Manager gets the owner home, and each
   tile or button shows only if `farmCan(owner.farm, '<permission>')` (list from

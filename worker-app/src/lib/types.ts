@@ -217,3 +217,141 @@ export interface WorkerPatch {
   active?: boolean;
   permissions?: Permission[];
 }
+
+// ── Owner records: sales, customers, plantings, trees ─────
+
+/** Who added a record and who last edited it (the audit trail). */
+export interface Audit {
+  createdAt: string;
+  updatedAt?: string;
+  /** Name (or email) of whoever added it; null when nobody was recorded. */
+  enteredByLabel: string | null;
+  /** Name of whoever last edited it; null when never edited. */
+  editedByLabel: string | null;
+}
+
+export interface CropRef {
+  id: string;
+  name: string;
+  localName: string | null;
+}
+
+export interface SaleView extends Audit {
+  id: string;
+  saleDate: string;
+  crop: CropRef | null;
+  quantityKg: number | null;
+  amountInr: number;
+  customer: { id: string; name: string } | null;
+  notes: string | null;
+  clientId: string | null;
+}
+
+export interface SalePayload {
+  saleDate: string;
+  cropId?: string | null;
+  quantityKg?: number | null;
+  amountInr: number;
+  customerId?: string | null;
+  notes?: string | null;
+}
+
+export interface CustomerView extends Audit {
+  id: string;
+  name: string;
+  phone: string | null;
+  location: string | null;
+  active: boolean;
+  clientId?: string | null;
+}
+
+export interface CustomerPayload {
+  name: string;
+  phone?: string | null;
+  location?: string | null;
+  active?: boolean;
+}
+
+export type PlantingMethod = 'TRANSPLANT' | 'NURSERY' | 'OWN_SEED' | 'PURCHASED_SEED';
+export type PlantingStatus = 'GROWING' | 'FINISHED';
+export type TreeHealth = 'HEALTHY' | 'UNHEALTHY' | 'DEAD';
+
+export interface PhotoView {
+  url: string;
+  caption?: string | null;
+}
+
+export interface PlantingView extends Audit {
+  id: string;
+  sowDate: string;
+  crop: CropRef;
+  zone: { id: string; name: string } | null;
+  method: PlantingMethod | null;
+  status: PlantingStatus | null;
+  seedKg: number | null;
+  saplings: number | null;
+  notes: string | null;
+  clientId: string | null;
+  photos: PhotoView[];
+}
+
+export interface PlantingPayload {
+  sowDate: string;
+  cropId: string;
+  zoneId?: string | null;
+  method?: PlantingMethod | null;
+  status?: PlantingStatus | null;
+  seedKg?: number | null;
+  saplings?: number | null;
+  notes?: string | null;
+}
+
+export interface TreeView extends Audit {
+  id: string;
+  tag: string;
+  crop: CropRef;
+  zone: { id: string; name: string } | null;
+  taggedDate: string | null;
+  health: TreeHealth | null;
+  notes: string | null;
+  lastCheckDate: string | null;
+  clientId: string | null;
+}
+
+export interface TreePayload {
+  tag: string;
+  cropId: string;
+  zoneId?: string | null;
+  taggedDate?: string | null;
+  health?: TreeHealth | null;
+  notes?: string | null;
+}
+
+export interface TreeCheckView {
+  id: string;
+  treeId: string;
+  checkDate: string;
+  notes: string | null;
+  clientId: string | null;
+  enteredByLabel: string;
+  photos: PhotoView[];
+  createdAt: string;
+}
+
+export interface TreeCheckPayload {
+  checkDate: string;
+  health?: TreeHealth;
+  notes?: string;
+}
+
+/** GET /records: everything the owner record screens show, in one trip. */
+export interface RecordsSnapshot {
+  at: string;
+  sales: SaleView[];
+  customers: CustomerView[];
+  plantings: PlantingView[];
+  trees: TreeView[];
+  checks: TreeCheckView[];
+  crops: Crop[];
+  zones: Zone[];
+}

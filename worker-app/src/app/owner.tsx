@@ -4,6 +4,7 @@ import { Header, Screen, Tile } from '../components/ui';
 import { TOUCH, ownerColors as colors, radius } from '../components/theme';
 import { firstName, useOwner } from '../lib/owner';
 import { farmCan } from '../lib/permissions';
+import { canSeePlantings, canSeeSales, canSeeTrees } from '../lib/records/access';
 
 /** Owner / Manager home: one big tile per job, only the jobs this person may do. */
 export default function OwnerHomeScreen() {
@@ -55,6 +56,36 @@ export default function OwnerHomeScreen() {
             icon="basket"
             onPress={() => router.push('/harvests')}
             testID="open-harvests"
+          />
+        ) : null}
+        {canSeeSales(owner.farm) ? (
+          <Tile
+            en="Sales"
+            hi="बिक्री"
+            note="Money in, buyers, totals by crop"
+            icon="cash-multiple"
+            onPress={() => router.push('/sales')}
+            testID="open-sales"
+          />
+        ) : null}
+        {canSeePlantings(owner.farm) ? (
+          <Tile
+            en="Plantings"
+            hi="बुवाई"
+            note="What was sown where, mark finished"
+            icon="sprout"
+            onPress={() => router.push('/plantings')}
+            testID="open-plantings"
+          />
+        ) : null}
+        {canSeeTrees(owner.farm) ? (
+          <Tile
+            en="Trees"
+            hi="पेड़"
+            note="Tagged trees, health and checks"
+            icon="pine-tree"
+            onPress={() => router.push('/trees')}
+            testID="open-trees"
           />
         ) : null}
         {farmCan(owner.farm, 'reports') ? (

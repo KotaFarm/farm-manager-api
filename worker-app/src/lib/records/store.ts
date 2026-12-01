@@ -1,0 +1,310 @@
+import { ApiError, api } from '../api';
+import { uploadPhotos } from '../outbox';
+import { load, save } from '../storage';
+import type { RecordsSnapshot, TreeCheckView } from '../types';
+import {
+  EMPTY,
+  applyOps,
+  coalesce,
+  localId,
+  remap,
+  removeRow,
+  touchTree,
+  upsert,
+  waitsForParent,
+  type Change,
+  type Collections,
+  type CreateOp,
+  type Op,
+  type Shown,
+} from './ops';
+
+/** Where each farm's copy lives on the phone. */
+export const recordsKey = (farmId: string) => `farmwork.records.${farmId}`;
+
+/** Fetch a fresh copy at most this often (ms) unless asked. */
+export const STALE_MS = 60_000;
+
+interface Saved {
+  base: Collections;
+  ops: Op[];
+  /** When the copy last came from the server (ISO), or null. */
+  syncedAt: string | null;
+}
+
+export interface RecordsState extends Shown {
+  /** False until the phone's copy has been read. */
+  ready: boolean;
+  ops: Op[];
+  syncedAt: string | null;
+  syncing: boolean;
+  /** Why the last send or fetch failed (null when it worked). */
+  lastError: string | null;
+  /** False after a failed attempt because of no signal / server trouble. */
+  online: boolean;
+  /** Finished send attempts (so screens can schedule the next try). */
+  runs: number;
+}
+
+export type TokenFn = () => Promise<string>;
+
+let counter = 0;
+function newKey(): string {
+  counter += 1;
+  return `op-${Date.now().toString(36)}-${counter}`;
+}
+
+/**
+ * One farm's records on this phone: saved copy + waiting changes, sent in
+ * order when there's signal. Screens subscribe and redraw on every change.
+ */
+export class RecordsStore {
+  private saved: Saved = { base: EMPTY, ops: [], syncedAt: null };
+  private ready = false;
+  private syncing = false;
+  private lastError: string | null = null;
+  private online = true;
+  private runs = 0;
+  private loading: Promise<void> | null = null;
+  private running: Promise<void> | null = null;
+  private listeners = new Set<() => void>();
+  private state: RecordsState;
+  private token: TokenFn | null = null;
+
+  constructor(readonly farmId: string) {
+    this.state = this.compute();
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  getState = (): RecordsState => this.state;
+
+  /** How the store gets a fresh sign-in token when it sends. */
+  setToken(token: TokenFn) {
+    this.token = token;
+  }
+
+  /** Read the phone's copy (once). */
+  load(): Promise<void> {
+    this.loading ??= (async () => {
+      const saved = await load<Saved>(recordsKey(this.farmId));
+      if (saved) this.saved = { base: { ...EMPTY, ...saved.base }, ops: saved.ops ?? [], syncedAt: saved.syncedAt ?? null };
+      this.ready = true;
+      this.emit();
+    })();
+    return this.loading;
+  }
+
+  /** Make a change: shown at once, saved on the phone, sent when possible. */
+  async change(change: Change, by: string | null): Promise<void> {
+    await this.load();
+    const op = { ...change, key: change.type === 'create' ? change.clientId : newKey(), at: new Date().toISOString(), by } as Op;
+    this.saved = { ...this.saved, ops: coalesce(this.saved.ops, op) };
+    this.emit();
+    await this.persist();
+    void this.sync();
+  }
+
+  /** Throw away a change the server refused. */
+  async discard(key: string): Promise<void> {
+    this.saved = { ...this.saved, ops: this.saved.ops.filter((o) => o.key !== key) };
+    this.emit();
+    await this.persist();
+  }
+
+  /** True when the copy is older than STALE_MS (or there's none). */
+  isStale(now = Date.now()): boolean {
+    return !this.saved.syncedAt || now - Date.parse(this.saved.syncedAt) > STALE_MS;
+  }
+
+  /**
+   * Send waiting changes, then (when `pull`, or the copy is stale) fetch a
+   * fresh copy. Calls made while a run is going share it.
+   */
+  sync(pull = false): Promise<void> {
+    if (!this.running) {
+      this.running = this.run(pull).finally(() => {
+        this.running = null;
+      });
+    }
+    return this.running;
+  }
+
+  /** Changes that will be sent automatically (not refused ones). */
+  get waiting(): number {
+    return this.saved.ops.filter((o) => !o.stuck).length;
+  }
+
+  private async run(pull: boolean) {
+    if (!this.token) return;
+    await this.load();
+    this.syncing = true;
+    this.emit();
+    try {
+      const token = await this.token();
+      const allSent = await this.push(token);
+      if (allSent && (pull || this.isStale())) {
+        const fresh = await api.records(token, this.farmId);
+        this.saved = { ...this.saved, base: fromSnapshot(fresh), syncedAt: fresh.at };
+      }
+      this.lastError = null;
+      this.online = true;
+    } catch (e) {
+      const err = e instanceof ApiError ? e : new ApiError(String(e), 0);
+      this.lastError = err.message;
+      this.online = !err.retryable;
+    }
+    this.syncing = false;
+    this.runs += 1;
+    this.emit();
+    await this.persist();
+  }
+
+  /** Send changes oldest first. False if it had to stop (no signal). */
+  private async push(token: string): Promise<boolean> {
+    for (const op of [...this.saved.ops]) {
+      const current = this.saved.ops.find((o) => o.key === op.key);
+      // Edited away while we were sending, refused before, or waiting on a parent.
+      if (!current || current.stuck || waitsForParent(current)) continue;
+      try {
+        await this.send(token, current);
+      } catch (e) {
+        const err = e instanceof ApiError ? e : new ApiError(String(e), 0);
+        if (err.retryable || err.status === 401) throw err;
+        this.saved = {
+          ...this.saved,
+          ops: this.saved.ops.map((o) => (o.key === current.key ? { ...o, error: err.message, stuck: true } : o)),
+        };
+        this.emit();
+        continue;
+      }
+      await this.persist();
+    }
+    return true;
+  }
+
+  /** Send one change and fold the server's answer into the copy. */
+  private async send(token: string, op: Op) {
+    const f = this.farmId;
+    // Ask the server first; read the queue afterwards (it may have changed meanwhile).
+    let fold: (base: Collections, ops: Op[]) => [Collections, Op[]];
+    if (op.type === 'create') {
+      const photos = op.photos?.length ? await uploadPhotos(token, op.photos, f) : [];
+      const body = { ...op.body, clientId: op.clientId, ...(photos.length ? { photos } : {}) };
+      const row = await createCall(token, f, op, body);
+      fold = (base, ops) => {
+        let b = upsert(base, op.kind, row);
+        if (op.kind === 'check') b = { ...b, trees: touchTree(b.trees, op.parentId as string, (row as TreeCheckView).checkDate, op.body.health) };
+        return [b, remap(ops, localId(op.clientId), row.id)];
+      };
+    } else if (op.type === 'update') {
+      const row = await updateCall(token, f, op.kind, op.id, op.body);
+      fold = (base, ops) => [upsert(base, op.kind, row), ops];
+    } else {
+      await deleteCall(token, f, op.kind, op.id).catch((e: unknown) => {
+        // Someone already deleted it: that's what we wanted.
+        if (!(e instanceof ApiError && e.status === 404)) throw e;
+      });
+      fold = (base, ops) => [removeRow(base, op.kind, op.id), ops];
+    }
+    const [base, ops] = fold(this.saved.base, settle(this.saved.ops, op));
+    this.saved = { ...this.saved, base, ops };
+    this.emit();
+  }
+
+  private compute(): RecordsState {
+    return {
+      ...applyOps(this.saved.base, this.saved.ops),
+      ready: this.ready,
+      ops: this.saved.ops,
+      syncedAt: this.saved.syncedAt,
+      syncing: this.syncing,
+      lastError: this.lastError,
+      online: this.online,
+      runs: this.runs,
+    };
+  }
+
+  private emit() {
+    this.state = this.compute();
+    for (const l of this.listeners) l();
+  }
+
+  private persist() {
+    return save(recordsKey(this.farmId), this.saved);
+  }
+}
+
+/**
+ * Take a sent change off the queue. If it was edited while on its way, the
+ * edit still has to go: a create becomes an update of the new record.
+ */
+function settle(ops: Op[], sent: Op): Op[] {
+  const latest = ops.find((o) => o.key === sent.key);
+  if (!latest || latest === sent) return ops.filter((o) => o.key !== sent.key);
+  if (latest.type !== 'create') return ops;
+  if (latest.kind === 'check') return ops.filter((o) => o.key !== sent.key);
+  const update: Op = { type: 'update', kind: latest.kind, id: localId(latest.clientId), body: latest.body, key: newKey(), at: latest.at, by: latest.by };
+  return ops.map((o) => (o.key === sent.key ? update : o));
+}
+
+function fromSnapshot(s: RecordsSnapshot): Collections {
+  const { at: _at, ...rest } = s;
+  return { ...EMPTY, ...rest };
+}
+
+type Row = { id: string; clientId?: string | null };
+
+function createCall(token: string, f: string, op: CreateOp, body: Record<string, unknown>): Promise<Row> {
+  switch (op.kind) {
+    case 'sale':
+      return api.createSale(token, f, body);
+    case 'customer':
+      return api.createCustomer(token, f, body);
+    case 'planting':
+      return api.createPlanting(token, f, body);
+    case 'tree':
+      return api.createTree(token, f, body);
+    case 'check':
+      return api.createTreeCheck(token, f, op.parentId as string, body);
+  }
+}
+
+function updateCall(token: string, f: string, kind: 'sale' | 'customer' | 'planting' | 'tree', id: string, body: Record<string, unknown>): Promise<Row> {
+  switch (kind) {
+    case 'sale':
+      return api.updateSale(token, f, id, body);
+    case 'customer':
+      return api.updateCustomer(token, f, id, body);
+    case 'planting':
+      return api.updatePlanting(token, f, id, body);
+    case 'tree':
+      return api.updateTree(token, f, id, body);
+  }
+}
+
+function deleteCall(token: string, f: string, kind: 'sale' | 'planting', id: string) {
+  return kind === 'sale' ? api.deleteSale(token, f, id) : api.deletePlanting(token, f, id);
+}
+
+const stores = new Map<string, RecordsStore>();
+
+/** The one store for a farm (shared by every screen). */
+export function recordsStore(farmId: string): RecordsStore {
+  let s = stores.get(farmId);
+  if (!s) {
+    s = new RecordsStore(farmId);
+    stores.set(farmId, s);
+  }
+  return s;
+}
+
+/** Tests only: forget every store. */
+export function resetStores() {
+  stores.clear();
+}

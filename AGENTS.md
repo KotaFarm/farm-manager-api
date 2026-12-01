@@ -177,8 +177,16 @@ staging copy of each on a staging Supabase project.
 - Owner screens in the app: a new phone opens on a Worker / Owner choice
   (`start.tsx`); owners sign in on `owner-login.tsx` (also linked from the
   worker setup and name screens) and land on the owner home (`owner.tsx`)
-  with tiles for Workers, Harvests and Reports (labour hours). CSV
+  with tiles for Workers, Harvests, Sales, Plantings, Trees and Reports
+  (labour hours), each shown only to people with that permission. CSV
   download screens are still to come.
+- Audit: sales, customers, plantings, trees, tree checks and harvests keep
+  `created_by` / `updated_by` (profiles) and `updated_at`; views carry
+  `enteredByLabel` / `editedByLabel`. Set `updatedBy: editor(principal)`
+  (`src/common/utils/audit.ts`) on every update.
+- `GET /v1/records` gives the owner phone one copy of sales, customers,
+  plantings, trees, checks, crops and zones; each section follows the same
+  permission as its own list endpoint and is empty otherwise.
 - Invites are per farm (`user_invites.farm_id`), but an email can only be
   invited to one farm at a time (`email` is unique). Old invites without a
   farm still join every active farm.
