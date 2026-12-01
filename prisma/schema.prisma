@@ -3,7 +3,9 @@
 // NO business logic. All logic lives in the NestJS service layer.
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // native for your Mac / CI, rhel for Vercel's servers
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {

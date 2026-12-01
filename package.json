@@ -18,7 +18,8 @@
     "postinstall": "prisma generate",
     "test:cov": "vitest run --coverage",
     "prisma:deploy": "prisma migrate deploy",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "worker:add": "ts-node scripts/add-worker.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

@@ -130,21 +130,9 @@ farm, and checks `@Roles(...)`.
 
 ## Deploy (Vercel)
 
-Vercel runs NestJS with zero configuration (`src/main.ts` is the entry).
-
-1. **Supabase**: create a public Storage bucket `farm-photos`.
-2. **Migrate** the database with the **direct** connection string (port 5432):
-   ```bash
-   DATABASE_URL="postgresql://…:5432/postgres" npm run prisma:deploy
-   DATABASE_URL="postgresql://…:5432/postgres" npm run prisma:seed   # zones + activity types
-   ```
-3. **Vercel** → New Project → import this repo. Environment variables:
-   - `DATABASE_URL` — Supabase **pooled** string (port 6543) + `?pgbouncer=true&connection_limit=1`
-   - `SUPABASE_URL`, `SUPABASE_JWT_AUD=authenticated`
-   - `WORKER_JWT_SECRET` (`openssl rand -base64 48`)
-   - `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET=farm-photos`
-   - `CORS_ORIGIN` — your website + the worker app's web address
-4. Open `/v1/health`, then as admin: `POST /v1/workers/join-code` and add workers.
+Step-by-step in [DEPLOY.md](DEPLOY.md): Supabase, the database migration,
+adding workers (`npm run worker:add`), and two Vercel projects from this
+repo (the API at the root, the worker app in `worker-app/`).
 
 The Docker image (`Dockerfile`) still works for any other host.
 

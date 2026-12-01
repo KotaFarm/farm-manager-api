@@ -1,0 +1,66 @@
+/**
+ * Add a farm worker (name + PIN) from the command line, until the owner
+ * screens exist. The first run also creates the farm's join code and
+ * prints it — the code phones are set up with. Only its hash is stored,
+ * so write it down.
+ *
+ *   npm run worker:add -- --name Ramesh --pin 1234
+ *   npm run worker:add -- --name Sita --pin 2468 --farm kovana
+ *   npm run worker:add -- --new-code            # replace the farm code
+ *
+ * Uses DATABASE_URL (use the direct connection string, port 5432).
+ */
+import { PrismaClient } from '@prisma/client';
+import { generateJoinCode, hashJoinCode, hashPin } from '../src/common/auth/secrets';
+
+function arg(name: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+async function main() {
+  const slug = arg('farm') ?? 'kovana';
+  const name = arg('name')?.trim();
+  const pin = arg('pin');
+  const newCode = process.argv.includes('--new-code');
+
+  if (!name && !newCode) {
+    throw new Error('Usage: npm run worker:add -- --name <name> --pin <4-6 digits> [--farm <slug>] [--new-code]');
+  }
+  if (name && !/^\d{4,6}$/.test(pin ?? '')) throw new Error('--pin must be 4 to 6 digits');
+
+  const prisma = new PrismaClient();
+  try {
+    const farm = await prisma.farm.findUnique({ where: { slug } });
+    if (!farm) throw new Error(`No farm with slug "${slug}". Run the seed first.`);
+
+    const existing = await prisma.workerJoinCode.findUnique({ where: { farmId: farm.id } });
+    if (!existing || newCode) {
+      const code = generateJoinCode();
+      await prisma.workerJoinCode.upsert({
+        where: { farmId: farm.id },
+        update: { codeHash: hashJoinCode(code), createdAt: new Date() },
+        create: { farmId: farm.id, codeHash: hashJoinCode(code) },
+      });
+      console.log(`Farm code for ${farm.name}: ${code}   (write it down — it is not shown again)`);
+    } else {
+      console.log(`${farm.name} already has a farm code. Use --new-code to replace it.`);
+    }
+
+    if (name) {
+      const worker = await prisma.worker.upsert({
+        where: { farmId_name: { farmId: farm.id, name } },
+        update: { pinHash: await hashPin(pin!), active: true, tokenVersion: { increment: 1 } },
+        create: { farmId: farm.id, name, pinHash: await hashPin(pin!) },
+      });
+      console.log(`Worker ready: ${worker.name} (PIN set)`);
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+main().catch((e) => {
+  console.error(e instanceof Error ? e.message : e);
+  process.exit(1);
+});
