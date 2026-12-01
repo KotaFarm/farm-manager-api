@@ -39,3 +39,43 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## This app (Farm Work — worker app)
+
+Lives in `worker-app/` of the farm-manager-api repo; the API is the repo root
+(see `../AGENTS.md`). The app only talks to it over HTTP.
+
+### Commands (run inside `worker-app/`)
+
+```bash
+npm run check      # typecheck + lint + tests with coverage. Run before every commit.
+npm test           # Jest only
+EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
+```
+
+### Rules
+
+- **Screens are thin.** `src/app/*` (Expo Router routes) handle layout and
+  state; logic lives in `src/lib/` (`api.ts`, `outbox.ts`, `draft.ts`,
+  `session.tsx`, `useCatalog.ts`, `device.ts`). Shared UI is in `src/components/`.
+- **Never call `fetch` from a screen.** Add a function to `api` in `src/lib/api.ts`.
+- **Writes go through the outbox** (`enqueue` + `syncOutbox`): save on the
+  phone first, send when online, each entry with a `clientId`. Never drop
+  an entry on a network error; only "stuck" (server-rejected) entries may be removed.
+- **Workers have no email.** Login is farm code + name + PIN; never add an
+  email or Google step to the worker flow.
+- **Labels are English · Hindi** for workers. Activity-type names come from
+  the API (`name`, `localName`); add both when adding new UI text.
+- Touch targets at least 44px; colours from `src/components/theme.ts`.
+
+### Tests
+
+- Jest (`jest-expo`) + React Native Testing Library v14: `render`,
+  `rerender`, `renderHook` and user events are **async** — always `await` them.
+- Tests in `test/**`, `*.test.ts(x)`. `test/mocks/expo-router.tsx` and
+  `test/mocks/session.ts` stand in for navigation and the logged-in session;
+  mock `src/lib/api` with `jest.mock` and define the mock functions inside
+  the factory.
+- Don't use `jest.resetAllMocks()` — it wipes the AsyncStorage mock. Reset
+  your own mocks instead.
+- Coverage below 100% fails CI (`src/lib/types.ts` is excluded: types only).

@@ -19,7 +19,8 @@
     "test:cov": "vitest run --coverage",
     "prisma:deploy": "prisma migrate deploy",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "worker:add": "ts-node scripts/add-worker.ts"
+    "worker:add": "ts-node scripts/add-worker.ts",
+    "check": "npm run typecheck && npm run build && npm run test:cov"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
