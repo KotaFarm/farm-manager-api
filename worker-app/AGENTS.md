@@ -106,6 +106,24 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   only when something waits or was refused. Owner screens are English only
   (`Heading`, `Field`, `Chips` drop `hi` in owner mode); worker screens stay
   English · Hindi.
+- **Offline web app (PWA):** `web/sw.js` is the service worker;
+  `scripts/build-sw.mjs` (run after `expo export` by `vercel.json`) fills in
+  this build's file list and version, and adds a preconnect to the API in
+  `index.html`. Opening the app is answered from the saved page, hashed
+  files (`/_expo/static`, `/assets`) from any saved copy; API calls are not
+  touched. The script at the end of `public/index.html` registers it and,
+  when a new deploy has been saved, reloads (if untouched) or shows an
+  "Update" button. Hashed files are served `immutable` for a year
+  (`vercel.json`); never give a non-hashed file that header. Tests:
+  `test/web/sw.test.ts`.
+- **Small bundle:** icons come from `FarmIcons` (`src/components/FarmIcons.tsx`),
+  a 14 KB subset of Material Community icons; `metro.config.js` hands it to
+  Paper too. After using a new icon name run `node scripts/icons.mjs`
+  (needs `pip install fonttools`); `test/iconGlyphs.test.ts` names any that
+  are missing. Supabase (owners only) is loaded with `import()` on first
+  use; keep owner-only libraries out of the startup bundle the same way.
+  `node ../scripts/perf/measure.mjs` (or the "Performance" GitHub workflow)
+  measures open time on weak 3G.
 - **Mobile web:** `Screen` caps the app at `MAX_WIDTH` (640px) and centres it
   on wide screens; `Header` pads for the notch. `public/index.html` is the web
   page template (viewport-fit=cover, 100dvh). Text inputs use font size 16+

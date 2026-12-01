@@ -5,6 +5,8 @@ const auth = {
   exchangeCodeForSession: jest.fn(),
   getSession: jest.fn(),
   signOut: jest.fn(),
+  startAutoRefresh: jest.fn(),
+  stopAutoRefresh: jest.fn(),
 };
 const mockCreateClient = jest.fn((..._args: unknown[]) => ({ auth }));
 
@@ -14,6 +16,7 @@ jest.mock('expo-web-browser', () => ({ openAuthSessionAsync: jest.fn() }));
 jest.mock('../../src/lib/config', () => ({ SUPABASE_URL: 'https://abc.supabase.co', SUPABASE_KEY: 'pk' }));
 
 import {
+  autoRefresh,
   ownerAccessToken,
   ownerName,
   ownerSignInEnabled,
@@ -32,14 +35,31 @@ beforeEach(() => {
   auth.exchangeCodeForSession.mockResolvedValue({ error: null });
 });
 
-test('is enabled when configured, and creates one client with phone storage and PKCE', () => {
+test('loads nothing until an owner signs in: session refresh is a no-op before that', async () => {
+  autoRefresh(true);
+  autoRefresh(false);
+  await Promise.resolve();
+  expect(mockCreateClient).not.toHaveBeenCalled();
+});
+
+test('is enabled when configured, and creates one client with phone storage and PKCE', async () => {
   expect(ownerSignInEnabled).toBe(true);
   const first = supabase();
   expect(supabase()).toBe(first);
+  await first;
   expect(mockCreateClient).toHaveBeenCalledTimes(1);
   const [url, key, options] = mockCreateClient.mock.calls[0] as [string, string, { auth: Record<string, unknown> }];
   expect([url, key]).toEqual(['https://abc.supabase.co', 'pk']);
   expect(options.auth).toMatchObject({ persistSession: true, detectSessionInUrl: false, flowType: 'pkce' });
+});
+
+test('refreshes the Google session only while the app is open, once a client exists', async () => {
+  await supabase();
+  autoRefresh(true);
+  autoRefresh(false);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(auth.startAutoRefresh).toHaveBeenCalledTimes(1);
+  expect(auth.stopAutoRefresh).toHaveBeenCalledTimes(1);
 });
 
 test('redirects back into the app', () => {

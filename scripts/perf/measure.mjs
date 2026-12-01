@@ -50,7 +50,7 @@ async function loadApp(page, cdp, label) {
   return { label, ok, ms: took, bytes, requests, fromCache };
 }
 
-const browser = await puppeteer.launch({ args: ['--no-sandbox'] });
+const browser = await puppeteer.launch({ args: ['--no-sandbox'], executablePath: process.env.CHROME_PATH || undefined });
 const page = await browser.newPage();
 await page.setViewport({ width: 390, height: 844, isMobile: true, deviceScaleFactor: 2 });
 const cdp = await page.createCDPSession();
@@ -72,6 +72,11 @@ out('');
 out('| Visit | Opens in | Downloaded | Requests (from cache) |');
 out('|---|---|---|---|');
 for (const r of runs) out(`| ${r.label} | ${r.ok ? ms(r.ms) : '**fails**'} | ${kb(r.bytes)} | ${r.requests} (${r.fromCache}) |`);
+
+if (process.env.APP_ONLY) {
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+  process.exit(0);
+}
 
 // ── Static asset headers ──
 const html = await (await fetch(APP + '/')).text();

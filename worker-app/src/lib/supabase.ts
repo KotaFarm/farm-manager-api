@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
@@ -7,21 +7,34 @@ import { SUPABASE_KEY, SUPABASE_URL } from './config';
 /** Owner sign-in works only when the Supabase project is configured. */
 export const ownerSignInEnabled = !!SUPABASE_URL && !!SUPABASE_KEY;
 
-let client: SupabaseClient | null = null;
+let client: Promise<SupabaseClient> | null = null;
 
-/** The Supabase client, created on first use (owners only). */
-export function supabase(): SupabaseClient {
-  client ??= createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: {
-      storage: AsyncStorage,
-      autoRefreshToken: true,
-      persistSession: true,
-      // We read the redirect ourselves (below), on web and phones alike.
-      detectSessionInUrl: false,
-      flowType: 'pkce',
-    },
-  });
+/**
+ * The Supabase client, created on first use (owners only). The library
+ * (~280 KB) is downloaded only then, so workers' phones never load it.
+ */
+export function supabase(): Promise<SupabaseClient> {
+  client ??= import('@supabase/supabase-js').then(({ createClient }) =>
+    createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: {
+        storage: AsyncStorage,
+        autoRefreshToken: true,
+        persistSession: true,
+        // We read the redirect ourselves (below), on web and phones alike.
+        detectSessionInUrl: false,
+        flowType: 'pkce',
+      },
+    }),
+  );
   return client;
+}
+
+/**
+ * Keep the Google session fresh only while the app is open. Does nothing
+ * until an owner has used sign-in, so worker phones never load Supabase.
+ */
+export function autoRefresh(on: boolean): void {
+  void client?.then((c) => (on ? c.auth.startAutoRefresh() : c.auth.stopAutoRefresh()));
 }
 
 /** Where Google sends the owner back to: farmwork://auth-callback, or /auth-callback on web. */
@@ -35,7 +48,7 @@ export function redirectUrl(): string {
  */
 export async function signInWithGoogle(): Promise<boolean> {
   const redirectTo = redirectUrl();
-  const { data, error } = await supabase().auth.signInWithOAuth({
+  const { data, error } = await (await supabase()).auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo, skipBrowserRedirect: true },
   });
@@ -47,19 +60,19 @@ export async function signInWithGoogle(): Promise<boolean> {
   const params = new URL(result.url).searchParams;
   const code = params.get('code');
   if (!code) throw new Error(params.get('error_description') ?? 'Google sign-in failed');
-  const exchanged = await supabase().auth.exchangeCodeForSession(code);
+  const exchanged = await (await supabase()).auth.exchangeCodeForSession(code);
   if (exchanged.error) throw new Error(exchanged.error.message);
   return true;
 }
 
 /** The current Google access token (refreshed if needed), or null if signed out. */
 export async function ownerAccessToken(): Promise<string | null> {
-  const { data } = await supabase().auth.getSession();
+  const { data } = await (await supabase()).auth.getSession();
   return data.session?.access_token ?? null;
 }
 
 export async function signOutOwner(): Promise<void> {
-  await supabase().auth.signOut();
+  await (await supabase()).auth.signOut();
 }
 
 /**
@@ -67,7 +80,7 @@ export async function signOutOwner(): Promise<void> {
  * falling back to the part of their email before the @, or null if signed out.
  */
 export async function ownerName(): Promise<string | null> {
-  const { data } = await supabase().auth.getSession();
+  const { data } = await (await supabase()).auth.getSession();
   const user = data.session?.user;
   if (!user) return null;
   const meta = (user.user_metadata ?? {}) as { full_name?: unknown; name?: unknown };

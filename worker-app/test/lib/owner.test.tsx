@@ -8,7 +8,6 @@ import { NOT_AN_OWNER, OwnerProvider, firstName, useOwner } from '../../src/lib/
 import * as sb from '../../src/lib/supabase';
 
 const mockFlags = { enabled: true };
-const mockAuth = { startAutoRefresh: jest.fn(), stopAutoRefresh: jest.fn() };
 jest.mock('../../src/lib/supabase', () => ({
   get ownerSignInEnabled() {
     return mockFlags.enabled;
@@ -17,7 +16,7 @@ jest.mock('../../src/lib/supabase', () => ({
   ownerAccessToken: jest.fn(),
   ownerName: jest.fn(),
   signOutOwner: jest.fn(),
-  supabase: () => ({ auth: mockAuth }),
+  autoRefresh: jest.fn(),
 }));
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
@@ -29,6 +28,7 @@ const mocked = sb as unknown as {
   ownerAccessToken: jest.Mock;
   ownerName: jest.Mock;
   signOutOwner: jest.Mock;
+  autoRefresh: jest.Mock;
 };
 const myFarms = api.myFarms as jest.Mock;
 const recordLogin = api.recordLogin as jest.Mock;
@@ -51,7 +51,7 @@ beforeEach(async () => {
     return { remove: removeListener } as unknown as ReturnType<typeof AppState.addEventListener>;
   });
   mockFlags.enabled = true;
-  [mocked.signInWithGoogle, mocked.ownerAccessToken, mocked.signOutOwner, myFarms, recordLogin, mockAuth.startAutoRefresh, mockAuth.stopAutoRefresh].forEach((f) =>
+  [mocked.signInWithGoogle, mocked.ownerAccessToken, mocked.signOutOwner, myFarms, recordLogin, mocked.autoRefresh].forEach((f) =>
     f.mockReset(),
   );
   recordLogin.mockResolvedValue(undefined);
@@ -113,8 +113,7 @@ test('refreshes the Google session only while the app is open', async () => {
   const { unmount } = await mount();
   appStateListener('active');
   appStateListener('background');
-  expect(mockAuth.startAutoRefresh).toHaveBeenCalledTimes(1);
-  expect(mockAuth.stopAutoRefresh).toHaveBeenCalledTimes(1);
+  expect(mocked.autoRefresh.mock.calls).toEqual([[true], [false]]);
   await unmount();
   expect(removeListener).toHaveBeenCalled();
 });

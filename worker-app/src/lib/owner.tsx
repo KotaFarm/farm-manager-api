@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState } from 'react-native';
 import { ApiError, api } from './api';
 import { KEYS, load, remove, save } from './storage';
-import { ownerAccessToken, ownerName, ownerSignInEnabled, signInWithGoogle, signOutOwner, supabase } from './supabase';
+import { autoRefresh, ownerAccessToken, ownerName, ownerSignInEnabled, signInWithGoogle, signOutOwner } from './supabase';
 import type { MemberFarm } from './types';
 
 /** Roles that may use the owner screens (Admin and Manager; 'supervisor' is Manager's old name). */
@@ -64,10 +64,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
       }
     })();
     // Refresh the Google session only while the app is open.
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void supabase().auth.startAutoRefresh();
-      else void supabase().auth.stopAutoRefresh();
-    });
+    const sub = AppState.addEventListener('change', (state) => autoRefresh(state === 'active'));
     return () => sub.remove();
   }, [clear]);
 

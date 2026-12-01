@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { type IconName } from './FarmIcons';
 import {
   Button as PaperButton,
   Checkbox,
@@ -18,7 +18,7 @@ import type { OwnerTab } from '../lib/ownerNav';
 import { OwnerNav } from './ownerNav';
 import { MAX_WIDTH, ModeProvider, TOUCH, paperThemes, palettes, radius, useMode, usePalette, type Mode } from './theme';
 
-export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+export type { IconName };
 
 /** The farm's name, shown on every screen and in the app title. */
 export const FARM_NAME = 'Kovana Natural Farm';

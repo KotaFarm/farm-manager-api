@@ -44,6 +44,13 @@
       .splash img { width: 96px; height: 96px; border-radius: 22px; }
       .splash b { font-size: 22px; letter-spacing: 0.3px; }
       .splash span { font-size: 15px; opacity: 0.85; }
+      /* "New version" bar (see the script below). */
+      #update {
+        position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+        z-index: 9999; border: 0; border-radius: 24px; padding: 12px 20px; min-height: 44px;
+        background: #1b1b1f; color: #fff; font: 500 15px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); cursor: pointer;
+      }
       #root {
         display: flex;
         height: 100%;
@@ -61,5 +68,36 @@
         <span>कोवाना नेचुरल फ़ार्म</span>
       </div>
     </div>
+    <script>
+      // Offline + instant repeat opens: the service worker (web/sw.js) keeps
+      // this build's files on the phone. A new deploy is found every time the
+      // app opens or comes back to the screen; once its files are saved, the
+      // page reloads by itself if nobody has touched it yet, or shows an
+      // "Update" button so nothing being typed is lost.
+      if ('serviceWorker' in navigator && window.isSecureContext) {
+        var hadWorker = !!navigator.serviceWorker.controller;
+        var touched = false;
+        ['pointerdown', 'keydown'].forEach(function (type) {
+          addEventListener(type, function () { touched = true; }, { capture: true, once: true });
+        });
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (!hadWorker) return; // first visit: this page is already the newest
+          if (!touched) return location.reload();
+          if (document.getElementById('update')) return;
+          var b = document.createElement('button');
+          b.id = 'update';
+          b.textContent = 'New version ready · Update / नया संस्करण';
+          b.onclick = function () { location.reload(); };
+          document.body.appendChild(b);
+        });
+        addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js').then(function (reg) {
+            document.addEventListener('visibilitychange', function () {
+              if (document.visibilityState === 'visible') reg.update().catch(function () {});
+            });
+          }).catch(function () {});
+        });
+      }
+    </script>
   </body>
 </html>
