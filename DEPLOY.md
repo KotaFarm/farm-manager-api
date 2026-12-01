@@ -67,7 +67,9 @@ can't be shown; tap **Make farm code** there once.
 
 1. Vercel → **Add New → Project** → import `KotaFarm/farm-manager-api`.
 2. Leave **Root Directory** as `./`. Framework should show **NestJS**.
-   `vercel.json` in the repo sets the rest.
+   `vercel.json` in the repo sets the rest, including the function region
+   `bom1` (Mumbai), next to the Supabase database. Keep them in the same
+   region: each database trip from the US took about 1 second.
 3. **Environment Variables**:
 
    | Name | Value |
