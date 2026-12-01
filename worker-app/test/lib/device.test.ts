@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { currentLocation, newClientId, pickPhoto } from '../../src/lib/device';
+import { LAST_KNOWN_MAX_AGE_MS, currentLocation, newClientId, pickPhoto } from '../../src/lib/device';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }));
 jest.mock('expo-image-picker', () => ({
@@ -11,6 +11,8 @@ jest.mock('expo-image-picker', () => ({
 jest.mock('expo-location', () => ({
   requestForegroundPermissionsAsync: jest.fn(),
   getCurrentPositionAsync: jest.fn(),
+  getLastKnownPositionAsync: jest.fn(),
+  Accuracy: { Balanced: 3 },
 }));
 
 const picker = ImagePicker as jest.Mocked<typeof ImagePicker>;
@@ -38,10 +40,29 @@ describe('pickPhoto', () => {
 });
 
 describe('currentLocation', () => {
+  beforeEach(() => location.getLastKnownPositionAsync.mockResolvedValue(null));
+
   test('returns rounded coordinates when allowed', async () => {
     location.requestForegroundPermissionsAsync.mockResolvedValue({ granted: true } as never);
     location.getCurrentPositionAsync.mockResolvedValue({ coords: { latitude: 25.18112345, longitude: 75.83334567 } } as never);
     expect(await currentLocation()).toEqual({ latitude: 25.181123, longitude: 75.833346 });
+    expect(location.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 3 });
+  });
+
+  test("uses the phone's recent fix without waiting for a new one", async () => {
+    location.requestForegroundPermissionsAsync.mockResolvedValue({ granted: true } as never);
+    location.getCurrentPositionAsync.mockClear();
+    location.getLastKnownPositionAsync.mockResolvedValueOnce({ coords: { latitude: 25.1, longitude: 75.8 } } as never);
+    expect(await currentLocation()).toEqual({ latitude: 25.1, longitude: 75.8 });
+    expect(location.getLastKnownPositionAsync).toHaveBeenCalledWith({ maxAge: LAST_KNOWN_MAX_AGE_MS });
+    expect(location.getCurrentPositionAsync).not.toHaveBeenCalled();
+  });
+
+  test('asks for a new fix when the recent one is unavailable', async () => {
+    location.requestForegroundPermissionsAsync.mockResolvedValue({ granted: true } as never);
+    location.getLastKnownPositionAsync.mockRejectedValueOnce(new Error('not on web'));
+    location.getCurrentPositionAsync.mockResolvedValueOnce({ coords: { latitude: 1, longitude: 2 } } as never);
+    expect(await currentLocation()).toEqual({ latitude: 1, longitude: 2 });
   });
 
   test('null when refused, failing or too slow', async () => {
