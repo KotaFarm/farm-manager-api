@@ -81,12 +81,22 @@ export class WorkersRepository {
     });
   }
 
-  /** Atomically count one more wrong PIN; returns the updated worker. */
-  incrementFailedPin(id: string) {
-    return this.prisma.worker.update({
-      where: { id },
+  /**
+   * Count a PIN try before the PIN is checked, in one atomic update that
+   * only succeeds while the worker is under `max` tries and not locked.
+   * Checking first and counting after let a burst of parallel guesses all
+   * slip past the lock. False = no tries left.
+   */
+  async reservePinTry(id: string, max: number): Promise<boolean> {
+    const { count } = await this.prisma.worker.updateMany({
+      where: {
+        id,
+        failedPinAttempts: { lt: max },
+        OR: [{ lockedUntil: null }, { lockedUntil: { lte: new Date() } }],
+      },
       data: { failedPinAttempts: { increment: 1 } },
     });
+    return count === 1;
   }
 
   lock(id: string, until: Date) {

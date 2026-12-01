@@ -38,8 +38,8 @@ export default function HomeScreen() {
   const refresh = useCallback(async () => {
     if (!session) return;
     setSyncing(true);
-    const result = await syncOutbox(session.token);
-    setPending(await listPending());
+    const result = await syncOutbox(session.token, session.worker.id);
+    setPending(await listPending(session.worker.id));
     if (result.needsLogin) {
       await setSession(null);
       router.replace('/');
@@ -73,7 +73,7 @@ export default function HomeScreen() {
 
   async function remove(clientId: string) {
     await discard(clientId);
-    setPending(await listPending());
+    setPending(await listPending(worker.worker.id));
   }
 
   async function switchWorker() {

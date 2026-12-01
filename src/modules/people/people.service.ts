@@ -89,11 +89,14 @@ export class PeopleService {
     return this.repo.updateMember(member.id, memberRole(dto.role), permissions);
   }
 
-  /** Remove someone's access to this farm. Their past entries stay. */
+  /**
+   * Remove someone's access to this farm. Their past entries stay. Their
+   * invite goes too, or their next sign-in would make them a member again.
+   */
   async removeMember(ctx: FarmContext, id: string): Promise<void> {
     const member = await this.findMember(ctx, id);
     if (isYou(ctx, member.userId)) throw new ForbiddenException("You can't remove yourself. Ask another Owner.");
-    await this.repo.deleteMember(member.id);
+    await this.repo.deleteMember(member.id, ctx.farmId, member.user?.email ?? null);
   }
 
   private async findMember(ctx: FarmContext, id: string) {

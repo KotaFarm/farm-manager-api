@@ -126,6 +126,19 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   token's email, and only Google has verified it. Keep Supabase's Email
   provider off too.
 - The service-role key stays on the server; phones get signed upload URLs.
+- **Supabase's automatic web API is closed**: migration `close_data_api`
+  revokes the `anon` / `authenticated` roles from every table, so the
+  publishable key in the web app can't read or change data. All data goes
+  through this API. The "Supabase settings" workflow re-checks this after
+  every migration and keeps Email and anonymous sign-in off.
+- PIN tries are counted *before* the PIN is checked (`reservePinTry`), so
+  parallel guesses can't slip past the lock. Removing a member also deletes
+  their invite, or their next sign-in would re-add them.
+- This repo and its Actions logs and artifacts are public: workflows print
+  counts and yes/no only, and the database backup is uploaded only
+  encrypted (`BACKUP_PASSPHRASE`).
+- The phone outbox marks each entry with the worker who saved it (`by`);
+  on a shared phone it is sent only with that worker's login.
 - CSV output goes through `csvCell` (defuses spreadsheet formulas).
 
 ## Adding an endpoint (checklist)

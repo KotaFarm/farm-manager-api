@@ -53,7 +53,9 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(async () => {
     await remove(KEYS.ownerFarm);
-    await removeAll(KEYS.reads); // farm data stays on the phone only while someone is signed in
+    // Farm data stays on the phone only while someone is signed in.
+    await removeAll(KEYS.reads);
+    await removeAll(KEYS.today);
     setFarm(null);
     setName(null);
   }, []);

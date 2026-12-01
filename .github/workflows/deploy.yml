@@ -15,6 +15,10 @@ concurrency:
   group: deploy
   cancel-in-progress: false
 
+# The workflow token can only read the repo.
+permissions:
+  contents: read
+
 jobs:
   api-ci:
     uses: ./.github/workflows/ci.yml
@@ -53,3 +57,4 @@ jobs:
       migration_database_url: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
       vercel_bypass_api: ${{ secrets.PROD_VERCEL_BYPASS_API }}
       vercel_bypass_app: ${{ secrets.PROD_VERCEL_BYPASS_APP }}
+      backup_passphrase: ${{ secrets.BACKUP_PASSPHRASE }}

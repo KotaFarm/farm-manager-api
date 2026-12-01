@@ -1,8 +1,8 @@
 name: Database migrate
 
-# Applies new database migrations (prisma/migrations) to the live database,
-# from a phone if need be: GitHub → Actions → "Database migrate" → Run
-# workflow. Same as `npm run prisma:deploy` on a laptop. Safe to run again:
+# Applies new database migrations (prisma/migrations) to the live database.
+# Runs by itself when a push to main adds a migration, or by hand from a
+# phone: GitHub → Actions → "Database migrate" → Run workflow. Same as `npm run prisma:deploy` on a laptop. Safe to run again:
 # migrations already applied are skipped, and every migration only adds
 # things (CI's migration check refuses drops and renames).
 #
@@ -11,6 +11,9 @@ name: Database migrate
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['prisma/migrations/**']
 
 permissions:
   contents: read
@@ -21,6 +24,8 @@ concurrency:
 
 jobs:
   migrate:
+    # With the tested deploy pipeline on, it migrates as part of each deploy.
+    if: github.event_name != 'push' || vars.DEPLOY_PIPELINE != 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -40,7 +45,7 @@ jobs:
           if [ -z "$DATABASE_URL" ]; then echo "::error::PROD_MIGRATION_DATABASE_URL is not set (repository → Settings → Secrets → Actions)"; exit 1; fi
 
       - name: Migrations only add things
-        run: node scripts/ci/check-migrations.mjs
+        run: node scripts/ci/check-migrations.mjs ${{ github.event_name == 'push' && github.event.before || '' }}
 
       - name: What is waiting
         run: npx prisma migrate status || true

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { etagHook } from '../../../src/common/http/etag';
+import { SECURITY_HEADERS, securityHeadersHook } from '../../../src/common/http/security-headers';
 
 function call(opts: { method?: string; status?: number; payload?: unknown; ifNoneMatch?: string | string[]; cacheControl?: string }) {
   const headers: Record<string, string> = {};
@@ -56,5 +57,16 @@ describe('etagHook', () => {
       expect(headers.etag).toBeUndefined();
       expect(reply.code).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('securityHeadersHook', () => {
+  it('adds nosniff, no framing and no referrer to every answer', () => {
+    const headers: Record<string, string> = {};
+    const done = vi.fn();
+    securityHeadersHook({}, { header: (n: string, v: string) => (headers[n] = v) }, 'body', done);
+    expect(headers).toEqual(SECURITY_HEADERS);
+    expect(headers['X-Frame-Options']).toBe('DENY');
+    expect(done).toHaveBeenCalledWith(null, 'body');
   });
 });

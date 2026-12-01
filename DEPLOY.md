@@ -196,6 +196,7 @@ GitHub → repo → **Settings → Secrets and variables → Actions**.
 | `PROD_MIGRATION_DATABASE_URL` | production Session pooler string |
 | `STAGING_VERCEL_BYPASS_API`, `STAGING_VERCEL_BYPASS_APP` | bypass secrets (optional) |
 | `PROD_VERCEL_BYPASS_API`, `PROD_VERCEL_BYPASS_APP` | bypass secrets (optional) |
+| `BACKUP_PASSPHRASE` | a long random passphrase (`openssl rand -base64 32`), kept in your password manager too. Encrypts the production backup: this repo is public and anyone signed in to GitHub can download its run artifacts. Without it no backup is kept. |
 
 **Variables** tab (not secret):
 
@@ -227,6 +228,7 @@ GitHub → repo → **Settings → Secrets and variables → Actions**.
 - **Restore the database** (last resort, overwrites data written since the
   backup): download `db-backup-production-<commit>` from the run's
   Artifacts, then on your Mac
+  `gpg --decrypt db-backup.dump.gpg > db-backup.dump` (asks for `BACKUP_PASSPHRASE`) and
   `pg_restore --clean --if-exists --no-owner -d "<Session pooler string>" db-backup.dump`.
 - **A migration that really must drop or rename** something: plan it with
   Claude. Ship code that no longer uses the column first, then a migration

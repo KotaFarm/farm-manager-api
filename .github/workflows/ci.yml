@@ -7,6 +7,10 @@ on:
     paths-ignore: ['worker-app/**']
   workflow_call:
 
+# The workflow token can only read the repo.
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest

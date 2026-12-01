@@ -4,6 +4,8 @@ import { UploadsService } from '../../../src/modules/uploads/uploads.service';
 import { PhotoUploadDto, UploadsController } from '../../../src/modules/uploads/uploads.controller';
 import type { FarmContext } from '../../../src/common/auth/principal';
 import { check } from '../../helpers/validate';
+import { Reflector } from '@nestjs/core';
+import { PERMISSIONS_KEY } from '../../../src/common/decorators/can.decorator';
 
 function configured(bucket?: string) {
   vi.stubEnv('SUPABASE_URL', 'https://proj.supabase.co/');
@@ -76,6 +78,10 @@ describe('UploadsService', () => {
 });
 
 describe('UploadsController', () => {
+  it('only people who can add field entries get upload links', () => {
+    expect(new Reflector().get(PERMISSIONS_KEY, UploadsController.prototype.photo)).toEqual(['field:write']);
+  });
+
   it('signs uploads for the caller farm', async () => {
     const svc = { createPhotoUpload: vi.fn(async () => 'signed') };
     const ctl = new UploadsController(svc as unknown as UploadsService);

@@ -148,3 +148,20 @@ test('entries saved while sending are kept; concurrent syncs share one run', asy
   mockApi.createActivity.mockResolvedValue({});
   expect(syncOutbox('tok')).not.toBe(first);
 });
+
+test('on a shared phone, each worker sends and sees only their own entries', async () => {
+  await enqueue({ ...entry('ramesh'), by: 'w-ramesh' });
+  await enqueue({ ...entry('sita'), by: 'w-sita' });
+  await enqueue(entry('old')); // saved before entries were marked: goes with whoever is logged in
+  mockApi.createActivity.mockResolvedValue({ id: 'x' });
+
+  expect((await listPending('w-sita')).map((e) => e.payload.clientId)).toEqual(['sita', 'old']);
+  expect(await syncOutbox('sita-token', 'w-sita')).toEqual({ sent: 2, remaining: 0, needsLogin: false, error: undefined });
+  expect(mockApi.createActivity.mock.calls.map((c) => [c[0], c[1].clientId])).toEqual([
+    ['sita-token', 'sita'],
+    ['sita-token', 'old'],
+  ]);
+  // Ramesh's entry waits for Ramesh's own login.
+  expect((await listPending()).map((e) => e.payload.clientId)).toEqual(['ramesh']);
+  expect(await listPending('w-sita')).toEqual([]);
+});

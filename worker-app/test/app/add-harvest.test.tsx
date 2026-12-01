@@ -76,6 +76,7 @@ test('saves a full harvest to the outbox and goes back', async () => {
   await user.type(screen.getByLabelText('Note'), 'Tender pods');
   await user.press(screen.getByTestId('save-harvest'));
   expect(mockEnqueue).toHaveBeenCalledWith({
+    by: 'w1',
     kind: 'harvest',
     label: 'Okra · 1.5 kg',
     payload: { harvestDate: '2026-11-28', clientId: 'client-1', cropId: '17', weightKg: 1.5, quality: 'HIGH', notes: 'Tender pods' },

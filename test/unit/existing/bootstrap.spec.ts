@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../../src/prisma/prisma.service';
 import { etagHook } from '../../../src/common/http/etag';
+import { securityHeadersHook } from '../../../src/common/http/security-headers';
 
 // Stand-ins so importing main.ts boots nothing real.
 const nest = vi.hoisted(() => {
@@ -48,6 +49,7 @@ describe('main.ts bootstrap', () => {
     expect(nest.setup).toHaveBeenCalledWith('docs', nest.app, {});
     // main.ts is re-imported after resetModules, so compare the hook by name.
     expect(nest.app.addHook).toHaveBeenCalledWith('onSend', expect.objectContaining({ name: etagHook.name }));
+    expect(nest.app.addHook).toHaveBeenCalledWith('onSend', expect.objectContaining({ name: securityHeadersHook.name }));
     expect(nest.app.listen).toHaveBeenCalledWith(4321, '0.0.0.0');
   });
 

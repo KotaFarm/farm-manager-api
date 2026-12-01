@@ -23,15 +23,36 @@ export class PeopleRepository {
   }
 
   findMember(farmId: string, id: bigint) {
-    return this.prisma.farmMembership.findFirst({ where: { farmId, id } });
+    return this.prisma.farmMembership.findFirst({
+      where: { farmId, id },
+      include: { user: { select: { email: true } } },
+    });
   }
 
   updateMember(id: bigint, role: string, permissions: JsonList) {
     return this.prisma.farmMembership.update({ where: { id }, data: { role, permissions } });
   }
 
-  deleteMember(id: bigint) {
-    return this.prisma.farmMembership.delete({ where: { id } });
+  /**
+   * Remove a membership and the invites that would bring it back: this
+   * farm's invite for their email, and an old invite with no farm (those
+   * join every farm). Signing in turns an invite into a membership, so
+   * leaving one behind would let a removed person straight back in.
+   */
+  deleteMember(id: bigint, farmId: string, email: string | null) {
+    return this.prisma.$transaction([
+      ...(email
+        ? [
+            this.prisma.userInvite.deleteMany({
+              where: {
+                email: { equals: email, mode: 'insensitive' },
+                OR: [{ farmId }, { farmId: null }],
+              },
+            }),
+          ]
+        : []),
+      this.prisma.farmMembership.delete({ where: { id } }),
+    ]);
   }
 
   findInviteByEmail(email: string) {

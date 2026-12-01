@@ -35,7 +35,7 @@ function repoMock() {
       { id: 7n, email: 'o@x.y', role: 'admin', permissions: null },
       { id: 8n, email: 'new@x.y', role: 'manager', permissions: ['reports:read'] },
     ]),
-    findMember: vi.fn(async (_f: string, id: bigint) => ({ id, userId: id === 1n ? 'u1' : 'u2' })),
+    findMember: vi.fn(async (_f: string, id: bigint) => ({ id, userId: id === 1n ? 'u1' : 'u2', user: { email: 'P@x.y' } as { email: string | null } | null })),
     updateMember: vi.fn(async () => 'updated'),
     deleteMember: vi.fn(),
     findInviteByEmail: vi.fn(async () => null as unknown),
@@ -102,7 +102,10 @@ describe('PeopleService', () => {
     expect(await svc.updateMember(admin, '2', { role: 'manager', permissions: ['sales:read'] })).toBe('updated');
     expect(repo.updateMember).toHaveBeenCalledWith(2n, 'manager', ['sales:read']);
     await svc.removeMember(admin, '2');
-    expect(repo.deleteMember).toHaveBeenCalledWith(2n);
+    expect(repo.deleteMember).toHaveBeenCalledWith(2n, admin.farmId, 'P@x.y');
+    repo.findMember.mockResolvedValueOnce({ id: 4n, userId: 'u4', user: null });
+    await svc.removeMember(admin, '4'); // no profile email: nothing to match an invite by
+    expect(repo.deleteMember).toHaveBeenCalledWith(4n, admin.farmId, null);
     repo.findMember.mockResolvedValue(null as never);
     await expect(svc.updateMember(admin, '3', { role: 'admin' })).rejects.toBeInstanceOf(NotFoundException);
   });
@@ -133,14 +136,26 @@ describe('PeopleRepository', () => {
     await repo.listMembers('f1');
     expect(prisma.farmMembership.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId: 'f1' } }));
     await repo.findMember('f1', 2n);
-    expect(prisma.farmMembership.findFirst).toHaveBeenCalledWith({ where: { farmId: 'f1', id: 2n } });
+    expect(prisma.farmMembership.findFirst).toHaveBeenCalledWith({
+      where: { farmId: 'f1', id: 2n },
+      include: { user: { select: { email: true } } },
+    });
     await repo.updateMember(2n, 'admin', ['work']);
     expect(prisma.farmMembership.update).toHaveBeenCalledWith({
       where: { id: 2n },
       data: { role: 'admin', permissions: ['work'] },
     });
-    await repo.deleteMember(2n);
+    prisma.userInvite.deleteMany.mockReturnValue('drop-invites');
+    prisma.farmMembership.delete.mockReturnValue('drop-member');
+    await repo.deleteMember(2n, 'f1', 'P@x.y');
+    // The invite goes with the membership, or the next sign-in would re-add them.
+    expect(prisma.userInvite.deleteMany).toHaveBeenCalledWith({
+      where: { email: { equals: 'P@x.y', mode: 'insensitive' }, OR: [{ farmId: 'f1' }, { farmId: null }] },
+    });
     expect(prisma.farmMembership.delete).toHaveBeenCalledWith({ where: { id: 2n } });
+    expect(prisma.$transaction).toHaveBeenLastCalledWith(['drop-invites', 'drop-member']);
+    await repo.deleteMember(3n, 'f1', null);
+    expect(prisma.$transaction).toHaveBeenLastCalledWith(['drop-member']);
   });
 
   it('reads and writes invites', async () => {

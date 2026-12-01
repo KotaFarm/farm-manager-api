@@ -4,6 +4,7 @@ import { IsIn } from 'class-validator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
 import { FarmAccessGuard } from '../access/farm-access.guard';
+import { Can } from '../../common/decorators/can.decorator';
 import { PHOTO_TYPES, type PhotoContentType, UploadsService } from './uploads.service';
 
 export class PhotoUploadDto {
@@ -18,7 +19,8 @@ export class PhotoUploadDto {
 export class UploadsController {
   constructor(private readonly uploads: UploadsService) {}
 
-  /** Get a signed URL to upload one photo for a work-log entry. */
+  /** Get a signed URL to upload one photo for a field entry. Photos only go on field records. */
+  @Can('field:write')
   @Post('photo')
   @HttpCode(200)
   photo(@CurrentFarm() farm: FarmContext, @Body() dto: PhotoUploadDto) {

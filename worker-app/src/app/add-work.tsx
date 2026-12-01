@@ -22,6 +22,7 @@ export default function AddWorkScreen() {
   const [last, setLast] = useSaved<LastWork | null>(me && `${KEYS.reads}.lastWork.${me}`, null);
 
   if (!session) return <Redirect href="/login" />;
+  const workerId = session.worker.id;
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'));
   const subtitle = `काम जोड़ें · ${formatDate(todayISO())}`;
@@ -33,6 +34,7 @@ export default function AddWorkScreen() {
       payload: buildPayload({ clientId: newClientId(), date, lines: d.lines, note: d.note, location }),
       photos: d.photos,
       queuedAt: new Date().toISOString(),
+      by: workerId,
       ...(d.label ? { label: d.label } : {}),
     });
     if (d.lines.length) setLast({ date, lines: d.lines });

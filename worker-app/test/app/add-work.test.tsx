@@ -101,6 +101,7 @@ test('three steps: what → where → how long, then more work, a photo and a no
     { activityTypeId: '1', workerCount: 1, hoursEach: 2.5 },
   ];
   expect(mockEnqueue).toHaveBeenCalledWith({
+    by: 'w1',
     payload: { activityDate: '2026-11-29', clientId: 'client-1', lines, description: 'Drip line checked', latitude: 25.18, longitude: 75.83 },
     photos: [{ uri: 'file:///p.jpg', mimeType: 'image/jpeg' }],
     queuedAt: expect.any(String),
@@ -132,6 +133,7 @@ test('a note alone can be saved (but not nothing); without history, back goes ho
   await user.type(screen.getByLabelText('Note'), 'Rain all day, no work');
   await user.press(screen.getByRole('button', { name: /Save/ }));
   expect(mockEnqueue.mock.calls[0][0]).toEqual({
+    by: 'w1',
     payload: { activityDate: '2026-11-29', clientId: 'client-1', lines: [], description: 'Rain all day, no work' },
     photos: [],
     queuedAt: expect.any(String),

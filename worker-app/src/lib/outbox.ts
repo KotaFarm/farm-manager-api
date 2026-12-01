@@ -22,6 +22,12 @@ interface PendingBase {
   lastError?: string;
   /** The server refused it (not a signal problem): retrying won't help. */
   stuck?: boolean;
+  /**
+   * The worker who saved it. On a shared phone it is sent only with that
+   * worker's login, never someone else's. Entries saved before this existed
+   * have none and go with whoever is logged in.
+   */
+  by?: string;
 }
 
 /** A work entry. Entries saved before harvests existed have no `kind`. */
@@ -49,8 +55,15 @@ export interface SyncResult {
   error?: string;
 }
 
-export async function listPending(): Promise<PendingEntry[]> {
-  return (await load<PendingEntry[]>(KEYS.outbox)) ?? [];
+/** Entries this worker may send (theirs and old unmarked ones). */
+function mine(entry: PendingEntry, by?: string): boolean {
+  return !by || !entry.by || entry.by === by;
+}
+
+/** Everything waiting, or only what `by` (a worker id) may see and send. */
+export async function listPending(by?: string): Promise<PendingEntry[]> {
+  const all = (await load<PendingEntry[]>(KEYS.outbox)) ?? [];
+  return all.filter((e) => mine(e, by));
 }
 
 export async function enqueue(entry: PendingEntry): Promise<void> {
@@ -65,23 +78,32 @@ export async function discard(clientId: string): Promise<void> {
 
 let running: Promise<SyncResult> | null = null;
 
-/** Send everything waiting. Concurrent calls share one run. */
-export function syncOutbox(token: string): Promise<SyncResult> {
-  running ??= runSync(token).finally(() => {
+/**
+ * Send everything waiting, or with `by` only that worker's entries (others
+ * wait for their own login). Concurrent calls share one run.
+ */
+export function syncOutbox(token: string, by?: string): Promise<SyncResult> {
+  running ??= runSync(token, by).finally(() => {
     running = null;
   });
   return running;
 }
 
-async function runSync(token: string): Promise<SyncResult> {
+async function runSync(token: string, by?: string): Promise<SyncResult> {
   const queue = await listPending();
   const keep: PendingEntry[] = [];
+  let others = 0;
   let sent = 0;
   let stop = false;
   let needsLogin = false;
   let error: string | undefined;
 
   for (const entry of queue) {
+    if (!mine(entry, by)) {
+      keep.push(entry); // someone else's: sent with their login, not this one
+      others += 1;
+      continue;
+    }
     if (stop) {
       keep.push(entry);
       continue;
@@ -109,7 +131,7 @@ async function runSync(token: string): Promise<SyncResult> {
   const added = (await listPending()).filter((e) => !seen.has(e.payload.clientId));
   await save(KEYS.outbox, [...keep, ...added]);
 
-  return { sent, remaining: keep.length + added.length, needsLogin, error };
+  return { sent, remaining: keep.length - others + added.filter((e) => mine(e, by)).length, needsLogin, error };
 }
 
 /**

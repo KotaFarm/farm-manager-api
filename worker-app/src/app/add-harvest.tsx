@@ -17,6 +17,7 @@ export default function AddHarvestScreen() {
   const { catalog, error, refresh } = useCatalog(session?.token);
 
   if (!session) return <Redirect href="/login" />;
+  const workerId = session.worker.id;
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'));
 
   async function save(d: HarvestDraft) {
@@ -27,6 +28,7 @@ export default function AddHarvestScreen() {
       payload: buildHarvestPayload({ clientId: newClientId(), date: d.date, cropId: d.cropId, kg: d.kg, grade: d.grade, note: d.note }),
       photos: d.photos,
       queuedAt: new Date().toISOString(),
+      by: workerId,
     });
     leave();
     return null;

@@ -79,7 +79,8 @@ test('greets the worker, adds up today, marks today\'s entries sent, lists earli
   // Yesterday's note-only entry is under Earlier, with its date.
   expect(screen.getByText(/^Earlier/)).toBeOnTheScreen();
   expect(screen.getByText('28 Nov · Note')).toBeOnTheScreen();
-  expect(mockSync).toHaveBeenCalledWith('tok');
+  expect(mockSync).toHaveBeenCalledWith('tok', 'w1'); // only this worker's entries go with this login
+  expect(mockPending).toHaveBeenCalledWith('w1');
   expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
 });
 

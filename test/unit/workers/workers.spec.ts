@@ -47,7 +47,7 @@ function repoMock() {
     findForGoogle: vi.fn(),
     linkGoogle: vi.fn(async () => ({ id: WORKER_ID, name: 'Ramesh', active: true, permissions: null, email: 'r@gmail.com', authUserId: 'u1' })),
     update: vi.fn(async () => ({ id: WORKER_ID, name: 'Ramesh', active: true })),
-    incrementFailedPin: vi.fn(),
+    reservePinTry: vi.fn(async () => true),
     lock: vi.fn(),
     recordLogin: vi.fn(),
     upsertJoinCode: vi.fn(async () => ({ createdAt: CODE_DATE })),
@@ -231,21 +231,40 @@ describe('WorkersService — PIN login', () => {
   });
 
   it('a wrong PIN says how many tries are left', async () => {
-    repo.incrementFailedPin.mockResolvedValueOnce({ failedPinAttempts: 1 });
+    const w = await repo.findById(WORKER_ID);
+    repo.findById.mockResolvedValueOnce(w).mockResolvedValueOnce({ ...w, failedPinAttempts: 1 });
     await expect(login('0000')).rejects.toThrow(`Wrong PIN — ${MAX_FAILED_PINS - 1} tries left`);
-    repo.incrementFailedPin.mockResolvedValueOnce({ failedPinAttempts: MAX_FAILED_PINS - 1 });
+    repo.findById.mockResolvedValueOnce(w).mockResolvedValueOnce({ ...w, failedPinAttempts: MAX_FAILED_PINS - 1 });
     await expect(login('0000')).rejects.toThrow('Wrong PIN — 1 try left');
+    expect(repo.reservePinTry).toHaveBeenCalledWith(WORKER_ID, MAX_FAILED_PINS);
     expect(repo.lock).not.toHaveBeenCalled();
   });
 
   it(`locks for ${LOCK_MINUTES} minutes after ${MAX_FAILED_PINS} wrong PINs`, async () => {
-    repo.incrementFailedPin.mockResolvedValueOnce({ failedPinAttempts: MAX_FAILED_PINS });
+    const w = await repo.findById(WORKER_ID);
+    repo.findById.mockResolvedValueOnce(w).mockResolvedValueOnce({ ...w, failedPinAttempts: MAX_FAILED_PINS });
     const err = await login('0000').catch((e) => e);
     expect(err).toBeInstanceOf(HttpException);
     expect(err.getStatus()).toBe(429);
     expect(err.message).toBe(`Too many wrong PINs. Try again in ${LOCK_MINUTES} minutes.`);
     const until: Date = repo.lock.mock.calls[0][1];
     expect(Math.round((until.getTime() - Date.now()) / 60000)).toBe(LOCK_MINUTES);
+  });
+
+  it('a worker gone mid-login counts as out of tries', async () => {
+    const w = await repo.findById(WORKER_ID);
+    repo.findById.mockResolvedValueOnce(w).mockResolvedValueOnce(null);
+    await expect(login('0000')).rejects.toThrow('Too many wrong PINs');
+    expect(repo.lock).toHaveBeenCalled();
+  });
+
+  it('no tries left (parallel guesses used them up): refused before the PIN is checked', async () => {
+    repo.reservePinTry.mockResolvedValueOnce(false);
+    const err = await login().catch((e) => e);
+    expect(err.getStatus()).toBe(429);
+    expect(err.message).toBe(`Too many wrong PINs. Try again in ${LOCK_MINUTES} minutes.`);
+    expect(tokens.sign).not.toHaveBeenCalled();
+    expect(repo.recordLogin).not.toHaveBeenCalled();
   });
 
   it('while locked, even the right PIN is refused', async () => {
@@ -266,7 +285,7 @@ describe('WorkersService — PIN login', () => {
   it('an unknown farm code is refused before the PIN is ever checked', async () => {
     repo.findFarmByJoinCode.mockResolvedValueOnce(null as never);
     await expect(login()).rejects.toThrow('Unknown farm code');
-    expect(repo.incrementFailedPin).not.toHaveBeenCalled();
+    expect(repo.reservePinTry).not.toHaveBeenCalled();
     expect(tokens.sign).not.toHaveBeenCalled();
   });
 });
@@ -409,10 +428,17 @@ describe('WorkersRepository', () => {
   });
 
   it('tracks PIN failures, locks and logins', async () => {
-    await repo.incrementFailedPin('w1');
-    expect(prisma.worker.update).toHaveBeenLastCalledWith({
-      where: { id: 'w1' }, data: { failedPinAttempts: { increment: 1 } },
+    prisma.worker.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    expect(await repo.reservePinTry('w1', 5)).toBe(true);
+    expect(prisma.worker.updateMany).toHaveBeenLastCalledWith({
+      where: {
+        id: 'w1',
+        failedPinAttempts: { lt: 5 },
+        OR: [{ lockedUntil: null }, { lockedUntil: { lte: expect.any(Date) } }],
+      },
+      data: { failedPinAttempts: { increment: 1 } },
     });
+    expect(await repo.reservePinTry('w1', 5)).toBe(false);
     const until = new Date();
     await repo.lock('w1', until);
     expect(prisma.worker.update).toHaveBeenLastCalledWith({

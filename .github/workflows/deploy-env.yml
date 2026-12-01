@@ -22,6 +22,7 @@ on:
       migration_database_url: { required: true }        # Supabase SESSION pooler (IPv4), port 5432
       vercel_bypass_api: { required: false }
       vercel_bypass_app: { required: false }
+      backup_passphrase: { required: false }            # encrypts the database backup (repo is public)
 
 env:
   VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
@@ -41,17 +42,31 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Back up the database (public schema, kept 7 days)
+      # This repo is public, and anyone signed in to GitHub can download a
+      # public repo's workflow artifacts. So the backup is only kept
+      # encrypted (BACKUP_PASSPHRASE secret); without it, nothing is uploaded.
+      # Restore: gpg --decrypt db-backup.dump.gpg > db-backup.dump
+      - name: Back up the database (public schema, encrypted, kept 7 days)
+        id: backup
         if: inputs.backup
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.backup_passphrase }}
         run: |
+          set -o pipefail
+          if [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::warning::No BACKUP_PASSPHRASE secret: skipping the database backup (it would be public)."
+            exit 0
+          fi
           docker run --rm -e DATABASE_URL postgres:${{ vars.PG_MAJOR || '17' }} \
-            sh -c 'pg_dump "$DATABASE_URL" --schema=public --no-owner --format=custom' > db-backup.dump
-          ls -lh db-backup.dump
+            sh -c 'pg_dump "$DATABASE_URL" --schema=public --no-owner --format=custom' \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o db-backup.dump.gpg 3<<<"$BACKUP_PASSPHRASE"
+          ls -lh db-backup.dump.gpg
+          echo "file=db-backup.dump.gpg" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
-        if: inputs.backup
+        if: inputs.backup && steps.backup.outputs.file
         with:
           name: db-backup-${{ inputs.environment }}-${{ github.sha }}
-          path: db-backup.dump
+          path: db-backup.dump.gpg
           retention-days: 7
       - name: Apply migrations
         run: npm run prisma:deploy

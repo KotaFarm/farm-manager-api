@@ -171,8 +171,13 @@ export class WorkersService {
       throw this.lockedError(worker.lockedUntil);
     }
 
+    // Count this try before checking it, so parallel guesses can't skip the lock.
+    if (!(await this.repo.reservePinTry(worker.id, MAX_FAILED_PINS))) {
+      throw this.lockedError(new Date(Date.now() + LOCK_MINUTES * 60 * 1000));
+    }
+
     if (!(await verifyPin(dto.pin, worker.pinHash))) {
-      const updated = await this.repo.incrementFailedPin(worker.id);
+      const updated = (await this.repo.findById(worker.id)) ?? { failedPinAttempts: MAX_FAILED_PINS };
       if (updated.failedPinAttempts >= MAX_FAILED_PINS) {
         const until = new Date(Date.now() + LOCK_MINUTES * 60 * 1000);
         await this.repo.lock(worker.id, until);

@@ -12,6 +12,10 @@ on:
         description: API URL
         default: https://kovana-farm-api.vercel.app
 
+# The workflow token can only read the repo.
+permissions:
+  contents: read
+
 jobs:
   measure:
     runs-on: ubuntu-latest
