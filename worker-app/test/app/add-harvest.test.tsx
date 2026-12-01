@@ -20,7 +20,8 @@ const mockPick = pickPhoto as jest.Mock;
 
 const crops = [
   { id: '17', name: 'Okra', localName: 'भिंडी' },
-  { id: '15', name: 'Guava', localName: null },
+  { id: '15', name: 'Guava', localName: null, category: 'FRUIT' },
+  { id: '30', name: 'Neem', localName: 'नीम', category: 'TREE' },
 ];
 const refresh = jest.fn();
 
@@ -62,6 +63,7 @@ test('saves a full harvest to the outbox and goes back', async () => {
   mockPick.mockResolvedValueOnce({ uri: 'file:///h.jpg', mimeType: 'image/jpeg' }).mockResolvedValueOnce(null);
   await render(<AddHarvestScreen />);
   expect(screen.getByText('भिंडी')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Neem' })).not.toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Okra' }));
   await user.press(screen.getByRole('button', { name: 'Add 1 kg' }));
   await user.press(screen.getByRole('button', { name: 'Add 0.5 kg' }));

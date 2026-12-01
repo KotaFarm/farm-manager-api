@@ -35,6 +35,8 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
   const [hint, setHint] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Trees (Neem, Sheesham…) are planted and tracked, not harvested.
+  const crops = props.crops.filter((c) => c.category !== 'TREE');
   const kg = parseKg(kgText);
   const today = todayISO();
   const yesterday = yesterdayISO();
@@ -59,7 +61,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
       <ScrollView contentContainerStyle={s.body}>
         <Heading en="Which crop?" hi="कौन सी फसल?" />
         <View style={s.grid}>
-          {props.crops.map((c) => {
+          {crops.map((c) => {
             const on = c.id === cropId;
             return (
               <Pressable
@@ -81,7 +83,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
               </Pressable>
             );
           })}
-          {props.crops.length === 0 ? <Text style={s.muted}>No crops yet. Ask the owner to add them.</Text> : null}
+          {crops.length === 0 ? <Text style={s.muted}>No crops yet. Ask the owner to add them.</Text> : null}
         </View>
 
         <Heading en="Weight (kg)" hi="वज़न (किलो)" />
