@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Reflector } from '@nestjs/core';
+import { ROLES_KEY } from '../../../src/common/decorators/roles.decorator';
 import {
   ConflictException,
   HttpException,
@@ -30,6 +32,8 @@ const farm = { id: 'f1', name: 'Kovana', slug: 'kovana' };
 const WORKER_ID = '4ae9c286-f850-4c62-9706-1f0c3ab0935c';
 const unique = Object.assign(new Error('dup'), { code: 'P2002' });
 
+const CODE_DATE = new Date('2026-12-01T00:00:00Z');
+
 function repoMock() {
   return {
     list: vi.fn(),
@@ -40,7 +44,8 @@ function repoMock() {
     incrementFailedPin: vi.fn(),
     lock: vi.fn(),
     recordLogin: vi.fn(),
-    upsertJoinCode: vi.fn(),
+    upsertJoinCode: vi.fn(async () => ({ createdAt: CODE_DATE })),
+    findJoinCode: vi.fn(),
     findFarmByJoinCode: vi.fn(async () => farm),
   };
 }
@@ -109,9 +114,23 @@ describe('WorkersService — owner side', () => {
     await expect(svc.update('f1', WORKER_ID, { name: 'X' })).rejects.toThrow('db');
   });
 
-  it('regenerates the join code, storing only its hash', async () => {
-    const { code } = await svc.regenerateJoinCode('f1');
-    expect(repo.upsertJoinCode).toHaveBeenCalledWith('f1', hashJoinCode(code));
+  it('regenerates the join code, storing it readable and hashed for lookup', async () => {
+    const result = await svc.regenerateJoinCode('f1');
+    expect(result).toEqual({ code: expect.stringMatching(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/), createdAt: CODE_DATE });
+    expect(repo.upsertJoinCode).toHaveBeenCalledWith('f1', result.code, hashJoinCode(result.code));
+  });
+
+  it('shows the current join code', async () => {
+    repo.findJoinCode.mockResolvedValueOnce({ code: 'ABCD-EFGH', createdAt: CODE_DATE });
+    expect(await svc.getJoinCode('f1')).toEqual({ code: 'ABCD-EFGH', createdAt: CODE_DATE });
+    expect(repo.findJoinCode).toHaveBeenCalledWith('f1');
+  });
+
+  it('reports no readable code when none exists or it was made hash-only', async () => {
+    repo.findJoinCode.mockResolvedValueOnce(null);
+    expect(await svc.getJoinCode('f1')).toEqual({ code: null, createdAt: null });
+    repo.findJoinCode.mockResolvedValueOnce({ code: null, createdAt: CODE_DATE });
+    expect(await svc.getJoinCode('f1')).toEqual({ code: null, createdAt: CODE_DATE });
   });
 });
 
@@ -253,12 +272,14 @@ describe('WorkersRepository', () => {
   });
 
   it('stores join codes and finds farms by them', async () => {
-    await repo.upsertJoinCode('f1', 'hash');
+    await repo.upsertJoinCode('f1', 'ABCD-EFGH', 'hash');
     expect(prisma.workerJoinCode.upsert).toHaveBeenCalledWith({
       where: { farmId: 'f1' },
-      update: { codeHash: 'hash', createdAt: expect.any(Date) },
-      create: { farmId: 'f1', codeHash: 'hash' },
+      update: { code: 'ABCD-EFGH', codeHash: 'hash', createdAt: expect.any(Date) },
+      create: { farmId: 'f1', code: 'ABCD-EFGH', codeHash: 'hash' },
     });
+    await repo.findJoinCode('f1');
+    expect(prisma.workerJoinCode.findUnique).toHaveBeenCalledWith({ where: { farmId: 'f1' } });
     prisma.workerJoinCode.findFirst.mockResolvedValueOnce({ farm });
     expect(await repo.findFarmByJoinCode('hash')).toBe(farm);
     expect(prisma.workerJoinCode.findFirst).toHaveBeenCalledWith({
@@ -276,6 +297,7 @@ describe('worker controllers', () => {
     create: vi.fn(async () => 'created'),
     update: vi.fn(async () => 'updated'),
     regenerateJoinCode: vi.fn(async () => 'code'),
+    getJoinCode: vi.fn(async () => 'current'),
     deviceSetup: vi.fn(async () => 'device'),
     login: vi.fn(async () => 'login'),
   };
@@ -286,7 +308,22 @@ describe('worker controllers', () => {
     expect(await ctl.create(ctx, { name: 'R', pin: '1234' })).toBe('created');
     expect(await ctl.update(ctx, WORKER_ID, { active: false })).toBe('updated');
     expect(await ctl.regenerateJoinCode(ctx)).toBe('code');
+    expect(await ctl.getJoinCode(ctx)).toBe('current');
     expect(svc.update).toHaveBeenCalledWith('f1', WORKER_ID, { active: false });
+  });
+
+  it('Admins and Managers manage workers; only Admins replace the farm code', () => {
+    const reflector = new Reflector();
+    const roles = (handler: keyof WorkersController) =>
+      reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+        WorkersController.prototype[handler],
+        WorkersController,
+      ]);
+    expect(roles('list')).toEqual(['admin', 'supervisor']);
+    expect(roles('create')).toEqual(['admin', 'supervisor']);
+    expect(roles('update')).toEqual(['admin', 'supervisor']);
+    expect(roles('getJoinCode')).toEqual(['admin', 'supervisor']);
+    expect(roles('regenerateJoinCode')).toEqual(['admin']);
   });
 
   it('worker-auth endpoints', async () => {

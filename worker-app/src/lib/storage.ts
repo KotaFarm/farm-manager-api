@@ -6,6 +6,7 @@ export const KEYS = {
   session: 'farmwork.session',
   catalog: 'farmwork.catalog',
   outbox: 'farmwork.outbox',
+  ownerFarm: 'farmwork.ownerFarm',
 } as const;
 
 export async function load<T>(key: string): Promise<T | null> {

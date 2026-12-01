@@ -4,8 +4,12 @@ import type {
   ActivityView,
   CreateActivityPayload,
   Device,
+  JoinCode,
+  ManagedWorker,
+  MemberFarm,
   Session,
   SignedUpload,
+  WorkerPatch,
   Zone,
 } from './types';
 
@@ -35,11 +39,12 @@ export function errorMessage(body: unknown): string | undefined {
 
 async function request<T>(
   path: string,
-  options: { method?: string; body?: unknown; token?: string },
+  options: { method?: string; body?: unknown; token?: string; farmId?: string },
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
+  if (options.farmId) headers['X-Farm-Id'] = options.farmId;
 
   let res: Response;
   try {
@@ -85,6 +90,24 @@ export const api = {
 
   signPhotoUpload: (token: string, contentType: string) =>
     request<SignedUpload>('/uploads/photo', { method: 'POST', body: { contentType }, token }),
+
+  // ── Owner screens (Google sign-in token) ──
+
+  /** Farms the signed-in owner belongs to, with their role on each. */
+  myFarms: (token: string) => request<MemberFarm[]>('/farms', { token }),
+
+  workers: (token: string, farmId: string) => request<ManagedWorker[]>('/workers', { token, farmId }),
+
+  addWorker: (token: string, farmId: string, name: string, pin: string) =>
+    request<ManagedWorker>('/workers', { method: 'POST', body: { name, pin }, token, farmId }),
+
+  updateWorker: (token: string, farmId: string, id: string, patch: WorkerPatch) =>
+    request<ManagedWorker>(`/workers/${id}`, { method: 'PATCH', body: patch, token, farmId }),
+
+  joinCode: (token: string, farmId: string) => request<JoinCode>('/workers/join-code', { token, farmId }),
+
+  newJoinCode: (token: string, farmId: string) =>
+    request<JoinCode>('/workers/join-code', { method: 'POST', token, farmId }),
 };
 
 /** Send a local photo (file:// or blob: URI) to a signed storage URL. */

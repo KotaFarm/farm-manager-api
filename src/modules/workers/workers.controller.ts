@@ -7,11 +7,15 @@ import { FarmAccessGuard } from '../access/farm-access.guard';
 import { WorkersService } from './workers.service';
 import { CreateWorkerDto, UpdateWorkerDto } from './dto/worker.dto';
 
-/** Owner screens: manage the farm's workers and the phone join code. */
+/**
+ * Owner screens: manage the farm's workers and the phone join code.
+ * Admins and Managers (supervisor) manage workers and see the farm code;
+ * only Admins can replace the code, because the old one stops working.
+ */
 @ApiTags('workers')
 @ApiBearerAuth()
 @UseGuards(FarmAccessGuard)
-@Roles('admin')
+@Roles('admin', 'supervisor')
 @Controller('workers')
 export class WorkersController {
   constructor(private readonly workers: WorkersService) {}
@@ -35,8 +39,15 @@ export class WorkersController {
     return this.workers.update(farm.farmId, id, dto);
   }
 
-  /** New code for setting up farm phones. Shown once — write it down. */
+  /** The code workers type once to connect a new phone to this farm. */
+  @Get('join-code')
+  getJoinCode(@CurrentFarm() farm: FarmContext) {
+    return this.workers.getJoinCode(farm.farmId);
+  }
+
+  /** Replace the farm code. The old code stops working. */
   @Post('join-code')
+  @Roles('admin')
   regenerateJoinCode(@CurrentFarm() farm: FarmContext) {
     return this.workers.regenerateJoinCode(farm.farmId);
   }

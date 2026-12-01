@@ -4,12 +4,16 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Banner, Button, Header, Screen } from '../components/ui';
 import { colors, radius } from '../components/theme';
 import { ApiError, api } from '../lib/api';
+import { useOwner } from '../lib/owner';
 import { useSession } from '../lib/session';
 
 /** One-time phone setup: type the farm code the owner gave you. */
 export default function SetupScreen() {
   const router = useRouter();
   const { setDevice } = useSession();
+  const owner = useOwner();
+  const [ownerBusy, setOwnerBusy] = useState(false);
+  const [ownerError, setOwnerError] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +30,18 @@ export default function SetupScreen() {
       setError((e as ApiError).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function ownerSignIn() {
+    setOwnerBusy(true);
+    setOwnerError(null);
+    try {
+      if (await owner.signIn()) router.replace('/workers');
+    } catch (e) {
+      setOwnerError((e as Error).message);
+    } finally {
+      setOwnerBusy(false);
     }
   }
 
@@ -47,6 +63,19 @@ export default function SetupScreen() {
         />
         {error ? <Banner tone="error">{error}</Banner> : null}
         <Button label="Connect · जोड़ें" icon="check" onPress={connect} busy={busy} disabled={code.trim().length < 4} />
+        {owner.enabled ? (
+          <View style={styles.owner}>
+            <Text style={styles.text}>Farm owner or manager? Sign in to add workers and see the farm code.</Text>
+            {ownerError ? <Banner tone="error">{ownerError}</Banner> : null}
+            <Button
+              label="Owner sign in with Google"
+              icon="google"
+              variant="secondary"
+              onPress={ownerSignIn}
+              busy={ownerBusy}
+            />
+          </View>
+        ) : null}
       </View>
     </Screen>
   );
@@ -54,6 +83,7 @@ export default function SetupScreen() {
 
 const styles = StyleSheet.create({
   body: { padding: 16, gap: 14 },
+  owner: { gap: 10, marginTop: 18, paddingTop: 18, borderTopWidth: 1, borderTopColor: colors.border },
   text: { fontSize: 15, color: colors.text },
   textHi: { fontSize: 14, color: colors.muted },
   input: {

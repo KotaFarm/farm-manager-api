@@ -61,7 +61,8 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 - Never commit secrets. Real values live in `.env` (git-ignored) and Vercel.
 - Don't weaken worker auth: PINs are scrypt-hashed (`src/common/auth/secrets.ts`),
   5 wrong PINs lock for 15 minutes, `tokenVersion` revokes old tokens. Join
-  codes are stored hashed only.
+  codes are looked up by hash; the readable code is also kept (owner's
+  choice, so the Workers screen can show it) and only Admins/Managers can read it.
 - The service-role key stays on the server; phones get signed upload URLs.
 - CSV output goes through `csvCell` (defuses spreadsheet formulas).
 
@@ -105,8 +106,9 @@ CI: `.github/workflows/ci.yml` (API) and `worker-app.yml`.
 
 ## Known gaps (good next tasks)
 
-- No owner screens yet (add workers, farm code, labour report, CSV) — use
-  `npm run worker:add` meanwhile.
+- Owner screens in the app: Workers (farm code, add/reset/turn off) is
+  done (`worker-app/src/app/workers.tsx`). Labour report and CSV screens
+  are still to come.
 - `AuthService.recordLogin` adds an invited person to **every** active farm.
   Invites must become per-farm before other farms join.
 - The website's `/app/` (kota-farm-website repo) logs in with its own

@@ -1,0 +1,156 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, renderHook } from '@testing-library/react-native';
+import { AppState } from 'react-native';
+import type { ReactNode } from 'react';
+import { api } from '../../src/lib/api';
+import { KEYS } from '../../src/lib/storage';
+import { NOT_AN_OWNER, OwnerProvider, useOwner } from '../../src/lib/owner';
+import * as sb from '../../src/lib/supabase';
+
+const mockFlags = { enabled: true };
+const mockAuth = { startAutoRefresh: jest.fn(), stopAutoRefresh: jest.fn() };
+jest.mock('../../src/lib/supabase', () => ({
+  get ownerSignInEnabled() {
+    return mockFlags.enabled;
+  },
+  signInWithGoogle: jest.fn(),
+  ownerAccessToken: jest.fn(),
+  signOutOwner: jest.fn(),
+  supabase: () => ({ auth: mockAuth }),
+}));
+jest.mock('../../src/lib/api', () => ({
+  ...jest.requireActual('../../src/lib/api'),
+  api: { myFarms: jest.fn() },
+}));
+
+const mocked = sb as unknown as { signInWithGoogle: jest.Mock; ownerAccessToken: jest.Mock; signOutOwner: jest.Mock };
+const myFarms = api.myFarms as jest.Mock;
+const kovana = { id: 'f1', name: 'Kovana Natural Farm', slug: 'kovana', role: 'admin' };
+
+const wrapper = ({ children }: { children: ReactNode }) => <OwnerProvider>{children}</OwnerProvider>;
+
+async function mount() {
+  const hook = await renderHook(() => useOwner(), { wrapper });
+  return hook;
+}
+
+let appStateListener: (state: string) => void;
+const removeListener = jest.fn();
+
+beforeEach(async () => {
+  await AsyncStorage.clear();
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+    appStateListener = listener as (state: string) => void;
+    return { remove: removeListener } as unknown as ReturnType<typeof AppState.addEventListener>;
+  });
+  mockFlags.enabled = true;
+  [mocked.signInWithGoogle, mocked.ownerAccessToken, mocked.signOutOwner, myFarms, mockAuth.startAutoRefresh, mockAuth.stopAutoRefresh].forEach((f) =>
+    f.mockReset(),
+  );
+});
+
+test('without Supabase settings, owner sign-in is off and ready at once', async () => {
+  mockFlags.enabled = false;
+  const { result } = await mount();
+  expect(result.current).toMatchObject({ enabled: false, ready: true, farm: null });
+  expect(mocked.ownerAccessToken).not.toHaveBeenCalled();
+});
+
+test('restores a saved owner sign-in when the Google session is still there', async () => {
+  await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  const { result } = await mount();
+  expect(result.current.ready).toBe(true);
+  expect(result.current.farm).toEqual(kovana);
+});
+
+test('forgets the saved farm when the Google session is gone', async () => {
+  await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
+  mocked.ownerAccessToken.mockResolvedValue(null);
+  const { result } = await mount();
+  expect(result.current.ready).toBe(true);
+  expect(result.current.farm).toBeNull();
+  expect(await AsyncStorage.getItem(KEYS.ownerFarm)).toBeNull();
+});
+
+test('nothing saved: signed out', async () => {
+  const { result } = await mount();
+  expect(result.current).toMatchObject({ enabled: true, ready: true, farm: null });
+});
+
+test('refreshes the Google session only while the app is open', async () => {
+  const { unmount } = await mount();
+  appStateListener('active');
+  appStateListener('background');
+  expect(mockAuth.startAutoRefresh).toHaveBeenCalledTimes(1);
+  expect(mockAuth.stopAutoRefresh).toHaveBeenCalledTimes(1);
+  await unmount();
+  expect(removeListener).toHaveBeenCalled();
+});
+
+test('signs in and keeps the first farm they manage', async () => {
+  mocked.signInWithGoogle.mockResolvedValue(true);
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  myFarms.mockResolvedValue([{ ...kovana, id: 'f0', role: 'worker' }, kovana]);
+  const { result } = await mount();
+  let ok = false;
+  await act(async () => {
+    ok = await result.current.signIn();
+  });
+  expect(ok).toBe(true);
+  expect(myFarms).toHaveBeenCalledWith('gtok');
+  expect(result.current.farm).toEqual(kovana);
+  expect(JSON.parse((await AsyncStorage.getItem(KEYS.ownerFarm)) as string)).toEqual(kovana);
+});
+
+test('closing the Google window changes nothing', async () => {
+  mocked.signInWithGoogle.mockResolvedValue(false);
+  const { result } = await mount();
+  let ok = true;
+  await act(async () => {
+    ok = await result.current.signIn();
+  });
+  expect(ok).toBe(false);
+  expect(myFarms).not.toHaveBeenCalled();
+});
+
+test('a Google account that manages no farm is signed out again', async () => {
+  mocked.signInWithGoogle.mockResolvedValue(true);
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  myFarms.mockResolvedValue([]);
+  const { result } = await mount();
+  await act(async () => {
+    await expect(result.current.signIn()).rejects.toThrow(NOT_AN_OWNER);
+  });
+  expect(mocked.signOutOwner).toHaveBeenCalled();
+  expect(result.current.farm).toBeNull();
+});
+
+test('token() gives a fresh token, or signs out when the session is gone', async () => {
+  await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  const { result } = await mount();
+  expect(await result.current.token()).toBe('gtok');
+  mocked.ownerAccessToken.mockResolvedValue(null);
+  await act(async () => {
+    await expect(result.current.token()).rejects.toMatchObject({ status: 401 });
+  });
+  expect(result.current.farm).toBeNull();
+});
+
+test('signOut clears the Google session and the saved farm', async () => {
+  await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  const { result } = await mount();
+  await act(async () => {
+    await result.current.signOut();
+  });
+  expect(mocked.signOutOwner).toHaveBeenCalled();
+  expect(result.current.farm).toBeNull();
+  expect(await AsyncStorage.getItem(KEYS.ownerFarm)).toBeNull();
+});
+
+test('useOwner outside the provider is a programming error', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  await expect(renderHook(() => useOwner())).rejects.toThrow('inside <OwnerProvider>');
+});

@@ -62,8 +62,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - **Writes go through the outbox** (`enqueue` + `syncOutbox`): save on the
   phone first, send when online, each entry with a `clientId`. Never drop
   an entry on a network error; only "stuck" (server-rejected) entries may be removed.
+  Exception: owner screens (`/workers`) write straight to the API, because
+  they need an immediate answer (e.g. "name already taken").
+- **Owners sign in with Google** (Supabase, `src/lib/supabase.ts`,
+  `src/lib/owner.tsx`); only `admin`/`supervisor` members get the owner
+  screens. Only the publishable key goes in the app, never the service-role key.
 - **Workers have no email.** Login is farm code + name + PIN; never add an
-  email or Google step to the worker flow.
+  email or Google step to the worker flow (owner sign-in is a separate button).
 - **Labels are English · Hindi** for workers. Activity-type names come from
   the API (`name`, `localName`); add both when adding new UI text.
 - Touch targets at least 44px; colours from `src/components/theme.ts`.

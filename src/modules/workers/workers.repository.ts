@@ -70,12 +70,16 @@ export class WorkersRepository {
     });
   }
 
-  upsertJoinCode(farmId: string, codeHash: string) {
+  upsertJoinCode(farmId: string, code: string, codeHash: string) {
     return this.prisma.workerJoinCode.upsert({
       where: { farmId },
-      update: { codeHash, createdAt: new Date() },
-      create: { farmId, codeHash },
+      update: { code, codeHash, createdAt: new Date() },
+      create: { farmId, code, codeHash },
     });
+  }
+
+  findJoinCode(farmId: string) {
+    return this.prisma.workerJoinCode.findUnique({ where: { farmId } });
   }
 
   /** The active farm a join code belongs to, or null. */

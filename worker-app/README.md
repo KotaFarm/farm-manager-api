@@ -10,8 +10,8 @@ to that API (the repo root). Owners analyse the data there
 
 ## How workers use it
 
-1. **Set up the phone once** — type the farm code (`POST /v1/workers/join-code`
-   in the API gives the owner one).
+1. **Set up the phone once** — type the farm code (the owner sees it on the
+   Workers screen).
 2. **Tap your name, type your PIN** — no email or Google account needed.
 3. **Add work** — tap what (Weeding, Irrigation…), where (Okra Field…),
    people × hours. Add more lines for other jobs. Photo and note optional.
@@ -29,11 +29,18 @@ Time and GPS location are added automatically (if the worker allows location).
 | `/login` | `src/app/login.tsx` | pick your name + PIN |
 | `/home` | `src/app/home.tsx` | Add work, waiting-to-send list, recent work |
 | `/add-work` | `src/app/add-work.tsx` | the work form |
+| `/workers` | `src/app/workers.tsx` | owner: farm code, add workers, reset PINs, turn off (Admin/Manager) |
+| `/auth-callback` | `src/app/auth-callback.tsx` | where Google sign-in returns to |
+
+**Owners** tap **Owner sign in with Google** on the setup screen (Supabase
+Google login, `src/lib/supabase.ts` + `src/lib/owner.tsx`). Only Admins and
+Managers get in; only Admins can replace the farm code.
 
 Logic lives outside the screens, in `src/lib/`: `api.ts` (HTTP), `outbox.ts`
 (offline queue + sync), `draft.ts` (form rules), `session.tsx` (who's logged
 in), `useCatalog.ts` (zones + activity types, cached), `device.ts` (camera,
-GPS, ids).
+GPS, ids), `owner.tsx` + `supabase.ts` (owner Google sign-in), `useWorkers.ts`
+(Workers screen data).
 
 ## Run it
 

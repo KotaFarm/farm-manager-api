@@ -22,6 +22,35 @@ describe('config', () => {
   });
 });
 
+describe('supabase config', () => {
+  const env = { ...process.env };
+  afterEach(() => {
+    process.env = { ...env };
+  });
+
+  test('reads the Supabase URL and publishable key', () => {
+    process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://abc.supabase.co/';
+    process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'pk';
+    jest.isolateModules(() => {
+      const config = require('../../src/lib/config');
+      expect(config.SUPABASE_URL).toBe('https://abc.supabase.co');
+      expect(config.SUPABASE_KEY).toBe('pk');
+    });
+  });
+
+  test('is empty when not configured', () => {
+    delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+    delete process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    jest.isolateModules(() => {
+      const config = require('../../src/lib/config');
+      expect(config.SUPABASE_URL).toBe('');
+      expect(config.SUPABASE_KEY).toBe('');
+      // …so the app hides owner sign-in.
+      expect(require('../../src/lib/supabase').ownerSignInEnabled).toBe(false);
+    });
+  });
+});
+
 describe('storage', () => {
   beforeEach(() => AsyncStorage.clear());
 

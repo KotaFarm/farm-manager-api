@@ -46,7 +46,13 @@ describe('WorkerTokenService', () => {
     vi.stubEnv('WORKER_JWT_SECRET', SECRET);
     const svc = new WorkerTokenService();
     const { token } = await svc.sign(worker);
-    await expect(svc.verify(token.slice(0, -2) + 'xx')).rejects.toBeInstanceOf(UnauthorizedException);
+    // Change a character in the middle of the signature. (Changing the last
+    // characters can leave the signature bytes unchanged: base64url's final
+    // character carries spare bits, which made this test flaky.)
+    const sigStart = token.lastIndexOf('.') + 1;
+    const i = sigStart + 10;
+    const tampered = token.slice(0, i) + (token[i] === 'A' ? 'B' : 'A') + token.slice(i + 1);
+    await expect(svc.verify(tampered)).rejects.toBeInstanceOf(UnauthorizedException);
 
     const otherAudience = await new SignJWT({ farmId: 'f-1', ver: 0 })
       .setProtectedHeader({ alg: 'HS256' })

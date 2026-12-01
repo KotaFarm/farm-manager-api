@@ -66,9 +66,10 @@ All paths are under `/v1`. Swagger docs at `/docs` when running.
 | POST | `/worker-auth/device` | anyone | farm join code → farm name + workers to pick from |
 | POST | `/worker-auth/login` | anyone | join code + worker + PIN → worker token |
 | GET | `/worker-auth/me` | worker, member | who this token is |
-| GET, POST | `/workers` | admin | list / add workers (name + PIN) |
-| PATCH | `/workers/:id` | admin | rename, reset PIN, deactivate (logs them out) |
-| POST | `/workers/join-code` | admin | new join code for setting up phones (shown once) |
+| GET, POST | `/workers` | admin, supervisor | list / add workers (name + PIN) |
+| PATCH | `/workers/:id` | admin, supervisor | rename, reset PIN, deactivate (logs them out) |
+| GET | `/workers/join-code` | admin, supervisor | the farm code phones are set up with (`code` null if none yet) |
+| POST | `/workers/join-code` | admin | replace the farm code (the old one stops working) |
 | **Work log** | | | |
 | GET | `/zones`, `/activity-types` | worker, member | pick-lists (`?includeInactive=true`) |
 | POST, PATCH | `/zones`, `/activity-types` | admin, supervisor | edit pick-lists |

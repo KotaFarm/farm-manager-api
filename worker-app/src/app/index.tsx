@@ -1,18 +1,21 @@
 import { Redirect } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 import { colors } from '../components/theme';
+import { useOwner } from '../lib/owner';
 import { useSession } from '../lib/session';
 
-/** Start: set up the phone → log in → home. */
+/** Start: owner signed in → Workers; else set up the phone → log in → home. */
 export default function Index() {
   const { ready, device, session } = useSession();
-  if (!ready) {
+  const owner = useOwner();
+  if (!ready || !owner.ready) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ground }}>
         <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
+  if (owner.farm) return <Redirect href="/workers" />;
   if (!device) return <Redirect href="/setup" />;
   if (!session) return <Redirect href="/login" />;
   return <Redirect href="/home" />;

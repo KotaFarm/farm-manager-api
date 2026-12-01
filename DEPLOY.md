@@ -25,6 +25,14 @@ In your Supabase project:
 2. **Project Settings → API**: note the **Project URL** and the
    **service_role** key (secret).
 3. **Storage → New bucket**: name `farm-photos`, tick **Public bucket**.
+4. **Project Settings → API**: also note the **publishable** (or `anon`)
+   key. It's public by design; the app uses it for owner Google sign-in.
+5. **Authentication → Sign In / Providers → Google**: make sure it's on
+   (it already is if you sign in to the website with Google).
+6. **Authentication → URL Configuration → Redirect URLs**: add
+   - `farmwork://auth-callback` (Android/iPhone app)
+   - `https://<your worker app>.vercel.app/auth-callback` (after step 5 below)
+   - `http://localhost:8081/auth-callback` (testing on your Mac)
 
 ## 2. Database tables (Mac terminal, 3 min)
 
@@ -47,9 +55,13 @@ npm run worker:add -- --name Ramesh --pin 1234
 npm run worker:add -- --name Sita --pin 2468
 ```
 
-The first run prints the **farm code** (for example `K7QX-M2PA`). Write it
-down. It isn't shown again; `npm run worker:add -- --new-code` makes a new one.
-Running it again for a name resets that worker's PIN.
+The first run prints the **farm code** (for example `K7QX-M2PA`). Running
+it again for a name resets that worker's PIN.
+
+Easier, once the app is up (step 6): sign in as owner and use the
+**Workers** screen. It always shows the farm code and lets you add workers,
+reset PINs and turn workers off. A code made before this screen existed
+can't be shown; tap **Make farm code** there once.
 
 ## 4. Vercel project 1: the API (5 min)
 
@@ -80,12 +92,20 @@ Running it again for a name resets that worker's PIN.
    | Name | Value |
    |------|-------|
    | `EXPO_PUBLIC_API_URL` | the API address from step 4, no trailing slash |
+   | `EXPO_PUBLIC_SUPABASE_URL` | the Supabase Project URL (step 1) |
+   | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the publishable / anon key (step 1). Never the service_role key |
 
 4. **Deploy**, then open the address on your phone.
 
 ## 6. Try it
 
-1. Enter the farm code from step 3.
+Owner first: on the setup screen tap **Owner sign in with Google** and use
+the Google account that's Admin on Kovana. The **Workers** screen shows the
+farm code and lets you add workers.
+
+Then, as a worker (sign out first, or use another phone):
+
+1. Enter the farm code.
 2. Tap your name and type your PIN.
 3. **Add work** → pick Weeding, Okra Field, 2 people, 3 hours → **Save**.
 4. Check it reached the server: open `/docs` on the API, or ask me to build

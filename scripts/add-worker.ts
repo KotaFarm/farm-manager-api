@@ -1,8 +1,8 @@
 /**
- * Add a farm worker (name + PIN) from the command line, until the owner
- * screens exist. The first run also creates the farm's join code and
- * prints it — the code phones are set up with. Only its hash is stored,
- * so write it down.
+ * Add a farm worker (name + PIN) from the command line. The app's Workers
+ * screen (owner sign-in) does the same; this stays for setup and scripts.
+ * The first run also creates the farm's join code and prints it — the
+ * code phones are set up with.
  *
  *   npm run worker:add -- --name Ramesh --pin 1234
  *   npm run worker:add -- --name Sita --pin 2468 --farm kovana
@@ -39,10 +39,10 @@ async function main() {
       const code = generateJoinCode();
       await prisma.workerJoinCode.upsert({
         where: { farmId: farm.id },
-        update: { codeHash: hashJoinCode(code), createdAt: new Date() },
-        create: { farmId: farm.id, codeHash: hashJoinCode(code) },
+        update: { code, codeHash: hashJoinCode(code), createdAt: new Date() },
+        create: { farmId: farm.id, code, codeHash: hashJoinCode(code) },
       });
-      console.log(`Farm code for ${farm.name}: ${code}   (write it down — it is not shown again)`);
+      console.log(`Farm code for ${farm.name}: ${code}   (also shown on the app's Workers screen)`);
     } else {
       console.log(`${farm.name} already has a farm code. Use --new-code to replace it.`);
     }

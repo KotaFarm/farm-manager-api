@@ -232,11 +232,13 @@ model Worker {
 }
 
 // The code a farm phone is set up with, so workers can pick their name.
-// Only a hash is stored; the owner sees the code once when generating it.
+// Logins look the code up by its hash. `code` keeps the readable code so
+// owners can see it on the Workers screen (null for codes made before it).
 // Separate table (not a farms column) so existing farm queries are untouched.
 model WorkerJoinCode {
   farmId    String   @id @map("farm_id") @db.Uuid
   codeHash  String   @unique @map("code_hash")
+  code      String?
   createdAt DateTime @default(now()) @map("created_at")
 
   farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)

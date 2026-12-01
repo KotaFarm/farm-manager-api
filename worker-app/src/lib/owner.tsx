@@ -1,0 +1,93 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
+import { ApiError, api } from './api';
+import { KEYS, load, remove, save } from './storage';
+import { ownerAccessToken, ownerSignInEnabled, signInWithGoogle, signOutOwner, supabase } from './supabase';
+import type { MemberFarm } from './types';
+
+/** Roles that may use the owner screens (Admin and Manager). */
+export const OWNER_ROLES = ['admin', 'supervisor'];
+
+export const NOT_AN_OWNER =
+  "This Google account isn't an owner or manager of a farm. Ask the farm owner to invite you.";
+
+interface OwnerState {
+  /** False when the app was built without the Supabase settings. */
+  enabled: boolean;
+  /** False until the saved owner sign-in has been read from the phone. */
+  ready: boolean;
+  /** The farm the signed-in owner manages, or null when nobody is signed in. */
+  farm: MemberFarm | null;
+  /** Google sign-in. Resolves false if the owner closed the window. */
+  signIn: () => Promise<boolean>;
+  signOut: () => Promise<void>;
+  /** A fresh access token for API calls; signs out if the session is gone. */
+  token: () => Promise<string>;
+}
+
+const OwnerContext = createContext<OwnerState | null>(null);
+
+/** Keeps the farm owner's (Google) sign-in, separate from worker PIN logins. */
+export function OwnerProvider({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(!ownerSignInEnabled);
+  const [farm, setFarm] = useState<MemberFarm | null>(null);
+
+  const clear = useCallback(async () => {
+    await remove(KEYS.ownerFarm);
+    setFarm(null);
+  }, []);
+
+  useEffect(() => {
+    if (!ownerSignInEnabled) return;
+    void (async () => {
+      const saved = await load<MemberFarm>(KEYS.ownerFarm);
+      if (saved && (await ownerAccessToken())) setFarm(saved);
+      else if (saved) await remove(KEYS.ownerFarm);
+      setReady(true);
+    })();
+    // Refresh the Google session only while the app is open.
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void supabase().auth.startAutoRefresh();
+      else void supabase().auth.stopAutoRefresh();
+    });
+    return () => sub.remove();
+  }, []);
+
+  const signIn = useCallback(async () => {
+    if (!(await signInWithGoogle())) return false;
+    const token = (await ownerAccessToken()) as string;
+    const farms = await api.myFarms(token);
+    const managed = farms.find((f) => OWNER_ROLES.includes(f.role));
+    if (!managed) {
+      await signOutOwner();
+      throw new Error(NOT_AN_OWNER);
+    }
+    await save(KEYS.ownerFarm, managed);
+    setFarm(managed);
+    return true;
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await signOutOwner();
+    await clear();
+  }, [clear]);
+
+  const token = useCallback(async () => {
+    const t = await ownerAccessToken();
+    if (t) return t;
+    await clear();
+    throw new ApiError('Signed out. Please sign in again.', 401);
+  }, [clear]);
+
+  const value = useMemo(
+    () => ({ enabled: ownerSignInEnabled, ready, farm, signIn, signOut, token }),
+    [ready, farm, signIn, signOut, token],
+  );
+  return <OwnerContext.Provider value={value}>{children}</OwnerContext.Provider>;
+}
+
+export function useOwner(): OwnerState {
+  const value = useContext(OwnerContext);
+  if (!value) throw new Error('useOwner must be used inside <OwnerProvider>');
+  return value;
+}

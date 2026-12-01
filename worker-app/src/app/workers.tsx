@@ -1,0 +1,266 @@
+import { Redirect, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Banner, Button, Header, Heading, Screen } from '../components/ui';
+import { TOUCH, colors, radius } from '../components/theme';
+import { useOwner } from '../lib/owner';
+import { useWorkers, validPin } from '../lib/useWorkers';
+import type { ManagedWorker, WorkerPatch } from '../lib/types';
+
+/** Owner screen: the farm code, adding workers, resetting PINs. Admins and Managers only. */
+export default function WorkersScreen() {
+  const router = useRouter();
+  const owner = useOwner();
+  const data = useWorkers();
+
+  if (!owner.farm) return <Redirect href="/" />;
+  const isAdmin = owner.farm.role === 'admin';
+
+  async function signOut() {
+    await owner.signOut();
+    router.replace('/');
+  }
+
+  return (
+    <Screen>
+      <Header
+        title="Workers · मज़दूर"
+        subtitle={owner.farm.name}
+        right={
+          <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={signOut} style={styles.headerButton}>
+            <Text style={styles.headerButtonText}>Sign out</Text>
+          </Pressable>
+        }
+      />
+      <ScrollView contentContainerStyle={styles.body}>
+        {data.error ? (
+          <View style={styles.gap}>
+            <Banner tone="error">{data.error}</Banner>
+            <Button label="Try again" icon="refresh" variant="secondary" onPress={data.refresh} />
+          </View>
+        ) : null}
+        <FarmCode code={data.joinCode?.code ?? null} loaded={!!data.joinCode} canChange={isAdmin} onNew={data.newJoinCode} />
+        <AddWorker onAdd={data.addWorker} />
+        <WorkerList workers={data.workers} onUpdate={data.updateWorker} />
+      </ScrollView>
+    </Screen>
+  );
+}
+
+function FarmCode(props: {
+  code: string | null;
+  loaded: boolean;
+  canChange: boolean;
+  onNew: () => Promise<string | null>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function makeNew() {
+    setBusy(true);
+    setError(await props.onNew());
+    setBusy(false);
+    setConfirming(false);
+  }
+
+  return (
+    <View style={styles.card}>
+      <Heading en="Farm code" hi="फ़ार्म कोड" />
+      {props.code ? (
+        <Text testID="farm-code" selectable style={styles.code}>
+          {props.code}
+        </Text>
+      ) : (
+        <Text style={styles.muted}>{props.loaded ? 'No farm code to show yet.' : 'Loading…'}</Text>
+      )}
+      <Text style={styles.muted}>Workers type this once on a new phone, then pick their name and enter their PIN.</Text>
+      {error ? <Banner tone="error">{error}</Banner> : null}
+      {props.canChange && props.loaded ? (
+        confirming ? (
+          <View style={styles.gap}>
+            <Banner tone="warn">
+              The old code will stop working. Phones set up with it will ask for the new code at their next login.
+            </Banner>
+            <Button label="Yes, make a new code" onPress={makeNew} busy={busy} />
+            <Button label="Cancel" variant="secondary" onPress={() => setConfirming(false)} />
+          </View>
+        ) : (
+          <Button
+            label={props.code ? 'Make a new code' : 'Make farm code'}
+            icon="key-variant"
+            variant="secondary"
+            busy={busy}
+            onPress={props.code ? () => setConfirming(true) : makeNew}
+          />
+        )
+      ) : null}
+    </View>
+  );
+}
+
+function AddWorker({ onAdd }: { onAdd: (name: string, pin: string) => Promise<string | null> }) {
+  const [name, setName] = useState('');
+  const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
+
+  async function add() {
+    setBusy(true);
+    setAdded(null);
+    const message = await onAdd(name, pin);
+    setError(message);
+    if (!message) {
+      setAdded(name.trim());
+      setName('');
+      setPin('');
+    }
+    setBusy(false);
+  }
+
+  return (
+    <View style={styles.card}>
+      <Heading en="Add a worker" hi="मज़दूर जोड़ें" />
+      <TextInput
+        accessibilityLabel="Worker name"
+        placeholder="Name · नाम"
+        placeholderTextColor={colors.muted}
+        value={name}
+        onChangeText={setName}
+        maxLength={60}
+        style={styles.input}
+      />
+      <TextInput
+        accessibilityLabel="New worker PIN"
+        placeholder="PIN (4–6 digits)"
+        placeholderTextColor={colors.muted}
+        keyboardType="number-pad"
+        value={pin}
+        onChangeText={(t) => setPin(t.replace(/\D/g, ''))}
+        maxLength={6}
+        style={styles.input}
+      />
+      {error ? <Banner tone="error">{error}</Banner> : null}
+      {added ? <Banner tone="info">{`${added} added. Tell them their PIN.`}</Banner> : null}
+      <Button
+        label="Add worker"
+        icon="account-plus"
+        onPress={add}
+        busy={busy}
+        disabled={!name.trim() || !validPin(pin)}
+      />
+    </View>
+  );
+}
+
+function WorkerList(props: {
+  workers: ManagedWorker[] | null;
+  onUpdate: (id: string, patch: WorkerPatch) => Promise<string | null>;
+}) {
+  if (!props.workers) return <ActivityIndicator color={colors.primary} />;
+  return (
+    <View style={styles.gap}>
+      <Heading en={`Workers (${props.workers.length})`} hi="मज़दूर" />
+      {props.workers.length === 0 ? <Text style={styles.muted}>No workers yet.</Text> : null}
+      {props.workers.map((w) => (
+        <WorkerRow key={w.id} worker={w} onUpdate={props.onUpdate} />
+      ))}
+    </View>
+  );
+}
+
+function status(w: ManagedWorker): string {
+  if (!w.active) return 'Turned off';
+  if (w.locked) return 'Locked for a while (wrong PINs)';
+  if (!w.lastLoginAt) return 'Never logged in';
+  return `Last login ${new Date(w.lastLoginAt).toLocaleDateString()}`;
+}
+
+function WorkerRow(props: { worker: ManagedWorker; onUpdate: (id: string, patch: WorkerPatch) => Promise<string | null> }) {
+  const w = props.worker;
+  const [resetting, setResetting] = useState(false);
+  const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function update(patch: WorkerPatch) {
+    setBusy(true);
+    const message = await props.onUpdate(w.id, patch);
+    setError(message);
+    setBusy(false);
+    if (!message) {
+      setResetting(false);
+      setPin('');
+    }
+  }
+
+  return (
+    <View style={[styles.card, !w.active && styles.off]} testID={`worker-${w.id}`}>
+      <Text style={styles.name}>{w.name}</Text>
+      <Text style={styles.muted}>{status(w)}</Text>
+      {error ? <Banner tone="error">{error}</Banner> : null}
+      {resetting ? (
+        <View style={styles.gap}>
+          <TextInput
+            accessibilityLabel={`New PIN for ${w.name}`}
+            placeholder="New PIN (4–6 digits)"
+            placeholderTextColor={colors.muted}
+            keyboardType="number-pad"
+            value={pin}
+            onChangeText={(t) => setPin(t.replace(/\D/g, ''))}
+            maxLength={6}
+            style={styles.input}
+          />
+          <Button label="Save PIN" onPress={() => update({ pin })} busy={busy} disabled={!validPin(pin)} />
+          <Button label="Cancel" variant="secondary" onPress={() => setResetting(false)} />
+        </View>
+      ) : (
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <Button label={`Reset PIN for ${w.name}`} variant="secondary" onPress={() => setResetting(true)} />
+          </View>
+          <View style={styles.flex}>
+            <Button
+              label={w.active ? `Turn off ${w.name}` : `Turn on ${w.name}`}
+              variant="secondary"
+              busy={busy}
+              onPress={() => update({ active: !w.active })}
+            />
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { padding: 16, gap: 16 },
+  gap: { gap: 10 },
+  row: { flexDirection: 'row', gap: 10 },
+  flex: { flex: 1 },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+    gap: 10,
+  },
+  off: { opacity: 0.7 },
+  code: { fontSize: 32, fontWeight: '800', letterSpacing: 4, color: colors.primaryDark },
+  muted: { fontSize: 14, color: colors.muted },
+  name: { fontSize: 18, fontWeight: '700', color: colors.text },
+  input: {
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: 14,
+    minHeight: 52,
+    fontSize: 18,
+    color: colors.text,
+  },
+  headerButton: { minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: 8 },
+  headerButtonText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
+});

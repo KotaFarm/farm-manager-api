@@ -87,3 +87,33 @@ export interface SignedUpload {
   headers: Record<string, string>;
   publicUrl: string;
 }
+
+// ── Owner screens (Google sign-in) ─────────────────────────
+
+export type MemberRole = 'admin' | 'supervisor';
+
+/** A farm the signed-in owner belongs to (GET /farms). */
+export interface MemberFarm extends Farm {
+  role: MemberRole | string;
+}
+
+/** A worker as owners see them (GET /workers). */
+export interface ManagedWorker {
+  id: string;
+  name: string;
+  active: boolean;
+  lastLoginAt: string | null;
+  locked: boolean;
+}
+
+export interface JoinCode {
+  /** Null when the farm has no readable code yet. */
+  code: string | null;
+  createdAt: string | null;
+}
+
+export interface WorkerPatch {
+  name?: string;
+  pin?: string;
+  active?: boolean;
+}

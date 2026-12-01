@@ -80,13 +80,24 @@ export class WorkersService {
   }
 
   /**
-   * Make a new join code for setting up farm phones. Shown once; only a
-   * hash is stored. Phones already logged in keep working.
+   * The farm's current join code, for the Workers screen. `code` is null
+   * when there is none yet, or it was made before codes were kept readable
+   * (then the owner makes a new one).
+   */
+  async getJoinCode(farmId: string) {
+    const row = await this.repo.findJoinCode(farmId);
+    return { code: row?.code ?? null, createdAt: row?.createdAt ?? null };
+  }
+
+  /**
+   * Replace the join code for setting up farm phones. The old code stops
+   * working for new phones and logins; workers' current logins stay valid
+   * until they expire.
    */
   async regenerateJoinCode(farmId: string) {
     const code = generateJoinCode();
-    await this.repo.upsertJoinCode(farmId, hashJoinCode(code));
-    return { code };
+    const row = await this.repo.upsertJoinCode(farmId, code, hashJoinCode(code));
+    return { code, createdAt: row.createdAt };
   }
 
   // ── Worker side (no Google account) ──────────────────────
