@@ -121,6 +121,10 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   5 wrong PINs lock for 15 minutes, `tokenVersion` revokes old tokens. Join
   codes are looked up by hash; the readable code is also kept (owner's
   choice, so the Workers screen can show it) and only people with `team:read` can read it.
+- **Google sign-ins only.** `JwtAuthGuard` refuses Supabase tokens whose
+  `app_metadata` doesn't show Google: invites and workers' Gmail trust the
+  token's email, and only Google has verified it. Keep Supabase's Email
+  provider off too.
 - The service-role key stays on the server; phones get signed upload URLs.
 - CSV output goes through `csvCell` (defuses spreadsheet formulas).
 

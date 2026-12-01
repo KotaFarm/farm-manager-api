@@ -37,7 +37,8 @@ if (!sub) {
 }
 
 const secret = new TextEncoder().encode(secretStr);
-const token = await new SignJWT({ email })
+// Looks like a Google sign-in: the API accepts no other kind.
+const token = await new SignJWT({ email, app_metadata: { provider: 'google', providers: ['google'] } })
   .setProtectedHeader({ alg: 'HS256' })
   .setSubject(sub)
   .setAudience('authenticated')

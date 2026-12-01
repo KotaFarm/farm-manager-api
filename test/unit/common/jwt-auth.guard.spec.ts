@@ -12,8 +12,10 @@ vi.mock('jose', async (importOriginal) => {
 
 const SECRET = 'supabase-dev-secret';
 
+const GOOGLE = { app_metadata: { provider: 'google', providers: ['google'] } };
+
 async function hs256(claims: Record<string, unknown>, aud = 'authenticated', secret = SECRET) {
-  return new SignJWT(claims)
+  return new SignJWT({ ...GOOGLE, ...claims })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject('user-1')
     .setAudience(aud)
@@ -49,6 +51,18 @@ describe('JwtAuthGuard', () => {
     await expect(guard.canActivate(httpContext(bad))).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
+  it('accepts only Google sign-ins (email + password could claim anyone\'s address)', async () => {
+    vi.stubEnv('SUPABASE_JWT_SECRET', SECRET);
+    const guard = await loadGuard();
+    const call = async (claims: Record<string, unknown>) =>
+      guard.canActivate(httpContext({ headers: { authorization: `Bearer ${await hs256(claims)}` } }));
+    for (const app_metadata of [undefined, { provider: 'email', providers: ['email'] }, { provider: 'email' }]) {
+      await expect(call({ app_metadata, email: 'gaganmani90@gmail.com' })).rejects.toThrow('Please sign in with Google');
+    }
+    // An email account that later linked Google signs in with Google.
+    expect(await call({ app_metadata: { provider: 'email', providers: ['email', 'google'] } })).toBe(true);
+  });
+
   it('rejects missing, malformed and wrongly signed tokens', async () => {
     delete process.env.SUPABASE_JWT_SECRET;
     const guard = await loadGuard(); // empty secret
@@ -70,7 +84,7 @@ describe('JwtAuthGuard', () => {
     keys.jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(publicKey)), alg: 'ES256' }] });
     vi.stubEnv('SUPABASE_URL', 'https://proj.supabase.co');
     const guard = await loadGuard();
-    const token = await new SignJWT({ email: 'g@x.y' })
+    const token = await new SignJWT({ ...GOOGLE, email: 'g@x.y' })
       .setProtectedHeader({ alg: 'ES256' })
       .setSubject('user-2')
       .setAudience('authenticated')
