@@ -45,3 +45,15 @@ describe('AppSheet import file helpers', () => {
     await expect(uploadPhoto('f', 'a', 'n', Buffer.from(''), 'image/jpeg')).rejects.toThrow('(400): bad');
   });
 });
+
+describe('storage settings', () => {
+  it('treat blank values as missing and default the bucket', async () => {
+    const { storageConfig } = await import('../../../scripts/import/files');
+    vi.stubEnv('SUPABASE_URL', 'https://x.supabase.co//');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '  ');
+    expect(() => storageConfig()).toThrow('Set SUPABASE_URL');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', ' srk ');
+    vi.stubEnv('SUPABASE_STORAGE_BUCKET', ' photos ');
+    expect(storageConfig()).toEqual({ base: 'https://x.supabase.co', key: 'srk', bucket: 'photos' });
+  });
+});

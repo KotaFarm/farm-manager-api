@@ -23,7 +23,7 @@ import { PhotoSource, PrismaClient } from '@prisma/client';
 import { cropsByAppSheetId, readTab } from './import/appsheet';
 import { cropResolver } from './import/crops-db';
 import { nameIndex } from './import/daily-work';
-import { IMAGE_TYPES, arg, filesByName, uploadPhoto } from './import/files';
+import { IMAGE_TYPES, arg, filesByName, storageConfig, uploadPhoto } from './import/files';
 import { type PlannedPhoto, planForest } from './import/plantings';
 
 const prisma = new PrismaClient();
@@ -72,6 +72,8 @@ async function main() {
     return;
   }
 
+  // Fail now, not halfway through, if photos can't be uploaded.
+  if (!dryRun && files.size) storageConfig();
   let uploaded = 0;
   const upload = async (folder: string, stem: string, photos: PlannedPhoto[]) => {
     const out: { farmId: string; url: string; source: PhotoSource; caption?: string; sortOrder: number }[] = [];

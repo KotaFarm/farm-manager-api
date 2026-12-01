@@ -26,7 +26,7 @@ import 'dotenv/config';
 import { PhotoSource, PrismaClient } from '@prisma/client';
 import { readTab } from './import/appsheet';
 import { nameIndex, planDailyWork } from './import/daily-work';
-import { IMAGE_TYPES, arg, filesByName, uploadPhoto } from './import/files';
+import { IMAGE_TYPES, arg, filesByName, storageConfig, uploadPhoto } from './import/files';
 
 const prisma = new PrismaClient();
 
@@ -67,6 +67,8 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+  // Fail now, not halfway through, if photos can't be uploaded.
+  if (!dryRun && files.size) storageConfig();
   let uploaded = 0;
   let lines = 0;
   for (const e of todo) {
