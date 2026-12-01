@@ -1,0 +1,102 @@
+name: Android test app
+
+# Builds an Android install file (APK) of the worker app, for sharing with
+# invited people (WhatsApp, Drive…) before the Play Store is set up. No Expo
+# or Google account needed. The newest one is always on the "android-test"
+# release: https://github.com/KotaFarm/farm-manager-api/releases/tag/android-test
+#
+# Signed with React Native's standard test key, so each new APK installs over
+# the last one. A later Play Store build uses another key: people uninstall
+# this one first.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'worker-app/app.json'
+      - 'worker-app/eas.json'
+      - 'worker-app/package.json'
+      - 'worker-app/assets/**'
+      - '.github/workflows/android-apk.yml'
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: worker-app
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CI: '1'
+      EXPO_PUBLIC_API_URL: https://kovana-farm-api.vercel.app
+      EXPO_PUBLIC_SUPABASE_URL: https://lrwqgicdbyipozuxyako.supabase.co
+      LIVE_APP: https://kovana-farm-app.vercel.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - run: npm ci
+
+      # The publishable sign-in key is public by design (it is in the live
+      # web app). Use the repo variable if set, else read it from the web app.
+      - name: Owner sign-in key
+        env:
+          KEY_VAR: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          key="$KEY_VAR"
+          if [ -z "$key" ]; then
+            for js in $(curl -fsSL "$LIVE_APP/" | grep -oE '/_expo/static/js/web/[^"]+\.js' | sort -u); do
+              key=$(curl -fsSL "$LIVE_APP$js" | grep -oE 'sb_publishable_[A-Za-z0-9_-]+' | head -1 || true)
+              [ -n "$key" ] && break
+            done
+          fi
+          if [ -z "$key" ]; then
+            echo "::error::No publishable key: set the repo variable EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+            exit 1
+          fi
+          echo "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$key" >> "$GITHUB_ENV"
+
+      # Each build gets a higher version code, so phones accept it as an update.
+      - name: Version code
+        run: |
+          node -e "const f='app.json',c=require('./'+f);c.expo.android.versionCode=Number(process.env.RUN);require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+        env:
+          RUN: ${{ github.run_number }}
+
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build APK
+        working-directory: worker-app/android
+        run: ./gradlew assembleRelease --no-daemon
+      - run: cp android/app/build/outputs/apk/release/app-release.apk Kovana-Farm.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kovana-Farm-apk
+          path: worker-app/Kovana-Farm.apk
+
+      - name: Publish to the android-test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-test --yes --cleanup-tag || true
+          gh release create android-test Kovana-Farm.apk \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Kovana Farm – Android test app" \
+            --notes "Test build ${{ github.run_number }} from $(git rev-parse --short HEAD). Open this on an Android phone, download Kovana-Farm.apk and allow installing from this source. Only people invited to the farm can sign in."

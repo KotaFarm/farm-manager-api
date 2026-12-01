@@ -1,16 +1,31 @@
 {
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
   "build": {
+    "base": {
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://kovana-farm-api.vercel.app",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://lrwqgicdbyipozuxyako.supabase.co"
+      }
+    },
     "development": {
+      "extends": "base",
       "developmentClient": true,
       "distribution": "internal"
     },
     "preview": {
+      "extends": "base",
       "distribution": "internal",
-      "android": { "buildType": "apk" },
-      "env": { "EXPO_PUBLIC_API_URL": "https://your-api.vercel.app" }
+      "android": { "buildType": "apk" }
     },
     "production": {
-      "env": { "EXPO_PUBLIC_API_URL": "https://your-api.vercel.app" }
+      "extends": "base",
+      "autoIncrement": true
     }
+  },
+  "submit": {
+    "production": {}
   }
 }

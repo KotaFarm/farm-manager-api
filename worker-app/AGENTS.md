@@ -151,3 +151,20 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - Don't use `jest.resetAllMocks()` — it wipes the AsyncStorage mock. Reset
   your own mocks instead.
 - Coverage below 100% fails CI (`src/lib/types.ts` is excluded: types only).
+
+### Phone apps (iOS and Android)
+
+- Same code, built natively with EAS. App id `com.kotafarm.farmwork` on both,
+  name "Kovana Farm", deep-link scheme `farmwork`. Icons and splash come from
+  `assets/` (`app.json`); the splash is the white sprout on `#1E6A3A`.
+- Profiles in `eas.json`: `preview` (Android APK / iOS ad-hoc), `production`
+  (TestFlight and Play internal test; build numbers are kept by EAS). The API
+  and Supabase URLs are in `eas.json`; set `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+  as an EAS environment variable.
+- Owner Google sign-in on phones opens a browser sheet and returns to
+  `farmwork://auth-callback`. That address must be in Supabase → Auth → URL
+  Configuration → Redirect URLs, or Google sign-in fails on phones.
+- No-account Android test file: GitHub Actions → "Android test app"
+  (`.github/workflows/android-apk.yml`) builds an APK and puts it on the
+  `android-test` release. Signed with React Native's test key; a Play Store
+  install needs the test one removed first.
