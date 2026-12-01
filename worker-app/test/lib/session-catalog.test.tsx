@@ -8,9 +8,9 @@ import { useCatalog } from '../../src/lib/useCatalog';
 
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { zones: jest.fn(), activityTypes: jest.fn() },
+  api: { zones: jest.fn(), activityTypes: jest.fn(), crops: jest.fn() },
 }));
-const mockApi = api as unknown as { zones: jest.Mock; activityTypes: jest.Mock };
+const mockApi = api as unknown as { zones: jest.Mock; activityTypes: jest.Mock; crops: jest.Mock };
 
 const farm = { id: 'f1', name: 'Kovana', slug: 'kovana' };
 const device = { joinCode: 'ABCD', farm, workers: [] };
@@ -67,13 +67,15 @@ describe('SessionProvider', () => {
 describe('useCatalog', () => {
   const zones = [{ id: '7', name: 'Okra Field', crop: null }];
   const types = [{ id: '2', name: 'Weeding', localName: 'निराई', icon: 'weeding' }];
+  const crops = [{ id: '17', name: 'Okra', localName: 'भिंडी' }];
+  beforeEach(() => mockApi.crops.mockResolvedValue(crops));
 
   test('loads from the server and saves a copy', async () => {
     mockApi.zones.mockResolvedValue(zones);
     mockApi.activityTypes.mockResolvedValue(types);
     const { result } = await renderHook(() => useCatalog('tok'));
-    await waitFor(() => expect(result.current.catalog).toEqual({ zones, activityTypes: types }));
-    expect(await load(KEYS.catalog)).toEqual({ zones, activityTypes: types });
+    await waitFor(() => expect(result.current.catalog).toEqual({ zones, activityTypes: types, crops }));
+    expect(await load(KEYS.catalog)).toEqual({ zones, activityTypes: types, crops });
     expect(result.current.error).toBeNull();
   });
 
@@ -83,16 +85,17 @@ describe('useCatalog', () => {
     mockApi.activityTypes.mockResolvedValue(types);
     const { result } = await renderHook(() => useCatalog('tok'));
     await waitFor(() => expect(result.current.error).toBe('No internet connection'));
-    expect(result.current.catalog).toEqual({ zones, activityTypes: types });
+    // A copy saved before harvests existed has no crops yet.
+    expect(result.current.catalog).toEqual({ zones, activityTypes: types, crops: [] });
   });
 
   test('a fresh server copy wins over the saved one', async () => {
-    await AsyncStorage.setItem(KEYS.catalog, JSON.stringify({ zones: [], activityTypes: [] }));
+    await AsyncStorage.setItem(KEYS.catalog, JSON.stringify({ zones: [], activityTypes: [], crops: [] }));
     let resolveZones!: (z: unknown) => void;
     mockApi.zones.mockReturnValue(new Promise((r) => (resolveZones = r)));
     mockApi.activityTypes.mockResolvedValue(types);
     const { result } = await renderHook(() => useCatalog('tok'));
-    await waitFor(() => expect(result.current.catalog).toEqual({ zones: [], activityTypes: [] }));
+    await waitFor(() => expect(result.current.catalog).toEqual({ zones: [], activityTypes: [], crops: [] }));
     await act(async () => resolveZones(zones));
     await waitFor(() => expect(result.current.catalog?.zones).toEqual(zones));
   });

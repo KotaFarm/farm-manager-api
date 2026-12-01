@@ -1,0 +1,130 @@
+import { render, screen, userEvent } from '@testing-library/react-native';
+import HarvestsScreen from '../../src/app/harvests';
+import OwnerAddHarvestScreen from '../../src/app/owner-add-harvest';
+import { router } from '../mocks/expo-router';
+import { ownerFarm, ownerState } from '../mocks/owner';
+import type { Crop, HarvestReport, HarvestView } from '../../src/lib/types';
+
+jest.mock('expo-router', () => require('../mocks/expo-router'));
+jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
+jest.mock('../../src/lib/device', () => ({ newClientId: () => 'c', pickPhoto: jest.fn() }));
+
+const mockData: {
+  report: HarvestReport | null;
+  recent: HarvestView[] | null;
+  crops: Crop[] | null;
+  error: string | null;
+  refresh: jest.Mock;
+  add: jest.Mock;
+  remove: jest.Mock;
+} = { report: null, recent: null, crops: null, error: null, refresh: jest.fn(), add: jest.fn(), remove: jest.fn() };
+const mockUseHarvests = jest.fn((..._args: unknown[]) => mockData);
+jest.mock('../../src/lib/useHarvests', () => ({ useHarvests: (...args: unknown[]) => mockUseHarvests(...args) }));
+
+const okra: HarvestView = {
+  id: '1', harvestDate: '2026-11-29T00:00:00.000Z', crop: { id: '17', name: 'Okra', localName: 'भिंडी' }, weightKg: 3,
+  quality: 'HIGH', notes: 'Tender', clientId: null, enteredByLabel: 'Ramesh', photos: [{ url: 'https://s/1.jpg' }],
+};
+const guava: HarvestView = { ...okra, id: '2', crop: { id: '15', name: 'Guava', localName: null }, quality: null, notes: null, photos: [] };
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  ownerState.farm = ownerFarm;
+  Object.assign(mockData, { report: null, recent: null, crops: null, error: null });
+});
+
+describe('Harvests screen', () => {
+  test('needs an owner sign-in', async () => {
+    ownerState.farm = null;
+    await render(<HarvestsScreen />);
+    expect(screen.getByText('redirect:/')).toBeOnTheScreen();
+  });
+
+  test('loading, then totals by crop and recent harvests', async () => {
+    const { rerender } = await render(<HarvestsScreen />);
+    expect(screen.getByText('Loading…')).toBeOnTheScreen();
+    expect(mockData.refresh).toHaveBeenCalled();
+    expect(mockUseHarvests).toHaveBeenLastCalledWith('month', false);
+    Object.assign(mockData, {
+      report: { groupBy: 'crop', totals: { weightKg: 4.5, count: 3 }, groups: [{ key: 'crop:17', label: 'Okra', weightKg: 3, count: 2 }] },
+      recent: [okra, guava],
+    });
+    await rerender(<HarvestsScreen />);
+    expect(screen.getByTestId('harvest-total')).toHaveTextContent('4.5 kg · 3 harvests');
+    expect(screen.getByText('×2')).toBeOnTheScreen();
+    expect(screen.getByText('Grade: High · By Ramesh · 1 photo')).toBeOnTheScreen();
+    expect(screen.getByText('By Ramesh')).toBeOnTheScreen();
+    expect(screen.getByText('Tender')).toBeOnTheScreen();
+  });
+
+  test('empty period, errors, switching period, add and back', async () => {
+    const user = userEvent.setup();
+    Object.assign(mockData, { report: { groupBy: 'crop', totals: { weightKg: 0, count: 0 }, groups: [] }, recent: [], error: 'Oops' });
+    await render(<HarvestsScreen />);
+    expect(screen.getByText('No harvests in this period.')).toBeOnTheScreen();
+    expect(screen.getByText('Nothing yet.')).toBeOnTheScreen();
+    expect(screen.getByText('Oops')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'All time' }));
+    expect(mockUseHarvests).toHaveBeenLastCalledWith('all', false);
+    await user.press(screen.getByRole('button', { name: /Add harvest/ }));
+    expect(router.push).toHaveBeenCalledWith('/owner-add-harvest');
+    await user.press(screen.getByRole('button', { name: 'Back' }));
+    expect(router.back).toHaveBeenCalled();
+    router.canGoBack.mockReturnValueOnce(false);
+    await user.press(screen.getByRole('button', { name: 'Back' }));
+    expect(router.replace).toHaveBeenCalledWith('/workers');
+  });
+
+  test('delete asks first; cancel, then delete, showing any error', async () => {
+    const user = userEvent.setup();
+    Object.assign(mockData, { recent: [okra] });
+    mockData.remove.mockResolvedValueOnce('Not allowed').mockResolvedValueOnce(null);
+    await render(<HarvestsScreen />);
+    await user.press(screen.getByRole('button', { name: 'Delete Okra 2026-11-29' }));
+    await user.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(mockData.remove).not.toHaveBeenCalled();
+    await user.press(screen.getByRole('button', { name: 'Delete Okra 2026-11-29' }));
+    await user.press(screen.getByRole('button', { name: 'Yes, delete' }));
+    expect(mockData.remove).toHaveBeenCalledWith('1');
+    expect(await screen.findByText('Not allowed')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Delete Okra 2026-11-29' }));
+    await user.press(screen.getByRole('button', { name: 'Yes, delete' }));
+    expect(screen.queryByText('Not allowed')).not.toBeOnTheScreen();
+  });
+});
+
+describe('Owner Add Harvest', () => {
+  test('needs an owner sign-in', async () => {
+    ownerState.farm = null;
+    await render(<OwnerAddHarvestScreen />);
+    expect(screen.getByText('redirect:/')).toBeOnTheScreen();
+  });
+
+  test('loading, and a load error with retry', async () => {
+    const { rerender } = await render(<OwnerAddHarvestScreen />);
+    expect(screen.queryByText('Which crop?')).not.toBeOnTheScreen();
+    mockData.error = 'No internet connection';
+    await rerender(<OwnerAddHarvestScreen />);
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Try again' }));
+    expect(mockData.refresh).toHaveBeenCalled();
+  });
+
+  test('sends the harvest; stays with the error if refused, leaves when saved', async () => {
+    const user = userEvent.setup();
+    mockData.crops = [{ id: '17', name: 'Okra', localName: 'भिंडी' }];
+    mockData.add.mockResolvedValueOnce('Unknown crop').mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    await render(<OwnerAddHarvestScreen />);
+    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner mode · मालिक');
+    await user.press(screen.getByRole('button', { name: 'Okra' }));
+    await user.press(screen.getByRole('button', { name: 'Add 5 kg' }));
+    await user.press(screen.getByTestId('save-harvest'));
+    expect(mockData.add).toHaveBeenCalledWith(expect.objectContaining({ cropId: '17', kg: 5 }));
+    expect(await screen.findByText('Unknown crop')).toBeOnTheScreen();
+    expect(router.back).not.toHaveBeenCalled();
+    await user.press(screen.getByTestId('save-harvest'));
+    expect(router.back).toHaveBeenCalled();
+    router.canGoBack.mockReturnValueOnce(false);
+    await user.press(screen.getByTestId('save-harvest'));
+    expect(router.replace).toHaveBeenCalledWith('/harvests');
+  });
+});

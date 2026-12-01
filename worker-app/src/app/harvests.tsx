@@ -1,0 +1,152 @@
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Banner, Button, Header, Heading, Screen } from '../components/ui';
+import { TOUCH, ownerColors as colors, radius } from '../components/theme';
+import { PERIODS, formatKg, gradeLabel, type Period } from '../lib/harvest';
+import { useOwner } from '../lib/owner';
+import { useHarvests } from '../lib/useHarvests';
+import type { HarvestView } from '../lib/types';
+
+/** Owner screen: harvest totals by crop, recent harvests, add or delete. */
+export default function HarvestsScreen() {
+  const router = useRouter();
+  const owner = useOwner();
+  const [period, setPeriod] = useState<Period>('month');
+  const data = useHarvests(period, false);
+  const { refresh } = data;
+
+  // Back from Add Harvest: show the new one.
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
+
+  if (!owner.farm) return <Redirect href="/" />;
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/workers'));
+
+  return (
+    <Screen mode="owner">
+      <Header badge="Owner mode · मालिक" title="Harvests" subtitle={owner.farm.name} onBack={leave} />
+      <ScrollView contentContainerStyle={styles.body}>
+        <Button label="Add harvest · तुड़ाई जोड़ें" icon="plus" onPress={() => router.push('/owner-add-harvest')} />
+        {data.error ? <Banner tone="error">{data.error}</Banner> : null}
+
+        <View style={styles.card}>
+          <Heading en="Totals by crop" hi="फसल अनुसार कुल" />
+          <View style={styles.periods}>
+            {PERIODS.map((p) => {
+              const on = p.value === period;
+              return (
+                <Pressable
+                  key={p.value}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => setPeriod(p.value)}
+                  style={[styles.period, on && styles.periodOn]}
+                >
+                  <Text style={[styles.periodText, on && styles.periodTextOn]}>{p.en}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {data.report ? (
+            <>
+              <Text testID="harvest-total" style={styles.total}>
+                {formatKg(data.report.totals.weightKg)} · {data.report.totals.count} harvests
+              </Text>
+              {data.report.groups.map((g) => (
+                <View key={g.key} style={styles.row}>
+                  <Text style={styles.rowLabel}>{g.label}</Text>
+                  <Text style={styles.rowMeta}>×{g.count}</Text>
+                  <Text style={styles.rowValue}>{formatKg(g.weightKg)}</Text>
+                </View>
+              ))}
+              {data.report.groups.length === 0 ? <Text style={styles.muted}>No harvests in this period.</Text> : null}
+            </>
+          ) : (
+            <Text style={styles.muted}>Loading…</Text>
+          )}
+        </View>
+
+        <View style={styles.section}>
+          <Heading en="Recent harvests" hi="हाल की तुड़ाई" />
+          {data.recent?.length === 0 ? <Text style={styles.muted}>Nothing yet.</Text> : null}
+          {data.recent?.map((h) => <HarvestRow key={h.id} harvest={h} onDelete={data.remove} />)}
+        </View>
+      </ScrollView>
+    </Screen>
+  );
+}
+
+function HarvestRow({ harvest: h, onDelete }: { harvest: HarvestView; onDelete: (id: string) => Promise<string | null> }) {
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const grade = gradeLabel(h.quality);
+
+  async function remove() {
+    const message = await onDelete(h.id);
+    setError(message);
+    setConfirming(false);
+  }
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.row}>
+        <Text style={styles.rowLabel}>
+          {h.harvestDate.slice(0, 10)} · {h.crop.name}
+        </Text>
+        <Text style={styles.rowValue}>{formatKg(h.weightKg)}</Text>
+      </View>
+      <Text style={styles.muted}>
+        {[grade && `Grade: ${grade}`, `By ${h.enteredByLabel}`, h.photos.length ? `${h.photos.length} photo` : null]
+          .filter(Boolean)
+          .join(' · ')}
+      </Text>
+      {h.notes ? <Text style={styles.note}>{h.notes}</Text> : null}
+      {error ? <Banner tone="error">{error}</Banner> : null}
+      {confirming ? (
+        <View style={styles.confirm}>
+          <Pressable accessibilityRole="button" onPress={remove} style={styles.link}>
+            <Text style={styles.danger}>Yes, delete</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => setConfirming(false)} style={styles.link}>
+            <Text style={styles.linkText}>Cancel</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Delete ${h.crop.name} ${h.harvestDate.slice(0, 10)}`}
+          onPress={() => setConfirming(true)}
+          style={styles.link}
+        >
+          <Text style={styles.danger}>Delete</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { padding: 16, gap: 16 },
+  section: { gap: 10 },
+  card: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 6 },
+  periods: { flexDirection: 'row', gap: 6 },
+  period: { flex: 1, minHeight: TOUCH, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  periodOn: { borderColor: colors.primary, backgroundColor: colors.primaryTint },
+  periodText: { fontSize: 13, fontWeight: '600', color: colors.text },
+  periodTextOn: { color: colors.primary },
+  total: { fontSize: 20, fontWeight: '800', color: colors.primary },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text },
+  rowMeta: { fontSize: 13, color: colors.muted },
+  rowValue: { fontSize: 15, fontWeight: '700', color: colors.text },
+  muted: { fontSize: 13, color: colors.muted },
+  note: { fontSize: 14, color: colors.text },
+  confirm: { flexDirection: 'row', gap: 16 },
+  link: { minHeight: TOUCH, justifyContent: 'center', alignSelf: 'flex-start' },
+  linkText: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  danger: { fontSize: 14, fontWeight: '700', color: colors.errorText },
+});

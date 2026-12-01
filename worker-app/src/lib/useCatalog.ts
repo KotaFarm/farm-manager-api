@@ -4,7 +4,7 @@ import { KEYS, load, save } from './storage';
 import type { Catalog } from './types';
 
 /**
- * Zones and activity types. Shows the copy saved on the phone straight
+ * Zones, activity types and crops. Shows the copy saved on the phone straight
  * away, then refreshes from the server when there's signal.
  */
 export function useCatalog(token: string | undefined) {
@@ -14,8 +14,12 @@ export function useCatalog(token: string | undefined) {
   const refresh = useCallback(async () => {
     if (!token) return;
     try {
-      const [zones, activityTypes] = await Promise.all([api.zones(token), api.activityTypes(token)]);
-      const fresh = { zones, activityTypes };
+      const [zones, activityTypes, crops] = await Promise.all([
+        api.zones(token),
+        api.activityTypes(token),
+        api.crops(token),
+      ]);
+      const fresh = { zones, activityTypes, crops };
       setCatalog(fresh);
       setError(null);
       await save(KEYS.catalog, fresh);
@@ -27,7 +31,8 @@ export function useCatalog(token: string | undefined) {
   useEffect(() => {
     void (async () => {
       const cached = await load<Catalog>(KEYS.catalog);
-      if (cached) setCatalog((current) => current ?? cached);
+      // Copies saved before harvests existed have no crops yet.
+      if (cached) setCatalog((current) => current ?? { ...cached, crops: cached.crops ?? [] });
       await refresh();
     })();
   }, [refresh]);

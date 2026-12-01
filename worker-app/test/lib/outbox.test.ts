@@ -1,13 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, api, uploadPhoto } from '../../src/lib/api';
-import { discard, enqueue, listPending, syncOutbox, type PendingEntry } from '../../src/lib/outbox';
+import { discard, enqueue, listPending, syncOutbox, uploadPhotos, type PendingEntry } from '../../src/lib/outbox';
 
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { createActivity: jest.fn(), signPhotoUpload: jest.fn() },
+  api: { createActivity: jest.fn(), createHarvest: jest.fn(), signPhotoUpload: jest.fn() },
   uploadPhoto: jest.fn(),
 }));
-const mockApi = api as unknown as { createActivity: jest.Mock; signPhotoUpload: jest.Mock };
+const mockApi = api as unknown as { createActivity: jest.Mock; createHarvest: jest.Mock; signPhotoUpload: jest.Mock };
 const mockUpload = uploadPhoto as jest.Mock;
 
 const entry = (clientId: string, photos: PendingEntry['photos'] = []): PendingEntry => ({
@@ -19,7 +19,7 @@ const entry = (clientId: string, photos: PendingEntry['photos'] = []): PendingEn
 beforeEach(async () => {
   await AsyncStorage.clear();
   // Reset only our mocks (resetAllMocks would also wipe the AsyncStorage mock).
-  [mockApi.createActivity, mockApi.signPhotoUpload, mockUpload].forEach((m) => m.mockReset());
+  [mockApi.createActivity, mockApi.createHarvest, mockApi.signPhotoUpload, mockUpload].forEach((m) => m.mockReset());
 });
 
 test('queue: add, list, discard', async () => {
@@ -40,6 +40,37 @@ test('sends everything and empties the queue', async () => {
   expect(await listPending()).toEqual([]);
 });
 
+test('sends harvests to the harvest endpoint, with their photos', async () => {
+  const harvest: PendingEntry = {
+    kind: 'harvest',
+    label: 'Okra · 2 kg',
+    payload: { harvestDate: '2026-11-29', clientId: 'h1', cropId: '17', weightKg: 2 },
+    photos: [{ uri: 'file:///1.jpg', mimeType: 'image/jpeg' }],
+    queuedAt: 'x',
+  };
+  await enqueue(harvest);
+  await enqueue(entry('a'));
+  mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+  mockUpload.mockResolvedValue('https://s/1.jpg');
+  mockApi.createHarvest.mockResolvedValue({});
+  mockApi.createActivity.mockResolvedValue({});
+  expect((await syncOutbox('tok')).sent).toBe(2);
+  expect(mockApi.createHarvest).toHaveBeenCalledWith('tok', {
+    ...harvest.payload,
+    photos: [{ url: 'https://s/1.jpg', source: 'SUPABASE' }],
+  });
+  expect(mockApi.createActivity).toHaveBeenCalledWith('tok', entry('a').payload);
+});
+
+test('owners upload photos for their farm', async () => {
+  mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+  mockUpload.mockResolvedValue('https://s/1.jpg');
+  expect(await uploadPhotos('otok', [{ uri: 'file:///1.jpg', mimeType: 'image/png' }], 'f1')).toEqual([
+    { url: 'https://s/1.jpg', source: 'SUPABASE' },
+  ]);
+  expect(mockApi.signPhotoUpload).toHaveBeenCalledWith('otok', 'image/png', 'f1');
+});
+
 test('uploads photos first and sends their URLs; never re-uploads', async () => {
   await enqueue(entry('a', [{ uri: 'file:///1.jpg', mimeType: 'image/jpeg' }, { uri: 'file:///2.jpg', mimeType: 'image/png', uploadedUrl: 'https://s/2.png' }]));
   mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
@@ -47,7 +78,7 @@ test('uploads photos first and sends their URLs; never re-uploads', async () => 
   mockApi.createActivity.mockResolvedValue({});
   await syncOutbox('tok');
   expect(mockApi.signPhotoUpload).toHaveBeenCalledTimes(1);
-  expect(mockApi.signPhotoUpload).toHaveBeenCalledWith('tok', 'image/jpeg');
+  expect(mockApi.signPhotoUpload).toHaveBeenCalledWith('tok', 'image/jpeg', undefined);
   expect(mockApi.createActivity.mock.calls[0][1].photos).toEqual([
     { url: 'https://s/1.jpg', source: 'SUPABASE' },
     { url: 'https://s/2.png', source: 'SUPABASE' },

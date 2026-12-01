@@ -39,9 +39,18 @@ export interface ActivityType {
   icon: string | null;
 }
 
+export interface Crop {
+  id: string;
+  name: string;
+  /** Hindi name, e.g. "भिंडी". */
+  localName: string | null;
+  category?: string;
+}
+
 export interface Catalog {
   zones: Zone[];
   activityTypes: ActivityType[];
+  crops: Crop[];
 }
 
 export interface LineInput {
@@ -79,6 +88,38 @@ export interface ActivityView {
   photos: { url: string }[];
   lines: ActivityLineView[];
   labourHours: number;
+}
+
+export type Grade = 'HIGH' | 'MEDIUM' | 'LOW';
+
+export interface CreateHarvestPayload {
+  harvestDate: string;
+  clientId: string;
+  cropId: string;
+  weightKg: number;
+  quality?: Grade;
+  notes?: string;
+  photos?: { url: string; source: 'SUPABASE' }[];
+}
+
+export interface HarvestView {
+  id: string;
+  harvestDate: string;
+  crop: { id: string; name: string; localName: string | null };
+  weightKg: number;
+  quality: Grade | null;
+  notes: string | null;
+  clientId: string | null;
+  enteredByLabel: string;
+  photos: { url: string }[];
+}
+
+export type HarvestGroup = 'crop' | 'month' | 'grade' | 'worker';
+
+export interface HarvestReport {
+  groupBy: HarvestGroup;
+  totals: { weightKg: number; count: number };
+  groups: { key: string; label: string; weightKg: number; count: number }[];
 }
 
 export interface SignedUpload {

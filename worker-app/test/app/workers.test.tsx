@@ -200,3 +200,9 @@ test('signs out and goes back to the start screen', async () => {
   expect(ownerState.signOut).toHaveBeenCalled();
   expect(router.replace).toHaveBeenCalledWith('/');
 });
+
+test('opens the Harvests screen', async () => {
+  await render(<WorkersScreen />);
+  await userEvent.setup().press(screen.getByTestId('open-harvests'));
+  expect(router.push).toHaveBeenCalledWith('/harvests');
+});

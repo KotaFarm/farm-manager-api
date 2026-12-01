@@ -3,7 +3,12 @@ import type {
   ActivityType,
   ActivityView,
   CreateActivityPayload,
+  CreateHarvestPayload,
+  Crop,
   Device,
+  HarvestGroup,
+  HarvestReport,
+  HarvestView,
   JoinCode,
   ManagedWorker,
   MemberFarm,
@@ -88,8 +93,24 @@ export const api = {
   createActivity: (token: string, payload: CreateActivityPayload) =>
     request<ActivityView>('/activities', { method: 'POST', body: payload, token }),
 
-  signPhotoUpload: (token: string, contentType: string) =>
-    request<SignedUpload>('/uploads/photo', { method: 'POST', body: { contentType }, token }),
+  signPhotoUpload: (token: string, contentType: string, farmId?: string) =>
+    request<SignedUpload>('/uploads/photo', { method: 'POST', body: { contentType }, token, farmId }),
+
+  // ── Harvests (workers and owners; owners pass their farmId) ──
+
+  crops: (token: string, farmId?: string) => request<Crop[]>('/crops', { token, farmId }),
+
+  recentHarvests: (token: string, limit = 20, farmId?: string) =>
+    request<HarvestView[]>(`/harvests?limit=${limit}`, { token, farmId }),
+
+  createHarvest: (token: string, payload: CreateHarvestPayload, farmId?: string) =>
+    request<HarvestView>('/harvests', { method: 'POST', body: payload, token, farmId }),
+
+  deleteHarvest: (token: string, farmId: string, id: string) =>
+    request<{ deleted: boolean }>(`/harvests/${id}`, { method: 'DELETE', token, farmId }),
+
+  harvestReport: (token: string, farmId: string, groupBy: HarvestGroup, from?: string) =>
+    request<HarvestReport>(`/reports/harvest?groupBy=${groupBy}${from ? `&from=${from}` : ''}`, { token, farmId }),
 
   // ── Owner screens (Google sign-in token) ──
 

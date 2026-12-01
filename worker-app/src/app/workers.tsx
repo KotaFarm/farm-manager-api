@@ -41,6 +41,7 @@ export default function WorkersScreen() {
           </View>
         ) : null}
         <FarmCode code={data.joinCode?.code ?? null} loaded={!!data.joinCode} canChange={isAdmin} onNew={data.newJoinCode} />
+        <Button label="Harvests · तुड़ाई" icon="basket" onPress={() => router.push('/harvests')} testID="open-harvests" />
         <AddWorker onAdd={data.addWorker} />
         <WorkerList workers={data.workers} onUpdate={data.updateWorker} />
       </ScrollView>

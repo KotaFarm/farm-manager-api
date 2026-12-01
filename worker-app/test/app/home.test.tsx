@@ -9,14 +9,14 @@ jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { recentActivities: jest.fn() },
+  api: { recentActivities: jest.fn(), recentHarvests: jest.fn() },
 }));
 jest.mock('../../src/lib/outbox', () => ({
   syncOutbox: jest.fn(),
   listPending: jest.fn(),
   discard: jest.fn(),
 }));
-const mockApi = api as unknown as { recentActivities: jest.Mock };
+const mockApi = api as unknown as { recentActivities: jest.Mock; recentHarvests: jest.Mock };
 const mockSync = syncOutbox as jest.Mock;
 const mockPending = listPending as jest.Mock;
 const mockDiscard = discard as jest.Mock;
@@ -46,6 +46,7 @@ beforeEach(() => {
   mockSync.mockResolvedValue(done);
   mockPending.mockResolvedValue([]);
   mockApi.recentActivities.mockResolvedValue(recent);
+  mockApi.recentHarvests.mockResolvedValue([]);
 });
 
 test('needs a login', async () => {
@@ -112,11 +113,31 @@ test('an expired login goes back to the PIN screen', async () => {
   expect(router.replace).toHaveBeenCalledWith('/login');
 });
 
-test('Add work and Switch', async () => {
+test('lists my harvests and harvests waiting to send', async () => {
+  mockPending.mockResolvedValue([
+    { kind: 'harvest', label: 'Okra · 2.5 kg', payload: { harvestDate: '2026-11-30', clientId: 'h1', cropId: '17', weightKg: 2.5 }, photos: [], queuedAt: 'x' },
+  ]);
+  mockApi.recentHarvests.mockResolvedValue([
+    { id: '1', harvestDate: '2026-11-29T00:00:00.000Z', crop: { id: '17', name: 'Okra', localName: 'भिंडी' }, weightKg: 3, quality: 'HIGH', notes: 'Tender', clientId: null, enteredByLabel: 'Ramesh', photos: [] },
+    { id: '2', harvestDate: '2026-11-28T00:00:00.000Z', crop: { id: '15', name: 'Guava', localName: null }, weightKg: 1.25, quality: null, notes: null, clientId: null, enteredByLabel: 'Ramesh', photos: [] },
+  ]);
+  await render(<HomeScreen />);
+  expect(await screen.findByText('2026-11-29 · Okra · भिंडी')).toBeOnTheScreen();
+  expect(screen.getByText('3 kg')).toBeOnTheScreen();
+  expect(screen.getByText('Grade: High')).toBeOnTheScreen();
+  expect(screen.getByText('Tender')).toBeOnTheScreen();
+  expect(screen.getByText('2026-11-28 · Guava')).toBeOnTheScreen();
+  expect(screen.getByText('2026-11-30 · Harvest · Okra · 2.5 kg')).toBeOnTheScreen();
+  expect(mockApi.recentHarvests).toHaveBeenCalledWith('tok', 10);
+});
+
+test('Add work, Add harvest and Switch', async () => {
   const user = userEvent.setup();
   await render(<HomeScreen />);
   await user.press(screen.getByRole('button', { name: /Add work/ }));
   expect(router.push).toHaveBeenCalledWith('/add-work');
+  await user.press(screen.getByRole('button', { name: /Add harvest/ }));
+  expect(router.push).toHaveBeenCalledWith('/add-harvest');
   await user.press(screen.getByRole('button', { name: 'Switch' }));
   expect(state.setSession).toHaveBeenCalledWith(null);
   expect(router.replace).toHaveBeenCalledWith('/login');

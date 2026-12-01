@@ -1,10 +1,11 @@
 import { ApiError, api, uploadPhoto } from './api';
 import { KEYS, load, save } from './storage';
-import type { CreateActivityPayload } from './types';
+import type { CreateActivityPayload, CreateHarvestPayload } from './types';
 
 /**
- * Work entries are saved on the phone first, then sent when there's signal.
- * Each entry has a clientId, so sending it twice never creates a duplicate.
+ * Work entries and harvests are saved on the phone first, then sent when
+ * there's signal. Each has a clientId, so sending it twice never creates a
+ * duplicate.
  */
 
 export interface PendingPhoto {
@@ -14,8 +15,7 @@ export interface PendingPhoto {
   uploadedUrl?: string;
 }
 
-export interface PendingEntry {
-  payload: CreateActivityPayload;
+interface PendingBase {
   photos: PendingPhoto[];
   queuedAt: string;
   /** Why the last send failed. */
@@ -23,6 +23,21 @@ export interface PendingEntry {
   /** The server refused it (not a signal problem): retrying won't help. */
   stuck?: boolean;
 }
+
+/** A work entry. Entries saved before harvests existed have no `kind`. */
+export interface PendingWork extends PendingBase {
+  kind?: 'activity';
+  payload: CreateActivityPayload;
+}
+
+export interface PendingHarvest extends PendingBase {
+  kind: 'harvest';
+  payload: CreateHarvestPayload;
+  /** Shown while waiting, e.g. "Okra · 2.5 kg". */
+  label: string;
+}
+
+export type PendingEntry = PendingWork | PendingHarvest;
 
 export interface SyncResult {
   sent: number;
@@ -70,8 +85,10 @@ async function runSync(token: string): Promise<SyncResult> {
       continue;
     }
     try {
-      const photos = await uploadPhotos(token, entry);
-      await api.createActivity(token, { ...entry.payload, ...(photos.length ? { photos } : {}) });
+      const photos = await uploadPhotos(token, entry.photos);
+      const withPhotos = photos.length ? { photos } : {};
+      if (entry.kind === 'harvest') await api.createHarvest(token, { ...entry.payload, ...withPhotos });
+      else await api.createActivity(token, { ...entry.payload, ...withPhotos });
       sent += 1;
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError(String(e), 0);
@@ -93,12 +110,16 @@ async function runSync(token: string): Promise<SyncResult> {
   return { sent, remaining: keep.length + added.length, needsLogin, error };
 }
 
-async function uploadPhotos(token: string, entry: PendingEntry) {
+/**
+ * Upload photos not sent yet (each remembers its URL, so a retry skips it).
+ * Owners pass their farmId.
+ */
+export async function uploadPhotos(token: string, photos: PendingPhoto[], farmId?: string) {
   const out: { url: string; source: 'SUPABASE' }[] = [];
-  for (const photo of entry.photos) {
+  for (const photo of photos) {
     if (!photo.uploadedUrl) {
       try {
-        const signed = await api.signPhotoUpload(token, photo.mimeType);
+        const signed = await api.signPhotoUpload(token, photo.mimeType, farmId);
         photo.uploadedUrl = await uploadPhoto(signed, photo.uri);
       } catch (e) {
         // 503: the server has no photo storage set up — send the work without it.

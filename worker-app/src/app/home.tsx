@@ -5,9 +5,10 @@ import { Banner, Button, Header, Heading, Screen } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
 import { api } from '../lib/api';
 import { totalLabourHours } from '../lib/draft';
+import { formatKg, gradeLabel } from '../lib/harvest';
 import { discard, listPending, syncOutbox, type PendingEntry } from '../lib/outbox';
 import { useSession } from '../lib/session';
-import type { ActivityView } from '../lib/types';
+import type { ActivityView, HarvestView } from '../lib/types';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -16,6 +17,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const { session, setSession } = useSession();
   const [recent, setRecent] = useState<ActivityView[]>([]);
+  const [harvests, setHarvests] = useState<HarvestView[]>([]);
   const [pending, setPending] = useState<PendingEntry[]>([]);
   const [status, setStatus] = useState<{ tone: 'info' | 'warn'; text: string } | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -41,7 +43,12 @@ export default function HomeScreen() {
       setStatus(null);
     }
     try {
-      setRecent(await api.recentActivities(session.token));
+      const [work, picked] = await Promise.all([
+        api.recentActivities(session.token),
+        api.recentHarvests(session.token, 10),
+      ]);
+      setRecent(work);
+      setHarvests(picked);
     } catch {
       // Offline: keep showing what we had.
     }
@@ -78,7 +85,16 @@ export default function HomeScreen() {
         }
       />
       <ScrollView contentContainerStyle={styles.body}>
-        <Button label="Add work · काम जोड़ें" icon="plus" onPress={() => router.push('/add-work')} testID="add-work" />
+        <View style={styles.actions}>
+          <Button label="Add work · काम जोड़ें" icon="plus" onPress={() => router.push('/add-work')} testID="add-work" />
+          <Button
+            label="Add harvest · तुड़ाई जोड़ें"
+            icon="basket"
+            variant="secondary"
+            onPress={() => router.push('/add-harvest')}
+            testID="add-harvest"
+          />
+        </View>
 
         {status ? <Banner tone={status.tone}>{status.text}</Banner> : null}
 
@@ -87,11 +103,19 @@ export default function HomeScreen() {
             <Heading en="Waiting to send" hi="भेजना बाकी" />
             {pending.map((p) => (
               <View key={p.payload.clientId} style={[styles.card, styles.cardPending]}>
-                <Text style={styles.cardTitle}>
-                  {p.payload.activityDate} · {plural(p.payload.lines.length, 'line', 'lines')} ·{' '}
-                  {totalLabourHours(p.payload.lines)} h
-                </Text>
-                {p.payload.description ? <Text style={styles.cardText}>{p.payload.description}</Text> : null}
+                {p.kind === 'harvest' ? (
+                  <Text style={styles.cardTitle}>
+                    {p.payload.harvestDate} · Harvest · {p.label}
+                  </Text>
+                ) : (
+                  <>
+                    <Text style={styles.cardTitle}>
+                      {p.payload.activityDate} · {plural(p.payload.lines.length, 'line', 'lines')} ·{' '}
+                      {totalLabourHours(p.payload.lines)} h
+                    </Text>
+                    {p.payload.description ? <Text style={styles.cardText}>{p.payload.description}</Text> : null}
+                  </>
+                )}
                 {p.stuck ? (
                   <>
                     <Text style={styles.cardError}>Not accepted: {p.lastError}</Text>
@@ -103,6 +127,25 @@ export default function HomeScreen() {
               </View>
             ))}
             <Button label="Send now" variant="secondary" icon="sync" onPress={refresh} busy={syncing} />
+          </View>
+        ) : null}
+
+        {harvests.length > 0 ? (
+          <View style={styles.section}>
+            <Heading en="My harvests" hi="मेरी तुड़ाई" />
+            {harvests.map((h) => (
+              <View key={h.id} style={styles.card}>
+                <View style={styles.cardTop}>
+                  <Text style={styles.cardTitle}>
+                    {h.harvestDate.slice(0, 10)} · {h.crop.name}
+                    {h.crop.localName ? ` · ${h.crop.localName}` : ''}
+                  </Text>
+                  <Text style={styles.cardHours}>{formatKg(h.weightKg)}</Text>
+                </View>
+                {h.quality ? <Text style={styles.cardText}>Grade: {gradeLabel(h.quality)}</Text> : null}
+                {h.notes ? <Text style={styles.cardNote}>{h.notes}</Text> : null}
+              </View>
+            ))}
           </View>
         ) : null}
 
@@ -140,6 +183,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   body: { padding: 16, gap: 18 },
   section: { gap: 10 },
+  actions: { gap: 10 },
   switch: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primaryDark },
   switchText: { color: colors.onPrimary, fontWeight: '600' },
   card: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 4 },

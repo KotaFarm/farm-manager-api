@@ -63,6 +63,30 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[0][1]).toEqual({ method: 'GET', headers: { Authorization: 'Bearer tok' }, body: undefined });
   });
 
+  test('harvest endpoints', async () => {
+    fetchMock.mockResolvedValue(reply(200, {}));
+    await api.crops('tok');
+    await api.recentHarvests('tok');
+    await api.recentHarvests('gtok', 5, 'f1');
+    await api.createHarvest('tok', { harvestDate: '2026-11-29', clientId: 'c', cropId: '17', weightKg: 2 });
+    await api.deleteHarvest('gtok', 'f1', '9');
+    await api.harvestReport('gtok', 'f1', 'crop');
+    await api.harvestReport('gtok', 'f1', 'month', '2026-11-01');
+    await api.signPhotoUpload('gtok', 'image/jpeg', 'f1');
+    expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
+      'GET http://localhost:3000/v1/crops',
+      'GET http://localhost:3000/v1/harvests?limit=20',
+      'GET http://localhost:3000/v1/harvests?limit=5',
+      'POST http://localhost:3000/v1/harvests',
+      'DELETE http://localhost:3000/v1/harvests/9',
+      'GET http://localhost:3000/v1/reports/harvest?groupBy=crop',
+      'GET http://localhost:3000/v1/reports/harvest?groupBy=month&from=2026-11-01',
+      'POST http://localhost:3000/v1/uploads/photo',
+    ]);
+    expect(fetchMock.mock.calls[2][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
+    expect(fetchMock.mock.calls[7][1].headers['X-Farm-Id']).toBe('f1');
+  });
+
   test('worker login endpoints need no token', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     await api.deviceSetup('ABCD');
