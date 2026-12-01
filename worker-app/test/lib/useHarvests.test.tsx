@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { ApiError, api } from '../../src/lib/api';
 import { uploadPhotos } from '../../src/lib/outbox';
@@ -19,7 +20,8 @@ const report = { groupBy: 'crop', totals: { weightKg: 3, count: 1 }, groups: [] 
 const crops = [{ id: '17', name: 'Okra', localName: 'भिंडी' }];
 const draft = { date: '2026-11-29', cropId: '17', kg: 2, grade: null, note: '', photos: [] };
 
-beforeEach(() => {
+beforeEach(async () => {
+  await AsyncStorage.clear();
   Object.values(mockApi).forEach((f) => f.mockReset());
   mockUpload.mockReset().mockResolvedValue([]);
   ownerState.token.mockReset().mockResolvedValue('gtok');
@@ -87,4 +89,17 @@ test('deletes a harvest and reloads', async () => {
   });
   expect(mockApi.deleteHarvest).toHaveBeenCalledWith('gtok', 'f1', '5');
   expect(mockApi.harvestReport).toHaveBeenCalled();
+});
+
+test('no signal: shows the totals, harvests and crops saved last time', async () => {
+  const first = await renderHook(() => useHarvests());
+  await waitFor(() => expect(first.result.current.crops).toEqual(crops));
+  await first.unmount();
+
+  mockApi.crops.mockRejectedValue(new ApiError('No internet connection', 0));
+  const { result } = await renderHook(() => useHarvests());
+  await waitFor(() => expect(result.current.error).toBe('No internet connection'));
+  expect(result.current.crops).toEqual(crops);
+  expect(result.current.report).toEqual(report);
+  expect(result.current.recent).toEqual([]);
 });

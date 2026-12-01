@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { ApiError, api } from './api';
-import { KEYS, load, remove, save } from './storage';
+import { KEYS, load, remove, removeAll, save } from './storage';
 import { autoRefresh, ownerAccessToken, ownerName, ownerSignInEnabled, signInWithGoogle, signOutOwner } from './supabase';
 import type { MemberFarm } from './types';
 
@@ -37,6 +37,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(async () => {
     await remove(KEYS.ownerFarm);
+    await removeAll(KEYS.reads); // farm data stays on the phone only while someone is signed in
     setFarm(null);
     setName(null);
   }, []);

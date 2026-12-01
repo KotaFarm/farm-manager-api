@@ -6,6 +6,8 @@ import { buildHarvestPayload, periodStart, type Period } from './harvest';
 import { uploadPhotos } from './outbox';
 import { useOwner } from './owner';
 import { farmCan } from './permissions';
+import { KEYS } from './storage';
+import { useSaved } from './useSaved';
 import type { Crop, HarvestReport, HarvestView } from './types';
 
 /**
@@ -18,9 +20,11 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
   const { farm, token } = useOwner();
   const farmId = farm?.id as string;
   const showTotals = farmCan(farm, 'reports');
-  const [report, setReport] = useState<HarvestReport | null>(null);
-  const [recent, setRecent] = useState<HarvestView[] | null>(null);
-  const [crops, setCrops] = useState<Crop[] | null>(null);
+  // Last time's lists show at once (and with no signal); the server's answer replaces them.
+  const scope = farmId ? `${farmId}.${period}` : null;
+  const [report, setReport] = useSaved<HarvestReport | null>(scope && showTotals ? `${KEYS.reads}.harvestTotals.${scope}` : null, null);
+  const [recent, setRecent] = useSaved<HarvestView[] | null>(farmId ? `${KEYS.reads}.harvests.${farmId}` : null, null);
+  const [crops, setCrops] = useSaved<Crop[] | null>(farmId ? `${KEYS.reads}.crops.${farmId}` : null, null);
   const [error, setError] = useState<string | null>(null);
 
   const run = useCallback(
@@ -48,7 +52,7 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
       setCrops(cropList);
     });
     setError(message);
-  }, [run, farmId, period, showTotals]);
+  }, [run, farmId, period, showTotals, setReport, setRecent, setCrops]);
 
   useEffect(() => {
     void (async () => {

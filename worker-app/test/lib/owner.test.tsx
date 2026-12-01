@@ -193,8 +193,9 @@ test('token() gives a fresh token, or signs out when the session is gone', async
   expect(result.current.farm).toBeNull();
 });
 
-test('signOut clears the Google session and the saved farm', async () => {
+test('signOut clears the Google session, the saved farm and saved farm data', async () => {
   await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
+  await AsyncStorage.setItem(`${KEYS.reads}.harvests.f1`, '[]');
   mocked.ownerAccessToken.mockResolvedValue('gtok');
   const { result } = await mount();
   await act(async () => {
@@ -204,6 +205,7 @@ test('signOut clears the Google session and the saved farm', async () => {
   expect(result.current.farm).toBeNull();
   expect(result.current.name).toBeNull();
   expect(await AsyncStorage.getItem(KEYS.ownerFarm)).toBeNull();
+  expect(await AsyncStorage.getItem(`${KEYS.reads}.harvests.f1`)).toBeNull();
 });
 
 test('firstName picks the first word of a full name', () => {

@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { api } from '../../src/lib/api';
 import { discard, listPending, syncOutbox } from '../../src/lib/outbox';
@@ -40,8 +41,9 @@ const recent = [
   { id: '4', activityDate: '2026-11-28T00:00:00.000Z', description: null, clientId: null, enteredByLabel: 'Ramesh', photos: [], labourHours: 0, lines: [] },
 ];
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.clearAllMocks();
+  await AsyncStorage.clear();
   Object.assign(state, { ready: true, session });
   mockSync.mockResolvedValue(done);
   mockPending.mockResolvedValue([]);
@@ -87,6 +89,16 @@ test('offline: shows what is waiting, and Send now retries', async () => {
   mockPending.mockResolvedValue([]);
   await userEvent.setup().press(screen.getByRole('button', { name: 'Send now' }));
   expect(await screen.findByText(/1 entry sent/)).toBeOnTheScreen();
+});
+
+test('no signal: shows the recent work saved last time', async () => {
+  await render(<HomeScreen />);
+  expect(await screen.findByText('Okra weeds done')).toBeOnTheScreen();
+  await screen.unmount();
+
+  mockApi.recentActivities.mockRejectedValue(new Error('offline'));
+  await render(<HomeScreen />);
+  expect(await screen.findByText('Okra weeds done')).toBeOnTheScreen();
 });
 
 test('a rejected entry can be removed', async () => {

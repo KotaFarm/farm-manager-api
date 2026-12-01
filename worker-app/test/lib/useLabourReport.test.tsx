@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { ApiError, api } from '../../src/lib/api';
 import { formatHours, useLabourReport } from '../../src/lib/useLabourReport';
@@ -10,7 +11,8 @@ const mockApi = api as unknown as { labourReport: jest.Mock };
 
 const report = { groupBy: 'worker', totals: { labourHours: 3, lineCount: 1, entryCount: 1 }, groups: [] };
 
-beforeEach(() => {
+beforeEach(async () => {
+  await AsyncStorage.clear();
   mockApi.labourReport.mockReset().mockResolvedValue(report);
   ownerState.token.mockReset().mockResolvedValue('gtok');
   ownerState.farm = ownerFarm;
@@ -41,4 +43,15 @@ test('does nothing while signed out', async () => {
   ownerState.farm = null;
   await renderHook(() => useLabourReport('worker', 'month'));
   expect(mockApi.labourReport).not.toHaveBeenCalled();
+});
+
+test('no signal: shows the report saved last time for that split and period', async () => {
+  const first = await renderHook(() => useLabourReport('worker', 'month'));
+  await waitFor(() => expect(first.result.current.report).toEqual(report));
+  await first.unmount();
+
+  mockApi.labourReport.mockRejectedValue(new ApiError('No internet connection', 0));
+  const { result } = await renderHook(() => useLabourReport('worker', 'month'));
+  await waitFor(() => expect(result.current.error).toBe('No internet connection'));
+  expect(result.current.report).toEqual(report);
 });

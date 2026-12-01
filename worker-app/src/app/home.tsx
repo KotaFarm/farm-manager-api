@@ -9,6 +9,8 @@ import { totalLabourHours } from '../lib/draft';
 import { formatKg, gradeLabel } from '../lib/harvest';
 import { discard, listPending, syncOutbox, type PendingEntry } from '../lib/outbox';
 import { useSession } from '../lib/session';
+import { KEYS } from '../lib/storage';
+import { useSaved } from '../lib/useSaved';
 import { workerCan } from '../lib/permissions';
 import type { ActivityView, HarvestView } from '../lib/types';
 
@@ -18,8 +20,10 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export default function HomeScreen() {
   const router = useRouter();
   const { session, setSession } = useSession();
-  const [recent, setRecent] = useState<ActivityView[]>([]);
-  const [harvests, setHarvests] = useState<HarvestView[]>([]);
+  // Last time's lists show at once (and with no signal); the server's answer replaces them.
+  const me = session ? `${session.farm.id}.${session.worker.id}` : null;
+  const [recent, setRecent] = useSaved<ActivityView[]>(me && `${KEYS.reads}.myWork.${me}`, []);
+  const [harvests, setHarvests] = useSaved<HarvestView[]>(me && `${KEYS.reads}.myHarvests.${me}`, []);
   const [pending, setPending] = useState<PendingEntry[]>([]);
   const [status, setStatus] = useState<{ tone: 'info' | 'warn'; text: string } | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -56,7 +60,7 @@ export default function HomeScreen() {
       // Offline: keep showing what we had.
     }
     setSyncing(false);
-  }, [session, setSession, router]);
+  }, [session, setSession, router, setRecent, setHarvests]);
 
   useFocusEffect(
     useCallback(() => {

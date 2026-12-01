@@ -9,6 +9,8 @@ export const KEYS = {
   ownerFarm: 'farmwork.ownerFarm',
   /** The owner's Today numbers (harvest kg, hours), per farm: `${today}.${farmId}`. */
   today: 'farmwork.today',
+  /** Saved copies of screen reads (useSaved): `${reads}.<what>.<farm or worker>...`. */
+  reads: 'farmwork.read',
 } as const;
 
 export async function load<T>(key: string): Promise<T | null> {
@@ -27,4 +29,10 @@ export async function save(key: string, value: unknown): Promise<void> {
 
 export async function remove(key: string): Promise<void> {
   await AsyncStorage.removeItem(key);
+}
+
+/** Forget every saved copy whose key starts with `prefix` (e.g. on sign-out). */
+export async function removeAll(prefix: string): Promise<void> {
+  const keys = await AsyncStorage.getAllKeys();
+  await AsyncStorage.multiRemove(keys.filter((k) => k.startsWith(prefix)));
 }

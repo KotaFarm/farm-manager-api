@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from './api';
 import { periodStart, type Period } from './harvest';
 import { useOwner } from './owner';
+import { KEYS } from './storage';
+import { useSaved } from './useSaved';
 import type { LabourGroup, LabourReport } from './types';
 
 /** Ways the owner can split labour hours, in English · Hindi. */
@@ -21,7 +23,11 @@ export function formatHours(h: number): string {
 export function useLabourReport(groupBy: LabourGroup, period: Period) {
   const { farm, token } = useOwner();
   const farmId = farm?.id as string;
-  const [report, setReport] = useState<LabourReport | null>(null);
+  // Last time's report shows at once (and with no signal); the server's answer replaces it.
+  const [report, setReport] = useSaved<LabourReport | null>(
+    farmId ? `${KEYS.reads}.labour.${farmId}.${groupBy}.${period}` : null,
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -31,7 +37,7 @@ export function useLabourReport(groupBy: LabourGroup, period: Period) {
     } catch (e) {
       setError((e as ApiError).message);
     }
-  }, [token, farmId, groupBy, period]);
+  }, [token, farmId, groupBy, period, setReport]);
 
   useEffect(() => {
     void (async () => {
