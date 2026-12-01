@@ -99,7 +99,10 @@ jobs:
           name: Kovana-Farm-apk
           path: worker-app/Kovana-Farm.apk
 
+      # Needs Settings → Actions → General → Workflow permissions: "Read and
+      # write". Without it the APK is still on the run page (Artifacts).
       - name: Publish to the android-test release
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
