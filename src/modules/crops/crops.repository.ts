@@ -27,6 +27,7 @@ export class CropsRepository {
     return this.prisma.crop.findMany({
       where: { farmId, active: true },
       orderBy: { name: 'asc' },
+      select: { id: true, name: true, localName: true, category: true },
     });
   }
 }

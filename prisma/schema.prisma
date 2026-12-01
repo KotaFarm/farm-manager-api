@@ -101,6 +101,7 @@ model Crop {
   id         BigInt       @id @default(autoincrement())
   farmId     String       @map("farm_id") @db.Uuid
   name       String // canonical display name, e.g. "Coriander"
+  localName  String?      @map("local_name") // Hindi name for the app, e.g. "धनिया"
   category   CropCategory @default(OTHER)
   baselineKg Decimal      @default(0) @map("baseline_kg") @db.Decimal(10, 2)
   active     Boolean      @default(true)
@@ -138,15 +139,22 @@ model Harvest {
   unitCount   Int?            @map("unit_count") // optional, e.g. 20
   unitLabel   String?         @map("unit_label") // optional, e.g. "cobs"
   notes       String?
+  // Set by the phone so a retried offline upload is saved only once.
+  // Imported rows use "appsheet:harvest:<AppSheet ID>".
+  clientId    String?         @map("client_id")
+  workerId    String?         @map("worker_id") @db.Uuid
   createdBy   String?         @map("created_by") @db.Uuid
   createdAt   DateTime        @default(now()) @map("created_at")
   updatedAt   DateTime        @updatedAt @map("updated_at")
 
   farm      Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
   crop      Crop           @relation(fields: [cropId], references: [id])
+  worker    Worker?        @relation(fields: [workerId], references: [id], onDelete: SetNull)
   enteredBy Profile?       @relation(fields: [createdBy], references: [id])
   photos    HarvestPhoto[]
 
+  @@unique([farmId, clientId])
+  @@index([workerId])
   @@index([farmId, harvestDate(sort: Desc)])
   @@index([farmId, cropId])
   @@map("harvests")
@@ -226,6 +234,7 @@ model Worker {
 
   farm       Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
   activities Activity[]
+  harvests   Harvest[]
 
   @@unique([farmId, name])
   @@map("workers")

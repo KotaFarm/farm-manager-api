@@ -1,31 +1,26 @@
-import { Controller, Get, Headers, UseGuards } from '@nestjs/common';
+import { Controller, Get, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import type { AuthUser } from '../../common/guards/jwt-auth.guard';
+import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
+import type { FarmContext } from '../../common/auth/principal';
+import { FarmAccessGuard } from '../access/farm-access.guard';
 import { CropsService } from './crops.service';
-import { FarmsService } from '../farms/farms.service';
 
+/** The farm's crops. Workers and members both read them (harvest crop tiles). */
 @ApiTags('crops')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiHeader({
+  name: 'X-Farm-Id',
+  required: false,
+  description: 'Members: farm this request is for (defaults to your primary farm). Ignored for workers.',
+})
+@UseGuards(FarmAccessGuard)
 @Controller('crops')
 export class CropsController {
-  constructor(
-    private readonly crops: CropsService,
-    private readonly farms: FarmsService,
-  ) {}
+  constructor(private readonly crops: CropsService) {}
 
-  /** List all active crops for the selected farm (X-Farm-Id, or primary). */
+  /** Active crops, A–Z, with their Hindi names. */
   @Get()
-  @ApiHeader({
-    name: 'X-Farm-Id',
-    required: false,
-    description: 'Farm this request is for. Defaults to your primary farm.',
-  })
-  async list(@CurrentUser() user: AuthUser, @Headers('x-farm-id') farmId?: string) {
-    const membership = await this.farms.resolveFarmForUser(user.id, farmId);
-    return this.crops.list(membership.farmId);
+  list(@CurrentFarm() farm: FarmContext) {
+    return this.crops.list(farm.farmId);
   }
 }

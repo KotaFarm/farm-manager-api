@@ -13,35 +13,47 @@ const prisma = new PrismaClient();
 // Canonical crop + local aliases (so "Dhaniya", "Kheera", etc. resolve to one).
 const CROPS: {
   name: string;
+  /** Hindi name shown on the app's crop tiles. */
+  localName?: string;
   category: CropCategory;
   baselineKg: number;
   aliases: string[];
 }[] = [
-  { name: 'Tomato', category: 'VEGETABLE', baselineKg: 91.95, aliases: ['Tamatar'] },
-  { name: 'Palak', category: 'VEGETABLE', baselineKg: 66.5, aliases: ['Spinach'] },
-  { name: 'Cauliflower', category: 'VEGETABLE', baselineKg: 60, aliases: ['Phool Gobhi'] },
-  { name: 'Green Peas', category: 'LEGUME', baselineKg: 27, aliases: ['Matar', 'Peas'] },
-  { name: 'Carrot', category: 'VEGETABLE', baselineKg: 17, aliases: ['Gajar'] },
-  { name: 'Potato', category: 'VEGETABLE', baselineKg: 15, aliases: ['Aloo'] },
-  { name: 'Radish', category: 'VEGETABLE', baselineKg: 15, aliases: ['Mooli'] },
-  { name: 'Chana', category: 'LEGUME', baselineKg: 14, aliases: ['Chickpea', 'Gram'] },
-  { name: 'Cabbage', category: 'VEGETABLE', baselineKg: 10, aliases: ['Patta Gobhi'] },
-  { name: 'Methi leaves', category: 'HERB', baselineKg: 10, aliases: ['Fenugreek Leaves', 'Methi'] },
+  { name: 'Tomato', localName: 'टमाटर', category: 'VEGETABLE', baselineKg: 91.95, aliases: ['Tamatar'] },
+  { name: 'Palak', localName: 'पालक', category: 'VEGETABLE', baselineKg: 66.5, aliases: ['Spinach'] },
+  { name: 'Cauliflower', localName: 'फूल गोभी', category: 'VEGETABLE', baselineKg: 60, aliases: ['Phool Gobhi'] },
+  { name: 'Green Peas', localName: 'मटर', category: 'LEGUME', baselineKg: 27, aliases: ['Matar', 'Peas'] },
+  { name: 'Carrot', localName: 'गाजर', category: 'VEGETABLE', baselineKg: 17, aliases: ['Gajar'] },
+  { name: 'Potato', localName: 'आलू', category: 'VEGETABLE', baselineKg: 15, aliases: ['Aloo'] },
+  { name: 'Radish', localName: 'मूली', category: 'VEGETABLE', baselineKg: 15, aliases: ['Mooli'] },
+  { name: 'Chana', localName: 'चना', category: 'LEGUME', baselineKg: 14, aliases: ['Chickpea', 'Gram'] },
+  { name: 'Cabbage', localName: 'पत्ता गोभी', category: 'VEGETABLE', baselineKg: 10, aliases: ['Patta Gobhi'] },
+  { name: 'Methi leaves', localName: 'मेथी', category: 'HERB', baselineKg: 10, aliases: ['Fenugreek Leaves', 'Methi'] },
   { name: 'Kalibatli', category: 'OTHER', baselineKg: 10, aliases: [] },
-  { name: 'Wild Spinach', category: 'HERB', baselineKg: 8, aliases: ['Bathua'] },
-  { name: 'Brinjal', category: 'VEGETABLE', baselineKg: 7, aliases: ['Eggplant', 'Baingan'] },
-  { name: 'Coriander', category: 'HERB', baselineKg: 5, aliases: ['Dhaniya'] },
-  { name: 'Beetroot', category: 'VEGETABLE', baselineKg: 4.2, aliases: ['Chukandar'] },
-  { name: 'Methi seeds', category: 'SPICE', baselineKg: 2, aliases: ['Fenugreek Seeds'] },
-  { name: 'Cowpea', category: 'LEGUME', baselineKg: 2, aliases: ['Cow Pea', 'Lobia'] },
-  { name: 'Okra', category: 'VEGETABLE', baselineKg: 1.25, aliases: ['Bhindi', 'Lady Finger'] },
-  { name: 'Garlic', category: 'SPICE', baselineKg: 0, aliases: ['Lehsun'] },
-  { name: 'Corn', category: 'GRAIN', baselineKg: 0, aliases: ['Maize', 'Bhutta'] },
-  { name: 'Urad Dal', category: 'LEGUME', baselineKg: 0, aliases: ['Black Gram'] },
-  { name: 'Guava', category: 'FRUIT', baselineKg: 0, aliases: ['Amrood'] },
-  { name: 'Capsicum', category: 'VEGETABLE', baselineKg: 0, aliases: ['Shimla Mirch', 'Green Pepper', 'Bell Pepper'] },
-  { name: 'Cucumber', category: 'VEGETABLE', baselineKg: 0, aliases: ['Kheera'] },
-  { name: 'Peanuts', category: 'LEGUME', baselineKg: 0, aliases: [] },
+  { name: 'Wild Spinach', localName: 'बथुआ', category: 'HERB', baselineKg: 8, aliases: ['Bathua'] },
+  { name: 'Brinjal', localName: 'बैंगन', category: 'VEGETABLE', baselineKg: 7, aliases: ['Eggplant', 'Baingan'] },
+  { name: 'Coriander', localName: 'धनिया', category: 'HERB', baselineKg: 5, aliases: ['Dhaniya'] },
+  { name: 'Beetroot', localName: 'चुकंदर', category: 'VEGETABLE', baselineKg: 4.2, aliases: ['Chukandar'] },
+  { name: 'Methi seeds', localName: 'मेथी दाना', category: 'SPICE', baselineKg: 2, aliases: ['Fenugreek Seeds'] },
+  { name: 'Cowpea', localName: 'लोबिया', category: 'LEGUME', baselineKg: 2, aliases: ['Cow Pea', 'Lobia'] },
+  { name: 'Okra', localName: 'भिंडी', category: 'VEGETABLE', baselineKg: 1.25, aliases: ['Bhindi', 'Lady Finger'] },
+  { name: 'Garlic', localName: 'लहसुन', category: 'SPICE', baselineKg: 0, aliases: ['Lehsun'] },
+  { name: 'Corn', localName: 'मक्का', category: 'GRAIN', baselineKg: 0, aliases: ['Maize', 'Bhutta'] },
+  { name: 'Urad Dal', localName: 'उड़द', category: 'LEGUME', baselineKg: 0, aliases: ['Black Gram'] },
+  { name: 'Guava', localName: 'अमरूद', category: 'FRUIT', baselineKg: 0, aliases: ['Amrood'] },
+  { name: 'Capsicum', localName: 'शिमला मिर्च', category: 'VEGETABLE', baselineKg: 0, aliases: ['Shimla Mirch', 'Green Pepper', 'Bell Pepper'] },
+  { name: 'Cucumber', localName: 'खीरा', category: 'VEGETABLE', baselineKg: 0, aliases: ['Kheera'] },
+  { name: 'Peanuts', localName: 'मूंगफली', category: 'LEGUME', baselineKg: 0, aliases: [] },
+  { name: 'Ridge Gourd', localName: 'तोरई', category: 'VEGETABLE', baselineKg: 0, aliases: ['Tori', 'Turai'] },
+  { name: 'Sponge Gourd', localName: 'नेनुआ', category: 'VEGETABLE', baselineKg: 0, aliases: ['Nenua', 'Gilki'] },
+  { name: 'Bottle Gourd', localName: 'लौकी', category: 'VEGETABLE', baselineKg: 0, aliases: ['Lauki', 'Ghiya'] },
+  { name: 'Bitter Gourd', localName: 'करेला', category: 'VEGETABLE', baselineKg: 0, aliases: ['Karela'] },
+  { name: 'Chilli', localName: 'मिर्च', category: 'SPICE', baselineKg: 0, aliases: ['Mirchi', 'Green Chilli'] },
+  { name: 'Onion', localName: 'प्याज़', category: 'VEGETABLE', baselineKg: 0, aliases: ['Pyaz'] },
+  { name: 'Broccoli', localName: 'ब्रोकली', category: 'VEGETABLE', baselineKg: 0, aliases: [] },
+  { name: 'Pomegranate', localName: 'अनार', category: 'FRUIT', baselineKg: 0, aliases: ['Anar'] },
+  { name: 'Tulsi', localName: 'तुलसी', category: 'HERB', baselineKg: 0, aliases: ['Holy Basil'] },
+  { name: 'Napier Grass', localName: 'नेपियर घास', category: 'OTHER', baselineKg: 0, aliases: ['Elephant Grass'] },
 ];
 
 // Work-log pick-lists. Owners can rename / hide / add more in the app later;
@@ -91,8 +103,14 @@ async function main() {
     for (const c of CROPS) {
       const crop = await prisma.crop.upsert({
         where: { farmId_name: { farmId: farm.id, name: c.name } },
-        update: { category: c.category, baselineKg: c.baselineKg },
-        create: { farmId: farm.id, name: c.name, category: c.category, baselineKg: c.baselineKg },
+        update: { category: c.category, baselineKg: c.baselineKg, localName: c.localName },
+        create: {
+          farmId: farm.id,
+          name: c.name,
+          localName: c.localName,
+          category: c.category,
+          baselineKg: c.baselineKg,
+        },
       });
       for (const alias of c.aliases) {
         await prisma.cropAlias.upsert({
