@@ -72,6 +72,8 @@ export interface CreateActivityPayload {
   longitude?: number;
   lines: LineInput[];
   photos?: { url: string; source: 'SUPABASE' }[];
+  /** Owners only: the worker who did it. */
+  workerId?: string;
 }
 
 export interface ActivityLineView {

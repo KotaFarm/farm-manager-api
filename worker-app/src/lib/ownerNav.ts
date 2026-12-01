@@ -52,6 +52,7 @@ export function addActions(farm: MemberFarm | null): NavLink[] {
   const can = recordsAccess(farm);
   return [
     can.sales ? { key: 'sale', label: 'New sale', icon: 'cash-plus', path: '/sales?add=1' } : null,
+    farmCan(farm, 'field:write') ? { key: 'work', label: 'Work', icon: 'sprout', path: '/owner-add-work' } : null,
     farmCan(farm, 'field:write') ? { key: 'harvest', label: 'Harvest', icon: 'basket-plus', path: '/owner-add-harvest' } : null,
     can.plantings ? { key: 'planting', label: 'Planting', icon: 'sprout', path: '/plantings?add=1' } : null,
     can.trees ? { key: 'tree', label: 'Tag a tree', icon: 'pine-tree', path: '/trees?add=1' } : null,

@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
 import type { ActivityType, Zone } from '../lib/types';
-import { TOUCH, colors, radius } from './theme';
+import { TOUCH, colors as base, radius, usePalette, type Palette } from './theme';
 import type { IconName } from './ui';
 import { Tap } from './ui';
 
@@ -22,7 +22,7 @@ export function iconFor(key: string | null): IconName {
   return (key && ICONS[key]) || 'dots-horizontal';
 }
 
-const selectedStyle = (on: boolean) => ({
+const selectedStyle = (colors: Palette, on: boolean) => ({
   backgroundColor: on ? colors.primaryTint : colors.surface,
   borderColor: on ? colors.primary : colors.border,
 });
@@ -33,6 +33,7 @@ export function ActivityGrid(props: {
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
+  const colors = usePalette();
   return (
     <View style={styles.grid}>
       {props.types.map((t) => {
@@ -45,7 +46,7 @@ export function ActivityGrid(props: {
             accessibilityState={{ selected: on }}
             accessibilityLabel={t.name}
             onPress={() => props.onSelect(t.id)}
-            style={[styles.tile, selectedStyle(on)]}
+            style={[styles.tile, selectedStyle(colors, on)]}
           >
             <Icon source={iconFor(t.icon)} size={26} color={fg} />
             <Text numberOfLines={1} style={[styles.tileEn, { color: fg }]}>
@@ -65,6 +66,7 @@ export function ActivityGrid(props: {
 
 /** Wrapping row of zone chips. Tap again to clear (zone is optional). */
 export function ZoneChips(props: { zones: Zone[]; selectedId: string | null; onSelect: (id: string | null) => void }) {
+  const colors = usePalette();
   return (
     <View style={styles.chips}>
       {props.zones.map((z) => {
@@ -75,7 +77,7 @@ export function ZoneChips(props: { zones: Zone[]; selectedId: string | null; onS
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
             onPress={() => props.onSelect(on ? null : z.id)}
-            style={[styles.chip, selectedStyle(on)]}
+            style={[styles.chip, selectedStyle(colors, on)]}
           >
             <Text style={[styles.chipText, { color: on ? colors.primary : colors.text }]}>{z.name}</Text>
           </Tap>
@@ -93,6 +95,7 @@ export function Stepper(props: {
   onPlus: () => void;
   unitLabel: string;
 }) {
+  const colors = usePalette();
   return (
     <View style={styles.stepperCard}>
       <Text style={styles.stepperLabel}>{props.label}</Text>
@@ -110,7 +113,7 @@ export function Stepper(props: {
           accessibilityRole="button"
           accessibilityLabel={`More ${props.unitLabel}`}
           onPress={props.onPlus}
-          style={[styles.round, styles.roundPlus]}
+          style={[styles.round, { backgroundColor: colors.primary }]}
         >
           <Icon source="plus" size={20} color={colors.onPrimary} />
         </Tap>
@@ -132,23 +135,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   tileEn: { fontSize: 11.5, fontWeight: '600' },
-  tileHi: { fontSize: 11, color: colors.muted },
+  tileHi: { fontSize: 11, color: base.muted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: TOUCH, paddingHorizontal: 16, borderRadius: 22, borderWidth: 2, justifyContent: 'center' },
   chipText: { fontSize: 14, fontWeight: '600' },
   stepperCard: {
     flex: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: base.surface,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: base.border,
     padding: 12,
     gap: 8,
   },
-  stepperLabel: { fontSize: 13, color: colors.muted, fontWeight: '500' },
+  stepperLabel: { fontSize: 13, color: base.muted, fontWeight: '500' },
   stepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  stepperValue: { fontSize: 26, fontWeight: '700', color: colors.text },
+  stepperValue: { fontSize: 26, fontWeight: '700', color: base.text },
   round: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: 'center', justifyContent: 'center' },
-  roundMinus: { borderWidth: 2, borderColor: colors.border, backgroundColor: colors.surface },
-  roundPlus: { backgroundColor: colors.primary },
+  roundMinus: { borderWidth: 2, borderColor: base.border, backgroundColor: base.surface },
 });

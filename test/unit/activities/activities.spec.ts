@@ -70,6 +70,7 @@ function repoMock() {
     findByClientId: vi.fn(async () => null as ActivityRecord | null),
     existingActivityTypeIds: vi.fn(async (_f: string, ids: bigint[]) => ids),
     existingZoneIds: vi.fn(async (_f: string, ids: bigint[]) => ids),
+    workerInFarm: vi.fn(async () => true),
     list: vi.fn(async () => [record()]),
   };
 }
@@ -131,6 +132,21 @@ describe('ActivitiesService.create', () => {
     }));
     expect(repo.existingActivityTypeIds).not.toHaveBeenCalled();
     expect(repo.existingZoneIds).not.toHaveBeenCalled();
+  });
+
+  it('a member can record work for a worker on the farm', async () => {
+    await svc.create(memberCtx, { activityDate: '2026-11-28', workerId: '0b8e3c1e-1111-4a4a-8a8a-222222222222', lines: [line()] });
+    expect(repo.workerInFarm).toHaveBeenCalledWith('f1', '0b8e3c1e-1111-4a4a-8a8a-222222222222');
+    expect(repo.create.mock.calls[0][0]).toEqual(expect.objectContaining({ workerId: '0b8e3c1e-1111-4a4a-8a8a-222222222222', createdBy: 'u1' }));
+  });
+
+  it('rejects a worker from another farm; a worker cannot record work as someone else', async () => {
+    repo.workerInFarm.mockResolvedValueOnce(false);
+    await expect(svc.create(memberCtx, { activityDate: '2026-11-28', workerId: 'other', lines: [line()] })).rejects.toThrow('Unknown worker');
+    expect(repo.create).not.toHaveBeenCalled();
+    await svc.create(workerCtx, { activityDate: '2026-11-28', workerId: 'someone-else', lines: [line()] });
+    expect(repo.workerInFarm).toHaveBeenCalledTimes(1);
+    expect(repo.create.mock.calls[0][0]).toEqual(expect.objectContaining({ workerId: 'w1' }));
   });
 
   it('skips the zone check when no line has a zone', async () => {
@@ -361,6 +377,10 @@ describe('ActivitiesRepository', () => {
     });
     prisma.zone.findMany.mockResolvedValueOnce([{ id: 7n }]);
     expect(await repo.existingZoneIds('f1', [7n])).toEqual([7n]);
+    prisma.worker.findFirst.mockResolvedValueOnce({ id: 'w1' }).mockResolvedValueOnce(null);
+    expect(await repo.workerInFarm('f1', 'w1')).toBe(true);
+    expect(await repo.workerInFarm('f1', 'w9')).toBe(false);
+    expect(prisma.worker.findFirst).toHaveBeenCalledWith({ where: { id: 'w1', farmId: 'f1' }, select: { id: true } });
   });
 
   it('builds list filters', async () => {

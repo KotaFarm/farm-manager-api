@@ -36,6 +36,6 @@ test('tabs, sections and + Add follow permissions', () => {
   expect(ownerTabs({ ...managerFarm, role: 'viewer' }).find((t) => t.key === 'field')?.path).toBe('/harvests');
   expect(ownerTabs({ ...managerFarm, permissions: ['sales:read'] }).map((t) => t.key)).toEqual(['today', 'sales', 'team']);
   expect(teamSections(ownerFarm).map((s) => s.key)).toEqual(['workers', 'reports', 'people']);
-  expect(addActions(ownerFarm).map((a) => a.key)).toEqual(['sale', 'harvest', 'planting', 'tree']);
+  expect(addActions(ownerFarm).map((a) => a.key)).toEqual(['sale', 'work', 'harvest', 'planting', 'tree']);
   expect(addActions({ ...managerFarm, role: 'viewer' })).toEqual([]);
 });

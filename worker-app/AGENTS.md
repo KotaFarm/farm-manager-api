@@ -96,6 +96,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   "Sent ✓" or "Waiting for signal". **Add work** is 3 steps (What → Where →
   How long; a tap moves on, the button stays at the bottom) with "Same as
   yesterday" from the last entry saved on the phone (`reads.lastWork`).
+  The wizard is `src/components/WorkForm.tsx`, shared with the owner's
+  `owner-add-work.tsx` (+ Add → Work: pick the day and which worker did it,
+  sent straight to the API with `workerId`; data from `useOwnerWork`).
 - **Owner reads never shout about signal:** a retryable failure (no signal,
   5xx) sets `offline` (`src/lib/offline.ts`), the screen keeps its saved
   copy and shows a grey `OfflineLine` ("Offline, will update") and retries

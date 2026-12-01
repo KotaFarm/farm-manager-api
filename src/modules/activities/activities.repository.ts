@@ -103,6 +103,12 @@ export class ActivitiesRepository {
     return rows.map((r) => r.id);
   }
 
+  /** Whether this worker belongs to the farm. */
+  async workerInFarm(farmId: string, workerId: string) {
+    const row = await this.prisma.worker.findFirst({ where: { id: workerId, farmId }, select: { id: true } });
+    return row !== null;
+  }
+
   list(filter: ActivityFilter, take: number, order: 'asc' | 'desc' = 'desc') {
     return this.prisma.activity.findMany({
       where: this.where(filter),

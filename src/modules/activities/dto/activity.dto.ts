@@ -9,6 +9,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   IsUrl,
   Matches,
   Max,
@@ -82,6 +83,14 @@ export class CreateActivityDto {
   @IsOptional()
   @Matches(/^[A-Za-z0-9_-]{8,64}$/, { message: 'clientId must be 8–64 letters, digits, - or _' })
   clientId?: string;
+
+  /**
+   * Members only: the worker who did this work (a worker on this farm).
+   * Left out, the entry is the member's own. Ignored when a worker sends it.
+   */
+  @IsOptional()
+  @IsUUID()
+  workerId?: string;
 
   @IsOptional()
   @IsNumber()

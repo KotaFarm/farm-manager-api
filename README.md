@@ -93,7 +93,7 @@ All paths are under `/v1`. Swagger docs at `/docs` when running.
 | **Work log** | | | |
 | GET | `/zones`, `/activity-types` | worker, member | pick-lists (`?includeInactive=true`) |
 | POST, PATCH | `/zones`, `/activity-types` | `team:write` | edit pick-lists |
-| POST | `/activities` | `field:write` | record work: `description` and/or `lines` |
+| POST | `/activities` | `field:write` | record work: `description` and/or `lines`; members may set `workerId` (a worker on the farm) |
 | GET | `/activities` | `field:read` | recent entries (workers see only their own) |
 | GET | `/activities/export.csv` | `field:read` | spreadsheet, one row per line |
 | GET | `/reports/labour?groupBy=` | `field:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |

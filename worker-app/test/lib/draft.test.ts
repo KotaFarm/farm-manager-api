@@ -58,9 +58,9 @@ describe('draft rules', () => {
 
 test('same-as label: earlier today, yesterday, or the day', () => {
   const day = (d: string) => `day ${d}`;
-  expect(sameAsLabel('2026-11-29', '2026-11-29', '2026-11-28', day)).toBe('Same as earlier today · आज पहले जैसा');
-  expect(sameAsLabel('2026-11-28', '2026-11-29', '2026-11-28', day)).toBe('Same as yesterday · कल जैसा');
-  expect(sameAsLabel('2026-11-20', '2026-11-29', '2026-11-28', day)).toBe('Same as day 2026-11-20 · पिछली बार जैसा');
+  expect(sameAsLabel('2026-11-29', '2026-11-29', '2026-11-28', day)).toEqual({ en: 'Same as earlier today', hi: 'आज पहले जैसा' });
+  expect(sameAsLabel('2026-11-28', '2026-11-29', '2026-11-28', day)).toEqual({ en: 'Same as yesterday', hi: 'कल जैसा' });
+  expect(sameAsLabel('2026-11-20', '2026-11-29', '2026-11-28', day)).toEqual({ en: 'Same as day 2026-11-20', hi: 'पिछली बार जैसा' });
 });
 
 test('usable lines drop missing work and missing fields', () => {

@@ -104,15 +104,16 @@ export const api = {
   linkGoogle: (googleToken: string, workerToken: string) =>
     request<ManagedWorker>('/worker-auth/link-google', { method: 'POST', body: { workerToken }, token: googleToken }),
 
-  zones: (token: string) => request<Zone[]>('/zones', { token }),
+  zones: (token: string, farmId?: string) => request<Zone[]>('/zones', { token, farmId }),
 
-  activityTypes: (token: string) => request<ActivityType[]>('/activity-types', { token }),
+  activityTypes: (token: string, farmId?: string) => request<ActivityType[]>('/activity-types', { token, farmId }),
 
   recentActivities: (token: string, limit = 20) =>
     request<ActivityView[]>(`/activities?limit=${limit}`, { token }),
 
-  createActivity: (token: string, payload: CreateActivityPayload) =>
-    request<ActivityView>('/activities', { method: 'POST', body: payload, token }),
+  /** Workers' entries are their own; owners pass their farmId and may name the worker (`workerId`). */
+  createActivity: (token: string, payload: CreateActivityPayload, farmId?: string) =>
+    request<ActivityView>('/activities', { method: 'POST', body: payload, token, farmId }),
 
   signPhotoUpload: (token: string, contentType: string, farmId?: string) =>
     request<SignedUpload>('/uploads/photo', { method: 'POST', body: { contentType }, token, farmId }),

@@ -40,21 +40,23 @@ export class ActivitiesService {
 
     // The retry lookup and the zone/type checks run together: one database
     // round trip instead of three. An entry already saved wins, as before.
+    const p = ctx.principal;
+    // A member may say which worker did it; a worker's entry is always their own.
+    const forWorker = p.kind === 'worker' ? p.workerId : dto.workerId;
     const [existing, problem] = await Promise.all([
       dto.clientId ? this.repo.findByClientId(ctx.farmId, dto.clientId) : null,
-      this.findReferenceProblem(ctx.farmId, lines),
+      this.findReferenceProblem(ctx.farmId, lines, p.kind === 'member' ? dto.workerId : undefined),
     ]);
     if (existing) return toActivityView(existing);
     if (problem) throw new BadRequestException(problem);
 
-    const p = ctx.principal;
     try {
       const created = await this.repo.create({
         farmId: ctx.farmId,
         activityDate: new Date(dto.activityDate),
         description,
         clientId: dto.clientId,
-        workerId: p.kind === 'worker' ? p.workerId : undefined,
+        workerId: forWorker,
         createdBy: p.kind === 'member' ? p.userId : undefined,
         latitude: dto.latitude,
         longitude: dto.longitude,
@@ -178,15 +180,17 @@ export class ActivitiesService {
   }
 
   /** Every activity type / zone on the lines must belong to this farm. Returns what's wrong, if anything. */
-  private async findReferenceProblem(farmId: string, lines: ActivityLineInput[]): Promise<string | null> {
+  private async findReferenceProblem(farmId: string, lines: ActivityLineInput[], workerId?: string): Promise<string | null> {
     const typeIds = unique(lines.map((l) => l.activityTypeId));
     const zoneIds = unique(lines.flatMap((l) => (l.zoneId ? [l.zoneId] : [])));
-    const [types, zones] = await Promise.all([
+    const [types, zones, workerOk] = await Promise.all([
       typeIds.length ? this.repo.existingActivityTypeIds(farmId, typeIds.map((id) => BigInt(id))) : [],
       zoneIds.length ? this.repo.existingZoneIds(farmId, zoneIds.map((id) => BigInt(id))) : [],
+      workerId ? this.repo.workerInFarm(farmId, workerId) : true,
     ]);
     if (types.length !== typeIds.length) return 'Unknown activity type';
     if (zones.length !== zoneIds.length) return 'Unknown zone';
+    if (!workerOk) return 'Unknown worker';
     return null;
   }
 }

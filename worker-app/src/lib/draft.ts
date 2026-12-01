@@ -85,11 +85,11 @@ export function usableLines(lines: LineInput[], catalog: { activityTypes: { id: 
     .map(({ zoneId, ...rest }) => (zoneId && zones.has(zoneId) ? { ...rest, zoneId } : rest));
 }
 
-/** "Same as yesterday · कल जैसा", or the day it was. */
-export function sameAsLabel(date: string, today: string, yesterday: string, dayLabel: (iso: string) => string): string {
-  if (date === today) return 'Same as earlier today · आज पहले जैसा';
-  if (date === yesterday) return 'Same as yesterday · कल जैसा';
-  return `Same as ${dayLabel(date)} · पिछली बार जैसा`;
+/** "Same as yesterday" (English and Hindi), or the day it was. */
+export function sameAsLabel(date: string, today: string, yesterday: string, dayLabel: (iso: string) => string): { en: string; hi: string } {
+  if (date === today) return { en: 'Same as earlier today', hi: 'आज पहले जैसा' };
+  if (date === yesterday) return { en: 'Same as yesterday', hi: 'कल जैसा' };
+  return { en: `Same as ${dayLabel(date)}`, hi: 'पिछली बार जैसा' };
 }
 
 /** A short summary of the work, e.g. "Weeding · Okra Field, Irrigation". */
