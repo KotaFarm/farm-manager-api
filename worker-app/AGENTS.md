@@ -66,11 +66,17 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   they need an immediate answer (e.g. "name already taken").
 - **Owners sign in with Google** (Supabase, `src/lib/supabase.ts`,
   `src/lib/owner.tsx`); only `admin`/`supervisor` members get the owner
-  screens. Only the publishable key goes in the app, never the service-role key.
+  screens. After sign-in, call `api.recordLogin` **before** `api.myFarms`:
+  recording the login is what turns a pending invite into a membership. Only the publishable key goes in the app, never the service-role key.
 - **Workers have no email.** Login is farm code + name + PIN; never add an
   email or Google step to the worker flow (owner sign-in is a separate button).
 - **Labels are English · Hindi** for workers. Activity-type names come from
   the API (`name`, `localName`); add both when adding new UI text.
+- **Fast on a slow phone.** Never make the worker wait on the network or
+  GPS: save to the outbox and leave the screen, show saved copies first and
+  refresh behind them, and send independent requests together (`Promise.all`).
+- Live: https://kovana-farm-app.vercel.app (Vercel project `kovana-farm-app`),
+  talking to https://kovana-farm-api.vercel.app.
 - Touch targets at least 44px; colours from `src/components/theme.ts`.
 
 ### Tests

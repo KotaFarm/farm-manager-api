@@ -29,6 +29,47 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 `npm run prisma:deploy && npm run prisma:seed`, `npm run start:dev`. Docs at
 `http://localhost:3000/docs`. A test token: `node scripts/dev-token.mjs <uuid> <email>`.
 
+## Live system
+
+| What | Where |
+|------|-------|
+| Worker app (web) | https://kovana-farm-app.vercel.app (Vercel project `kovana-farm-app`, root `worker-app/`) |
+| API | https://kovana-farm-api.vercel.app (Vercel project `kovana-farm-api`), docs at `/docs` |
+| Database + photos | Supabase project `lrwqgicdbyipozuxyako`, region **Mumbai** (ap-south-1), bucket `farm-photos` |
+| API function region | **`bom1` (Mumbai)**, set in `vercel.json` and in Vercel → Settings → Functions |
+
+- The two Vercel projects are **not connected to GitHub** yet: a push to
+  `main` runs CI but does not deploy until `DEPLOY_PIPELINE` is `on` (see
+  Deploy). Until then the owner deploys with the Vercel CLI or Redeploy.
+- The app reaches the API through `EXPO_PUBLIC_API_URL`; the API reaches the
+  database through the transaction pooler (port 6543,
+  `?pgbouncer=true&connection_limit=1`).
+
+## Sign-in flows
+
+- **Owner / Manager (Google):** the app signs in with Supabase
+  (`worker-app/src/lib/owner.tsx`), then calls `POST /v1/auth/login-event`
+  **first**: that records the login and turns a pending invite into a farm
+  membership. Only after that does it call `GET /v1/farms`. Keep that order,
+  or invited people see "no farm".
+- **Worker (no email):** farm code → tap name → PIN (`/v1/worker-auth/*`).
+- **Farm code:** stored hashed for lookup **and** readable (owner's choice)
+  so the Workers screen can show it. Admins and Managers (`supervisor`) can
+  read it and manage workers; only Admins can replace the code.
+
+## Performance rules (the API is serverless and far from phones)
+
+- **The API must run in the same region as the database (Mumbai, `bom1`).**
+  With functions in the US each database trip took ~1.1 s: login 3.4 s,
+  saving one entry 8.2 s. Never remove `regions` from `vercel.json`.
+- **Keep database round trips few.** Independent queries go in one
+  `Promise.all` (see `WorkersService.login`, `ActivitiesService.create`);
+  never loop over rows issuing a query each. Fetch what a screen needs in
+  one request.
+- **Phones never wait on the network to save.** Writes go to the outbox
+  first; reads show the saved copy first (`useCatalog`). Location uses the
+  phone's recent fix and gives up quickly (`device.ts`).
+
 ## Architecture rules (do not break)
 
 1. **Database = storage only.** No triggers, functions, RLS policies or
