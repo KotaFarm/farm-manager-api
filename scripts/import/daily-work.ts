@@ -70,7 +70,7 @@ export function planDailyWork(
 
   const entries = rows.map((r): PlannedEntry => {
     const appSheetId = text(r['ID']);
-    if (!appSheetId) throw new Error(`A Daily Work row has no ID: ${JSON.stringify(r)}`);
+    if (!appSheetId) throw new Error(`A Daily Work row has no ID`);
 
     const categories = splitMulti(r['Category']);
     const typeIds: bigint[] = [];

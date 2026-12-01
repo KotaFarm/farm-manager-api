@@ -73,7 +73,7 @@ export function planSales(
   const unknown = new Set<string>();
   const sales = rows.map((r): PlannedSale => {
     const id = text(r['ID']);
-    if (!id) throw new Error(`A Sale row has no ID: ${JSON.stringify(r)}`);
+    if (!id) throw new Error(`A Sale row has no ID`);
     const amountInr = Number(r['Total Sale (INR)']);
     if (!Number.isFinite(amountInr) || amountInr < 0 || text(r['Total Sale (INR)']) === '') {
       throw new Error(`Sale ${id}: bad amount "${text(r['Total Sale (INR)'])}"`);

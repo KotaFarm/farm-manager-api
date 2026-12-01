@@ -99,7 +99,7 @@ async function main() {
   for (const row of harvestRows) {
     const appSheetId = text(row['ID']);
     const clientId = `appsheet:harvest:${appSheetId}`;
-    if (!appSheetId) throw new Error(`A Harvest row has no ID: ${JSON.stringify(row)}`);
+    if (!appSheetId) throw new Error(`A Harvest row has no ID`);
     if (done.has(clientId)) {
       stats.skipped++;
       continue;

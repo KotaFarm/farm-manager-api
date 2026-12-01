@@ -76,7 +76,7 @@ async function main() {
   }
 
   console.log(`✓ ${dryRun ? 'Would add' : 'Added'} ${newCustomers} customers (${customers.length - newCustomers} already there).`);
-  for (const c of merged) console.log(`  Merged ${c.appSheetIds.length} AppSheet rows with phone ${c.phone} into "${c.name}".`);
+  if (merged.length) console.log(`  ${merged.length} customer(s) appeared twice with the same phone number and were merged.`);
   console.log(`✓ ${dryRun ? 'Would import' : 'Imported'} ${todo.length} sales worth ₹${Math.round(total * 100) / 100}, skipped ${sales.length - todo.length} already imported.`);
   if (crops.created.length) console.log(`  New crops: ${[...new Set(crops.created)].join(', ')}`);
 }

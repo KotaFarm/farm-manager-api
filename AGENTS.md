@@ -162,8 +162,15 @@ staging copy of each on a staging Supabase project.
   a phone number are merged) and Plantings, Trees + Progress
   (`npm run import:plantings`). Plantings and tree checks keep photos in the
   shared `photos` table (one parent per row); harvest and work-log photos
-  still use their own tables. Remaining: run the imports on production,
-  then retire AppSheet.
+  still use their own tables. The imports can run in the cloud:
+  GitHub Actions → "AppSheet import" (`.github/workflows/appsheet-import.yml`)
+  downloads the sheet and photos from Google Drive with a service account
+  (`npm run import:fetch`, `scripts/import/drive.ts`) and runs them. This
+  repo is public, so import scripts print counts only, never names, phones
+  or notes. Remaining: finish the imports on production, then retire AppSheet.
+- **Demo data:** `npm run demo -- add|remove` adds or removes ~30 days of
+  made-up entries (clientId `demo:…`, workers named "… (demo)", PIN 1234)
+  so screens have something to show; real rows are never touched.
 
 ## Known gaps (good next tasks)
 

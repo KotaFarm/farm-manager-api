@@ -108,7 +108,7 @@ export function planForest(
   };
   const idOf = (r: Row, tab: string) => {
     const id = text(r['ID']);
-    if (!id) throw new Error(`A ${tab} row has no ID: ${JSON.stringify(r)}`);
+    if (!id) throw new Error(`A ${tab} row has no ID`);
     return id;
   };
 

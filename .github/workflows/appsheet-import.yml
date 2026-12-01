@@ -1,0 +1,84 @@
+name: AppSheet import
+
+# Imports the AppSheet data into the live database, in the cloud: start it
+# from GitHub → Actions → "AppSheet import" → Run workflow, then close the
+# laptop. It reads the Google Sheet and the AppSheet photo folder straight
+# from Google Drive with a service account. Safe to run again: every import
+# skips rows it already saved (clientId appsheet:<tab>:<ID>).
+#
+# One-time setup (repository → Settings → Secrets and variables → Actions):
+#   secrets   PROD_MIGRATION_DATABASE_URL   Supabase session pooler, port 5432
+#             PROD_SUPABASE_URL             https://<project>.supabase.co
+#             PROD_SUPABASE_SERVICE_ROLE_KEY
+#             GOOGLE_SERVICE_ACCOUNT_JSON   the service account's JSON key
+#   variables APPSHEET_SHEET_ID             the Google Sheet's id (from its URL)
+#             APPSHEET_IMAGES_FOLDER_ID     the Drive folder holding the *_Images folders
+# Share the sheet and the folder with the service account's email (Viewer).
+#
+# This repository is public, so the job's log is too: the scripts print
+# counts only, never names, phone numbers or notes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: Which tabs to import
+        type: choice
+        default: all
+        options: [all, harvests, daily-work, sales, plantings]
+      dry_run:
+        description: Dry run (check everything, write nothing)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appsheet-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DATABASE_URL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+      SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_STORAGE_BUCKET: farm-photos
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Check setup
+        run: |
+          missing=""
+          for v in DATABASE_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY GOOGLE_SERVICE_ACCOUNT_JSON; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          [ -n "${{ vars.APPSHEET_SHEET_ID }}" ] || missing="$missing APPSHEET_SHEET_ID"
+          [ -n "${{ vars.APPSHEET_IMAGES_FOLDER_ID }}" ] || missing="$missing APPSHEET_IMAGES_FOLDER_ID"
+          if [ -n "$missing" ]; then echo "::error::Not set yet:$missing (see the top of this workflow file)"; exit 1; fi
+
+      - name: Download the sheet and photos from Google Drive
+        run: npm run import:fetch -- --sheet "${{ vars.APPSHEET_SHEET_ID }}" --images "${{ vars.APPSHEET_IMAGES_FOLDER_ID }}" --out imports/cloud
+
+      - name: Import
+        env:
+          WHAT: ${{ inputs.what }}
+          DRY: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: |
+          F=imports/cloud/workbook.xlsx
+          I=imports/cloud/images
+          run() { echo "::group::$1"; npm run --silent "import:$1" -- --file "$F" "${@:2}" $DRY; echo "::endgroup::"; }
+          case "$WHAT" in
+            all)        run harvests --images "$I"; run daily-work --images "$I"; run sales; run plantings --images "$I" ;;
+            sales)      run sales ;;
+            *)          run "$WHAT" --images "$I" ;;
+          esac
