@@ -130,7 +130,61 @@ export function Heading(props: { en: string; hi?: string }) {
   );
 }
 
+/**
+ * A big tappable card with an icon and an English · Hindi label, for
+ * choosing where to go (start screen, owner home).
+ */
+export function Tile(props: { en: string; hi?: string; note?: string; icon: IconName; onPress: () => void; testID?: string }) {
+  const p = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.hi ? `${props.en} · ${props.hi}` : props.en}
+      onPress={props.onPress}
+      testID={props.testID}
+      style={[styles.tile, { backgroundColor: p.surface, borderColor: p.primary }]}
+    >
+      <View style={[styles.tileIcon, { backgroundColor: p.primary }]}>
+        <MaterialCommunityIcons name={props.icon} size={30} color={p.onPrimary} />
+      </View>
+      <View style={styles.tileText}>
+        <Text style={[styles.tileLabel, { color: p.primary }]}>{props.en}</Text>
+        {props.hi ? <Text style={[styles.tileHi, { color: p.text }]}>{props.hi}</Text> : null}
+        {props.note ? <Text style={[styles.tileNote, { color: p.muted }]}>{props.note}</Text> : null}
+      </View>
+      <MaterialCommunityIcons name="chevron-right" size={28} color={p.primary} />
+    </Pressable>
+  );
+}
+
+/** A quiet text link (still a full-size touch target), for secondary ways out. */
+export function TextLink(props: { label: string; onPress: () => void; icon?: IconName }) {
+  const p = usePalette();
+  return (
+    <Pressable accessibilityRole="link" accessibilityLabel={props.label} onPress={props.onPress} style={styles.link}>
+      {props.icon ? <MaterialCommunityIcons name={props.icon} size={18} color={p.primary} /> : null}
+      <Text style={[styles.linkText, { color: p.primary }]}>{props.label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  tile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    minHeight: 96,
+    padding: 16,
+    borderRadius: radius.lg,
+    borderWidth: 2,
+  },
+  tileIcon: { width: 56, height: 56, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  tileText: { flex: 1, gap: 2 },
+  tileLabel: { fontSize: 20, fontWeight: '800' },
+  tileHi: { fontSize: 16, fontWeight: '600' },
+  tileNote: { fontSize: 13 },
+  link: { minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  linkText: { fontSize: 15, fontWeight: '700', textDecorationLine: 'underline' },
   page: { flex: 1 },
   screen: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   screenWide: { borderLeftWidth: 1, borderRightWidth: 1 },

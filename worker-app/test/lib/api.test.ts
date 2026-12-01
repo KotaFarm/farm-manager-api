@@ -73,6 +73,8 @@ describe('api client', () => {
     await api.harvestReport('gtok', 'f1', 'crop');
     await api.harvestReport('gtok', 'f1', 'month', '2026-11-01');
     await api.signPhotoUpload('gtok', 'image/jpeg', 'f1');
+    await api.labourReport('gtok', 'f1', 'worker');
+    await api.labourReport('gtok', 'f1', 'zone', '2026-11-01');
     expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
       'GET http://localhost:3000/v1/crops',
       'GET http://localhost:3000/v1/harvests?limit=20',
@@ -82,7 +84,10 @@ describe('api client', () => {
       'GET http://localhost:3000/v1/reports/harvest?groupBy=crop',
       'GET http://localhost:3000/v1/reports/harvest?groupBy=month&from=2026-11-01',
       'POST http://localhost:3000/v1/uploads/photo',
+      'GET http://localhost:3000/v1/reports/labour?groupBy=worker',
+      'GET http://localhost:3000/v1/reports/labour?groupBy=zone&from=2026-11-01',
     ]);
+    expect(fetchMock.mock.calls[8][1].headers['X-Farm-Id']).toBe('f1');
     expect(fetchMock.mock.calls[2][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
     expect(fetchMock.mock.calls[7][1].headers['X-Farm-Id']).toBe('f1');
   });

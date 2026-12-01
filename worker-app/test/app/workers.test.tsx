@@ -65,16 +65,16 @@ test('shows the farm name, the farm code and each worker with their status', asy
   expect(screen.getByText('Never logged in')).toBeOnTheScreen();
 });
 
-test('greets the owner by first name in owner mode', async () => {
+test('shows owner mode, and Back goes to the owner home', async () => {
   await render(<WorkersScreen />);
-  expect(screen.getByText('Welcome, Gagan')).toBeOnTheScreen();
+  expect(screen.getByText('Workers · कर्मचारी')).toBeOnTheScreen();
   expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner mode · मालिक');
-});
-
-test('without a Google profile name it still says welcome', async () => {
-  ownerState.name = null;
-  await render(<WorkersScreen />);
-  expect(screen.getByText('Welcome')).toBeOnTheScreen();
+  const user = userEvent.setup();
+  await user.press(screen.getByRole('button', { name: 'Back' }));
+  expect(router.back).toHaveBeenCalled();
+  router.canGoBack.mockReturnValueOnce(false);
+  await user.press(screen.getByRole('button', { name: 'Back' }));
+  expect(router.replace).toHaveBeenCalledWith('/owner');
 });
 
 test('while loading', async () => {
@@ -191,18 +191,4 @@ test('a load error offers to try again', async () => {
   expect(screen.getByText('No internet connection')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Try again' }));
   expect(mockData.refresh).toHaveBeenCalled();
-});
-
-test('signs out and goes back to the start screen', async () => {
-  const user = userEvent.setup();
-  await render(<WorkersScreen />);
-  await user.press(screen.getByRole('button', { name: 'Sign out' }));
-  expect(ownerState.signOut).toHaveBeenCalled();
-  expect(router.replace).toHaveBeenCalledWith('/');
-});
-
-test('opens the Harvests screen', async () => {
-  await render(<WorkersScreen />);
-  await userEvent.setup().press(screen.getByTestId('open-harvests'));
-  expect(router.push).toHaveBeenCalledWith('/harvests');
 });

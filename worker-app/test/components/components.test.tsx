@@ -1,7 +1,7 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { Text, useWindowDimensions } from 'react-native';
 import { ActivityGrid, Stepper, ZoneChips, iconFor } from '../../src/components/pickers';
-import { Banner, Button, Header, Heading, Screen } from '../../src/components/ui';
+import { Banner, Button, Header, Heading, Screen, TextLink, Tile } from '../../src/components/ui';
 import { colors, ownerColors } from '../../src/components/theme';
 
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: jest.fn() }));
@@ -129,4 +129,20 @@ test('Screen: phone width fills the screen; wide screens get a centred column', 
   );
   expect(screen.getByTestId('page')).toHaveStyle({ backgroundColor: ownerColors.gutter });
   expect(screen.getByTestId('screen')).toHaveStyle({ maxWidth: 640, borderLeftWidth: 1, borderColor: ownerColors.border });
+});
+
+test('Tile and TextLink work with just a label', async () => {
+  const onTile = jest.fn();
+  const onLink = jest.fn();
+  const user = userEvent.setup();
+  await render(
+    <>
+      <Tile en="Workers" icon="account-group" onPress={onTile} />
+      <TextLink label="Owner login" onPress={onLink} />
+    </>,
+  );
+  await user.press(screen.getByRole('button', { name: 'Workers' }));
+  await user.press(screen.getByRole('link', { name: 'Owner login' }));
+  expect(onTile).toHaveBeenCalled();
+  expect(onLink).toHaveBeenCalled();
 });

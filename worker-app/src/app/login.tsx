@@ -1,7 +1,7 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Banner, Button, Header, Heading, Screen } from '../components/ui';
+import { Banner, Button, Header, Heading, Screen, TextLink } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
 import { ApiError, api } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -99,6 +99,7 @@ export default function LoginScreen() {
         <View style={styles.links}>
           <Button label="Refresh names" variant="secondary" icon="sync" onPress={refreshWorkers} />
           <Button label="Use another farm code" variant="secondary" onPress={changeFarm} />
+          <TextLink label="Owner / Manager login · मालिक लॉग इन" icon="shield-account" onPress={() => router.push('/owner-login')} />
         </View>
       </ScrollView>
     </Screen>

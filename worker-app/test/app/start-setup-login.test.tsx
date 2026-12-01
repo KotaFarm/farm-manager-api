@@ -7,6 +7,8 @@ import RootLayout from '../../src/app/_layout';
 import SetupScreen from '../../src/app/setup';
 import LoginScreen from '../../src/app/login';
 import AuthCallback from '../../src/app/auth-callback';
+import StartScreen from '../../src/app/start';
+import OwnerLoginScreen from '../../src/app/owner-login';
 import * as WebBrowser from 'expo-web-browser';
 import { ownerFarm, ownerState } from '../mocks/owner';
 
@@ -36,7 +38,7 @@ describe('start screen', () => {
 
   test('routes to setup, login or home', async () => {
     const r = await render(<Index />);
-    expect(screen.getByText('redirect:/setup')).toBeOnTheScreen();
+    expect(screen.getByText('redirect:/start')).toBeOnTheScreen();
     state.device = device;
     await r.rerender(<Index />);
     expect(screen.getByText('redirect:/login')).toBeOnTheScreen();
@@ -51,11 +53,11 @@ describe('start screen', () => {
     expect(screen.queryByText(/redirect:/)).not.toBeOnTheScreen();
   });
 
-  test('a signed-in owner goes to the Workers screen', async () => {
+  test('a signed-in owner goes to the owner home', async () => {
     ownerState.farm = ownerFarm;
     state.session = session;
     await render(<Index />);
-    expect(screen.getByText('redirect:/workers')).toBeOnTheScreen();
+    expect(screen.getByText('redirect:/owner')).toBeOnTheScreen();
   });
 
   test('root layout renders the navigator inside the session provider', async () => {
@@ -88,35 +90,89 @@ describe('setup screen', () => {
   });
 });
 
-describe('owner sign-in on the setup screen', () => {
-  test('signs in with Google and opens Workers', async () => {
+describe('choose worker or owner', () => {
+  test('two big choices: worker goes to setup, owner to Google sign-in', async () => {
+    const user = userEvent.setup();
+    await render(<StartScreen />);
+    await user.press(screen.getByRole('button', { name: 'Worker · कर्मचारी' }));
+    expect(router.push).toHaveBeenCalledWith('/setup');
+    await user.press(screen.getByRole('button', { name: 'Owner / Manager · मालिक / मैनेजर' }));
+    expect(router.push).toHaveBeenCalledWith('/owner-login');
+  });
+
+  test('without owner sign-in in the app, goes straight to setup', async () => {
+    ownerState.enabled = false;
+    await render(<StartScreen />);
+    expect(screen.getByText('redirect:/setup')).toBeOnTheScreen();
+  });
+
+  test('setup has a Back button and an owner link', async () => {
     const user = userEvent.setup();
     await render(<SetupScreen />);
-    await user.press(screen.getByRole('button', { name: 'Owner sign in with Google' }));
+    await user.press(screen.getByRole('link', { name: /Owner \/ Manager\? Sign in here/ }));
+    expect(router.push).toHaveBeenCalledWith('/owner-login');
+    await user.press(screen.getByRole('button', { name: 'Back' }));
+    expect(router.back).toHaveBeenCalled();
+    router.canGoBack.mockReturnValueOnce(false);
+    await user.press(screen.getByRole('button', { name: 'Back' }));
+    expect(router.replace).toHaveBeenCalledWith('/start');
+  });
+
+  test('the worker name screen links to owner login too', async () => {
+    state.device = device;
+    await render(<LoginScreen />);
+    await userEvent.setup().press(screen.getByRole('link', { name: /Owner \/ Manager login/ }));
+    expect(router.push).toHaveBeenCalledWith('/owner-login');
+  });
+});
+
+describe('owner sign-in screen', () => {
+  test('signs in with Google and opens the owner home', async () => {
+    const user = userEvent.setup();
+    await render(<OwnerLoginScreen />);
+    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner mode · मालिक');
+    await user.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(ownerState.signIn).toHaveBeenCalled();
-    expect(router.replace).toHaveBeenCalledWith('/workers');
+    expect(router.replace).toHaveBeenCalledWith('/owner');
   });
 
   test('stays put if the Google window was closed', async () => {
     ownerState.signIn.mockResolvedValue(false);
     const user = userEvent.setup();
-    await render(<SetupScreen />);
-    await user.press(screen.getByRole('button', { name: 'Owner sign in with Google' }));
+    await render(<OwnerLoginScreen />);
+    await user.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(router.replace).not.toHaveBeenCalled();
   });
 
   test('shows why sign-in failed', async () => {
     ownerState.signIn.mockRejectedValue(new Error("This Google account isn't an owner"));
     const user = userEvent.setup();
-    await render(<SetupScreen />);
-    await user.press(screen.getByRole('button', { name: 'Owner sign in with Google' }));
+    await render(<OwnerLoginScreen />);
+    await user.press(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(await screen.findByText("This Google account isn't an owner")).toBeOnTheScreen();
   });
 
-  test('is hidden when the app has no Supabase settings', async () => {
+  test('already signed in: straight to the owner home', async () => {
+    ownerState.farm = ownerFarm;
+    await render(<OwnerLoginScreen />);
+    expect(screen.getByText('redirect:/owner')).toBeOnTheScreen();
+  });
+
+  test('says so when the app has no Supabase settings', async () => {
     ownerState.enabled = false;
-    await render(<SetupScreen />);
-    expect(screen.queryByRole('button', { name: 'Owner sign in with Google' })).not.toBeOnTheScreen();
+    await render(<OwnerLoginScreen />);
+    expect(screen.queryByRole('button', { name: 'Sign in with Google' })).not.toBeOnTheScreen();
+    expect(screen.getByText(/not set up in this version/)).toBeOnTheScreen();
+  });
+
+  test('Back returns to where you came from, or the start', async () => {
+    const user = userEvent.setup();
+    await render(<OwnerLoginScreen />);
+    await user.press(screen.getByRole('button', { name: 'Back' }));
+    expect(router.back).toHaveBeenCalled();
+    router.canGoBack.mockReturnValueOnce(false);
+    await user.press(screen.getByRole('button', { name: 'Back' }));
+    expect(router.replace).toHaveBeenCalledWith('/');
   });
 });
 

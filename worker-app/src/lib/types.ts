@@ -122,6 +122,14 @@ export interface HarvestReport {
   groups: { key: string; label: string; weightKg: number; count: number }[];
 }
 
+export type LabourGroup = 'worker' | 'activityType' | 'zone' | 'crop' | 'month';
+
+export interface LabourReport {
+  groupBy: LabourGroup;
+  totals: { labourHours: number; lineCount: number; entryCount: number };
+  groups: { key: string; label: string; labourHours: number; lineCount: number; entryCount: number }[];
+}
+
 export interface SignedUpload {
   uploadUrl: string;
   method: 'PUT';

@@ -24,7 +24,7 @@ export default function HarvestsScreen() {
   );
 
   if (!owner.farm) return <Redirect href="/" />;
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/workers'));
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/owner'));
 
   return (
     <Screen mode="owner">

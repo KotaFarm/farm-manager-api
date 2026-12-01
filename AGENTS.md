@@ -167,9 +167,11 @@ staging copy of each on a staging Supabase project.
 
 ## Known gaps (good next tasks)
 
-- Owner screens in the app: Workers (farm code, add/reset/turn off) is
-  done (`worker-app/src/app/workers.tsx`). Labour report and CSV screens
-  are still to come.
+- Owner screens in the app: a new phone opens on a Worker / Owner choice
+  (`start.tsx`); owners sign in on `owner-login.tsx` (also linked from the
+  worker setup and name screens) and land on the owner home (`owner.tsx`)
+  with tiles for Workers, Harvests and Reports (labour hours). CSV
+  download screens are still to come.
 - `AuthService.recordLogin` adds an invited person to **every** active farm.
   Invites must become per-farm before other farms join.
 - The website's `/app/` (kota-farm-website repo) logs in with its own

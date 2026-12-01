@@ -4,7 +4,7 @@ import { colors } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { useSession } from '../lib/session';
 
-/** Start: owner signed in → Workers; else set up the phone → log in → home. */
+/** Start: owner signed in → owner home; new phone → Worker / Owner choice; else log in → home. */
 export default function Index() {
   const { ready, device, session } = useSession();
   const owner = useOwner();
@@ -15,8 +15,8 @@ export default function Index() {
       </View>
     );
   }
-  if (owner.farm) return <Redirect href="/workers" />;
-  if (!device) return <Redirect href="/setup" />;
+  if (owner.farm) return <Redirect href="/owner" />;
+  if (!device) return <Redirect href="/start" />;
   if (!session) return <Redirect href="/login" />;
   return <Redirect href="/home" />;
 }

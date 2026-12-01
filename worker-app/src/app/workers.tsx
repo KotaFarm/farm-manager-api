@@ -1,9 +1,9 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Banner, Button, Header, Heading, Screen } from '../components/ui';
-import { TOUCH, ownerColors as colors, radius } from '../components/theme';
-import { firstName, useOwner } from '../lib/owner';
+import { ownerColors as colors, radius } from '../components/theme';
+import { useOwner } from '../lib/owner';
 import { useWorkers, validPin } from '../lib/useWorkers';
 import type { ManagedWorker, WorkerPatch } from '../lib/types';
 
@@ -16,22 +16,15 @@ export default function WorkersScreen() {
   if (!owner.farm) return <Redirect href="/" />;
   const isAdmin = owner.farm.role === 'admin';
 
-  async function signOut() {
-    await owner.signOut();
-    router.replace('/');
-  }
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/owner'));
 
   return (
     <Screen mode="owner">
       <Header
         badge={isAdmin ? 'Owner mode · मालिक' : 'Manager mode · मैनेजर'}
-        title={owner.name ? `Welcome, ${firstName(owner.name)}` : 'Welcome'}
+        title="Workers · कर्मचारी"
         subtitle={owner.farm.name}
-        right={
-          <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={signOut} style={styles.headerButton}>
-            <Text style={styles.headerButtonText}>Sign out</Text>
-          </Pressable>
-        }
+        onBack={leave}
       />
       <ScrollView contentContainerStyle={styles.body}>
         {data.error ? (
@@ -41,7 +34,6 @@ export default function WorkersScreen() {
           </View>
         ) : null}
         <FarmCode code={data.joinCode?.code ?? null} loaded={!!data.joinCode} canChange={isAdmin} onNew={data.newJoinCode} />
-        <Button label="Harvests · तुड़ाई" icon="basket" onPress={() => router.push('/harvests')} testID="open-harvests" />
         <AddWorker onAdd={data.addWorker} />
         <WorkerList workers={data.workers} onUpdate={data.updateWorker} />
       </ScrollView>
@@ -272,12 +264,4 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: colors.text,
   },
-  headerButton: {
-    minHeight: TOUCH,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primaryDark,
-  },
-  headerButtonText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
 });

@@ -10,6 +10,8 @@ import type {
   HarvestReport,
   HarvestView,
   JoinCode,
+  LabourGroup,
+  LabourReport,
   ManagedWorker,
   MemberFarm,
   Session,
@@ -111,6 +113,10 @@ export const api = {
 
   harvestReport: (token: string, farmId: string, groupBy: HarvestGroup, from?: string) =>
     request<HarvestReport>(`/reports/harvest?groupBy=${groupBy}${from ? `&from=${from}` : ''}`, { token, farmId }),
+
+  /** People × hours, grouped (owners only). */
+  labourReport: (token: string, farmId: string, groupBy: LabourGroup, from?: string) =>
+    request<LabourReport>(`/reports/labour?groupBy=${groupBy}${from ? `&from=${from}` : ''}`, { token, farmId }),
 
   // ── Owner screens (Google sign-in token) ──
 

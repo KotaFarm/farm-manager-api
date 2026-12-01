@@ -72,7 +72,7 @@ describe('Harvests screen', () => {
     expect(router.back).toHaveBeenCalled();
     router.canGoBack.mockReturnValueOnce(false);
     await user.press(screen.getByRole('button', { name: 'Back' }));
-    expect(router.replace).toHaveBeenCalledWith('/workers');
+    expect(router.replace).toHaveBeenCalledWith('/owner');
   });
 
   test('delete asks first; cancel, then delete, showing any error', async () => {
