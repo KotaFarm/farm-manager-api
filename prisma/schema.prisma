@@ -503,6 +503,8 @@ enum CropCategory {
   LEGUME
   HERB
   SPICE
+  // Forest / timber trees: tagged in the Trees list, not harvested.
+  TREE
   OTHER
 }
 
