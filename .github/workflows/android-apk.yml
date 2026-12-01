@@ -80,6 +80,15 @@ jobs:
           RUN: ${{ github.run_number }}
 
       - run: npx expo prebuild --platform android --no-install
+      # Gradle's own NDK download is flaky ("Archive is not a ZIP archive"):
+      # install the NDK React Native asks for first, with retries.
+      - name: Android NDK
+        run: |
+          ndk=$(grep -hoE 'ndkVersion\s*=\s*"[0-9.]+"' node_modules/react-native/gradle/libs.versions.toml android/build.gradle 2>/dev/null | head -1 | grep -oE '[0-9.]+[0-9]')
+          echo "NDK $ndk"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          for i in 1 2 3; do yes | "$sdk" --install "ndk;$ndk" > /dev/null && break; sleep 10; done
+          [ -d "$ANDROID_HOME/ndk/$ndk" ]
       - name: Build APK
         working-directory: worker-app/android
         run: ./gradlew assembleRelease --no-daemon
