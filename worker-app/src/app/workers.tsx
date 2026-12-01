@@ -2,8 +2,8 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Banner, Button, Header, Heading, Screen } from '../components/ui';
-import { TOUCH, colors, radius } from '../components/theme';
-import { useOwner } from '../lib/owner';
+import { TOUCH, ownerColors as colors, radius } from '../components/theme';
+import { firstName, useOwner } from '../lib/owner';
 import { useWorkers, validPin } from '../lib/useWorkers';
 import type { ManagedWorker, WorkerPatch } from '../lib/types';
 
@@ -22,9 +22,10 @@ export default function WorkersScreen() {
   }
 
   return (
-    <Screen>
+    <Screen mode="owner">
       <Header
-        title="Workers · मज़दूर"
+        badge={isAdmin ? 'Owner mode · मालिक' : 'Manager mode · मैनेजर'}
+        title={owner.name ? `Welcome, ${firstName(owner.name)}` : 'Welcome'}
         subtitle={owner.farm.name}
         right={
           <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={signOut} style={styles.headerButton}>
@@ -218,11 +219,19 @@ function WorkerRow(props: { worker: ManagedWorker; onUpdate: (id: string, patch:
       ) : (
         <View style={styles.row}>
           <View style={styles.flex}>
-            <Button label={`Reset PIN for ${w.name}`} variant="secondary" onPress={() => setResetting(true)} />
+            <Button
+              label="Reset PIN"
+              accessibilityLabel={`Reset PIN for ${w.name}`}
+              icon="lock-reset"
+              variant="secondary"
+              onPress={() => setResetting(true)}
+            />
           </View>
           <View style={styles.flex}>
             <Button
-              label={w.active ? `Turn off ${w.name}` : `Turn on ${w.name}`}
+              label={w.active ? 'Turn off' : 'Turn on'}
+              accessibilityLabel={w.active ? `Turn off ${w.name}` : `Turn on ${w.name}`}
+              icon={w.active ? 'account-off' : 'account-check'}
               variant="secondary"
               busy={busy}
               onPress={() => update({ active: !w.active })}
@@ -235,10 +244,11 @@ function WorkerRow(props: { worker: ManagedWorker; onUpdate: (id: string, patch:
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 16, gap: 16 },
+  body: { padding: 16, gap: 16, paddingBottom: 32 },
   gap: { gap: 10 },
-  row: { flexDirection: 'row', gap: 10 },
-  flex: { flex: 1 },
+  // Side by side when there is room, stacked on narrow phones.
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  flex: { flexGrow: 1, flexBasis: 150 },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -261,6 +271,12 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: colors.text,
   },
-  headerButton: { minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: 8 },
+  headerButton: {
+    minHeight: TOUCH,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primaryDark,
+  },
   headerButtonText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
 });

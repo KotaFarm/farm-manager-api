@@ -15,6 +15,7 @@ jest.mock('../../src/lib/config', () => ({ SUPABASE_URL: 'https://abc.supabase.c
 
 import {
   ownerAccessToken,
+  ownerName,
   ownerSignInEnabled,
   redirectUrl,
   signInWithGoogle,
@@ -89,3 +90,19 @@ test('reads the access token and signs out', async () => {
   expect(auth.signOut).toHaveBeenCalled();
 });
 
+
+test('owner name: Google full name, then name, then the email before the @', async () => {
+  const session = (user: unknown) => auth.getSession.mockResolvedValueOnce({ data: { session: user ? { user } : null } });
+  session({ user_metadata: { full_name: ' Gagan Mani ', name: 'G' }, email: 'g@x.com' });
+  expect(await ownerName()).toBe('Gagan Mani');
+  session({ user_metadata: { full_name: '  ', name: 'Gagan' }, email: 'g@x.com' });
+  expect(await ownerName()).toBe('Gagan');
+  session({ user_metadata: { full_name: 42 }, email: 'gagan.m@x.com' });
+  expect(await ownerName()).toBe('gagan.m');
+  session({ email: 'farm@x.com' });
+  expect(await ownerName()).toBe('farm');
+  session({ user_metadata: {} });
+  expect(await ownerName()).toBeNull();
+  session(null);
+  expect(await ownerName()).toBeNull();
+});

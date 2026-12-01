@@ -1,6 +1,12 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
+import { Text, useWindowDimensions } from 'react-native';
 import { ActivityGrid, Stepper, ZoneChips, iconFor } from '../../src/components/pickers';
-import { Banner, Button, Header, Heading } from '../../src/components/ui';
+import { Banner, Button, Header, Heading, Screen } from '../../src/components/ui';
+import { colors, ownerColors } from '../../src/components/theme';
+
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: jest.fn() }));
+const windowSize = useWindowDimensions as jest.Mock;
+beforeEach(() => windowSize.mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1 }));
 
 const types = [
   { id: '1', name: 'Irrigation', localName: 'सिंचाई', icon: 'irrigation' },
@@ -80,4 +86,47 @@ test('Header with back button and extra content; Banner tones; Heading', async (
   expect(onBack).toHaveBeenCalled();
   expect(screen.getAllByRole('alert')).toHaveLength(3);
   expect(screen.getByText('Only English')).toBeOnTheScreen();
+});
+
+test('Screen: worker screens are green, owner screens indigo with a mode label', async () => {
+  await render(
+    <Screen>
+      <Header title="Home" />
+      <Button label="Go" onPress={jest.fn()} />
+    </Screen>,
+  );
+  expect(screen.getByRole('button', { name: 'Go' })).toHaveStyle({ backgroundColor: colors.primary });
+  expect(screen.queryByTestId('mode-badge')).not.toBeOnTheScreen();
+  await screen.unmount();
+
+  await render(
+    <Screen mode="owner">
+      <Header title="Welcome" badge="Owner mode" />
+      <Button label="Go" onPress={jest.fn()} />
+      <Button label="Other" variant="secondary" onPress={jest.fn()} />
+    </Screen>,
+  );
+  expect(screen.getByRole('button', { name: 'Go' })).toHaveStyle({ backgroundColor: ownerColors.primary });
+  expect(screen.getByRole('button', { name: 'Other' })).toHaveStyle({ borderColor: ownerColors.primary });
+  expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner mode');
+});
+
+test('Screen: phone width fills the screen; wide screens get a centred column', async () => {
+  await render(
+    <Screen>
+      <Text>Hi</Text>
+    </Screen>,
+  );
+  expect(screen.getByTestId('page')).toHaveStyle({ backgroundColor: colors.ground });
+  expect(screen.getByTestId('screen')).not.toHaveStyle({ borderLeftWidth: 1 });
+  await screen.unmount();
+
+  windowSize.mockReturnValue({ width: 1280, height: 800, scale: 1, fontScale: 1 });
+  await render(
+    <Screen mode="owner">
+      <Text>Hi</Text>
+    </Screen>,
+  );
+  expect(screen.getByTestId('page')).toHaveStyle({ backgroundColor: ownerColors.gutter });
+  expect(screen.getByTestId('screen')).toHaveStyle({ maxWidth: 640, borderLeftWidth: 1, borderColor: ownerColors.border });
 });

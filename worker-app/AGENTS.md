@@ -78,6 +78,14 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - Live: https://kovana-farm-app.vercel.app (Vercel project `kovana-farm-app`),
   talking to https://kovana-farm-api.vercel.app.
 - Touch targets at least 44px; colours from `src/components/theme.ts`.
+- **Two looks:** worker screens are green (`colors`), owner/manager screens
+  are indigo (`ownerColors`) with an amber mode label. Wrap owner screens in
+  `<Screen mode="owner">` and pass `badge` to `Header`; shared components
+  read the colours with `usePalette()`.
+- **Mobile web:** `Screen` caps the app at `MAX_WIDTH` (640px) and centres it
+  on wide screens; `Header` pads for the notch. `public/index.html` is the web
+  page template (viewport-fit=cover, 100dvh). Text inputs use font size 16+
+  so phone browsers don't zoom in.
 
 ### Tests
 

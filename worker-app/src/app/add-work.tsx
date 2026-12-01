@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: 12,
-    fontSize: 14,
+    fontSize: 16, // 16+ stops phone browsers zooming in on focus
     color: colors.text,
     textAlignVertical: 'top',
   },

@@ -61,3 +61,16 @@ export async function ownerAccessToken(): Promise<string | null> {
 export async function signOutOwner(): Promise<void> {
   await supabase().auth.signOut();
 }
+
+/**
+ * The signed-in owner's name from their Google profile ("Gagan Mani"),
+ * falling back to the part of their email before the @, or null if signed out.
+ */
+export async function ownerName(): Promise<string | null> {
+  const { data } = await supabase().auth.getSession();
+  const user = data.session?.user;
+  if (!user) return null;
+  const meta = (user.user_metadata ?? {}) as { full_name?: unknown; name?: unknown };
+  const fromGoogle = [meta.full_name, meta.name].find((v): v is string => typeof v === 'string' && v.trim() !== '');
+  return fromGoogle?.trim() ?? user.email?.split('@')[0] ?? null;
+}

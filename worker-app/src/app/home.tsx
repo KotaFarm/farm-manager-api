@@ -2,7 +2,7 @@ import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Banner, Button, Header, Heading, Screen } from '../components/ui';
-import { colors, radius } from '../components/theme';
+import { TOUCH, colors, radius } from '../components/theme';
 import { api } from '../lib/api';
 import { totalLabourHours } from '../lib/draft';
 import { discard, listPending, syncOutbox, type PendingEntry } from '../lib/outbox';
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
   cardText: { fontSize: 14, color: colors.text },
   cardNote: { fontSize: 13, color: colors.muted },
   cardError: { fontSize: 13, color: colors.errorText },
-  removeText: { fontSize: 14, fontWeight: '700', color: colors.errorText, paddingVertical: 8 },
+  removeText: { fontSize: 14, fontWeight: '700', color: colors.errorText, minHeight: TOUCH, textAlignVertical: 'center', lineHeight: TOUCH },
   empty: { color: colors.muted, fontSize: 14 },
   thumbs: { flexDirection: 'row', gap: 8, marginTop: 4 },
   thumb: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.ground },

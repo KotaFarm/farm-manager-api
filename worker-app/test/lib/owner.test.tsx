@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 import type { ReactNode } from 'react';
 import { ApiError, api } from '../../src/lib/api';
 import { KEYS } from '../../src/lib/storage';
-import { NOT_AN_OWNER, OwnerProvider, useOwner } from '../../src/lib/owner';
+import { NOT_AN_OWNER, OwnerProvider, firstName, useOwner } from '../../src/lib/owner';
 import * as sb from '../../src/lib/supabase';
 
 const mockFlags = { enabled: true };
@@ -15,6 +15,7 @@ jest.mock('../../src/lib/supabase', () => ({
   },
   signInWithGoogle: jest.fn(),
   ownerAccessToken: jest.fn(),
+  ownerName: jest.fn(),
   signOutOwner: jest.fn(),
   supabase: () => ({ auth: mockAuth }),
 }));
@@ -23,7 +24,12 @@ jest.mock('../../src/lib/api', () => ({
   api: { myFarms: jest.fn(), recordLogin: jest.fn() },
 }));
 
-const mocked = sb as unknown as { signInWithGoogle: jest.Mock; ownerAccessToken: jest.Mock; signOutOwner: jest.Mock };
+const mocked = sb as unknown as {
+  signInWithGoogle: jest.Mock;
+  ownerAccessToken: jest.Mock;
+  ownerName: jest.Mock;
+  signOutOwner: jest.Mock;
+};
 const myFarms = api.myFarms as jest.Mock;
 const recordLogin = api.recordLogin as jest.Mock;
 const kovana = { id: 'f1', name: 'Kovana Natural Farm', slug: 'kovana', role: 'admin' };
@@ -49,6 +55,7 @@ beforeEach(async () => {
     f.mockReset(),
   );
   recordLogin.mockResolvedValue(undefined);
+  mocked.ownerName.mockReset().mockResolvedValue('Gagan Mani');
 });
 
 test('without Supabase settings, owner sign-in is off and ready at once', async () => {
@@ -64,6 +71,7 @@ test('restores a saved owner sign-in when the Google session is still there', as
   const { result } = await mount();
   expect(result.current.ready).toBe(true);
   expect(result.current.farm).toEqual(kovana);
+  expect(result.current.name).toBe('Gagan Mani');
 });
 
 test('forgets the saved farm when the Google session is gone', async () => {
@@ -103,6 +111,7 @@ test('signs in and keeps the first farm they manage', async () => {
   expect(recordLogin).toHaveBeenCalledWith('gtok');
   expect(myFarms).toHaveBeenCalledWith('gtok');
   expect(result.current.farm).toEqual(kovana);
+  expect(result.current.name).toBe('Gagan Mani');
   expect(JSON.parse((await AsyncStorage.getItem(KEYS.ownerFarm)) as string)).toEqual(kovana);
 });
 
@@ -173,7 +182,13 @@ test('signOut clears the Google session and the saved farm', async () => {
   });
   expect(mocked.signOutOwner).toHaveBeenCalled();
   expect(result.current.farm).toBeNull();
+  expect(result.current.name).toBeNull();
   expect(await AsyncStorage.getItem(KEYS.ownerFarm)).toBeNull();
+});
+
+test('firstName picks the first word of a full name', () => {
+  expect(firstName('  Gagan   Mani ')).toBe('Gagan');
+  expect(firstName('Gagan')).toBe('Gagan');
 });
 
 test('useOwner outside the provider is a programming error', async () => {

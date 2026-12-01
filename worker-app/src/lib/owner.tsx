@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState } from 'react-native';
 import { ApiError, api } from './api';
 import { KEYS, load, remove, save } from './storage';
-import { ownerAccessToken, ownerSignInEnabled, signInWithGoogle, signOutOwner, supabase } from './supabase';
+import { ownerAccessToken, ownerName, ownerSignInEnabled, signInWithGoogle, signOutOwner, supabase } from './supabase';
 import type { MemberFarm } from './types';
 
 /** Roles that may use the owner screens (Admin and Manager). */
@@ -18,6 +18,8 @@ interface OwnerState {
   ready: boolean;
   /** The farm the signed-in owner manages, or null when nobody is signed in. */
   farm: MemberFarm | null;
+  /** The owner's name from their Google profile, or null if unknown. */
+  name: string | null;
   /** Google sign-in. Resolves false if the owner closed the window. */
   signIn: () => Promise<boolean>;
   signOut: () => Promise<void>;
@@ -31,18 +33,22 @@ const OwnerContext = createContext<OwnerState | null>(null);
 export function OwnerProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(!ownerSignInEnabled);
   const [farm, setFarm] = useState<MemberFarm | null>(null);
+  const [name, setName] = useState<string | null>(null);
 
   const clear = useCallback(async () => {
     await remove(KEYS.ownerFarm);
     setFarm(null);
+    setName(null);
   }, []);
 
   useEffect(() => {
     if (!ownerSignInEnabled) return;
     void (async () => {
       const saved = await load<MemberFarm>(KEYS.ownerFarm);
-      if (saved && (await ownerAccessToken())) setFarm(saved);
-      else if (saved) await remove(KEYS.ownerFarm);
+      if (saved && (await ownerAccessToken())) {
+        setFarm(saved);
+        setName(await ownerName());
+      } else if (saved) await remove(KEYS.ownerFarm);
       setReady(true);
     })();
     // Refresh the Google session only while the app is open.
@@ -71,6 +77,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
       throw new Error(NOT_AN_OWNER);
     }
     await save(KEYS.ownerFarm, managed);
+    setName(await ownerName());
     setFarm(managed);
     return true;
   }, []);
@@ -88,8 +95,8 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
   }, [clear]);
 
   const value = useMemo(
-    () => ({ enabled: ownerSignInEnabled, ready, farm, signIn, signOut, token }),
-    [ready, farm, signIn, signOut, token],
+    () => ({ enabled: ownerSignInEnabled, ready, farm, name, signIn, signOut, token }),
+    [ready, farm, name, signIn, signOut, token],
   );
   return <OwnerContext.Provider value={value}>{children}</OwnerContext.Provider>;
 }
@@ -98,4 +105,9 @@ export function useOwner(): OwnerState {
   const value = useContext(OwnerContext);
   if (!value) throw new Error('useOwner must be used inside <OwnerProvider>');
   return value;
+}
+
+/** "Gagan Mani" → "Gagan", for a friendly greeting. */
+export function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0];
 }

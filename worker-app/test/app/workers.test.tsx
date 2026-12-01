@@ -37,6 +37,7 @@ const babu: ManagedWorker = { id: 'w4', name: 'Babu', active: true, lastLoginAt:
 beforeEach(() => {
   jest.clearAllMocks();
   ownerState.farm = ownerFarm;
+  ownerState.name = 'Gagan Mani';
   Object.assign(mockData, {
     workers: [ramesh, sita, mohan, babu],
     joinCode: { code: 'QWVW-P8YN', createdAt: '2026-12-01T00:00:00Z' },
@@ -62,6 +63,18 @@ test('shows the farm name, the farm code and each worker with their status', asy
   expect(screen.getByText('Locked for a while (wrong PINs)')).toBeOnTheScreen();
   expect(screen.getByText('Turned off')).toBeOnTheScreen();
   expect(screen.getByText('Never logged in')).toBeOnTheScreen();
+});
+
+test('greets the owner by first name in owner mode', async () => {
+  await render(<WorkersScreen />);
+  expect(screen.getByText('Welcome, Gagan')).toBeOnTheScreen();
+  expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner mode · मालिक');
+});
+
+test('without a Google profile name it still says welcome', async () => {
+  ownerState.name = null;
+  await render(<WorkersScreen />);
+  expect(screen.getByText('Welcome')).toBeOnTheScreen();
 });
 
 test('while loading', async () => {
@@ -107,6 +120,7 @@ test('shows an error when a new code could not be made', async () => {
 test('Managers see the code but cannot replace it', async () => {
   ownerState.farm = { ...ownerFarm, role: 'supervisor' };
   await render(<WorkersScreen />);
+  expect(screen.getByTestId('mode-badge')).toHaveTextContent('Manager mode · मैनेजर');
   expect(screen.getByTestId('farm-code')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Make a new code' })).not.toBeOnTheScreen();
 });
