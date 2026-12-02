@@ -31,7 +31,4 @@ export class FarmsRepository {
     });
   }
 
-  findBySlug(slug: string) {
-    return this.prisma.farm.findFirst({ where: { slug, isActive: true } });
-  }
 }

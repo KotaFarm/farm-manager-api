@@ -53,6 +53,20 @@ tests and CI workflow, and only talks to this API over HTTP.
 
 All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden on the live API unless `API_DOCS=on`).
 
+### Public API (websites and partners)
+
+Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached 5 minutes. Only farms in `PUBLIC_FARMS` (default `kovana`) answer; any other slug is 404. Display fields only: never notes, people, customers, prices or settings. Its own docs are always served: https://kovana-farm-api.vercel.app/v1/public/docs (JSON: `/v1/public/docs-json`).
+
+| Method | Path | Returns |
+|--------|------|---------|
+| GET | `/public/farms/:slug` | `{ slug, name, timezone, trackingSince }` (first logged harvest date) |
+| GET | `/public/farms/:slug/harvest-summary?groupBy=crop\|month&from&to` | `{ groupBy, from, to, totals: { weightKg, count, baselineKg }, groups: [{ key, label, weightKg, count }] }`; all time (no `from`) includes the pre-tracking baseline (Kovana: 365.9 kg) |
+| GET | `/public/farms/:slug/harvests?from&to&limit&cursor` | `{ data: [{ id, date, crop: { id, name, category }, weightKg, grade, photos: [{ url, caption }] }], nextCursor }`, newest first; `limit` 1–200 (default 50); pass `nextCursor` back as `cursor` |
+| GET | `/public/farms/:slug/crops` | `{ data: [{ id, name, localName, category }] }` (crops in use) |
+
+### App endpoints (sign-in required)
+
+
 | Method | Path | Who | Purpose |
 |--------|------|-----|---------|
 | GET | `/health` | anyone | uptime check |
@@ -68,7 +82,6 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 | PATCH, DELETE | `/harvests/:id` | `field:write` (workers: own entry, 24 h after saving) | fix or delete a harvest |
 | GET | `/harvests/export.csv` | `field:read` | harvest spreadsheet |
 | GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | `field:read` | kilograms by group; all time (no `from`, members) adds each crop's pre-tracking `baseline_kg` to the total and crop groups (`totals.baselineKg`) |
-| GET | `/public/farms/:slug/harvests` | anyone | public harvest feed: crop, kg, grade, photos, never notes or names (only farms in `PUBLIC_HARVEST_FARMS`, default `kovana`) |
 | **Sales** | | | |
 | POST, GET | `/sales` | add: `sales:write`; list: `sales:read` | add a sale (crop, kg, ₹, customer; offline-safe `clientId`) / list |
 | PATCH, DELETE | `/sales/:id` | `sales:write` (members only) | fix or delete a sale |

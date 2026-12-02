@@ -16,7 +16,6 @@ describe('FarmsService', () => {
     findMembershipByUser: vi.fn(),
     listMembershipsByUser: vi.fn(async () => [membership]),
     findMembership: vi.fn(),
-    findBySlug: vi.fn(async () => ({ id: 'f1' })),
   };
   const svc = new FarmsService(repo as unknown as FarmsRepository);
 
@@ -38,7 +37,6 @@ describe('FarmsService', () => {
     repo.findMembershipByUser.mockResolvedValueOnce(membership);
     expect(await svc.getPrimaryFarm('u1')).toBe(membership);
     expect(await svc.listMyFarms('u1')).toEqual([membership]);
-    expect(await svc.findBySlug('kovana')).toEqual({ id: 'f1' });
   });
 });
 
@@ -54,7 +52,6 @@ describe('FarmsRepository', () => {
     await repo.findMembershipByUser('u1');
     await repo.listMembershipsByUser('u1');
     await repo.findMembership('u1', 'f1');
-    await repo.findBySlug('kovana');
     expect(prisma.farmMembership.findFirst).toHaveBeenNthCalledWith(1, expect.objectContaining({
       where: { userId: 'u1', farm: { isActive: true } },
     }));
@@ -64,7 +61,6 @@ describe('FarmsRepository', () => {
     expect(prisma.farmMembership.findFirst).toHaveBeenNthCalledWith(2, expect.objectContaining({
       where: { userId: 'u1', farmId: 'f1', farm: { isActive: true } },
     }));
-    expect(prisma.farm.findFirst).toHaveBeenCalledWith({ where: { slug: 'kovana', isActive: true } });
   });
 });
 

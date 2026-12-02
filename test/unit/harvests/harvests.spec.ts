@@ -10,19 +10,15 @@ import {
   HarvestReportsController,
   HarvestsController,
 } from '../../../src/modules/harvests/harvests.controller';
-import { publicHarvestFarms } from '../../../src/modules/harvests/harvests.service';
-import { PublicHarvestsController } from '../../../src/modules/harvests/public-harvests.controller';
 import { enteredByLabel, round2, toHarvestView } from '../../../src/modules/harvests/harvest.view';
 import {
   CreateHarvestDto,
   HarvestQueryDto,
   HarvestReportQueryDto,
-  PublicHarvestQueryDto,
   UpdateHarvestDto,
 } from '../../../src/modules/harvests/dto/harvest.dto';
 import { CropsController } from '../../../src/modules/crops/crops.controller';
 import type { CropsService } from '../../../src/modules/crops/crops.service';
-import type { FarmsService } from '../../../src/modules/farms/farms.service';
 import type { FarmContext } from '../../../src/common/auth/principal';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
 import { mockPrisma } from '../../helpers/mocks';
@@ -78,17 +74,14 @@ function makeService() {
     update: vi.fn(async () => record()),
     delete: vi.fn(async () => ({})),
     list: vi.fn(async (): Promise<HarvestRecord[]> => [record()]),
-    publicListForFarm: vi.fn(async () => ['public']),
     cropBaselines: vi.fn(async (): Promise<{ id: bigint; name: string; baselineKg: unknown }[]> => []),
   };
   const crops = { resolveOrCreate: vi.fn(async () => ({ id: 99n })) };
-  const farms = { findBySlug: vi.fn() };
   const svc = new HarvestsService(
     repo as unknown as HarvestsRepository,
     crops as unknown as CropsService,
-    farms as unknown as FarmsService,
   );
-  return { svc, repo, crops, farms };
+  return { svc, repo, crops };
 }
 
 const base = { harvestDate: '2026-11-29', cropId: '17', weightKg: 2.5 } as CreateHarvestDto;
@@ -336,24 +329,6 @@ describe('HarvestsService reads, fixes and totals', () => {
       '',
     ]);
   });
-
-  it('serves the public feed only for farms that chose one', async () => {
-    await expect(s.svc.publicListBySlug('other-farm')).rejects.toBeInstanceOf(NotFoundException);
-    expect(s.farms.findBySlug).not.toHaveBeenCalledWith('other-farm');
-    vi.stubEnv('PUBLIC_HARVEST_FARMS', ' kovana , other-farm ,');
-    expect(publicHarvestFarms()).toEqual(['kovana', 'other-farm']);
-    s.farms.findBySlug.mockResolvedValueOnce({ id: 'f2' });
-    expect(await s.svc.publicListBySlug('other-farm')).toEqual(['public']);
-    vi.unstubAllEnvs();
-  });
-
-  it('serves the public feed by slug', async () => {
-    s.farms.findBySlug.mockResolvedValueOnce({ id: 'f1' });
-    expect(await s.svc.publicListBySlug('kovana', 5)).toEqual(['public']);
-    expect(s.repo.publicListForFarm).toHaveBeenCalledWith('f1', 5);
-    s.farms.findBySlug.mockResolvedValueOnce(null); // listed, but inactive or gone
-    await expect(s.svc.publicListBySlug('kovana')).rejects.toBeInstanceOf(NotFoundException);
-  });
 });
 
 describe('harvest view', () => {
@@ -425,18 +400,6 @@ describe('HarvestsRepository', () => {
       orderBy: [{ harvestDate: 'asc' }, { id: 'asc' }],
     }));
   });
-
-  it('public feed has a default limit', async () => {
-    await repo.publicListForFarm('f1');
-    expect(prisma.harvest.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ take: 200 }));
-  });
-
-  it('public feed never sends notes', async () => {
-    await repo.publicListForFarm('f1');
-    const arg = vi.mocked(prisma.harvest.findMany).mock.lastCall![0] as { select: Record<string, unknown> };
-    expect(arg.select).not.toHaveProperty('notes');
-    expect(arg.select).toHaveProperty('photos');
-  });
 });
 
 describe('controllers', () => {
@@ -447,7 +410,6 @@ describe('controllers', () => {
     update: vi.fn(async () => 'u'),
     remove: vi.fn(async () => 'd'),
     report: vi.fn(async () => 'r'),
-    publicListBySlug: vi.fn(async () => 'p'),
   };
   const svc = s as unknown as HarvestsService;
 
@@ -459,8 +421,6 @@ describe('controllers', () => {
     expect(await ctl.update(memberCtx, '1', {})).toBe('u');
     expect(await ctl.remove(memberCtx, '1')).toBe('d');
     expect(await new HarvestReportsController(svc).harvest(memberCtx, { groupBy: 'crop' })).toBe('r');
-    expect(await new PublicHarvestsController(svc).list('kovana', { limit: 3 })).toBe('p');
-    expect(s.publicListBySlug).toHaveBeenCalledWith('kovana', 3);
   });
 
   it('crops controller lists the farm crops for workers and members', async () => {
@@ -493,6 +453,5 @@ describe('validation', () => {
     expect((await check(HarvestQueryDto, { limit: '20', cropId: '3' })).instance.limit).toBe(20);
     expect((await check(HarvestQueryDto, { limit: '0', cropId: 'x' })).properties.sort()).toEqual(['cropId', 'limit']);
     expect((await check(HarvestReportQueryDto, { groupBy: 'zone' })).properties).toEqual(['groupBy']);
-    expect((await check(PublicHarvestQueryDto, { limit: '5' })).instance.limit).toBe(5);
   });
 });

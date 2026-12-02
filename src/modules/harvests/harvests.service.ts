@@ -6,7 +6,6 @@ import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { ownFarmPhotos } from '../../common/utils/photos';
 import { toCsv } from '../activities/csv';
 import { CropsService } from '../crops/crops.service';
-import { FarmsService } from '../farms/farms.service';
 import {
   HarvestsRepository,
   type HarvestFilter,
@@ -32,7 +31,6 @@ export class HarvestsService {
   constructor(
     private readonly repo: HarvestsRepository,
     private readonly crops: CropsService,
-    private readonly farms: FarmsService,
   ) {}
 
   /**
@@ -183,18 +181,6 @@ export class HarvestsService {
     return toCsv(out);
   }
 
-  /**
-   * Public read for the Harvest Meter — by farm slug, no auth. Only farms
-   * that chose a public feed (PUBLIC_HARVEST_FARMS, default "kovana"); any
-   * other farm answers "not found", the same as a slug that doesn't exist.
-   */
-  async publicListBySlug(slug: string, limit?: number) {
-    if (!publicHarvestFarms().includes(slug)) throw new NotFoundException('Farm not found');
-    const farm = await this.farms.findBySlug(slug);
-    if (!farm) throw new NotFoundException('Farm not found');
-    return this.repo.publicListForFarm(farm.id, limit);
-  }
-
   /** The crop's id, or null if a picked crop isn't this farm's. */
   private async cropIdFor(farmId: string, dto: CreateHarvestDto): Promise<bigint | null> {
     if (dto.cropId) return (await this.repo.findCrop(farmId, BigInt(dto.cropId)))?.id ?? null;
@@ -211,14 +197,6 @@ export class HarvestsService {
       workerId: ctx.principal.kind === 'worker' ? ctx.principal.workerId : undefined,
     };
   }
-}
-
-/** Slugs of farms whose harvests are public (comma-separated env, default Kovana's). */
-export function publicHarvestFarms(): string[] {
-  return (process.env.PUBLIC_HARVEST_FARMS ?? 'kovana')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
 }
 
 const GRADE_LABELS: Record<string, string> = { HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' };
