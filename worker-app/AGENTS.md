@@ -267,8 +267,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   (made once on a computer with that same command and an Apple sign-in;
   Gagan chose not to keep Apple keys in GitHub). App Store Connect app
   6841772529 is `submit.production.ios.ascAppId` in `eas.json`. It runs from
-  "Run workflow" with "Also build for iPhone", and on native changes once
-  `IOS_AUTO` in the workflow is `'true'`. Over-the-air updates go to both
+  "Run workflow" with "Also build for iPhone", and on every native change
+  (`IOS_AUTO` in the workflow; credentials made 2026-12-02, App Store
+  Connect key role App Manager). Over-the-air updates go to both
   channels, `preview` and `production`. Testers are added in App Store
   Connect → TestFlight (each build lasts 90 days).
 - Owner Google sign-in on phones opens a browser sheet and returns to

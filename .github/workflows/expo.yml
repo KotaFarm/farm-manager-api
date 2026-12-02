@@ -51,7 +51,7 @@ jobs:
           fetch-depth: 2
       - id: diff
         env:
-          IOS_AUTO: 'false'  # set to 'true' once the iPhone credentials are stored on Expo
+          IOS_AUTO: 'true'  # iPhone credentials are stored on Expo (made 2026-12-02)
         run: |
           if [ "${{ inputs.ios_build }}" = "true" ]; then echo "ios=true" >> "$GITHUB_OUTPUT"; fi
           if [ "${{ inputs.android_build }}" = "true" ]; then echo "native=true" >> "$GITHUB_OUTPUT"; exit 0; fi
