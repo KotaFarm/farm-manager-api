@@ -110,18 +110,10 @@ jobs:
           SETTINGS: ${{ inputs.sentry_dsn_api }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' }}
         run: node scripts/ci/needs-deploy.mjs "${{ inputs.api_url }}" api
-      # The app's public settings are "sensitive" on Vercel, and `vercel pull`
-      # never hands those out (they come back empty), so a CLI build would
-      # bake in localhost. Give the build these public values directly.
       - name: Build
         if: steps.need.outputs.run == 'true'
-        env:
-          PUBLIC_EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
-          PUBLIC_EXPO_PUBLIC_SUPABASE_URL: ${{ inputs.supabase_url }}
-          PUBLIC_EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ inputs.supabase_key }}
         run: |
           npx $VERCEL_CLI pull --yes --environment=production --token="$VERCEL_TOKEN"
-          node scripts/ci/public-env.mjs .vercel/.env.production.local
           npx $VERCEL_CLI build --prod --token="$VERCEL_TOKEN"
       - name: Upload (not live yet)
         if: steps.need.outputs.run == 'true'
@@ -190,10 +182,18 @@ jobs:
           FORCE: ${{ github.event_name == 'workflow_dispatch' }}
         run: node scripts/ci/needs-deploy.mjs "${{ inputs.app_url }}" app
       # Run from the repo root: the Vercel project's Root Directory is worker-app.
+      # The app's public settings are "sensitive" on Vercel, and `vercel pull`
+      # never hands those out (they come back empty), so a CLI build would
+      # bake in localhost. Give the build these public values directly.
       - name: Build
         if: steps.need.outputs.run == 'true'
+        env:
+          PUBLIC_EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          PUBLIC_EXPO_PUBLIC_SUPABASE_URL: ${{ inputs.supabase_url }}
+          PUBLIC_EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ inputs.supabase_key }}
         run: |
           npx $VERCEL_CLI pull --yes --environment=production --token="$VERCEL_TOKEN"
+          node scripts/ci/public-env.mjs .vercel/.env.production.local
           npx $VERCEL_CLI build --prod --token="$VERCEL_TOKEN"
       - name: Upload (not live yet)
         if: steps.need.outputs.run == 'true'
