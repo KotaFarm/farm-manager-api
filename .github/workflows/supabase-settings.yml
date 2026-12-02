@@ -8,6 +8,8 @@ name: Supabase settings
 #    Google sign-in). Addresses already allowed are kept.
 #  - After each database migration: the public (publishable) key gets
 #    "no access" from the tables, so it can't read farm data directly.
+#  - The farm-photos bucket is private (the API hands out signed links).
+#    Only switched once the live API serves those links.
 #
 # Needs one secret: SUPABASE_ACCESS_TOKEN (supabase.com → Account →
 # Access Tokens). Without it this workflow does nothing.
@@ -97,3 +99,30 @@ jobs:
             exit 1
           fi
           echo "Closed: the public key gets no access to farm tables."
+
+      - name: Farm photos bucket is private
+        if: steps.setup.outputs.ready == 'yes'
+        run: |
+          set -euo pipefail
+          # Only once the live API hands out signed photo links, or photos would stop showing.
+          body=$(curl -s -m 30 "https://kovana-farm-api.vercel.app/v1/photos?p=x&e=1&s=y" || true)
+          if ! echo "$body" | grep -q "photo link"; then
+            echo "::warning::The live API doesn't serve signed photo links yet; leaving the bucket as it is."
+            exit 0
+          fi
+          keys=$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$PROJECT_REF/api-keys?reveal=true")
+          # The older service_role key works as a Bearer token; a newer sb_secret_ key goes in apikey only.
+          key=$(echo "$keys" | jq -r '[.[] | select(.name == "service_role")][0].api_key // empty')
+          if [ -n "$key" ]; then auth=(-H "apikey: $key" -H "Authorization: Bearer $key"); else
+            key=$(echo "$keys" | jq -r '[.[] | select(.type == "secret")][0].api_key // empty')
+            auth=(-H "apikey: $key")
+          fi
+          if [ -z "$key" ]; then echo "::warning::No server key found; skipping."; exit 0; fi
+          echo "::add-mask::$key"
+          storage="https://$PROJECT_REF.supabase.co/storage/v1/bucket/farm-photos"
+          echo "Bucket was public: $(curl -fsS "${auth[@]}" "$storage" | jq -r .public)"
+          curl -fsS -X PUT "${auth[@]}" -H 'Content-Type: application/json' -d '{"public": false}' "$storage" -o /dev/null
+          now=$(curl -fsS "${auth[@]}" "$storage" | jq -r .public)
+          echo "Bucket is public now: $now"
+          [ "$now" = "false" ] || { echo "::error::The bucket is still public."; exit 1; }

@@ -140,7 +140,9 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   ETags hold); `PhotosController` checks the signature and redirects to a
   10-minute Supabase link. A preHandler hook turns signed links sent back in
   a body into the canonical address, so nothing expiring is ever stored.
-  Never return or store raw storage addresses some other way.
+  Never return or store raw storage addresses some other way. The
+  "Supabase settings" workflow keeps the bucket private (only once the live
+  API serves signed links).
 - **Supabase's automatic web API is closed**: migration `close_data_api`
   revokes the `anon` / `authenticated` roles from every table, so the
   publishable key in the web app can't read or change data. All data goes
