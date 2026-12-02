@@ -6,6 +6,8 @@ import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { etagHook } from './common/http/etag';
 import { securityHeadersHook } from './common/http/security-headers';
+import { createRateLimitHook } from './common/http/rate-limit';
+import { corsOrigin, isProduction } from './common/http/cors';
 
 // BigInt ids (login_events, harvests) aren't valid JSON by default.
 // Serialize them as strings so responses don't crash.
@@ -22,11 +24,13 @@ async function bootstrap() {
   // Unchanged GET answers cost a tiny 304 instead of the whole body.
   app.getHttpAdapter().getInstance().addHook('onSend', etagHook);
   app.getHttpAdapter().getInstance().addHook('onSend', securityHeadersHook);
+  // Slows down one device hammering the API (much lower on sign-in endpoints).
+  app.getHttpAdapter().getInstance().addHook('onRequest', createRateLimitHook());
   app.setGlobalPrefix('v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new AllExceptionsFilter());
   app.enableCors({
-    origin: process.env.CORS_ORIGIN?.split(',').map((s) => s.trim()) ?? true,
+    origin: corsOrigin(),
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Farm-Id'],
     // Every call carries a token, so the browser asks "may I?" (an OPTIONS
@@ -41,7 +45,11 @@ async function bootstrap() {
     .setVersion('0.1.0')
     .addBearerAuth()
     .build();
-  SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swagger));
+  // The endpoint list is for developers: hidden on the live API unless
+  // API_DOCS=on (it is public in the repo anyway, but no need to serve it).
+  if (!isProduction() || process.env.API_DOCS === 'on') {
+    SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swagger));
+  }
 
   const port = Number(process.env.PORT ?? 3000);
   await app.listen(port, '0.0.0.0');

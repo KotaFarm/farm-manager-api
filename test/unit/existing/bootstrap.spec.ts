@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../../src/prisma/prisma.service';
 import { etagHook } from '../../../src/common/http/etag';
 import { securityHeadersHook } from '../../../src/common/http/security-headers';
+import { APP_ORIGIN } from '../../../src/common/http/cors';
 
 // Stand-ins so importing main.ts boots nothing real.
 const nest = vi.hoisted(() => {
@@ -50,7 +51,21 @@ describe('main.ts bootstrap', () => {
     // main.ts is re-imported after resetModules, so compare the hook by name.
     expect(nest.app.addHook).toHaveBeenCalledWith('onSend', expect.objectContaining({ name: etagHook.name }));
     expect(nest.app.addHook).toHaveBeenCalledWith('onSend', expect.objectContaining({ name: securityHeadersHook.name }));
+    expect(nest.app.addHook).toHaveBeenCalledWith('onRequest', expect.objectContaining({ name: 'rateLimitHook' }));
     expect(nest.app.listen).toHaveBeenCalledWith(4321, '0.0.0.0');
+  });
+
+  it('on the live API: only the app may call from a browser, and /docs is hidden', async () => {
+    delete process.env.CORS_ORIGIN;
+    vi.stubEnv('VERCEL_ENV', 'production');
+    await boot();
+    expect(nest.app.enableCors).toHaveBeenCalledWith(expect.objectContaining({ origin: [APP_ORIGIN] }));
+    expect(nest.setup).not.toHaveBeenCalled();
+    vi.stubEnv('API_DOCS', 'on'); // a developer can turn them back on
+    nest.setup.mockClear();
+    await boot();
+    expect(nest.setup).toHaveBeenCalled();
+    vi.unstubAllEnvs();
   });
 
   it('defaults: any origin, port 3000', async () => {

@@ -45,9 +45,9 @@ const apiChecks = {
     const body = await res.json().catch(() => ({}));
     expect(res.status === 200 && body.database === 'ok', `got ${res.status} ${JSON.stringify(body)}`);
   },
-  'API docs load (/docs)': async () => {
+  'API docs are hidden on the live API (/docs → 404)': async () => {
     const res = await get(`${base}/docs`);
-    expect(res.status === 200, `got ${res.status}`);
+    expect(res.status === 404, `got ${res.status}, expected 404`);
   },
   'protected endpoints refuse anonymous callers (/v1/farms → 401)': async () => {
     const res = await get(`${base}/v1/farms`);
