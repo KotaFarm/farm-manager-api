@@ -244,7 +244,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     (`customers.tsx`), Tag a new tree → `/trees?add=1`), Team (Workers,
     People & roles), Sign out, Delete my account (asks once,
     `api.deleteAccount`, then signs out; a farm's only Owner sees why it was
-    refused). Screens opened from More keep the More tab lit and have a back
+    refused), and App version (which update this phone runs, "Check for
+    updates"). Screens opened from More keep the More tab lit and have a back
     arrow to `/more`.
   - **Admin (office)** has no field or sales, so no Today: `ownerTabs` gives
     Workers · Hours · More, `/owner` redirects to `/workers`, those two
@@ -357,8 +358,19 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   API (`scripts/ci/needs-deploy.mjs`, `CODE_ONLY`); otherwise it waits for
   the next Deploy that puts the API live. The update job has a time limit
   (`timeout-minutes`: 15 for sending, 25 for the job): a hung `eas update`
-  once held every later Deploy in the queue for hours. Phones fetch it when the app opens and use it
-  from the next open. When `app.json`, `eas.json`, `package.json` or `assets/`
+  once held every later Deploy in the queue for hours. Expo checks when the
+  app opens but (`fallbackToCacheTimeout: 0`) only downloads then, so on its
+  own a phone runs a new version only from the open after next. So the app
+  also checks each time it comes back to the screen (`useUpdateOnForeground`
+  in `_layout.tsx`, `src/lib/appUpdates.ts`), and once a version is
+  downloaded `UpdateBanner` floats "New version ready · Restart" at the top
+  of every screen (a tap restarts; nothing restarts by itself, so a form
+  being filled is kept). More → App version (`AppVersion`) shows what a phone
+  runs ("Update 2 Dec 21:26 · <first 8 of the update id> · production", or
+  "Installed version" before any update) with "Check for updates", so
+  anyone can tell whether a fix has reached their phone. All of this is off
+  on the web app (its service worker updates it) and in development
+  (`updatesOn`); tests use `test/mocks/expo-updates.ts`. When `app.json`, `eas.json`, `package.json` or `assets/`
   change it also starts `eas build -p android --profile preview`; the build
   page on expo.dev has the install link. An update reaches only builds with
   the same native fingerprint, so native changes need a new build.

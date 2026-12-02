@@ -5,3 +5,6 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 
 // Safe-area insets without a native <SafeAreaProvider>.
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+
+// Over-the-air updates: off unless a test switches them on (`test/mocks/expo-updates.ts`).
+jest.mock('expo-updates', () => require('./mocks/expo-updates'));

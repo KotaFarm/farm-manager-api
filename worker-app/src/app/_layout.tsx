@@ -2,9 +2,11 @@ import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { PaperProvider } from 'react-native-paper';
+import { UpdateBanner } from '../components/AppUpdate';
 import { CrashScreen } from '../components/CrashScreen';
 import { FarmIcons } from '../components/FarmIcons';
 import { paperThemes } from '../components/theme';
+import { useUpdateOnForeground } from '../lib/appUpdates';
 import { startErrorReporting } from '../lib/errors';
 import { LangProvider } from '../lib/lang';
 import { OwnerProvider } from '../lib/owner';
@@ -28,6 +30,7 @@ export default function RootLayout() {
   useEffect(() => {
     void startErrorReporting();
   }, []);
+  useUpdateOnForeground();
   return (
     <PaperProvider theme={paperThemes.worker} settings={paperSettings}>
       <LangProvider>
@@ -35,6 +38,7 @@ export default function RootLayout() {
           <OwnerProvider>
             <StatusBar style="light" />
             <Stack screenOptions={screenOptions} />
+            <UpdateBanner />
           </OwnerProvider>
         </SessionProvider>
       </LangProvider>
