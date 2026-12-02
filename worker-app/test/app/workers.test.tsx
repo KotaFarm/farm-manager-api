@@ -83,7 +83,7 @@ test('shows the farm code and each worker with their status', async () => {
   expect(screen.queryByRole('button', { name: 'Reset PIN for Ramesh' })).not.toBeOnTheScreen();
 });
 
-test('shows owner mode, and Back goes to the Team tab', async () => {
+test('shows owner mode, and Back goes to the More tab', async () => {
   await render(<WorkersScreen />);
   expect(screen.getByText('Workers')).toBeOnTheScreen();
   expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
@@ -92,7 +92,7 @@ test('shows owner mode, and Back goes to the Team tab', async () => {
   expect(router.back).toHaveBeenCalled();
   router.canGoBack.mockReturnValueOnce(false);
   await user.press(screen.getByRole('button', { name: 'Back' }));
-  expect(router.replace).toHaveBeenCalledWith('/team');
+  expect(router.replace).toHaveBeenCalledWith('/more');
 });
 
 test('while loading', async () => {

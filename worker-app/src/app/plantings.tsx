@@ -1,13 +1,12 @@
-import { Redirect, useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { Text } from 'react-native-paper';
 import { PlantingEditor } from '../components/PlantingEditor';
 import { pullToRefresh, Chips, EditSheet, Muted, ReadOnly, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { TOUCH, ownerColors as c, radius } from '../components/theme';
-import { AddFab, SectionTabs, SyncDot, OwnerScroll } from '../components/ownerNav';
+import { AddFab, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { Header, Screen, Tap } from '../components/ui';
-import { fieldSections } from '../lib/ownerNav';
 import { useOwner } from '../lib/owner';
 import { formatDate, formatKg } from '../lib/records/format';
 import { compact, diff, plantingForm, plantingBody } from '../lib/records/forms';
@@ -29,9 +28,10 @@ export function plantingLine(p: PlantingView): string {
 
 /** Owner screen: what was sown where; edit in a sheet from the bottom, one tap to mark finished, Undo after each change. */
 export default function PlantingsScreen() {
+  const router = useRouter();
   const owner = useOwner();
   const r = useRecords();
-  // From the Today tab's "+ Add": open the new-planting form at once.
+  // "?add=1" opens the new-planting form at once.
   const { add } = useLocalSearchParams<{ add?: string }>();
   const [filter, setFilter] = useState<Filter>('GROWING');
   const [find, setFind] = useState('');
@@ -95,12 +95,11 @@ export default function PlantingsScreen() {
   return (
     <Screen
       mode="owner"
-      tab="field"
+      tab="menu"
       fab={r.can.plantings && open !== 'new' ? <AddFab label="Planting" onPress={() => setOpen('new')} testID="new-planting" /> : null}
     >
-      <Header badge={modeBadge(owner.farm.role)} title="Plantings" right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
+      <Header badge={modeBadge(owner.farm.role)} title="Plantings" onBack={() => (router.canGoBack() ? router.back() : router.replace('/more'))} right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
       <OwnerScroll testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
-        <SectionTabs sections={fieldSections(owner.farm)} current="plantings" />
         <SyncBar syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
         {r.can.plantings ? null : (
           <Muted>You can look, not add. Adding plantings needs Write on Field (ask the Owner).</Muted>

@@ -78,14 +78,14 @@ describe('reports', () => {
     expect(mockReport.refresh).toHaveBeenCalled();
   });
 
-  test('Back goes to the Team tab', async () => {
+  test('Back goes to the More tab', async () => {
     const user = userEvent.setup();
     await render(<ReportsScreen />);
     await user.press(screen.getByRole('button', { name: 'Back' }));
     expect(router.back).toHaveBeenCalled();
     router.canGoBack.mockReturnValueOnce(false);
     await user.press(screen.getByRole('button', { name: 'Back' }));
-    expect(router.replace).toHaveBeenCalledWith('/team');
+    expect(router.replace).toHaveBeenCalledWith('/more');
   });
 });
 

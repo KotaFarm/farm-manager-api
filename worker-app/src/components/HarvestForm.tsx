@@ -10,6 +10,7 @@ import type { PendingPhoto } from '../lib/outbox';
 import type { Crop, Grade } from '../lib/types';
 import { TOUCH, radius, usePalette, type Palette } from './theme';
 import { Banner, Button, Heading, Tap, TextField } from './ui';
+import { NewCropLink, withAdded } from './NewCrop';
 
 /** What the form hands back when the worker taps Save. */
 export interface HarvestDraft {
@@ -38,7 +39,8 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
   const [saving, setSaving] = useState(false);
 
   // Trees (Neem, Sheesham…) are planted and tracked, not harvested.
-  const crops = props.crops.filter((c) => c.category !== 'TREE');
+  const [added, setAdded] = useState<Crop[]>([]);
+  const crops = withAdded(props.crops, added).filter((c) => c.category !== 'TREE');
   const kg = parseKg(kgText);
   const today = todayISO();
   const yesterday = yesterdayISO();
@@ -87,6 +89,12 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
           })}
           {crops.length === 0 ? <Text style={s.muted}>No crops yet. Ask the owner to add them.</Text> : null}
         </View>
+        <NewCropLink
+          onAdded={(crop) => {
+            setAdded((xs) => [...xs, crop]);
+            setCropId(crop.id);
+          }}
+        />
 
         <Heading en="Weight (kg)" hi="वज़न (किलो)" />
         <View style={s.weightRow}>

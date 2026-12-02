@@ -88,6 +88,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   (at least one), optional field, optional note → outbox work entry with no
   lines; the field name goes on each photo as `caption`. Shown as "Photo
   update" in the day list.
+- **Owner photo update** (`owner-photo-update.tsx`, "+ Add" → Photo update):
+  the same photos / field / note form for Owners and Managers
+  (`field:write`), sent through the owner outbox (`useOwnerWork().add` with
+  no lines and no worker), field as each photo's caption.
 - **Latest photos** for owners: Field → Photos (`photos.tsx`, first Field
   section, so the Field tab opens on it) and a strip on Today; data from
   `usePhotoFeed` (`GET /photo-feed`, saved copy first, "Show photos before…"
@@ -176,18 +180,42 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   are indigo (`ownerColors`) with an amber Owner / Manager chip. Wrap owner
   screens in `<Screen mode="owner">` and pass `badge` to `Header`; shared
   components read the colours with `usePalette()`.
-- **Owner app layout:** four bottom tabs (`<Screen tab=…>`, list in
-  `src/lib/ownerNav.ts`): Today (`owner.tsx`: "Today on the farm" first
-  (each person's hours and kg today, and active workers with no entry yet;
-  `useToday` → `todayWork`, from the worker-grouped labour and harvest
-  reports since today plus `/workers` when the person has `team:read`; a
-  saved copy from another day is not shown), then month numbers, the 7-day
-  sales bars (a day without sales is a flat line), needs attention, latest
-  sales, one "+ Add" menu), Field (Harvests · Plantings ·
-  Trees, switched with `SectionTabs`), Sales, Team (`team.tsx`: Workers,
-  Hours, People, Crops, Sign out, Delete my account (asks once, `api.deleteAccount`,
-  then signs out; a farm's only Owner sees why it was refused)). Tabs, sections and "+ Add" items follow
-  `farmCan`. List tabs add with a corner `AddFab`; `?add=1` opens the form.
+- **Owner app layout** (`src/lib/ownerNav.ts`). The rule, agreed with the
+  owner: **what changes every day is up front and one tap to add; setup data
+  that rarely changes is tucked under More.** Daily: work hours, harvests,
+  sales, photo updates, tree checks. Rare: crops, plantings, customers,
+  tagging trees, workers / PINs, people / roles. Keep new screens on the
+  right side of that line.
+  Five bottom tabs (`<Screen tab=…>`; the More tab's key is `'menu'`, its
+  icon, so no new icon name lands in the font):
+  - **Today** (`owner.tsx`): "Today on the farm" first (each person's hours
+    and kg today, and active workers with no entry yet; `useToday` →
+    `todayWork`, from the worker-grouped labour and harvest reports since
+    today plus `/workers` when the person has `team:read`; a saved copy from
+    another day is not shown), "Sales today", latest photos, needs attention
+    ("trees due" opens `/trees?due=1`), then "This month" numbers, the 7-day
+    sales bars (a day without sales is a flat line) and latest sales.
+  - **Harvest** (`harvests.tsx`), **Sales** (`sales.tsx`, sales only).
+  - **Field**: Photos · Trees (`SectionTabs`), where tree checks happen.
+  - **More** (`more.tsx`; old `/team` redirects here): who is signed in,
+    Reports (Hours), Farm setup (Crops, Plantings, Customers
+    (`customers.tsx`), Tag a new tree → `/trees?add=1`), Team (Workers,
+    People & roles), Sign out, Delete my account (asks once,
+    `api.deleteAccount`, then signs out; a farm's only Owner sees why it was
+    refused). Screens opened from More keep the More tab lit and have a back
+    arrow to `/more`.
+  "+ Add" (`AddMenu`, on Today, Field and More) offers only the daily
+  actions: Work, Harvest, Sale, Photo update, Tree check (`addActions`).
+  Harvest and Sales use their own corner `AddFab` (one tap); `?add=1` opens
+  the form. Plantings, tagging trees and customers are not in "+ Add".
+  Sales and Customers are one component (`src/components/SalesAndCustomers.tsx`,
+  `view="sales" | "customers"`); a new customer can still be added from the
+  sale form. Tabs, sections and "+ Add" items follow `farmCan`.
+  **Inline "+ New crop"** (`NewCropLink` in `src/components/NewCrop.tsx`)
+  sits under every owner crop picker (sale, planting, tree, harvest):
+  `field:write` only, hidden on worker screens; it posts straight to
+  `api.addCrop`, refreshes the records copy and selects the new crop, so the
+  Crops screen is rarely needed.
   **Crops** (`crops.tsx`, data from `useCrops`, straight to the API like
   Workers): anyone with `field:read` sees the list (hidden crops apart, each
   row "Used in N records"); `field:write` adds (English + optional Hindi

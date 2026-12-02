@@ -21,8 +21,11 @@ import { PhotoStrip } from '../components/Photos';
 import type { TodayWork } from '../lib/todayWork';
 
 /**
- * Owner / Manager home (the Today tab): this month's numbers, what needs
- * attention, the latest sales and one "+ Add" button. Sales, plantings and
+ * Owner / Manager home (the Today tab). What changes every day comes first:
+ * who worked today, today's sales, the latest photos and what needs
+ * attention (trees due go straight to checking them), then this month's
+ * numbers, the 7-day sales bars and the latest sales. One "+ Add" button
+ * offers the daily actions (ownerNav `addActions`). Sales, plantings and
  * trees come from the copy on the phone, so it opens instantly offline;
  * harvest and hours are a saved copy refreshed in the background.
  * Each number only shows to people allowed to see it.
@@ -36,6 +39,7 @@ export default function OwnerHomeScreen() {
   const photos = usePhotoFeed();
   const { sales, plantings, trees } = r.data;
   const month = useMemo(() => salesTotals(salesInPeriod(sales, 'month')), [sales]);
+  const todaySales = useMemo(() => salesTotals(sales.filter((s) => s.saleDate.slice(0, 10) === todayISO())), [sales]);
   const week = useMemo(() => salesByDay(sales, todayISO()), [sales]);
   const unwell = trees.filter((t) => t.health === 'UNHEALTHY').length;
   const due = trees.filter((t) => checkDue(t)).length;
@@ -52,7 +56,7 @@ export default function OwnerHomeScreen() {
   if (canSeeSales(farm)) {
     stats.push({
       key: 'sales',
-      label: 'Sales this month',
+      label: 'Sales',
       value: formatInr(month.amountInr),
       note: `${month.count} sale${month.count === 1 ? '' : 's'}`,
       icon: 'cash-multiple',
@@ -60,7 +64,7 @@ export default function OwnerHomeScreen() {
     });
   }
   if (farmCan(farm, 'field:read')) {
-    stats.push({ key: 'harvest', label: 'Harvest this month', value: today ? formatKg(today.harvestKg) : '—', icon: 'basket', path: '/harvests' });
+    stats.push({ key: 'harvest', label: 'Harvest', value: today ? formatKg(today.harvestKg) : '—', icon: 'basket', path: '/harvests' });
     stats.push({
       key: 'hours',
       label: 'Hours worked',
@@ -80,7 +84,7 @@ export default function OwnerHomeScreen() {
   if (ownerWaiting) attention.push({ key: 'entries', text: `${ownerWaiting} work or harvest entr${ownerWaiting === 1 ? 'y' : 'ies'} waiting for signal` });
   if (r.waiting) attention.push({ key: 'waiting', text: `${r.waiting} change${r.waiting === 1 ? '' : 's'} waiting for signal` });
   if (canSeeTrees(farm) && unwell) attention.push({ key: 'unwell', text: `${unwell} tree${unwell === 1 ? '' : 's'} marked unwell`, path: '/trees' });
-  if (canSeeTrees(farm) && due) attention.push({ key: 'due', text: `${due} tree${due === 1 ? '' : 's'} due for a check`, path: '/trees' });
+  if (canSeeTrees(farm) && due) attention.push({ key: 'due', text: `${due} tree${due === 1 ? '' : 's'} due for a check`, path: '/trees?due=1' });
 
   const latest = canSeeSales(farm) ? sales.slice(0, 3) : [];
 
@@ -98,31 +102,17 @@ export default function OwnerHomeScreen() {
 
         {today?.day ? <TodayOnFarm day={today.day} onPress={() => router.push('/reports' as never)} /> : null}
 
-        {stats.length ? (
-          <View style={styles.grid}>
-            {stats.map((s) => (
-              <Surface key={s.key} elevation={1} style={styles.stat}>
-                <Tap
-                  accessibilityRole="button"
-                  accessibilityLabel={`${s.label}: ${s.value}`}
-                  testID={`stat-${s.key}`}
-                  onPress={() => router.push(s.path as never)}
-                  style={styles.statTap}
-                >
-                  <View style={styles.statHead}>
-                    <Icon source={s.icon} size={18} color={c.muted} />
-                    <Text style={styles.statLabel} numberOfLines={1}>
-                      {s.label}
-                    </Text>
-                  </View>
-                  <Text style={styles.statValue} numberOfLines={1}>
-                    {s.value}
-                  </Text>
-                  {s.note ? <Text style={styles.statNote}>{s.note}</Text> : null}
-                </Tap>
-              </Surface>
-            ))}
-          </View>
+        {canSeeSales(farm) ? (
+          <Surface elevation={1} style={styles.trendCard}>
+            <Tap accessibilityRole="button" accessibilityLabel={`Sales today: ${formatInr(todaySales.amountInr)}`} testID="stat-sales-today" onPress={() => router.push('/sales' as never)} style={styles.trend}>
+              <View style={styles.statHead}>
+                <Icon source="cash-multiple" size={18} color={c.muted} />
+                <Text style={styles.statLabel}>Sales today</Text>
+                <Text style={styles.trendTotal}>{formatInr(todaySales.amountInr)}</Text>
+              </View>
+              <Text style={styles.statNote}>{todaySales.count ? `${todaySales.count} sale${todaySales.count === 1 ? '' : 's'}` : 'No sales yet today'}</Text>
+            </Tap>
+          </Surface>
         ) : null}
 
         {photos.items?.length ? (
@@ -134,8 +124,6 @@ export default function OwnerHomeScreen() {
             <PhotoStrip uris={photos.items.slice(0, 8).map((p) => p.url)} size={64} label="Farm photo" />
           </View>
         ) : null}
-
-        {canSeeSales(farm) ? <WeekTrend days={week} onPress={() => router.push('/sales' as never)} /> : null}
 
         {attention.length ? (
           <View style={styles.section}>
@@ -162,6 +150,38 @@ export default function OwnerHomeScreen() {
             <Text style={styles.okText}>Nothing needs attention</Text>
           </View>
         )}
+
+        {stats.length ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>This month</Text>
+            <View style={styles.grid}>
+              {stats.map((s) => (
+                <Surface key={s.key} elevation={1} style={styles.stat}>
+                  <Tap
+                    accessibilityRole="button"
+                    accessibilityLabel={`${s.label}: ${s.value}`}
+                    testID={`stat-${s.key}`}
+                    onPress={() => router.push(s.path as never)}
+                    style={styles.statTap}
+                  >
+                    <View style={styles.statHead}>
+                      <Icon source={s.icon} size={18} color={c.muted} />
+                      <Text style={styles.statLabel} numberOfLines={1}>
+                        {s.label}
+                      </Text>
+                    </View>
+                    <Text style={styles.statValue} numberOfLines={1}>
+                      {s.value}
+                    </Text>
+                    {s.note ? <Text style={styles.statNote}>{s.note}</Text> : null}
+                  </Tap>
+                </Surface>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {canSeeSales(farm) ? <WeekTrend days={week} onPress={() => router.push('/sales' as never)} /> : null}
 
         {latest.length ? (
           <View style={styles.section}>

@@ -93,11 +93,13 @@ describe('Plantings', () => {
     expect(recordsState.refresh).toHaveBeenCalled();
     await user.press(screen.getByTestId('sync-dot'));
     expect(recordsState.refresh).toHaveBeenCalledTimes(2);
-    // Field tab: switch to Trees; tapping the current screen stays put.
-    await user.press(screen.getByRole('tab', { name: 'Plantings' }));
-    expect(router.replace).not.toHaveBeenCalled();
-    await user.press(screen.getByRole('tab', { name: 'Trees' }));
-    expect(router.replace).toHaveBeenCalledWith('/trees');
+    // Plantings is setup data now (More → Farm setup): a back arrow, no Field switcher.
+    expect(screen.queryByRole('tab', { name: 'Trees' })).toBeNull();
+    router.canGoBack.mockReturnValueOnce(false);
+    await user.press(screen.getByRole('button', { name: 'Back' }));
+    expect(router.replace).toHaveBeenCalledWith('/more');
+    await user.press(screen.getByRole('button', { name: 'Back' }));
+    expect(router.back).toHaveBeenCalled();
   });
 
   test('opened from "+ Add" on Today: the new-planting form is already open', async () => {
@@ -271,11 +273,23 @@ describe('Trees', () => {
     screen.getByTestId('records-scroll').props.refreshControl.props.onRefresh();
     await user.press(screen.getByTestId('sync-dot'));
     expect(recordsState.refresh).toHaveBeenCalledTimes(2);
-    await user.press(screen.getByRole('tab', { name: 'Harvests' }));
-    expect(router.replace).toHaveBeenCalledWith('/harvests');
+    // Field tab: Photos · Trees.
+    await user.press(screen.getByRole('tab', { name: 'Photos' }));
+    expect(router.replace).toHaveBeenCalledWith('/photos');
   });
 
-  test('opened from "+ Add" on Today: the tag-a-tree form is already open', async () => {
+  test('"+ Add" → Tree check: opens on the trees due for a check', async () => {
+    params.due = '1';
+    recordsState.data = base({ trees: [tree({ lastCheckDate: null }), tree({ id: '8', tag: 'S-002', lastCheckDate: todayISO() })] });
+    await render(<TreesScreen />);
+    expect(screen.getByText('S-001 · Neem')).toBeOnTheScreen();
+    expect(screen.queryByText('S-002 · Neem')).toBeNull();
+    // Tagging is setup (More → Farm setup), so there is no "+ Tree" here, only the daily "+ Add".
+    expect(screen.queryByTestId('new-tree')).toBeNull();
+    expect(screen.getByTestId('add-menu')).toBeOnTheScreen();
+  });
+
+  test('opened from More → Tag a new tree: the tag-a-tree form is already open', async () => {
     params.add = '1';
     await render(<TreesScreen />);
     expect(screen.getByLabelText('Tree tag')).toBeOnTheScreen();
@@ -283,8 +297,8 @@ describe('Trees', () => {
 
   test('tag a tree: next tag suggested, tree species first, tag must be free', async () => {
     const user = userEvent.setup();
-    await render(<TreesScreen />);
-    await user.press(screen.getByTestId('new-tree'));
+    params.add = '1';
+    const r = await render(<TreesScreen />);
     expect(screen.getByLabelText('Tree tag')).toHaveDisplayValue('S-002');
     await user.clear(screen.getByLabelText('Tree tag'));
     await user.type(screen.getByLabelText('Tree tag'), 'S-001');
@@ -301,10 +315,13 @@ describe('Trees', () => {
     expect(recordsState.change).toHaveBeenLastCalledWith({
       type: 'create', kind: 'tree', clientId: 'cid-1', body: { tag: 'S-050', cropId: '40', zoneId: '10', health: 'UNHEALTHY', notes: 'near gate' },
     });
-    await user.press(screen.getByTestId('new-tree'));
+    expect(screen.queryByTestId('edit-sheet')).toBeNull();
+    await r.unmount();
+    const again = await render(<TreesScreen />);
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByTestId('new-tree')).toBeOnTheScreen();
-    await user.press(screen.getByTestId('new-tree'));
+    expect(screen.queryByTestId('edit-sheet')).toBeNull();
+    await again.unmount();
+    await render(<TreesScreen />);
     await user.press(screen.getByRole('button', { name: 'Close form' }));
     expect(screen.queryByTestId('edit-sheet')).toBeNull();
   });

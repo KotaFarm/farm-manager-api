@@ -9,7 +9,7 @@ import { sinceLabel } from '../lib/records/format';
 import { Segmented } from './records';
 import { TOUCH, ownerColors as c } from './theme';
 
-/** The owner's bottom tab bar: Today · Field · Sales · Team (each only if allowed). */
+/** The owner's bottom tab bar: Today · Harvest · Sales · Field · More (each only if allowed). */
 export function OwnerNav(props: { tab: OwnerTab }) {
   const router = useRouter();
   const { farm } = useOwner();
@@ -38,7 +38,7 @@ export function OwnerNav(props: { tab: OwnerTab }) {
   );
 }
 
-/** Switch between the screens of one tab (Harvests · Plantings · Trees). Hidden when there is only one. */
+/** Switch between the screens of one tab (Photos · Trees). Hidden when there is only one. */
 export function SectionTabs(props: { sections: NavLink[]; current: string }) {
   const router = useRouter();
   if (props.sections.length < 2) return null;
@@ -80,7 +80,7 @@ export function OwnerScroll(props: ComponentProps<typeof ScrollView>) {
   return <ScrollView scrollEventThrottle={32} {...props} onScroll={onScroll} />;
 }
 
-/** "+ Add" on the Today tab: one button that opens a short menu of what this person may add. */
+/** "+ Add" on Today, Field and More: one button that opens a short menu of the daily things this person may add. */
 export function AddMenu() {
   const router = useRouter();
   const { farm } = useOwner();

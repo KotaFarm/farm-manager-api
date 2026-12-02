@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native';
 import OwnerHomeScreen from '../../src/app/owner';
-import TeamScreen from '../../src/app/team';
+import MoreScreen from '../../src/app/more';
+import TeamRedirect from '../../src/app/team';
 import { api, ApiError } from '../../src/lib/api';
 import { todayISO } from '../../src/lib/draft';
 import { router } from '../mocks/expo-router';
@@ -125,14 +126,14 @@ describe('Today tab', () => {
     expect(screen.getByText('Hello, Gagan')).toBeOnTheScreen();
     expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
     expect(screen.getByTestId('today-line')).toHaveTextContent(/Kovana Natural Farm/);
-    expect(screen.getByRole('button', { name: 'Sales this month: ₹240' })).toBeOnTheScreen();
-    expect(screen.getByText('1 sale')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Harvest this month: —' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Sales: ₹240' })).toBeOnTheScreen();
+    expect(screen.getAllByText('1 sale')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Harvest: —' })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Growing: 1' })).toBeOnTheScreen();
     expect(screen.getByText('planting')).toBeOnTheScreen();
     mockToday.value = { harvestKg: 42, hours: 18.5 };
     await r.rerender(<OwnerHomeScreen />);
-    expect(screen.getByRole('button', { name: 'Harvest this month: 42 kg' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Harvest: 42 kg' })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Hours worked: 18.5 h' })).toBeOnTheScreen();
     await user.press(screen.getByTestId('stat-hours'));
     expect(router.push).toHaveBeenLastCalledWith('/reports');
@@ -160,7 +161,7 @@ describe('Today tab', () => {
     mockOwnerWaiting.value = 2;
     await render(<OwnerHomeScreen />);
     expect(screen.getByText('2 work or harvest entries waiting for signal')).toBeOnTheScreen();
-    expect(screen.getByText('2 sales')).toBeOnTheScreen();
+    expect(screen.getAllByText('2 sales')).toHaveLength(2);
     expect(screen.getByText('plantings')).toBeOnTheScreen();
     expect(screen.getByText('Other goods · Walk-in')).toBeOnTheScreen();
     expect(screen.getByText('2 changes were not accepted')).toBeOnTheScreen();
@@ -170,6 +171,13 @@ describe('Today tab', () => {
     expect(screen.getByTestId('attention-waiting')).toBeDisabled();
     await user.press(screen.getByTestId('attention-unwell'));
     expect(router.push).toHaveBeenLastCalledWith('/trees');
+    // Trees due go straight to the trees waiting for a check.
+    await user.press(screen.getByTestId('attention-due'));
+    expect(router.push).toHaveBeenLastCalledWith('/trees?due=1');
+    // Today's sales, from the copy on the phone.
+    expect(screen.getByRole('button', { name: 'Sales today: ₹480' })).toBeOnTheScreen();
+    await user.press(screen.getByTestId('stat-sales-today'));
+    expect(router.push).toHaveBeenLastCalledWith('/sales');
   });
 
   test('one of each: singular wording', async () => {
@@ -182,9 +190,10 @@ describe('Today tab', () => {
     expect(screen.getByText('1 tree marked unwell')).toBeOnTheScreen();
     expect(screen.getByText('1 tree due for a check')).toBeOnTheScreen();
     expect(screen.queryByText('Latest sales')).toBeNull();
+    expect(screen.getByText('No sales yet today')).toBeOnTheScreen();
   });
 
-  test('a Manager with no access: no numbers, no + button, only Today and Team tabs', async () => {
+  test('a Manager with no access: no numbers, no + button, only Today and More tabs', async () => {
     ownerState.farm = { ...managerFarm, permissions: [] };
     ownerState.name = null;
     recordsState.data = base({ trees: [tree({ health: 'UNHEALTHY' })] });
@@ -196,20 +205,22 @@ describe('Today tab', () => {
     expect(screen.getByTestId('all-good')).toBeOnTheScreen();
     expect(screen.queryByTestId('add-menu')).toBeNull();
     expect(screen.getByTestId('tab-today')).toBeOnTheScreen();
-    expect(screen.getByTestId('tab-team')).toBeOnTheScreen();
+    expect(screen.getByTestId('tab-menu')).toBeOnTheScreen();
+    expect(screen.queryByTestId('tab-harvest')).toBeNull();
     expect(screen.queryByTestId('tab-field')).toBeNull();
     expect(screen.queryByTestId('tab-sales')).toBeNull();
   });
 
-  test('"+ Add" opens a short menu of what this person may add', async () => {
+  test('"+ Add" opens a short menu of the daily things this person may add', async () => {
     const user = userEvent.setup();
     await render(<OwnerHomeScreen />);
     await user.press(screen.getByRole('button', { name: 'Add' }));
-    expect(screen.getByRole('button', { name: 'New sale' })).toBeOnTheScreen();
-    await user.press(screen.getByText('New sale', { includeHiddenElements: true }));
+    expect(screen.getByRole('button', { name: 'Sale' })).toBeOnTheScreen();
+    expect(screen.queryByText('Planting', { includeHiddenElements: true })).toBeNull();
+    await user.press(screen.getByText('Sale', { includeHiddenElements: true }));
     expect(router.push).toHaveBeenLastCalledWith('/sales?add=1');
     await user.press(screen.getByRole('button', { name: 'Add' }));
-    await user.press(screen.getByText('Harvest', { includeHiddenElements: true }));
+    await user.press(screen.getByTestId('add-harvest', { includeHiddenElements: true }));
     expect(router.push).toHaveBeenLastCalledWith('/owner-add-harvest');
   });
 
@@ -219,27 +230,41 @@ describe('Today tab', () => {
     await showTabs();
     await user.press(screen.getByTestId('tab-today'));
     expect(router.replace).not.toHaveBeenCalled();
+    await user.press(screen.getByTestId('tab-harvest'));
+    expect(router.replace).toHaveBeenLastCalledWith('/harvests');
     await user.press(screen.getByTestId('tab-field'));
     expect(router.replace).toHaveBeenLastCalledWith('/photos');
     await user.press(screen.getByTestId('tab-sales'));
     expect(router.replace).toHaveBeenLastCalledWith('/sales');
-    await user.press(screen.getByTestId('tab-team'));
-    expect(router.replace).toHaveBeenLastCalledWith('/team');
+    await user.press(screen.getByTestId('tab-menu'));
+    expect(router.replace).toHaveBeenLastCalledWith('/more');
   });
 });
 
-describe('Team tab', () => {
+describe('More tab', () => {
+  test('the old Team address goes to More', async () => {
+    await render(<TeamRedirect />);
+    expect(screen.getByText('redirect:/more')).toBeOnTheScreen();
+  });
+
   test('signed out: back to the start screen', async () => {
     ownerState.farm = null;
-    await render(<TeamScreen />);
+    await render(<MoreScreen />);
     expect(screen.getByText('redirect:/')).toBeOnTheScreen();
   });
 
-  test('who is signed in, the screens they may use, and Sign out', async () => {
+  test('who is signed in, Reports, Farm setup and Team, and Sign out', async () => {
     const user = userEvent.setup();
-    await render(<TeamScreen />);
+    await render(<MoreScreen />);
     expect(screen.getByText('Gagan Mani')).toBeOnTheScreen();
     expect(screen.getByText('Owner · Kovana Natural Farm')).toBeOnTheScreen();
+    expect(screen.getByText('Farm setup')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('open-crops'));
+    expect(router.push).toHaveBeenLastCalledWith('/crops');
+    await user.press(screen.getByTestId('open-customers'));
+    expect(router.push).toHaveBeenLastCalledWith('/customers');
+    await user.press(screen.getByTestId('open-tag-tree'));
+    expect(router.push).toHaveBeenLastCalledWith('/trees?add=1');
     await user.press(screen.getByTestId('open-workers'));
     expect(router.push).toHaveBeenLastCalledWith('/workers');
     await user.press(screen.getByTestId('open-reports'));
@@ -254,7 +279,7 @@ describe('Team tab', () => {
   test('Delete my account: asks first, can cancel, then deletes and signs out', async () => {
     const user = userEvent.setup();
     const del = jest.spyOn(api, 'deleteAccount').mockResolvedValue(undefined);
-    await render(<TeamScreen />);
+    await render(<MoreScreen />);
     await user.press(screen.getByRole('button', { name: 'Delete my account' }));
     expect(screen.getByText(/This deletes your sign-in and your access to Kovana Natural Farm/)).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
@@ -274,7 +299,7 @@ describe('Team tab', () => {
       .spyOn(api, 'deleteAccount')
       .mockRejectedValueOnce(new ApiError('You are the only Owner of Kovana Natural Farm.', 409))
       .mockRejectedValueOnce('odd');
-    await render(<TeamScreen />);
+    await render(<MoreScreen />);
     await user.press(screen.getByRole('button', { name: 'Delete my account' }));
     await user.press(screen.getByRole('button', { name: 'Yes, delete my account' }));
     expect(await screen.findByText('You are the only Owner of Kovana Natural Farm.')).toBeOnTheScreen();
@@ -287,7 +312,7 @@ describe('Team tab', () => {
   test('nothing ticked: just the person and Sign out', async () => {
     ownerState.farm = { ...managerFarm, permissions: [] };
     ownerState.name = null;
-    await render(<TeamScreen />);
+    await render(<MoreScreen />);
     expect(screen.getByText('Signed in')).toBeOnTheScreen();
     expect(screen.getByText('Manager · Kovana Natural Farm')).toBeOnTheScreen();
     expect(screen.queryByTestId('open-workers')).toBeNull();

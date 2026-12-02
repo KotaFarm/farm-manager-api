@@ -216,7 +216,7 @@ test('back goes back, or to the owner home', async () => {
   expect(router.back).toHaveBeenCalled();
   router.canGoBack.mockReturnValueOnce(false);
   await user.press(screen.getByRole('button', { name: 'Back' }));
-  expect(router.replace).toHaveBeenCalledWith('/team');
+  expect(router.replace).toHaveBeenCalledWith('/more');
 });
 
 test('offline: the saved list with a grey line, or just the line when nothing is saved', async () => {

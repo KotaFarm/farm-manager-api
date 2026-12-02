@@ -4,6 +4,7 @@ import { customerBody, customerForm, customerProblem, saleBody, saleForm, salePr
 import type { Body } from '../lib/records/ops';
 import type { Crop, CustomerView, SaleView } from '../lib/types';
 import { AuditText, Chips, PickChips, DateField, EditorActions, Field, Hint, Input, SearchBox, recordStyles as rs } from './records';
+import { NewCropLink, withAdded } from './NewCrop';
 
 /** How many customers to show as chips before asking to search. */
 export const CUSTOMER_CHIPS = 8;
@@ -31,7 +32,8 @@ export function SaleEditor(props: {
   const [find, setFind] = useState('');
   const set = (patch: Partial<SaleForm>) => setF((x) => ({ ...x, ...patch }));
 
-  const crops = props.crops.filter((c) => c.category !== 'TREE');
+  const [added, setAdded] = useState<Crop[]>([]);
+  const crops = withAdded(props.crops, added).filter((c) => c.category !== 'TREE');
   const active = props.customers.filter((c) => c.active || c.id === f.customerId);
   const q = find.trim().toLowerCase();
   const rank = (id: string) => {
@@ -61,6 +63,12 @@ export function SaleEditor(props: {
       </Field>
       <Field en="What was sold" hi="क्या बेचा">
         <PickChips label="Crop" options={crops.map((c) => ({ value: c.id, en: c.name, hi: c.localName }))} ranked={props.topCrops} value={f.cropId} onChange={(cropId) => set({ cropId })} allowClear />
+        <NewCropLink
+          onAdded={(crop) => {
+            setAdded((xs) => [...xs, crop]);
+            set({ cropId: crop.id });
+          }}
+        />
       </Field>
       <Field en="Kilograms" hi="किलो (optional)">
         <Input label="Kilograms sold" value={f.kg} onChangeText={(kg) => set({ kg })} keyboardType="decimal-pad" suffix="kg" placeholder="—" />

@@ -32,10 +32,10 @@ export default function PeopleScreen() {
   if (!owner.farm) return <Redirect href="/" />;
   if (!farmCan(owner.farm, 'team:read')) return <Redirect href="/owner" />;
   const canChange = farmCan(owner.farm, 'team:write');
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/more'));
 
   return (
-    <Screen mode="owner" tab="team">
+    <Screen mode="owner" tab="menu">
       <Header badge={modeBadge(owner.farm.role)} title="People" onBack={leave} />
       <ScrollView contentContainerStyle={styles.body}>
         {data.error ? (

@@ -33,10 +33,10 @@ export default function WorkersScreen() {
   if (!owner.farm) return <Redirect href="/" />;
   const canChange = farmCan(owner.farm, 'team:write');
 
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/more'));
 
   return (
-    <Screen mode="owner" tab="team" fab={canChange && !adding ? <AddFab label="Worker" onPress={() => setAdding(true)} testID="new-worker" /> : null}>
+    <Screen mode="owner" tab="menu" fab={canChange && !adding ? <AddFab label="Worker" onPress={() => setAdding(true)} testID="new-worker" /> : null}>
       <Header badge={modeBadge(owner.farm.role)} title="Workers" onBack={leave} />
       <ScrollView contentContainerStyle={styles.body}>
         {data.error ? (
