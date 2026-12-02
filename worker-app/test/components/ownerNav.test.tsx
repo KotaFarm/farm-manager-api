@@ -1,5 +1,6 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
-import { SectionTabs, SyncDot } from '../../src/components/ownerNav';
+import { act, fireEvent } from '@testing-library/react-native';
+import { AddFab, FabScrollProvider, OwnerScroll, SectionTabs, SyncDot } from '../../src/components/ownerNav';
 import { addActions, fieldSections, ownerTabs, teamSections } from '../../src/lib/ownerNav';
 import { managerFarm, ownerFarm } from '../mocks/owner';
 
@@ -21,6 +22,37 @@ describe('SyncDot', () => {
     await render(<SyncDot {...dot} {...over} onPress={onPress} />);
     await userEvent.setup().press(screen.getByRole('button', { name: label }));
     expect(onPress).toHaveBeenCalled();
+  });
+
+  test.each([
+    [{ syncedAt: new Date().toISOString() }, null],
+    [{ refused: 2, waiting: 1 }, '2 not sent'],
+    [{ waiting: 3 }, '3 waiting'],
+    [{ online: false }, 'Offline'],
+  ])('a short word next to the icon when something is not right: %o', async (over, word) => {
+    await render(<SyncDot {...dot} {...over} />);
+    if (word) expect(screen.getByTestId('sync-label')).toHaveTextContent(word);
+    else expect(screen.queryByTestId('sync-label')).not.toBeOnTheScreen();
+  });
+});
+
+describe('+ button and scrolling', () => {
+  test('AddFab drops its label once the list is scrolled', async () => {
+    await render(
+      <FabScrollProvider>
+        <OwnerScroll testID="s" />
+        <AddFab label="Sale" onPress={jest.fn()} />
+      </FabScrollProvider>,
+    );
+    expect(screen.getByText('Sale')).toBeOnTheScreen();
+    await act(() => fireEvent.scroll(screen.getByTestId('s'), { nativeEvent: { contentOffset: { y: 25 } } }));
+    expect(screen.queryByText('Sale')).not.toBeOnTheScreen();
+  });
+
+  test('outside a Screen, scrolling does nothing', async () => {
+    await render(<OwnerScroll testID="s" />);
+    await act(() => fireEvent.scroll(screen.getByTestId('s'), { nativeEvent: { contentOffset: { y: 25 } } }));
+    expect(screen.getByTestId('s')).toBeOnTheScreen();
   });
 });
 

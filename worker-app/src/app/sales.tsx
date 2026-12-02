@@ -1,10 +1,10 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { pullToRefresh, AddButton, Chips, EditSheet, Muted, ReadOnly, RecordCard, Segmented, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { CustomerEditor, SaleEditor } from '../components/SalesEditors';
-import { AddFab, SyncDot } from '../components/ownerNav';
+import { AddFab, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { Header, Screen } from '../components/ui';
 import { PERIODS, type Period } from '../lib/harvest';
 import { useOwner } from '../lib/owner';
@@ -139,7 +139,7 @@ export default function SalesScreen() {
   return (
     <Screen mode="owner" tab="sales" fab={fab()}>
       <Header badge={modeBadge(owner.farm.role)} title="Sales" right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={refused} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
-      <ScrollView testID="records-scroll"
+      <OwnerScroll testID="records-scroll"
         contentContainerStyle={rs.body}
         keyboardShouldPersistTaps="handled"
         refreshControl={pullToRefresh(() => void r.refresh())}
@@ -222,7 +222,7 @@ export default function SalesScreen() {
             })}
           </>
         )}
-      </ScrollView>
+      </OwnerScroll>
       <EditSheet visible={!!sheet} title={sheet?.title ?? ''} onClose={() => setOpen(null)}>
         {sheet?.body}
       </EditSheet>
