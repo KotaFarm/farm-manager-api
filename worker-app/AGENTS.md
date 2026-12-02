@@ -170,17 +170,22 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 
 ### Phone apps (iOS and Android)
 
-- Same code, built natively with EAS. App id `com.kotafarm.farmwork` on both,
-  name "Kovana Farm", deep-link scheme `farmwork`. Icons and splash come from
-  `assets/` (`app.json`); the splash is the white sprout on `#1E6A3A`.
-- Profiles in `eas.json`: `preview` (Android APK / iOS ad-hoc), `production`
-  (TestFlight and Play internal test; build numbers are kept by EAS). The API
-  and Supabase URLs are in `eas.json`; set `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-  as an EAS environment variable.
+- Same code, built natively with EAS (Expo project `@gaganmani90/farm-activity-app`,
+  id in `app.json`). App id `com.kotafarm.farmwork` on both, name "Kovana Farm",
+  deep-link scheme `farmwork`. Icons and splash come from `assets/`
+  (`app.json`); the splash is the white sprout on `#1E6A3A`.
+- Profiles in `eas.json`: `preview` (Android APK / iOS ad-hoc, channel
+  `preview`), `production` (TestFlight and Play internal test, channel
+  `production`; build numbers kept by EAS). The public API / Supabase URLs
+  and publishable key are in `eas.json` and `.github/workflows/expo.yml`.
+- **Over-the-air updates** (`expo-updates`, `runtimeVersion` policy
+  `fingerprint`): GitHub Actions "Phone apps" (`expo.yml`) runs
+  `npm run check`, then `eas update --channel preview` on every push to main
+  that touches `worker-app/`. Phones fetch it when the app opens and use it
+  from the next open. When `app.json`, `eas.json`, `package.json` or `assets/`
+  change it also starts `eas build -p android --profile preview`; the build
+  page on expo.dev has the install link. An update reaches only builds with
+  the same native fingerprint, so native changes need a new build.
 - Owner Google sign-in on phones opens a browser sheet and returns to
   `farmwork://auth-callback`. That address must be in Supabase → Auth → URL
   Configuration → Redirect URLs, or Google sign-in fails on phones.
-- No-account Android test file: GitHub Actions → "Android test app"
-  (`.github/workflows/android-apk.yml`) builds an APK and puts it on the
-  `android-test` release. Signed with React Native's test key; a Play Store
-  install needs the test one removed first.

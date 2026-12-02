@@ -62,6 +62,20 @@
     "scheme": "farmwork",
     "experiments": {
       "typedRoutes": true
+    },
+    "owner": "gaganmani90",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/f5c55eb0-0e8a-4089-bdd7-d741d5b56369",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
+    "extra": {
+      "eas": {
+        "projectId": "f5c55eb0-0e8a-4089-bdd7-d741d5b56369"
+      }
     }
   }
 }

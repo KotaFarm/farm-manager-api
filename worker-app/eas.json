@@ -7,22 +7,28 @@
     "base": {
       "env": {
         "EXPO_PUBLIC_API_URL": "https://kovana-farm-api.vercel.app",
-        "EXPO_PUBLIC_SUPABASE_URL": "https://lrwqgicdbyipozuxyako.supabase.co"
+        "EXPO_PUBLIC_SUPABASE_URL": "https://lrwqgicdbyipozuxyako.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_1m2n64DiasQztqc_ptyXBA_f_Zwf_8U"
       }
     },
     "development": {
       "extends": "base",
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "channel": "development"
     },
     "preview": {
       "extends": "base",
       "distribution": "internal",
-      "android": { "buildType": "apk" }
+      "android": {
+        "buildType": "apk"
+      },
+      "channel": "preview"
     },
     "production": {
       "extends": "base",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "channel": "production"
     }
   },
   "submit": {
