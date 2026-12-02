@@ -343,7 +343,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   runs from `deploy.yml` after the production deploy and only if the live
   API already has that commit's API code, so phones never get ahead of the
   API (`scripts/ci/needs-deploy.mjs`, `CODE_ONLY`); otherwise it waits for
-  the next Deploy that puts the API live. Phones fetch it when the app opens and use it
+  the next Deploy that puts the API live. The update job has a time limit
+  (`timeout-minutes`: 15 for sending, 25 for the job): a hung `eas update`
+  once held every later Deploy in the queue for hours. Phones fetch it when the app opens and use it
   from the next open. When `app.json`, `eas.json`, `package.json` or `assets/`
   change it also starts `eas build -p android --profile preview`; the build
   page on expo.dev has the install link. An update reaches only builds with
