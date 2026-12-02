@@ -79,6 +79,7 @@ function makeService() {
     delete: vi.fn(async () => ({})),
     list: vi.fn(async (): Promise<HarvestRecord[]> => [record()]),
     publicListForFarm: vi.fn(async () => ['public']),
+    cropBaselines: vi.fn(async (): Promise<{ id: bigint; name: string; baselineKg: unknown }[]> => []),
   };
   const crops = { resolveOrCreate: vi.fn(async () => ({ id: 99n })) };
   const farms = { findBySlug: vi.fn() };
@@ -260,7 +261,7 @@ describe('HarvestsService reads, fixes and totals', () => {
       groupBy: 'crop',
       from: null,
       to: null,
-      totals: { weightKg: 6.3, count: 4 },
+      totals: { weightKg: 6.3, count: 4, baselineKg: 0 },
       groups: [
         { key: 'crop:15', label: 'Guava', weightKg: 6, count: 2 },
         { key: 'crop:17', label: 'Okra', weightKg: 0.3, count: 2 },
@@ -281,6 +282,39 @@ describe('HarvestsService reads, fixes and totals', () => {
       { key: 'by:unknown', label: 'Unknown', weightKg: 1, count: 1 },
       { key: 'by:w1', label: 'Ramesh', weightKg: 0.3, count: 2 },
     ]);
+  });
+
+  it('adds pre-tracking baselines to an all-time report for members, like the Harvest Meter', async () => {
+    s.repo.list.mockResolvedValueOnce(rows());
+    s.repo.cropBaselines.mockResolvedValueOnce([
+      { id: 15n, name: 'Guava', baselineKg: '1.5' },
+      { id: 1n, name: 'Tomato', baselineKg: '91.95' },
+    ]);
+    const out = await s.svc.report(memberCtx, { groupBy: 'crop' });
+    expect(s.repo.cropBaselines).toHaveBeenCalledWith('f1');
+    expect(out.totals).toEqual({ weightKg: 99.75, count: 4, baselineKg: 93.45 });
+    expect(out.groups).toEqual([
+      { key: 'crop:1', label: 'Tomato', weightKg: 91.95, count: 0 },
+      { key: 'crop:15', label: 'Guava', weightKg: 7.5, count: 2 },
+      { key: 'crop:17', label: 'Okra', weightKg: 0.3, count: 2 },
+    ]);
+  });
+
+  it('counts baselines in the total only when grouped another way', async () => {
+    s.repo.list.mockResolvedValueOnce(rows());
+    s.repo.cropBaselines.mockResolvedValueOnce([{ id: 1n, name: 'Tomato', baselineKg: '10' }]);
+    const out = await s.svc.report(memberCtx, { groupBy: 'month' });
+    expect(out.totals).toEqual({ weightKg: 16.3, count: 4, baselineKg: 10 });
+    expect(out.groups.map((g) => g.label)).toEqual(['2026-10', '2026-11']);
+  });
+
+  it('leaves baselines out of dated periods and workers\' reports', async () => {
+    s.repo.list.mockResolvedValue(rows());
+    const dated = await s.svc.report(memberCtx, { groupBy: 'crop', from: '2026-10-01' });
+    const worker = await s.svc.report(workerCtx, { groupBy: 'crop' });
+    expect(s.repo.cropBaselines).not.toHaveBeenCalled();
+    expect(dated.totals.baselineKg).toBe(0);
+    expect(worker.totals).toEqual({ weightKg: 6.3, count: 4, baselineKg: 0 });
   });
 
   it('orders equal totals by name', async () => {
@@ -363,6 +397,11 @@ describe('HarvestsRepository', () => {
     expect(prisma.harvest.findFirst).toHaveBeenCalledWith({ where: { id: 2n, farmId: 'f1' }, select: { id: true, workerId: true, createdAt: true } });
     await repo.findCrop('f1', 3n);
     expect(prisma.crop.findFirst).toHaveBeenCalledWith({ where: { id: 3n, farmId: 'f1' }, select: { id: true } });
+    await repo.cropBaselines('f1');
+    expect(prisma.crop.findMany).toHaveBeenCalledWith({
+      where: { farmId: 'f1', baselineKg: { gt: 0 } },
+      select: { id: true, name: true, baselineKg: true },
+    });
   });
 
   it('updates and deletes by id', async () => {
