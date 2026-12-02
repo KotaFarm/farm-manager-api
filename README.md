@@ -65,7 +65,7 @@ All paths are under `/v1`. Swagger docs at `/docs` when running.
 | PATCH, DELETE | `/harvests/:id` | `field:write` (members only) | fix or delete a harvest |
 | GET | `/harvests/export.csv` | `field:read` | harvest spreadsheet |
 | GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | `field:read` | kilograms by group |
-| GET | `/public/farms/:slug/harvests` | anyone | public harvest feed |
+| GET | `/public/farms/:slug/harvests` | anyone | public harvest feed (only farms in `PUBLIC_HARVEST_FARMS`, default `kovana`) |
 | **Sales** | | | |
 | POST, GET | `/sales` | add: `sales:write`; list: `sales:read` | add a sale (crop, kg, ₹, customer; offline-safe `clientId`) / list |
 | PATCH, DELETE | `/sales/:id` | `sales:write` (members only) | fix or delete a sale |

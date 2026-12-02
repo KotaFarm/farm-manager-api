@@ -16,7 +16,9 @@ export class AuthService {
    * be on the invite allowlist; the invite names the farm, role and
    * permissions, and becomes a membership of that farm only. An existing
    * membership is never overwritten (an Owner may have changed it since).
-   * Old invites with no farm join every active farm, as they used to.
+   * Old invites with no farm (from before invites named one) join the first
+   * farm only: they were all made for it, and joining every farm would let
+   * them into other farms that use this app.
    * Unknown emails with no membership are rejected with 403.
    */
   async recordLogin(user: AuthUser, userAgent?: string): Promise<void> {
@@ -41,8 +43,8 @@ export class AuthService {
       return;
     }
     if (existing > 0) return;
-    const farms = await this.repo.listAllFarms();
-    await Promise.all(farms.map((farm) => this.repo.createMembership(user.id, farm.id, invite.role)));
+    const farm = await this.repo.firstFarm();
+    if (farm) await this.repo.createMembership(user.id, farm.id, invite.role);
   }
 
   /** Current profile + recent login history, for the account page. */

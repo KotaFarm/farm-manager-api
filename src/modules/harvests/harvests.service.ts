@@ -157,8 +157,13 @@ export class HarvestsService {
     return toCsv(out);
   }
 
-  /** Public read for the Harvest Meter — by farm slug, no auth. */
+  /**
+   * Public read for the Harvest Meter — by farm slug, no auth. Only farms
+   * that chose a public feed (PUBLIC_HARVEST_FARMS, default "kovana"); any
+   * other farm answers "not found", the same as a slug that doesn't exist.
+   */
   async publicListBySlug(slug: string, limit?: number) {
+    if (!publicHarvestFarms().includes(slug)) throw new NotFoundException('Farm not found');
     const farm = await this.farms.findBySlug(slug);
     if (!farm) throw new NotFoundException('Farm not found');
     return this.repo.publicListForFarm(farm.id, limit);
@@ -180,6 +185,14 @@ export class HarvestsService {
       workerId: ctx.principal.kind === 'worker' ? ctx.principal.workerId : undefined,
     };
   }
+}
+
+/** Slugs of farms whose harvests are public (comma-separated env, default Kovana's). */
+export function publicHarvestFarms(): string[] {
+  return (process.env.PUBLIC_HARVEST_FARMS ?? 'kovana')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 const GRADE_LABELS: Record<string, string> = { HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' };

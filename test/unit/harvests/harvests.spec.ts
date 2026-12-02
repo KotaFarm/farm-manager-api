@@ -10,6 +10,7 @@ import {
   HarvestReportsController,
   HarvestsController,
 } from '../../../src/modules/harvests/harvests.controller';
+import { publicHarvestFarms } from '../../../src/modules/harvests/harvests.service';
 import { PublicHarvestsController } from '../../../src/modules/harvests/public-harvests.controller';
 import { enteredByLabel, round2, toHarvestView } from '../../../src/modules/harvests/harvest.view';
 import {
@@ -289,12 +290,22 @@ describe('HarvestsService reads, fixes and totals', () => {
     ]);
   });
 
+  it('serves the public feed only for farms that chose one', async () => {
+    await expect(s.svc.publicListBySlug('other-farm')).rejects.toBeInstanceOf(NotFoundException);
+    expect(s.farms.findBySlug).not.toHaveBeenCalledWith('other-farm');
+    vi.stubEnv('PUBLIC_HARVEST_FARMS', ' kovana , other-farm ,');
+    expect(publicHarvestFarms()).toEqual(['kovana', 'other-farm']);
+    s.farms.findBySlug.mockResolvedValueOnce({ id: 'f2' });
+    expect(await s.svc.publicListBySlug('other-farm')).toEqual(['public']);
+    vi.unstubAllEnvs();
+  });
+
   it('serves the public feed by slug', async () => {
     s.farms.findBySlug.mockResolvedValueOnce({ id: 'f1' });
     expect(await s.svc.publicListBySlug('kovana', 5)).toEqual(['public']);
     expect(s.repo.publicListForFarm).toHaveBeenCalledWith('f1', 5);
-    s.farms.findBySlug.mockResolvedValueOnce(null);
-    await expect(s.svc.publicListBySlug('nope')).rejects.toBeInstanceOf(NotFoundException);
+    s.farms.findBySlug.mockResolvedValueOnce(null); // listed, but inactive or gone
+    await expect(s.svc.publicListBySlug('kovana')).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 

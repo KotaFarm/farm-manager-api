@@ -18,7 +18,7 @@ function repoMock() {
     recentLogins: vi.fn(async () => [{ id: 1n }]),
     findInviteByEmail: vi.fn(),
     countMemberships: vi.fn(async () => 0),
-    listAllFarms: vi.fn(async () => [{ id: 'f1' }, { id: 'f2' }]),
+    firstFarm: vi.fn(async () => ({ id: 'f1' }) as { id: string } | null),
     createMembership: vi.fn(),
   };
 }
@@ -50,11 +50,15 @@ describe('AuthService', () => {
     expect(repo.createMembership).toHaveBeenCalledTimes(2);
   });
 
-  it('old invites with no farm join every farm, on first login only', async () => {
+  it('old invites with no farm join the first farm only (never other farms), on first login only', async () => {
     repo.findInviteByEmail.mockResolvedValue({ role: 'supervisor', farmId: null });
     await svc.recordLogin(user);
+    expect(repo.createMembership).toHaveBeenCalledTimes(1);
     expect(repo.createMembership).toHaveBeenCalledWith('u1', 'f1', 'supervisor');
-    expect(repo.createMembership).toHaveBeenCalledWith('u1', 'f2', 'supervisor');
+    repo.createMembership.mockClear();
+    repo.firstFarm.mockResolvedValueOnce(null); // no active farm at all
+    await svc.recordLogin(user);
+    expect(repo.createMembership).not.toHaveBeenCalled();
     repo.createMembership.mockClear();
     repo.countMemberships.mockResolvedValue(1);
     await svc.recordLogin(user);
@@ -116,8 +120,8 @@ describe('AuthRepository', () => {
     });
     await repo.countMemberships('u1');
     expect(prisma.farmMembership.count).toHaveBeenCalledWith({ where: { userId: 'u1' } });
-    await repo.listAllFarms();
-    expect(prisma.farm.findMany).toHaveBeenCalledWith({ where: { isActive: true } });
+    await repo.firstFarm();
+    expect(prisma.farm.findFirst).toHaveBeenCalledWith({ where: { isActive: true }, orderBy: { createdAt: 'asc' } });
     await repo.createMembership('u1', 'f1', 'admin');
     expect(prisma.farmMembership.upsert).toHaveBeenCalledWith({
       where: { userId_farmId: { userId: 'u1', farmId: 'f1' } },

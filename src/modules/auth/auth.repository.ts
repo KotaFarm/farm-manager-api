@@ -47,8 +47,9 @@ export class AuthRepository {
     return this.prisma.farmMembership.count({ where: { userId } });
   }
 
-  listAllFarms() {
-    return this.prisma.farm.findMany({ where: { isActive: true } });
+  /** The first farm made (Kovana): where old invites with no farm belong. */
+  firstFarm() {
+    return this.prisma.farm.findFirst({ where: { isActive: true }, orderBy: { createdAt: 'asc' } });
   }
 
   /** Adds the membership if it doesn't exist yet; an existing one is left as it is. */

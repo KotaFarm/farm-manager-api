@@ -140,6 +140,9 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 - The phone outbox marks each entry with the worker who saved it (`by`);
   on a shared phone it is sent only with that worker's login.
 - CSV output goes through `csvCell` (defuses spreadsheet formulas).
+- The public harvest feed (`/v1/public/farms/:slug/harvests`) answers only
+  for farms listed in `PUBLIC_HARVEST_FARMS` (default `kovana`); other
+  farms' harvests are never public.
 
 ## Adding an endpoint (checklist)
 
@@ -223,6 +226,6 @@ staging copy of each on a staging Supabase project.
   permission as its own list endpoint and is empty otherwise.
 - Invites are per farm (`user_invites.farm_id`), but an email can only be
   invited to one farm at a time (`email` is unique). Old invites without a
-  farm still join every active farm.
+  farm join the first farm made (Kovana) only, never other farms.
 - The website's `/app/` (kota-farm-website repo) logs in with its own
   cookie, not a Supabase token, so it can't call this API yet.

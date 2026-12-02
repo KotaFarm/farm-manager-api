@@ -81,6 +81,10 @@ jobs:
           key=$(echo "$keys" | jq -r '[.[] | select(.type == "publishable" or .name == "anon")][0].api_key // empty')
           if [ -z "$key" ]; then echo "::warning::No publishable key found; skipping the check."; exit 0; fi
           echo "::add-mask::$key"
+          # A refused key also gets 401, so first make sure the key itself works.
+          ok=$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $key" "https://$PROJECT_REF.supabase.co/auth/v1/settings")
+          if [ "$ok" != "200" ]; then echo "::warning::Supabase didn't accept the key (HTTP $ok); the check below can't tell."; exit 0; fi
+          echo "Key accepted by Supabase: yes"
           bad=""
           for table in workers worker_join_codes customers sales farm_memberships; do
             code=$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $key" \
