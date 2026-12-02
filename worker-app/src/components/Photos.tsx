@@ -1,30 +1,43 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Image, Modal, StyleSheet, View, type ImageStyle, type StyleProp } from 'react-native';
 import { IconButton, Text, TouchableRipple } from 'react-native-paper';
 import { useShownUri } from '../lib/photoFiles';
 import { radius } from './theme';
 
-/** One photo: a server link, or a photo still waiting on the phone (shown from the phone's copy). */
-export function PhotoImage(props: { uri: string; style: StyleProp<ImageStyle>; label: string; contain?: boolean }) {
+/**
+ * One photo: a server link, or a photo still waiting on the phone (shown
+ * from the phone's copy). `onError` fires when it can't be shown (e.g. an
+ * old link that isn't an image), so lists can leave it out.
+ */
+export function PhotoImage(props: { uri: string; style: StyleProp<ImageStyle>; label: string; contain?: boolean; onError?: () => void }) {
   const shown = useShownUri(props.uri);
   if (!shown) return <View style={[props.style, styles.missing]} accessibilityLabel={props.label} />;
-  return <Image source={{ uri: shown }} style={props.style} accessibilityLabel={props.label} resizeMode={props.contain ? 'contain' : 'cover'} />;
+  return <Image source={{ uri: shown }} style={props.style} accessibilityLabel={props.label} resizeMode={props.contain ? 'contain' : 'cover'} onError={props.onError} />;
+}
+
+/** Photos that failed to show, so a list can leave them out instead of a blank tile. */
+export function useBrokenPhotos(): [Set<string>, (key: string) => void] {
+  const [broken, setBroken] = useState<Set<string>>(() => new Set());
+  const mark = useCallback((key: string) => setBroken((b) => (b.has(key) ? b : new Set(b).add(key))), []);
+  return [broken, mark];
 }
 
 /** A row of small photos; tap one to see them full screen. */
 export function PhotoStrip(props: { uris: string[]; size?: number; label?: string; testID?: string }) {
   const [open, setOpen] = useState<number | null>(null);
-  if (!props.uris.length) return null;
+  const [broken, markBroken] = useBrokenPhotos();
+  const uris = props.uris.filter((u) => !broken.has(u));
+  if (!uris.length) return null;
   const size = props.size ?? 72;
   const label = props.label ?? 'Photo';
   return (
     <View style={styles.strip} testID={props.testID}>
-      {props.uris.map((u, i) => (
-        <TouchableRipple key={u} accessibilityRole="imagebutton" accessibilityLabel={`${label} ${i + 1} of ${props.uris.length}, open`} onPress={() => setOpen(i)} borderless style={{ borderRadius: radius.sm }}>
-          <PhotoImage uri={u} label={label} style={[styles.thumb, { width: size, height: size }]} />
+      {uris.map((u, i) => (
+        <TouchableRipple key={u} accessibilityRole="imagebutton" accessibilityLabel={`${label} ${i + 1} of ${uris.length}, open`} onPress={() => setOpen(i)} borderless style={{ borderRadius: radius.sm }}>
+          <PhotoImage uri={u} label={label} style={[styles.thumb, { width: size, height: size }]} onError={() => markBroken(u)} />
         </TouchableRipple>
       ))}
-      {open !== null ? <PhotoViewer uris={props.uris} start={open} onClose={() => setOpen(null)} /> : null}
+      {open !== null ? <PhotoViewer uris={uris} start={open} onClose={() => setOpen(null)} /> : null}
     </View>
   );
 }

@@ -1,4 +1,5 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { render, screen, userEvent, waitFor, within } from '@testing-library/react-native';
+import { loadCropPicks } from '../../src/lib/cropSuggest';
 import HarvestsScreen from '../../src/app/harvests';
 import OwnerAddHarvestScreen from '../../src/app/owner-add-harvest';
 import { router } from '../mocks/expo-router';
@@ -131,6 +132,31 @@ describe('Harvests screen', () => {
 });
 
 describe('Owner Add Harvest', () => {
+  test('the farm\'s recent harvests come first under Recent; search finds the rest; the pick is remembered', async () => {
+    const user = userEvent.setup();
+    const today = new Date().toISOString().slice(0, 10);
+    const names = ['Okra', 'Guava', 'Palak', 'Methi leaves', 'Tomato', 'Brinjal', 'Bottle Gourd', 'Ridge Gourd', 'Chilli', 'Peas'];
+    mockData.crops = names.map((name, i) => ({ id: String(i + 1), name, localName: null }));
+    mockData.recent = [{ ...okra, crop: { id: '2', name: 'Guava', localName: null }, harvestDate: `${today}T00:00:00.000Z` }];
+    mockData.add.mockResolvedValue(null);
+    await render(<OwnerAddHarvestScreen />);
+    expect(within(screen.getByTestId('recent-crops')).getByRole('button', { name: 'Guava' })).toBeOnTheScreen();
+    expect(screen.getAllByRole('button', { name: 'Guava' })).toHaveLength(1); // not listed twice
+    await user.type(screen.getByLabelText('Search crop'), 'gourd');
+    expect(screen.queryByTestId('recent-crops')).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Okra' })).not.toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Ridge Gourd' }));
+    await user.press(screen.getByLabelText('Clear search'));
+    expect(screen.getByRole('button', { name: 'Okra' })).toBeOnTheScreen();
+    await user.type(screen.getByLabelText('Search crop'), 'zzz');
+    expect(screen.getByText(/No crop matches/)).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Add 1 kg' }));
+    await user.press(screen.getByTestId('save-harvest'));
+    expect(mockData.add).toHaveBeenCalledWith(expect.objectContaining({ cropId: '8' }));
+    await waitFor(async () => expect(await loadCropPicks(`farm.${ownerFarm.id}`)).toEqual([{ cropId: '8', date: today }]));
+  });
+
+
   test('needs an owner sign-in', async () => {
     ownerState.farm = null;
     await render(<OwnerAddHarvestScreen />);

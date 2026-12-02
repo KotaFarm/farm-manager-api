@@ -103,7 +103,17 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   section, so the Field tab opens on it) and a strip on Today; data from
   `usePhotoFeed` (`GET /photo-feed`, saved copy first, "Show photos before…"
   adds 30 days). Tapping a photo opens `PhotoViewer` with title · field ·
-  who · day and the note.
+  who · day and the note. A photo that fails to load (`PhotoImage` `onError`,
+  `useBrokenPhotos`) is dropped from the grid and from every `PhotoStrip`,
+  never left as a blank tile.
+- **Crop picker on Add harvest** (`HarvestForm`, worker and owner): a
+  "Recent" row first (`suggestCrops` in `src/lib/cropSuggest.ts`: each use
+  counts, a week-old one half; from crops picked on this phone, saved under
+  `reads.cropPicks.<farm.id | worker.id>` after a save, plus the owner's
+  saved recent-harvests list), then the other crops; from `SEARCH_FROM` (10)
+  crops a search box (`searchCrops`: English or local name, starts-with
+  first). All offline, no extra request. `PickChips` (sale, planting, tree
+  pickers) also shows a search box once "All N" is opened.
 - **Owner records (Sales, Plantings, Trees) work from a copy on the phone**
   (`src/lib/records/`): `store.ts` keeps the server copy from `GET /records`
   plus a queue of changes applied on top, so edits show at once and are sent

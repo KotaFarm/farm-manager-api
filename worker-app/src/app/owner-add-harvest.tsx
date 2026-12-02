@@ -1,4 +1,5 @@
 import { Redirect, useRouter } from 'expo-router';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator } from 'react-native-paper';
 import { HarvestForm, type HarvestDraft } from '../components/HarvestForm';
@@ -13,6 +14,8 @@ export default function OwnerAddHarvestScreen() {
   const router = useRouter();
   const owner = useOwner();
   const data = useHarvests();
+  // The farm's recent harvests (saved on the phone) rank the "Recent" crops.
+  const history = useMemo(() => (data.recent ?? []).map((h) => ({ cropId: h.crop.id, date: h.harvestDate })), [data.recent]);
 
   // Wait for the saved sign-in before deciding (a reload lands here directly).
 
@@ -31,7 +34,7 @@ export default function OwnerAddHarvestScreen() {
     <Screen mode="owner">
       <Header badge={modeBadge(owner.farm.role)} title="Add harvest" onBack={leave} />
       {data.crops ? (
-        <HarvestForm crops={data.crops} onSave={save} />
+        <HarvestForm crops={data.crops} onSave={save} scope={`farm.${owner.farm.id}`} history={history} />
       ) : (
         <View style={styles.loading}>
           {data.error ? (

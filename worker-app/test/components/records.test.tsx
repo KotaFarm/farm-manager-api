@@ -67,6 +67,35 @@ describe('pickers', () => {
     expect(screen.queryByRole('button', { name: /More/ })).toBeNull();
   });
 
+  test('the whole long list can be searched', async () => {
+    const user = userEvent.setup();
+    const opts = Array.from({ length: 12 }, (_, i) => ({ value: String(i), en: `Crop ${i}`, hi: i === 4 ? 'भिंडी' : null }));
+    await render(<PickChips label="Crop" options={opts} value="1" onChange={jest.fn()} />);
+    expect(screen.queryByLabelText('Search crop')).toBeNull();
+    await user.press(screen.getByRole('button', { name: 'More (12)' }));
+    await user.type(screen.getByLabelText('Search crop'), 'crop 1');
+    expect(screen.getByRole('button', { name: 'Crop 10' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Crop 2' })).toBeNull();
+    await user.clear(screen.getByLabelText('Search crop'));
+    await user.type(screen.getByLabelText('Search crop'), 'भिंडी');
+    expect(screen.getByRole('button', { name: 'Crop 4' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Crop 1' })).toBeNull(); // the chosen one isn't forced in while searching
+    await user.clear(screen.getByLabelText('Search crop'));
+    await user.type(screen.getByLabelText('Search crop'), 'zz');
+    expect(screen.getByText('Nothing matches')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Fewer' }));
+    expect(screen.queryByLabelText('Search crop')).toBeNull();
+    await user.press(screen.getByRole('button', { name: 'More (12)' }));
+    expect(screen.getByLabelText('Search crop').props.value).toBe('');
+  });
+
+  test('a list with no label searches "list"', async () => {
+    const opts = Array.from({ length: 12 }, (_, i) => ({ value: String(i), en: `Field ${i}` }));
+    await render(<PickChips options={opts} value={null} onChange={jest.fn()} />);
+    await userEvent.setup().press(screen.getByRole('button', { name: 'More (12)' }));
+    expect(screen.getByLabelText('Search list')).toBeOnTheScreen();
+  });
+
   test('date field: arrows, today / yesterday, optional no date', async () => {
     const user = userEvent.setup();
     const today = todayISO();

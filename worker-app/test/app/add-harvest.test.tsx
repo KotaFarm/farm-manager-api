@@ -1,4 +1,6 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { render, screen, userEvent, within } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { rememberCropPick } from '../../src/lib/cropSuggest';
 import { pickPhoto } from '../../src/lib/device';
 import { enqueue } from '../../src/lib/outbox';
 import { useCatalog } from '../../src/lib/useCatalog';
@@ -107,4 +109,22 @@ test('says when the farm has no crops', async () => {
   mockCatalog.mockReturnValue({ catalog: { zones: [], activityTypes: [], crops: [] }, error: null, refresh });
   await render(<AddHarvestScreen />);
   expect(screen.getByText(/No crops yet/)).toBeOnTheScreen();
+});
+
+test('crops picked on this phone come first next time; few crops: no search box', async () => {
+  await AsyncStorage.clear(); // earlier tests saved picks too
+  await rememberCropPick('worker.w1', { cropId: '15', date: '2026-11-29' });
+  await render(<AddHarvestScreen />);
+  expect(await within(await screen.findByTestId('recent-crops')).findByRole('button', { name: 'Guava' })).toBeOnTheScreen();
+  expect(screen.getByText(/All crops/)).toBeOnTheScreen();
+  expect(screen.queryByLabelText('Search crop')).not.toBeOnTheScreen();
+});
+
+test('every crop is a recent one: no "All crops" line', async () => {
+  await AsyncStorage.clear();
+  await rememberCropPick('worker.w1', { cropId: '15', date: '2026-11-29' });
+  await rememberCropPick('worker.w1', { cropId: '17', date: '2026-11-29' });
+  await render(<AddHarvestScreen />);
+  expect(await within(await screen.findByTestId('recent-crops')).findByRole('button', { name: 'Okra' })).toBeOnTheScreen();
+  expect(screen.queryByText(/All crops/)).not.toBeOnTheScreen();
 });
