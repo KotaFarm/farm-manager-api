@@ -184,6 +184,22 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   for farms listed in `PUBLIC_HARVEST_FARMS` (default `kovana`); other
   farms' harvests are never public.
 
+## Monitoring and backups
+
+- **Errors:** server errors (5xx) go to Sentry when `SENTRY_DSN` is set on
+  the API (`src/common/monitoring/errors.ts`, called from
+  `AllExceptionsFilter`). Request bodies, headers, cookies and query strings
+  are stripped (`scrub`): bodies hold PINs and Google tokens. The app
+  reports crashes the same way with `EXPO_PUBLIC_SENTRY_DSN`
+  (`worker-app/AGENTS.md`). Unset = off.
+- **Uptime:** `.github/workflows/uptime.yml` checks `/v1/health/ready` and
+  the web app every 15 minutes; a failed run emails the repo admins.
+- **Backups:** `.github/workflows/backup.yml` dumps the live database every
+  night (03:00 India time) and copies every photo on Sundays
+  (`scripts/ci/backup-photos.mjs`), encrypted with `BACKUP_PASSPHRASE`, kept
+  30 days as workflow artifacts. Restore steps are at the top of the
+  workflow. Deploys still back up first too.
+
 ## Adding an endpoint (checklist)
 
 1. DTO in `src/modules/<feature>/dto/` with class-validator decorators and

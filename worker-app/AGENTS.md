@@ -200,6 +200,14 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   page template (viewport-fit=cover, 100dvh). Text inputs use font size 16+
   so phone browsers don't zoom in.
 
+- **Crashes:** `_layout.tsx` exports `ErrorBoundary` (`CrashScreen`): a
+  crashed screen shows "Something went wrong · कुछ गड़बड़ हो गई" with Try
+  again instead of a blank page. `src/lib/errors.ts` sends errors to Sentry
+  when `EXPO_PUBLIC_SENTRY_DSN` is set; Sentry is loaded with `import()`
+  after start-up (it is not in the startup bundle) and gets no personal data
+  (`sendDefaultPii: false`, no screenshots). Use `reportError(e)` for errors
+  caught elsewhere that should never happen.
+
 ### Tests
 
 - Jest (`jest-expo`) + React Native Testing Library v14: `render`,
