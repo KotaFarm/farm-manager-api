@@ -200,13 +200,16 @@ describe('Owner Add Harvest', () => {
     expect(screen.queryByRole('button', { name: 'Okra' })).not.toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Ridge Gourd' }));
     await user.press(screen.getByLabelText('Clear search'));
+    // The rest wait behind "All crops".
+    expect(screen.queryByRole('button', { name: 'Okra' })).not.toBeOnTheScreen();
+    await user.press(screen.getByRole('link', { name: 'All crops (9)' }));
     expect(screen.getByRole('button', { name: 'Okra' })).toBeOnTheScreen();
     await user.type(screen.getByLabelText('Search crop'), 'zzz');
     expect(screen.getByText(/No crop matches/)).toBeOnTheScreen();
-    await user.press(screen.getByRole('button', { name: 'Add 1 kg' }));
+    await user.press(screen.getByRole('button', { name: '1' }));
     await user.press(screen.getByTestId('save-harvest'));
     expect(mockData.add).toHaveBeenCalledWith(expect.objectContaining({ cropId: '8' }));
-    await waitFor(async () => expect(await loadCropPicks(`farm.${ownerFarm.id}`)).toEqual([{ cropId: '8', date: today }]));
+    await waitFor(async () => expect(await loadCropPicks(`farm.${ownerFarm.id}`)).toEqual([{ cropId: '8', date: today, kg: 1 }]));
   });
 
 
@@ -232,7 +235,7 @@ describe('Owner Add Harvest', () => {
     await render(<OwnerAddHarvestScreen />);
     expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
     await user.press(screen.getByRole('button', { name: 'Okra' }));
-    await user.press(screen.getByRole('button', { name: 'Add 5 kg' }));
+    await user.press(screen.getByRole('button', { name: '5' }));
     await user.press(screen.getByTestId('save-harvest'));
     expect(mockData.add).toHaveBeenCalledWith(expect.objectContaining({ cropId: '17', kg: 5 }));
     expect(await screen.findByText('Unknown crop')).toBeOnTheScreen();

@@ -15,7 +15,7 @@ export default function OwnerAddHarvestScreen() {
   const owner = useOwner();
   const data = useHarvests();
   // The farm's recent harvests (saved on the phone) rank the "Recent" crops.
-  const history = useMemo(() => (data.recent ?? []).map((h) => ({ cropId: h.crop.id, date: h.harvestDate })), [data.recent]);
+  const history = useMemo(() => (data.recent ?? []).map((h) => ({ cropId: h.crop.id, date: h.harvestDate, kg: h.weightKg })), [data.recent]);
 
   // Wait for the saved sign-in before deciding (a reload lands here directly).
 

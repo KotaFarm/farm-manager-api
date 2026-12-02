@@ -1,13 +1,11 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Icon, Text } from 'react-native-paper';
-import { PhotoImage } from '../components/Photos';
+import { PhotoAdd } from '../components/PhotoAdd';
 import { ZoneChips } from '../components/pickers';
-import { TOUCH, ownerColors as c, radius } from '../components/theme';
-import { Banner, Button, Header, Heading, Screen, Tap, TextField } from '../components/ui';
+import { ownerColors as c } from '../components/theme';
+import { Banner, Button, Header, Heading, Screen, TextField } from '../components/ui';
 import { todayISO } from '../lib/draft';
-import { pickFromGallery, pickPhoto } from '../lib/device';
 import { forgetPhotos, type PendingPhoto } from '../lib/outbox';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
@@ -36,20 +34,6 @@ export default function OwnerPhotoUpdateScreen() {
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/photos'));
   const zones = data.catalog?.zones ?? [];
 
-  async function addPhoto(gallery = false) {
-    const picked = gallery ? await pickFromGallery() : [await pickPhoto()].filter((x) => x !== null);
-    if (picked.length) {
-      setPhotos((xs) => [...xs, ...picked]);
-      setProblem(null);
-    }
-  }
-
-  async function removePhoto(uri: string) {
-    const gone = photos.filter((p) => p.uri === uri);
-    setPhotos((xs) => xs.filter((p) => p.uri !== uri));
-    await forgetPhotos(gone);
-  }
-
   async function cancel() {
     await forgetPhotos(photos);
     leave();
@@ -77,24 +61,7 @@ export default function OwnerPhotoUpdateScreen() {
       <Header badge={modeBadge(owner.farm.role)} title="Photo update" onBack={() => void cancel()} />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Heading en="Photos" />
-        <View style={styles.photos}>
-          {photos.map((p, i) => (
-            <View key={p.uri}>
-              <PhotoImage uri={p.uri} style={styles.thumb} label={`Photo ${i + 1}`} />
-              <Tap accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`} onPress={() => void removePhoto(p.uri)} style={styles.remove}>
-                <Icon source="close" size={18} color={c.onPrimary} />
-              </Tap>
-            </View>
-          ))}
-          <Tap accessibilityRole="button" accessibilityLabel="Take photo" testID="take-photo" onPress={() => void addPhoto()} style={styles.add}>
-            <Icon source="camera-plus" size={32} color={c.primary} />
-            <Text style={styles.addText}>Take photo</Text>
-          </Tap>
-          <Tap accessibilityRole="button" accessibilityLabel="From gallery" testID="from-gallery" onPress={() => void addPhoto(true)} style={styles.add}>
-            <Icon source="image" size={32} color={c.primary} />
-            <Text style={styles.addText}>From gallery</Text>
-          </Tap>
-        </View>
+        <PhotoAdd photos={photos} onChange={(xs) => { setPhotos(xs); setProblem(null); }} en="Take photo" />
 
         {zones.length ? (
           <>
@@ -116,10 +83,5 @@ export default function OwnerPhotoUpdateScreen() {
 
 const styles = StyleSheet.create({
   body: { padding: 16, gap: 12 },
-  photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  thumb: { width: 96, height: 96, borderRadius: radius.sm },
-  remove: { position: 'absolute', top: -8, right: -8, width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
-  add: { width: 96, height: 96, borderRadius: radius.sm, borderWidth: 2, borderStyle: 'dashed', borderColor: c.primary, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  addText: { fontSize: 13, fontWeight: '700', color: c.primary, textAlign: 'center' },
   footer: { padding: 16, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface },
 });

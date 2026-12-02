@@ -6,6 +6,7 @@ import { router } from '../mocks/expo-router';
 import { session, state } from '../mocks/session';
 import HomeScreen from '../../src/app/home';
 import { ownerState } from '../mocks/owner';
+import { markJustSaved } from '../../src/lib/justSaved';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
@@ -366,5 +367,53 @@ describe('fixing my own entries', () => {
     await render(<HomeScreen />);
     expect(await screen.findByText('1 kg')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: /Tap to fix/ })).not.toBeOnTheScreen();
+  });
+});
+
+describe('Saved · Undo after adding', () => {
+  const sentHarvest = { id: '9', harvestDate: '2026-11-29T00:00:00.000Z', crop: { id: '17', name: 'Okra', localName: null }, weightKg: 3, quality: null, notes: null, clientId: 'hc', enteredByLabel: 'Ramesh', photos: [] };
+
+  test('an entry still on the phone is dropped', async () => {
+    markJustSaved({ clientId: 'p1', label: 'Weeding' });
+    mockPending.mockResolvedValue([pendingEntry('p1')]);
+    await render(<HomeScreen />);
+    expect(await screen.findByText('Saved: Weeding · सेव हो गया')).toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByLabelText('Undo'));
+    await waitFor(() => expect(mockDiscard).toHaveBeenCalledWith('p1'));
+    expect(mockEnqueue).not.toHaveBeenCalled();
+  });
+
+  test('a work entry already sent gets a delete; a harvest too', async () => {
+    markJustSaved({ clientId: 'c', label: 'Weeding · Okra Field' });
+    const r = await render(<HomeScreen />);
+    await userEvent.setup().press(await screen.findByLabelText('Undo'));
+    await waitFor(() => expect(mockEnqueue).toHaveBeenCalledWith(expect.objectContaining({ kind: 'delete-work', id: '3', by: 'w1' })));
+    await r.unmount();
+
+    mockEnqueue.mockClear();
+    mockApi.recentHarvests.mockResolvedValue([sentHarvest]);
+    markJustSaved({ clientId: 'hc', label: 'Okra · 3 kg' });
+    await render(<HomeScreen />);
+    await userEvent.setup().press(await screen.findByLabelText('Undo'));
+    await waitFor(() => expect(mockEnqueue).toHaveBeenCalledWith(expect.objectContaining({ kind: 'delete-harvest', id: '9' })));
+  });
+
+  test('no signal: looks in the saved lists; nothing found, nothing queued', async () => {
+    mockApi.recentActivities.mockResolvedValueOnce(recent);
+    const r = await render(<HomeScreen />);
+    await screen.findByText('Weeding · Okra Field · 2 × 3 h');
+    await r.unmount();
+    mockApi.recentActivities.mockRejectedValue(new Error('offline'));
+    markJustSaved({ clientId: 'c', label: 'Weeding' });
+    await render(<HomeScreen />);
+    await userEvent.setup().press(await screen.findByLabelText('Undo'));
+    await waitFor(() => expect(mockEnqueue).toHaveBeenCalledWith(expect.objectContaining({ kind: 'delete-work', id: '3' })));
+    mockEnqueue.mockClear();
+    markJustSaved({ clientId: 'gone', label: 'Weeding' });
+    await render(<HomeScreen />);
+    await userEvent.setup().press(await screen.findByLabelText('Undo'));
+    await waitFor(() => expect(mockSync.mock.calls.length).toBeGreaterThan(4));
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    expect(mockDiscard).not.toHaveBeenCalled();
   });
 });

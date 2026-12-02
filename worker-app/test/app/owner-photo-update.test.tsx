@@ -43,7 +43,9 @@ test('asks for a photo first; photos, field and note go out as a photo update wi
   expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
   await user.press(screen.getByTestId('send-photo-update'));
   expect(screen.getByText('Take at least one photo')).toBeOnTheScreen();
+  await user.press(screen.getByTestId('add-photo'));
   await user.press(screen.getByTestId('take-photo'));
+  await user.press(screen.getByTestId('add-photo'));
   await user.press(screen.getByTestId('take-photo')); // cancelled
   expect(screen.queryByText('Take at least one photo')).toBeNull();
   await user.press(screen.getByText('Okra Field'));
@@ -64,13 +66,15 @@ test('no field: plain label; a refusal stays on the form; remove a photo; back f
   mockPick.mockResolvedValueOnce(one).mockResolvedValueOnce({ uri: 'file:///2.jpg', mimeType: 'image/jpeg' });
   await render(<OwnerPhotoUpdateScreen />);
   expect(screen.queryByText('Which field? (optional)')).toBeNull();
+  await user.press(screen.getByTestId('add-photo'));
   await user.press(screen.getByTestId('take-photo'));
   await user.press(screen.getByTestId('send-photo-update'));
   expect(mockWork.add).toHaveBeenCalledWith({ lines: [], note: '', photos: [one], label: 'Photo update' }, '2026-12-02', null);
   expect(screen.getByText('Not allowed')).toBeOnTheScreen();
   expect(router.back).not.toHaveBeenCalled();
+  await user.press(screen.getByTestId('add-photo'));
   await user.press(screen.getByTestId('take-photo'));
-  await user.press(screen.getByRole('button', { name: 'Remove photo 1' }));
+  await user.press(screen.getAllByRole('button', { name: 'Remove photo' })[0]);
   expect(forgetPhotos).toHaveBeenCalledWith([one]);
   router.canGoBack.mockReturnValue(false);
   await user.press(screen.getByRole('button', { name: 'Back' }));
@@ -81,8 +85,9 @@ test('no field: plain label; a refusal stays on the form; remove a photo; back f
 test('photos from the gallery, several at once; cancel adds none', async () => {
   (pickFromGallery as jest.Mock).mockResolvedValueOnce([{ uri: 'file:///g1.jpg', mimeType: 'image/jpeg' }, { uri: 'file:///g2.jpg', mimeType: 'image/jpeg' }]).mockResolvedValueOnce([]);
   await render(<OwnerPhotoUpdateScreen />);
+  await userEvent.press(screen.getByTestId('add-photo'));
   await userEvent.press(screen.getByTestId('from-gallery'));
+  await userEvent.press(screen.getByTestId('add-photo'));
   await userEvent.press(screen.getByTestId('from-gallery'));
-  expect(screen.getByLabelText('Photo 2')).toBeOnTheScreen();
-  expect(screen.queryByLabelText('Photo 3')).toBeNull();
+  expect(screen.getAllByLabelText('Photo')).toHaveLength(2);
 });

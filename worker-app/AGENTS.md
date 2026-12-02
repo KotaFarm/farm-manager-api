@@ -85,8 +85,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - **Photos** (`pickPhoto` in `device.ts`: camera, or the library if the
   camera isn't allowed; `pickFromGallery`: up to `GALLERY_MAX` (10) photos
   already on the phone at once). Every photo form (work, harvest, photo
-  update, owner photo update, tree check) has "Take photo" and "From
-  gallery". Each photo is shrunk to 1600 px on the long
+  update, owner photo update, tree check) uses one button, `PhotoAdd`
+  (`src/components/PhotoAdd.tsx`): a tap opens a sheet with three picture
+  tips (daylight, get close, hold still; harvests: "Show the scale"),
+  "Take photo" first and "From gallery" second; thumbnails have ✕ (the
+  phone copy is forgotten). Never add separate camera / gallery buttons
+  again (Gagan: one button, like other apps). Each photo is shrunk to 1600 px on the long
   side, JPEG 0.7 (`expo-image-manipulator`; re-saving also drops GPS/EXIF),
   then kept somewhere the phone won't clear until sent (`src/lib/photoFiles.ts`:
   the app's documents folder via `expo-file-system`; `photoFiles.web.ts`:
@@ -110,13 +114,22 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   who · day and the note. A photo that fails to load (`PhotoImage` `onError`,
   `useBrokenPhotos`) is dropped from the grid and from every `PhotoStrip`,
   never left as a blank tile.
-- **Crop picker on Add harvest** (`HarvestForm`, worker and owner): a
-  "Recent" row first (`suggestCrops` in `src/lib/cropSuggest.ts`: each use
-  counts, a week-old one half; from crops picked on this phone, saved under
-  `reads.cropPicks.<farm.id | worker.id>` after a save, plus the owner's
-  saved recent-harvests list), then the other crops; a search box is
-  always on top (`searchCrops`: English or local name, starts-with
-  first). All offline, no extra request.
+- **Add harvest is one screen** (`HarvestForm`, worker and owner): crop
+  tiles with a "Recent" row first (`suggestCrops` in `src/lib/cropSuggest.ts`:
+  each use counts, a week-old one half; from crops picked on this phone,
+  saved under `reads.cropPicks.<farm.id | worker.id>` with their kg after a
+  save, plus recent harvests already on the phone: the owner's saved list,
+  or the worker's `reads.myHarvests` from home) and the rest behind "All
+  crops (N)"; a search box (`searchCrops`: English or local name,
+  starts-with first) for owners always, for workers past `SEARCH_FROM` (6)
+  crops. Weight on a big on-screen number pad (`KgPad` in
+  `EntryCheck.tsx`, rules in `pressKg`: one point, 2 decimals, never above
+  `MAX_KG`), no phone keyboard. Grades are faces (😀 🙂 😕), Today /
+  Yesterday chips, one photo button ("Photo of the scale"), note behind a
+  link. **Sanity check:** a crop's usual kg is the median of its latest
+  10 weights (`usualKg`); more than 3× usual and 5 kg more (or above
+  `BIG_KG` 50 with no history) shows a warning under the weight
+  (`kgWarning`) and the picture check before saving. All offline, no extra request.
 - **Crop picker on owner forms** (`CropPicker` in `src/components/CropPicker.tsx`,
   used by sale, planting and tree): search box always on top, the usual
   crops first (`ranked`) with the rest behind "All N", and "+ New crop"
@@ -188,10 +201,23 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `fix-harvest`, sent with `api.deleteActivity` / `deleteHarvest` /
   `updateHarvest`; a delete that gets 404 counts as done), and `workerDay`
   applies waiting ones at once (deleted entries drop out, fixed harvests
-  show the new kg as waiting). The API allows the same 24-hour window. **Add work** is 3 steps (What → Where →
-  How long; a tap moves on, the button stays at the bottom) with "Same as
-  yesterday" from the last entry saved on the phone (`reads.lastWork`).
-  The wizard is `src/components/WorkForm.tsx`, shared with the owner's
+  show the new kg as waiting). The API allows the same 24-hour window. **Add work is one screen** (Gagan:
+  the old 3-step wizard was too many taps): picture tiles for the work,
+  field chips, people × hours steppers, one photo button, then "Note" and
+  "More work" links and Save at the bottom. It opens on the usual: the
+  field and hours of the last entry saved on the phone (`reads.lastWork`,
+  read as it loads, until the worker picks) and 1 person; "Same as
+  yesterday" fills the whole form from that entry in one tap (extra lines
+  listed above). **Picture check** (`EntryCheck`): "Is this right?" with
+  a picture per line, Yes, save / Change. Shown only when an entry looks
+  unusual (`workLooksOdd`: 10+ hours each or 10+ people; harvests: the kg
+  warning); `CHECK_EVERY_SAVE` in `draft.ts` turns it on for every save.
+  **Saved · Undo:** Add work / Add harvest hand the new entry to home
+  (`markJustSaved` / `takeJustSaved`, `src/lib/justSaved.ts`, memory only),
+  which shows "Saved: … · Undo" (`useSavedNotice`); Undo first syncs, then
+  drops the entry if still on the phone or queues `delete-work` /
+  `delete-harvest` if it was already sent.
+  The form is `src/components/WorkForm.tsx`, shared with the owner's
   `owner-add-work.tsx` (+ Add → Work: pick the day and which worker did it,
   sent straight to the API with `workerId`; data from `useOwnerWork`).
 - **Owner reads never shout about signal:** a retryable failure (no signal,

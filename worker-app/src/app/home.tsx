@@ -1,6 +1,6 @@
 import { PhotoStrip } from '../components/Photos';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text } from 'react-native-paper';
 import { Banner, Button, Header, Heading, Screen, Tap, TextLink, Tile } from '../components/ui';
@@ -8,7 +8,8 @@ import { TOUCH, colors, radius } from '../components/theme';
 import { api } from '../lib/api';
 import { bi, useLang } from '../lib/lang';
 import { LangChooser } from '../components/LangChooser';
-import { pullToRefresh } from '../components/records';
+import { pullToRefresh, useSavedNotice } from '../components/records';
+import { takeJustSaved } from '../lib/justSaved';
 import { todayISO } from '../lib/draft';
 import { formatKg } from '../lib/harvest';
 import { formatDate } from '../lib/records/format';
@@ -42,38 +43,71 @@ export default function HomeScreen() {
   const [fixing, setFixing] = useState<DayItem | null>(null);
   const owner = useOwner();
   const afterSignIn = useAfterSignIn();
+  const { notify, notice } = useSavedNotice(bi('Undo', 'वापस'));
+  // The saved lists, for Undo when there is no signal to fetch them.
+  const latest = useRef({ recent, harvests });
+  useEffect(() => {
+    latest.current = { recent, harvests };
+  }, [recent, harvests]);
 
-  const refresh = useCallback(async () => {
-    if (!session) return;
+  /** Send what waits, then fetch this worker's lists (returned; null when offline or signed out). */
+  const refresh = useCallback(async (): Promise<{ recent: ActivityView[]; harvests: HarvestView[] } | null> => {
+    // Only called once signed in (the focus effect and the screen check first).
+    const me = session as NonNullable<typeof session>;
     setSyncing(true);
-    const result = await syncOutbox(session.token, session.worker.id);
-    setPending(await listPending(session.worker.id));
+    const result = await syncOutbox(me.token, me.worker.id);
+    setPending(await listPending(me.worker.id));
     if (result.needsLogin) {
       await setSession(null);
       router.replace('/');
-      return;
+      return null;
     }
     // Waiting entries say so on their own card; only good news needs a line.
     setStatus(result.sent > 0 ? bi(`${plural(result.sent, 'entry', 'entries')} sent`, `${result.sent} भेज दिया`) : null);
     try {
       // Only ask for what this worker may see.
-      const sees = workerCan(session, 'field:read');
+      const sees = workerCan(me, 'field:read');
       const [work, picked] = await Promise.all([
-        sees ? api.recentActivities(session.token) : [],
-        sees ? api.recentHarvests(session.token, 10) : [],
+        sees ? api.recentActivities(me.token) : [],
+        sees ? api.recentHarvests(me.token, 10) : [],
       ]);
       setRecent(work);
       setHarvests(picked);
+      setSyncing(false);
+      return { recent: work, harvests: picked };
     } catch {
       // Offline: keep showing what we had.
+      setSyncing(false);
+      return null;
     }
-    setSyncing(false);
   }, [session, setSession, router, setRecent, setHarvests]);
 
   useFocusEffect(
     useCallback(() => {
+      if (!session) return;
+      const by = session.worker.id;
+      /**
+       * Take back the entry just saved: still on the phone → dropped; already
+       * sent → a delete goes through the outbox like any fix.
+       */
+      async function undo(clientId: string) {
+        // Send first (a sent entry then shows in the fresh lists with its id).
+        const lists = (await refresh()) ?? latest.current;
+        if ((await listPending(by)).some((e) => e.payload.clientId === clientId)) await discard(clientId);
+        else {
+          const work = lists.recent.find((a) => a.clientId === clientId);
+          const sent = work ?? lists.harvests.find((h) => h.clientId === clientId);
+          if (sent) {
+            const kind = work ? 'delete-work' : 'delete-harvest';
+            await enqueue({ kind, id: sent.id, payload: { clientId: newClientId() }, photos: [], queuedAt: new Date().toISOString(), by });
+          }
+        }
+        await refresh();
+      }
+      const saved = takeJustSaved();
+      if (saved) notify(bi(`Saved: ${saved.label}`, 'सेव हो गया'), () => void undo(saved.clientId));
       void refresh();
-    }, [refresh]),
+    }, [session, refresh, notify]),
   );
 
   if (!session) return <Redirect href="/" />;
@@ -192,6 +226,7 @@ export default function HomeScreen() {
           <LangChooser />
         </View>
       </ScrollView>
+      {notice}
       <FixSheet item={fixing} onClose={() => setFixing(null)} onFixHarvest={(i, f) => void fixHarvest(i, f)} onDelete={(i, again) => void deleteEntry(i, again)} />
     </Screen>
   );

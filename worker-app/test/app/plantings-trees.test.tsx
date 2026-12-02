@@ -420,11 +420,15 @@ describe('One tree', () => {
 
     await user.press(screen.getByTestId('new-check'));
     await user.press(screen.getByRole('button', { name: 'Add photo' }));
+    await user.press(screen.getByTestId('take-photo'));
     await user.press(screen.getByRole('button', { name: 'Add photo' }));
+    await user.press(screen.getByTestId('take-photo'));
     expect(screen.getAllByLabelText('New photo')).toHaveLength(1);
     (pickFromGallery as jest.Mock).mockResolvedValueOnce([{ uri: 'file:///g.jpg', mimeType: 'image/jpeg' }]).mockResolvedValueOnce([]);
-    await user.press(screen.getByRole('button', { name: 'From gallery' }));
-    await user.press(screen.getByRole('button', { name: 'From gallery' })); // cancelled
+    await user.press(screen.getByRole('button', { name: 'Add photo' }));
+    await user.press(screen.getByTestId('from-gallery'));
+    await user.press(screen.getByRole('button', { name: 'Add photo' }));
+    await user.press(screen.getByTestId('from-gallery')); // cancelled
     expect(screen.getAllByLabelText('New photo')).toHaveLength(2);
     const health = screen.getAllByRole('button', { name: 'Unhealthy' });
     await user.press(health[health.length - 1]);

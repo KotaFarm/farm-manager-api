@@ -1,8 +1,6 @@
-import { PhotoImage } from './Photos';
+import { PhotoAdd } from './PhotoAdd';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Icon, Text } from 'react-native-paper';
-import { pickFromGallery, pickPhoto } from '../lib/device';
+import { View } from 'react-native';
 import { todayISO } from '../lib/draft';
 import { HEALTH } from '../lib/records/labels';
 import { treeBody, treeForm, treeProblem, type TreeForm } from '../lib/records/forms';
@@ -10,8 +8,6 @@ import type { Body } from '../lib/records/ops';
 import type { PendingPhoto } from '../lib/outbox';
 import type { Crop, TreeHealth, TreeView, Zone } from '../lib/types';
 import { AuditText, Chips, PickChips, DateField, EditorActions, Field, Hint, Input, recordStyles as rs } from './records';
-import { TOUCH, ownerColors as c, radius } from './theme';
-import { Tap } from './ui';
 import { CropPicker } from './CropPicker';
 
 /** Tree editor: tag, species, field, tagged date, health, note. */
@@ -75,11 +71,6 @@ export function CheckEditor(props: { health: TreeHealth | null; onSave: (d: Chec
   const [d, setD] = useState<CheckDraft>({ checkDate: todayISO(), health: props.health, notes: '', photos: [] });
   const set = (patch: Partial<CheckDraft>) => setD((x) => ({ ...x, ...patch }));
 
-  async function addPhoto(gallery = false) {
-    const picked = gallery ? await pickFromGallery() : [await pickPhoto()].filter((x) => x !== null);
-    if (picked.length) setD((x) => ({ ...x, photos: [...x.photos, ...picked] }));
-  }
-
   return (
     <View style={rs.editor}>
       <Field en="Date" hi="तारीख">
@@ -89,19 +80,7 @@ export function CheckEditor(props: { health: TreeHealth | null; onSave: (d: Chec
         <Chips label="Health" options={HEALTH} value={d.health} onChange={(h) => set({ health: h as TreeHealth | null })} allowClear />
       </Field>
       <Field en="Photos" hi="फ़ोटो">
-        <View style={styles.photos}>
-          {d.photos.map((p) => (
-            <PhotoImage key={p.uri} uri={p.uri} style={styles.photo} label="New photo" />
-          ))}
-          <Tap accessibilityRole="button" accessibilityLabel="Add photo" onPress={() => void addPhoto()} style={styles.addPhoto}>
-            <Icon source="camera-plus" size={26} color={c.primary} />
-            <Text style={styles.addPhotoText}>Add</Text>
-          </Tap>
-          <Tap accessibilityRole="button" accessibilityLabel="From gallery" onPress={() => void addPhoto(true)} style={styles.addPhoto}>
-            <Icon source="image" size={26} color={c.primary} />
-            <Text style={styles.addPhotoText}>Gallery</Text>
-          </Tap>
-        </View>
+        <PhotoAdd photos={d.photos} onChange={(photos) => set({ photos })} label="New photo" />
       </Field>
       <Field en="Note" hi="नोट">
         <Input label="Check note" value={d.notes} onChangeText={(notes) => set({ notes })} placeholder="e.g. new leaves" multiline />
@@ -110,10 +89,3 @@ export function CheckEditor(props: { health: TreeHealth | null; onSave: (d: Chec
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  photo: { width: 72, height: 72, borderRadius: radius.sm, backgroundColor: c.ground },
-  addPhoto: { width: 72, height: 72, minHeight: TOUCH, borderRadius: radius.sm, borderWidth: 2, borderStyle: 'dashed', borderColor: c.primary, alignItems: 'center', justifyContent: 'center' },
-  addPhotoText: { fontSize: 12, fontWeight: '700', color: c.primary },
-});

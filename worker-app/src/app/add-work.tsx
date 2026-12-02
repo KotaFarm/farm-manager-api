@@ -7,6 +7,7 @@ import { Banner, Button, Header, Screen } from '../components/ui';
 import { colors } from '../components/theme';
 import { buildPayload, todayISO, type LastWork } from '../lib/draft';
 import { currentLocation, newClientId } from '../lib/device';
+import { markJustSaved } from '../lib/justSaved';
 import { enqueue } from '../lib/outbox';
 import { formatDate } from '../lib/records/format';
 import { useSession } from '../lib/session';
@@ -14,7 +15,7 @@ import { KEYS } from '../lib/storage';
 import { useCatalog } from '../lib/useCatalog';
 import { useSaved } from '../lib/useSaved';
 
-/** Worker: record today's work in 3 steps. Saved on the phone first; sent when online. */
+/** Worker: record today's work on one screen. Saved on the phone first; sent when online. */
 export default function AddWorkScreen() {
   const router = useRouter();
   const { session } = useSession();
@@ -33,14 +34,16 @@ export default function AddWorkScreen() {
   async function save(d: WorkDraft) {
     const location = await currentLocation();
     const date = todayISO();
+    const clientId = newClientId();
     await enqueue({
-      payload: buildPayload({ clientId: newClientId(), date, lines: d.lines, note: d.note, location }),
+      payload: buildPayload({ clientId, date, lines: d.lines, note: d.note, location }),
       photos: d.photos,
       queuedAt: new Date().toISOString(),
       by: workerId,
       ...(d.label ? { label: d.label } : {}),
     });
     if (d.lines.length) setLast({ date, lines: d.lines });
+    markJustSaved({ clientId, label: d.label ?? 'Note' });
     leave();
     return null;
   }

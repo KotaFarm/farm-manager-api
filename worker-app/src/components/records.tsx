@@ -156,7 +156,7 @@ export const UNDO_MS = 6000;
  * "Saved" for a moment after a change, with Undo when it can be taken back.
  * `notify(text, undo?)` shows it; put `notice` at the end of the screen.
  */
-export function useSavedNotice() {
+export function useSavedNotice(undoLabel = 'Undo') {
   const [shown, setShown] = useState<{ text: string; undo?: () => void; n: number } | null>(null);
   const count = useRef(0);
   const notify = useCallback((text: string, undo?: () => void) => {
@@ -174,7 +174,7 @@ export function useSavedNotice() {
       action={
         shown?.undo
           ? {
-              label: 'Undo',
+              label: undoLabel,
               accessibilityLabel: 'Undo',
               onPress: () => {
                 (shown.undo as () => void)();

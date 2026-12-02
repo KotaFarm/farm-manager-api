@@ -44,8 +44,11 @@ test('asks for a photo before sending', async () => {
 test('photos, a field and a note go to the outbox as a photo update; the field is each photo caption', async () => {
   mockPick.mockResolvedValueOnce({ uri: 'file:///1.jpg', mimeType: 'image/jpeg' }).mockResolvedValueOnce(null).mockResolvedValueOnce({ uri: 'file:///2.jpg', mimeType: 'image/jpeg' });
   await render(<PhotoUpdateScreen />);
+  await userEvent.press(screen.getByTestId('add-photo'));
   await userEvent.press(screen.getByTestId('take-photo'));
+  await userEvent.press(screen.getByTestId('add-photo'));
   await userEvent.press(screen.getByTestId('take-photo')); // cancelled
+  await userEvent.press(screen.getByTestId('add-photo'));
   await userEvent.press(screen.getByTestId('take-photo'));
   await userEvent.press(screen.getByText('Okra Field'));
   await userEvent.type(screen.getByLabelText('Note'), 'Soil dry');
@@ -66,9 +69,11 @@ test('photos, a field and a note go to the outbox as a photo update; the field i
 test('no field: plain photo update; a removed photo is deleted from the phone', async () => {
   mockPick.mockResolvedValueOnce({ uri: 'file:///1.jpg', mimeType: 'image/jpeg' }).mockResolvedValueOnce({ uri: 'file:///2.jpg', mimeType: 'image/jpeg' });
   await render(<PhotoUpdateScreen />);
+  await userEvent.press(screen.getByTestId('add-photo'));
   await userEvent.press(screen.getByTestId('take-photo'));
+  await userEvent.press(screen.getByTestId('add-photo'));
   await userEvent.press(screen.getByTestId('take-photo'));
-  await userEvent.press(screen.getByLabelText('Remove photo 1'));
+  await userEvent.press(screen.getAllByLabelText('Remove photo')[0]);
   expect(forgetPhotos).toHaveBeenCalledWith([{ uri: 'file:///1.jpg', mimeType: 'image/jpeg' }]);
   await userEvent.press(screen.getByTestId('send-photo-update'));
   expect((enqueue as jest.Mock).mock.calls[0][0]).toMatchObject({ photos: [{ uri: 'file:///2.jpg', mimeType: 'image/jpeg' }], label: 'Photo update' });
@@ -80,6 +85,7 @@ test('going back drops the photos taken; no fields means no field picker; leaves
   mockPick.mockResolvedValueOnce({ uri: 'file:///1.jpg', mimeType: 'image/jpeg' });
   await render(<PhotoUpdateScreen />);
   expect(screen.queryByText(/Which field/)).toBeNull();
+  await userEvent.press(screen.getByTestId('add-photo'));
   await userEvent.press(screen.getByTestId('take-photo'));
   await userEvent.press(screen.getByLabelText('Back'));
   expect(forgetPhotos).toHaveBeenCalledWith([{ uri: 'file:///1.jpg', mimeType: 'image/jpeg' }]);
@@ -89,8 +95,9 @@ test('going back drops the photos taken; no fields means no field picker; leaves
 test('several photos from the gallery at once; cancel adds none', async () => {
   (pickFromGallery as jest.Mock).mockResolvedValueOnce([{ uri: 'file:///g1.jpg', mimeType: 'image/jpeg' }, { uri: 'file:///g2.jpg', mimeType: 'image/jpeg' }]).mockResolvedValueOnce([]);
   await render(<PhotoUpdateScreen />);
+  await userEvent.press(screen.getByTestId('add-photo'));
   await userEvent.press(screen.getByTestId('from-gallery'));
+  await userEvent.press(screen.getByTestId('add-photo'));
   await userEvent.press(screen.getByTestId('from-gallery'));
-  expect(screen.getByLabelText('Photo 2')).toBeOnTheScreen();
-  expect(screen.queryByLabelText('Photo 3')).toBeNull();
+  expect(screen.getAllByLabelText('Photo')).toHaveLength(2);
 });

@@ -11,7 +11,7 @@ import {
   todayISO,
   totalLabourHours,
 } from '../../src/lib/draft';
-import { sameAsLabel, usableLines, workLabel } from '../../src/lib/draft';
+import { LONG_HOURS, MANY_WORKERS, sameAsLabel, usableLines, workLabel, workLooksOdd } from '../../src/lib/draft';
 
 describe('draft rules', () => {
   test('labour-hours are people × hours, rounded', () => {
@@ -84,4 +84,11 @@ test('usable lines drop missing work and missing fields', () => {
 
 test('work label', () => {
   expect(workLabel([{ activityTypeId: '1', zoneId: '7', workerCount: 1, hoursEach: 1 }, { activityTypeId: '2', workerCount: 1, hoursEach: 1 }], (id) => `T${id}`, (id) => (id ? `Z${id}` : undefined))).toBe('T1 · Z7, T2');
+});
+
+test('very long days or many people look odd', () => {
+  expect(workLooksOdd([{ workerCount: 1, hoursEach: 8 }])).toBe(false);
+  expect(workLooksOdd([{ workerCount: 1, hoursEach: 8 }, { workerCount: 1, hoursEach: LONG_HOURS }])).toBe(true);
+  expect(workLooksOdd([{ workerCount: MANY_WORKERS, hoursEach: 1 }])).toBe(true);
+  expect(workLooksOdd([])).toBe(false);
 });

@@ -45,6 +45,22 @@ export function lineFrom(selection: {
   };
 }
 
+/**
+ * Show the picture check before every save (true), or only when an entry
+ * looks unusual (false: fewer taps; Undo on the home screen covers the rest).
+ */
+export const CHECK_EVERY_SAVE = false;
+
+/** Hours each at or above this look like a typing slip. */
+export const LONG_HOURS = 10;
+/** People at or above this on one line look like a slip. */
+export const MANY_WORKERS = 10;
+
+/** Work that is worth a second look before saving (very long days, many people). */
+export function workLooksOdd(lines: { workerCount: number; hoursEach: number }[]): boolean {
+  return lines.some((l) => l.hoursEach >= LONG_HOURS || l.workerCount >= MANY_WORKERS);
+}
+
 /** Today's date on the phone's clock, as YYYY-MM-DD. */
 export function todayISO(now: Date = new Date()): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
