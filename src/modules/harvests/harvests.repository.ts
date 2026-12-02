@@ -91,6 +91,14 @@ export class HarvestsRepository {
     return this.prisma.crop.findFirst({ where: { id, farmId }, select: { id: true } });
   }
 
+  /** Crops with kilograms harvested before entries were logged one by one. */
+  cropBaselines(farmId: string) {
+    return this.prisma.crop.findMany({
+      where: { farmId, baselineKg: { gt: 0 } },
+      select: { id: true, name: true, baselineKg: true },
+    });
+  }
+
   update(id: bigint, data: UpdateHarvestInput) {
     return this.prisma.harvest.update({ where: { id }, data, include: HARVEST_INCLUDE });
   }

@@ -113,9 +113,20 @@ export class HarvestsService {
     return { deleted: true };
   }
 
-  /** Kilograms by crop, month, grade or worker. */
+  /**
+   * Kilograms by crop, month, grade or worker. An all-time report (no
+   * `from`) for a member also counts each crop's pre-tracking baseline
+   * (`crops.baseline_kg`, kilograms harvested before entries were logged one
+   * by one): in the total and, grouped by crop, in that crop's group, the
+   * same as the website's Harvest Meter. Never in counts, other groupings or
+   * dated periods, and never for workers (they see only their own entries).
+   */
   async report(ctx: FarmContext, q: HarvestReportQueryDto) {
-    const rows = await this.repo.list(this.filter(ctx, q), MAX_ANALYSIS_ROWS, 'asc');
+    const withBaseline = !q.from && ctx.principal.kind === 'member';
+    const [rows, baselines] = await Promise.all([
+      this.repo.list(this.filter(ctx, q), MAX_ANALYSIS_ROWS, 'asc'),
+      withBaseline ? this.repo.cropBaselines(ctx.farmId) : [],
+    ]);
     const groups = new Map<string, { key: string; label: string; weightKg: number; count: number }>();
     let total = 0;
     for (const h of rows) {
@@ -130,11 +141,22 @@ export class HarvestsService {
       g.count += 1;
       total += kg;
     }
+    let baselineKg = 0;
+    for (const c of baselines) {
+      const kg = Number(c.baselineKg);
+      baselineKg += kg;
+      if (q.groupBy !== 'crop') continue;
+      const key = `crop:${c.id}`;
+      const g = groups.get(key) ?? { key, label: c.name, weightKg: 0, count: 0 };
+      g.weightKg += kg;
+      groups.set(key, g);
+    }
     return {
       groupBy: q.groupBy,
       from: q.from ?? null,
       to: q.to ?? null,
-      totals: { weightKg: round2(total), count: rows.length },
+      // weightKg includes baselineKg; count is logged entries only.
+      totals: { weightKg: round2(total + baselineKg), count: rows.length, baselineKg: round2(baselineKg) },
       groups: [...groups.values()]
         .map((g) => ({ ...g, weightKg: round2(g.weightKg) }))
         .sort((x, y) => y.weightKg - x.weightKg || x.label.localeCompare(y.label)),
