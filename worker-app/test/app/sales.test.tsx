@@ -71,6 +71,15 @@ test('opened from "+ Add" on Today: the new-sale form is already open', async ()
   delete params.add;
 });
 
+test("opened from Today's latest sales: that sale is open", async () => {
+  params.sale = '5';
+  recordsState.data = base({ sales: [sale({ saleDate: today })] });
+  await render(<SalesScreen />);
+  delete params.sale;
+  expect(screen.getByTestId('edit-sheet')).toBeOnTheScreen();
+  expect(screen.getByLabelText('Amount in rupees')).toBeOnTheScreen();
+});
+
 test('one sale, pending and refused marks; empty period', async () => {
   recordsState.data = base({ sales: [sale({ saleDate: today, quantityKg: null, notes: 'cash' })] });
   recordsState.pending = new Set(['5']);

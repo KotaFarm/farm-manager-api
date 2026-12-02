@@ -231,7 +231,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     another day is not shown), "Sales today", latest photos, needs attention
     ("trees due" opens `/trees?due=1`), then "This month" numbers, the 7-day
     sales bars (a day without sales is a flat line) and latest sales.
-  - **Harvest** (`harvests.tsx`), **Sales** (`sales.tsx`, sales only).
+  - **Harvest** (`harvests.tsx`): tap a harvest to fix it (Owners and
+    Managers: kilograms, day, crop, grade, note, or Delete; only changed
+    fields are sent, as a `fix-harvest` outbox entry with the farm id, so it
+    works offline and a waiting fix still shows after a reload,
+    `pendingHarvestFixes`); a Viewer sees the details read only.
+  - **Sales** (`sales.tsx`, sales only). `/sales?sale=<id>` opens that sale;
+    each "Latest sales" row on Today links there.
   - **Field**: Photos · Trees (`SectionTabs`), where tree checks happen.
   - **More** (`more.tsx`; old `/team` redirects here): who is signed in,
     Reports (Hours), Farm setup (Crops, Plantings, Customers
@@ -244,7 +250,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     Workers · Hours · More, `/owner` redirects to `/workers`, those two
     screens light their own tab with no back arrow (`tabFor`), and More
     (`moreGroups`) leaves out what is already a tab. People & roles is
-    Owner-only (`setup:write`).
+    Owner-only (`setup:write`). `useRecords` loads nothing for an Admin
+    (no sales or field), so they never hit a refused `/records`.
   "+ Add" (`AddMenu`, on Today, Field and More) offers only the daily
   actions: Work, Harvest, Sale, Photo update, Tree check (`addActions`).
   Harvest and Sales use their own corner `AddFab` (one tap); `?add=1` opens

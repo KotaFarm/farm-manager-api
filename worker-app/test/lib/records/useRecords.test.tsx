@@ -42,6 +42,12 @@ test('signed out: does nothing', async () => {
   expect(mockApi.records).not.toHaveBeenCalled();
 });
 
+test('an Admin (office) has no sales or field records: nothing is fetched', async () => {
+  ownerState.farm = { ...ownerFarm, role: 'office' };
+  await renderHook(() => useRecords());
+  expect(mockApi.records).not.toHaveBeenCalled();
+});
+
 test('shows the copy, fetches, and hands out actions; managers can edit', async () => {
   const { result, unmount } = await renderHook(() => useRecords());
   await waitFor(() => expect(result.current.data.sales).toHaveLength(1));

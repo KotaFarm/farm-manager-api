@@ -177,14 +177,23 @@ export default function OwnerHomeScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Latest sales</Text>
             {latest.map((s) => (
-              <Surface key={s.id} elevation={0} style={styles.row}>
-                <View style={styles.rowMain}>
-                  <Text style={styles.rowTitle} numberOfLines={1}>
-                    {s.crop?.name ?? 'Other goods'} · {s.customer?.name ?? 'Walk-in'}
-                  </Text>
-                  <Text style={styles.rowSub}>{formatDate(s.saleDate)}</Text>
-                </View>
-                <Text style={styles.rowValue}>{formatInr(s.amountInr)}</Text>
+              <Surface key={s.id} elevation={0} style={styles.rowCard}>
+                <Tap
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open sale ${s.crop?.name ?? 'Other goods'} ${formatInr(s.amountInr)}`}
+                  testID={`latest-sale-${s.id}`}
+                  onPress={() => router.push(`/sales?sale=${encodeURIComponent(s.id)}` as never)}
+                  style={styles.row}
+                >
+                  <View style={styles.rowMain}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>
+                      {s.crop?.name ?? 'Other goods'} · {s.customer?.name ?? 'Walk-in'}
+                    </Text>
+                    <Text style={styles.rowSub}>{formatDate(s.saleDate)}</Text>
+                  </View>
+                  <Text style={styles.rowValue}>{formatInr(s.amountInr)}</Text>
+                  <Icon source="chevron-right" size={20} color={c.muted} />
+                </Tap>
               </Surface>
             ))}
           </View>
@@ -292,16 +301,8 @@ const styles = StyleSheet.create({
   warnText: { flex: 1, fontSize: 15, fontWeight: '600', color: c.warnText },
   ok: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: c.primaryTint },
   okText: { fontSize: 15, fontWeight: '600', color: c.primary },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: radius.md,
-    backgroundColor: c.surface,
-    borderWidth: 1,
-    borderColor: c.border,
-  },
+  rowCard: { borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, minHeight: 48 },
   rowMain: { flex: 1, gap: 2 },
   rowTitle: { fontSize: 15, fontWeight: '700', color: c.text },
   rowSub: { fontSize: 12, color: c.muted },

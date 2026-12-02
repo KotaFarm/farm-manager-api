@@ -29,10 +29,10 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
   const router = useRouter();
   const owner = useOwner();
   const r = useRecords();
-  // From "+ Add" → Sale: open the new-sale form at once.
-  const { add } = useLocalSearchParams<{ add?: string }>();
+  // From "+ Add" → Sale: open the new-sale form at once. From Today's latest sales (?sale=<id>): open that sale.
+  const { add, sale } = useLocalSearchParams<{ add?: string; sale?: string }>();
   const [period, setPeriod] = useState<Period>('month');
-  const [open, setOpen] = useState<string | null>(add && r.can.sales ? 'new-sale' : null);
+  const [open, setOpen] = useState<string | null>(add && r.can.sales ? 'new-sale' : sale ? `sale:${sale}` : null);
   const [limit, setLimit] = useState(PAGE);
   const { notify, notice } = useSavedNotice();
 

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRetryWhileOffline } from './offline';
 import { discard, enqueue, listPending, ownerMark, syncOutbox, type PendingChange, type PendingEntry } from './outbox';
+import type { HarvestFix } from './types';
 
 /**
- * Work and harvests an owner or manager adds (and harvests they delete) go
+ * Work and harvests an owner or manager adds (and harvests they fix or delete) go
  * through the phone's outbox too (marked `owner:<farmId>`), so they are
  * saved with no signal and sent later, and one clientId per entry means a
  * retry never makes a duplicate.
@@ -62,6 +63,18 @@ export async function sendOwnerEntries(token: () => Promise<string>, farmId: str
 export async function pendingHarvestDeletes(farmId: string): Promise<Set<string>> {
   const waiting = await listPending(ownerMark(farmId));
   return new Set(waiting.filter((e): e is PendingChange => e.kind === 'delete-harvest').map((e) => e.id));
+}
+
+/** Harvest fixes this owner saved that the server hasn't heard about yet, by harvest id (later fixes win). */
+export async function pendingHarvestFixes(farmId: string): Promise<Map<string, HarvestFix>> {
+  const waiting = await listPending(ownerMark(farmId));
+  const fixes = new Map<string, HarvestFix>();
+  for (const e of waiting) {
+    if (e.kind !== 'fix-harvest') continue;
+    const { clientId: _clientId, ...fix } = (e as PendingChange).payload;
+    fixes.set((e as PendingChange).id, { ...fixes.get((e as PendingChange).id), ...fix });
+  }
+  return fixes;
 }
 
 export interface OwnerWaiting {

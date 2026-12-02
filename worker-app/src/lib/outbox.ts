@@ -178,7 +178,7 @@ async function sendChange(token: string, entry: PendingChange): Promise<void> {
   try {
     if (entry.kind === 'fix-harvest') {
       const { clientId: _clientId, ...fix } = entry.payload;
-      await api.updateHarvest(token, entry.id, fix);
+      await api.updateHarvest(token, entry.id, fix, entry.farmId);
     } else if (entry.kind === 'delete-harvest') await api.deleteHarvest(token, entry.farmId, entry.id);
     else await api.deleteActivity(token, entry.id);
   } catch (e) {

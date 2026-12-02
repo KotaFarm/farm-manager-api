@@ -119,7 +119,9 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    app mirrors it in `worker-app/src/lib/permissions.ts`, keep them in
    step). There is no per-person Custom access any more: saved lists are
    ignored. Restrict with `@Can('<area>:read|write')` (Write includes Read;
-   `@MembersOnly()` keeps workers off edit/delete).
+   `@MembersOnly()` keeps workers off edit/delete). A refusal says "Your
+   role can't do this. Ask an Owner if you need it." and never names an
+   area: people see these messages, so keep ability names out of them.
    Never check a role name in a service. Workers only ever see their own entries,
    and may fix or delete only their own work / harvest entries for 24 hours
    after saving: call `assertMayChange(ctx.principal, row)`
