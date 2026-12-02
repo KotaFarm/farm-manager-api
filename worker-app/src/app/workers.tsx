@@ -239,6 +239,7 @@ function WorkerList(props: { workers: ManagedWorker[] | null; offline: boolean; 
             <Text style={styles.muted} numberOfLines={1}>
               {status(w)} · {w.googleLinked || w.email ? 'Google' : 'PIN'}
               {limited(w.permissions) ? ' · limited' : ''}
+              {w.shortPin ? ' · old PIN' : ''}
             </Text>
           </View>
           <Icon source="chevron-right" size={22} color={colors.muted} />

@@ -209,7 +209,11 @@ test('adds a worker with a Gmail for Google sign-in', async () => {
 
 test('flags workers who still have an old short PIN', async () => {
   mockData.workers = [{ ...ramesh, shortPin: true }, sita];
+  const user = userEvent.setup();
   await render(<WorkersScreen />);
+  expect(screen.getByTestId('worker-w1')).toHaveTextContent(/old PIN/);
+  expect(screen.getByTestId('worker-w2')).not.toHaveTextContent(/old PIN/);
+  await user.press(screen.getByTestId('worker-w1'));
   expect(screen.getByTestId('shortpin-w1')).toHaveTextContent('Old short PIN: tap Reset PIN and give them a new 6-digit one.');
   expect(screen.queryByTestId('shortpin-w2')).not.toBeOnTheScreen();
 });

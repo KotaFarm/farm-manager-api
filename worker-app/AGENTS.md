@@ -84,7 +84,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   Workers, or linked with "Link Google" on the worker home). Workers keep only
   the worker token, never the Google session. Google stays optional for
   workers: farm code + name + PIN must always work. New PINs are 6 digits
-  (`validPin`); the Workers screen flags old short PINs (`shortPin`).
+  (`validPin`); the Workers list marks old short PINs (`shortPin`) with "old PIN" on the row, and the worker's sheet says to reset it.
 - **Labels are English · Hindi** for workers. Activity-type names come from
   the API (`name`, `localName`); add both when adding new UI text.
   Each phone picks its language (हिन्दी / English / Both, default Both) with
