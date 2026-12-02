@@ -1,0 +1,31 @@
+name: Expo setup
+
+# One-off: links worker-app to an Expo project (EXPO_TOKEN's account) and
+# prints the project id and owner, which then go in worker-app/app.json.
+# Nothing secret is printed.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/expo-setup.yml']
+
+defaults:
+  run:
+    working-directory: worker-app
+
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx eas-cli@latest whoami
+      - run: npx eas-cli@latest init --non-interactive --force
+      - name: Project id and owner
+        run: node -e "const e=require('./app.json').expo;console.log('OWNER='+e.owner);console.log('PROJECT_ID='+(e.extra&&e.extra.eas&&e.extra.eas.projectId))"
