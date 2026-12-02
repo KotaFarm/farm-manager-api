@@ -231,7 +231,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   again instead of a blank page. `src/lib/errors.ts` sends errors to Sentry
   when `EXPO_PUBLIC_SENTRY_DSN` is set; Sentry is loaded with `import()`
   after start-up (it is not in the startup bundle) and gets no personal data
-  (`sendDefaultPii: false`, no screenshots). Use `reportError(e)` for errors
+  (`sendDefaultPii: false`, no screenshots). The DSN (Sentry project
+  `kovana-app`) is in `eas.json` (phone builds), `expo.yml` (updates) and is
+  set on Vercel by the deploy (web). Use `reportError(e)` for errors
   caught elsewhere that should never happen.
 
 ### Tests

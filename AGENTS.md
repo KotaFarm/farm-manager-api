@@ -201,7 +201,13 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   `AllExceptionsFilter`). Request bodies, headers, cookies and query strings
   are stripped (`scrub`): bodies hold PINs and Google tokens. The app
   reports crashes the same way with `EXPO_PUBLIC_SENTRY_DSN`
-  (`worker-app/AGENTS.md`). Unset = off.
+  (`worker-app/AGENTS.md`). Unset = off. Live: Sentry projects
+  `kovana-api` and `kovana-app`; their DSNs (public values) are in
+  `deploy.yml`, which sets `SENTRY_DSN` / `EXPO_PUBLIC_SENTRY_DSN` on the
+  Vercel projects at each production deploy (`scripts/ci/vercel-env.mjs`;
+  repo variables `SENTRY_DSN_API` / `SENTRY_DSN_APP` win), and the app DSN
+  is in `worker-app/eas.json` and `expo.yml` for phone builds and updates.
+  "Sentry check" (`sentry-check.yml`) sends a test message to both.
 - **Uptime:** `.github/workflows/uptime.yml` checks `/v1/health/ready` and
   the web app every 15 minutes; a failed run emails the repo admins.
 - **Backups:** `.github/workflows/backup.yml` dumps the live database every

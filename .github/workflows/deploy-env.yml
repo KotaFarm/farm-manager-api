@@ -17,6 +17,8 @@ on:
       app_url: { type: string, required: true }
       backup: { type: boolean, default: false }
       seed: { type: boolean, default: false }
+      sentry_dsn_api: { type: string, default: '' }      # error reporting (public value); empty = leave Vercel as is
+      sentry_dsn_app: { type: string, default: '' }
     secrets:
       vercel_token: { required: true }
       migration_database_url: { required: true }        # Supabase SESSION pooler (IPv4), port 5432
@@ -91,6 +93,8 @@ jobs:
           VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
           VERCEL_BYPASS_SECRET: ${{ secrets.vercel_bypass_api }}
         run: node scripts/ci/vercel-project.mjs "${{ inputs.api_project }}" "${{ inputs.api_url }}"
+      - name: Error reporting (Sentry)
+        run: node scripts/ci/vercel-env.mjs SENTRY_DSN "${{ inputs.sentry_dsn_api }}"
       - name: Build
         run: |
           npx $VERCEL_CLI pull --yes --environment=production --token="$VERCEL_TOKEN"
@@ -126,6 +130,8 @@ jobs:
           VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
           VERCEL_BYPASS_SECRET: ${{ secrets.vercel_bypass_app }}
         run: node scripts/ci/vercel-project.mjs "${{ inputs.app_project }}" "${{ inputs.app_url }}"
+      - name: Error reporting (Sentry)
+        run: node scripts/ci/vercel-env.mjs EXPO_PUBLIC_SENTRY_DSN "${{ inputs.sentry_dsn_app }}"
       # Run from the repo root: the Vercel project's Root Directory is worker-app.
       - name: Build
         run: |
