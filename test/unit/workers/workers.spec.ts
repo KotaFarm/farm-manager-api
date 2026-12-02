@@ -10,6 +10,7 @@ import {
 import {
   LOCK_MINUTES,
   MAX_FAILED_PINS,
+  lockMinutes,
   WorkersService,
 } from '../../../src/modules/workers/workers.service';
 import { WorkersRepository } from '../../../src/modules/workers/workers.repository';
@@ -41,7 +42,7 @@ function repoMock() {
     listActive: vi.fn(async () => [{ id: WORKER_ID, name: 'Ramesh' }]),
     findById: vi.fn(),
     findInFarm: vi.fn(),
-    create: vi.fn(async (_f: string, name: string, _hash: string, _permissions?: string[], _email?: string | null) => ({
+    create: vi.fn(async (_f: string, name: string, _hash: string, _digits: number, _permissions?: string[], _email?: string | null) => ({
       id: WORKER_ID, name, active: true, permissions: null as unknown, email: null as string | null, authUserId: null as string | null,
     })),
     findForGoogle: vi.fn(),
@@ -64,29 +65,32 @@ describe('WorkersService — owner side', () => {
     svc = new WorkersService(repo as unknown as WorkersRepository, {} as WorkerTokenService);
   });
 
-  it('lists workers with a "locked" flag', async () => {
+  it('lists workers with "locked" and "old short PIN" flags', async () => {
     repo.list.mockResolvedValue([
-      { id: 'a', name: 'A', active: true, lastLoginAt: null, lockedUntil: null },
-      { id: 'b', name: 'B', active: true, lastLoginAt: null, lockedUntil: new Date(Date.now() + 60000) },
-      { id: 'c', name: 'C', active: false, lastLoginAt: null, lockedUntil: new Date(Date.now() - 60000) },
+      { id: 'a', name: 'A', active: true, lastLoginAt: null, lockedUntil: null, pinDigits: null },
+      { id: 'b', name: 'B', active: true, lastLoginAt: null, lockedUntil: new Date(Date.now() + 60000), pinDigits: 4 },
+      { id: 'c', name: 'C', active: false, lastLoginAt: null, lockedUntil: new Date(Date.now() - 60000), pinDigits: 6 },
     ]);
-    expect((await svc.list('f1')).map((w) => w.locked)).toEqual([false, true, false]);
+    const list = await svc.list('f1');
+    expect(list.map((w) => w.locked)).toEqual([false, true, false]);
+    expect(list.map((w) => w.shortPin)).toEqual([false, true, false]); // unknown length isn't flagged
   });
 
   it('creates a worker with a hashed PIN (never the PIN itself)', async () => {
-    expect(await svc.create('f1', { name: ' Ramesh ', pin: '1234' })).toEqual({
+    expect(await svc.create('f1', { name: ' Ramesh ', pin: '135790' })).toEqual({
       id: WORKER_ID, name: 'Ramesh', active: true, permissions: ['field:write'], email: null, googleLinked: false,
     });
-    const [, name, pinHash] = repo.create.mock.calls[0];
+    const [, name, pinHash, digits] = repo.create.mock.calls[0];
     expect(name).toBe('Ramesh');
     expect(pinHash).toMatch(/^scrypt\$/);
+    expect(digits).toBe(6);
   });
 
   it('saves Field access for a worker (from older apps too), and lists it', async () => {
     repo.create.mockResolvedValueOnce({ id: WORKER_ID, name: 'Sita', active: true, permissions: ['field:read'], email: null, authUserId: null });
-    const made = await svc.create('f1', { name: 'Sita', pin: '1234', permissions: ['harvests:read', 'sales:write'] });
+    const made = await svc.create('f1', { name: 'Sita', pin: '135790', permissions: ['harvests:read', 'sales:write'] });
     expect(made.permissions).toEqual(['field:read']);
-    expect(repo.create.mock.calls[0][3]).toEqual(['field:read']); // saved clean: Field only
+    expect(repo.create.mock.calls[0][4]).toEqual(['field:read']); // saved clean: Field only
     repo.findInFarm.mockResolvedValueOnce({ id: WORKER_ID });
     await svc.update('f1', WORKER_ID, { permissions: ['plantings'] }); // old name from an older app
     expect(repo.update).toHaveBeenCalledWith(WORKER_ID, expect.objectContaining({ permissions: ['field:write'], bumpTokenVersion: false }));
@@ -98,9 +102,9 @@ describe('WorkersService — owner side', () => {
 
   it('reports duplicate names, and passes other errors on', async () => {
     repo.create.mockRejectedValueOnce(unique);
-    await expect(svc.create('f1', { name: 'R', pin: '1234' })).rejects.toBeInstanceOf(ConflictException);
+    await expect(svc.create('f1', { name: 'R', pin: '135790' })).rejects.toBeInstanceOf(ConflictException);
     repo.create.mockRejectedValueOnce(new Error('db'));
-    await expect(svc.create('f1', { name: 'R', pin: '1234' })).rejects.toThrow('db');
+    await expect(svc.create('f1', { name: 'R', pin: '135790' })).rejects.toThrow('db');
   });
 
   it('updating: 404 for other farms', async () => {
@@ -110,9 +114,9 @@ describe('WorkersService — owner side', () => {
 
   it('a new PIN logs the worker out everywhere and clears any lock', async () => {
     repo.findInFarm.mockResolvedValue({ id: WORKER_ID });
-    await svc.update('f1', WORKER_ID, { pin: '5678', name: ' New ' });
+    await svc.update('f1', WORKER_ID, { pin: '567890', name: ' New ' });
     expect(repo.update).toHaveBeenCalledWith(WORKER_ID, expect.objectContaining({
-      name: 'New', bumpTokenVersion: true, clearLock: true, pinHash: expect.stringMatching(/^scrypt\$/),
+      name: 'New', bumpTokenVersion: true, clearLock: true, pinHash: expect.stringMatching(/^scrypt\$/), pinDigits: 6,
     }));
   });
 
@@ -135,10 +139,10 @@ describe('WorkersService — owner side', () => {
   });
 
   it('saves a worker\'s Gmail in lower case, lists it with the Google link', async () => {
-    await svc.create('f1', { name: 'R', pin: '1234', email: ' Ramesh@Gmail.com ' });
-    expect(repo.create.mock.calls[0][4]).toBe('ramesh@gmail.com');
-    await svc.create('f1', { name: 'R', pin: '1234', email: '' });
-    expect(repo.create.mock.calls[1][4]).toBeNull();
+    await svc.create('f1', { name: 'R', pin: '135790', email: ' Ramesh@Gmail.com ' });
+    expect(repo.create.mock.calls[0][5]).toBe('ramesh@gmail.com');
+    await svc.create('f1', { name: 'R', pin: '135790', email: '' });
+    expect(repo.create.mock.calls[1][5]).toBeNull();
     repo.list.mockResolvedValue([
       { id: 'a', name: 'A', active: true, lastLoginAt: null, lockedUntil: null, email: 'a@gmail.com', authUserId: 'u1' },
     ]);
@@ -218,7 +222,7 @@ describe('WorkersService — PIN login', () => {
       token: 'jwt', expiresAt: new Date(0), worker: { id: WORKER_ID, name: 'Ramesh' }, farm,
       permissions: ['field:write'],
     });
-    expect(repo.recordLogin).toHaveBeenCalledWith(WORKER_ID);
+    expect(repo.recordLogin).toHaveBeenCalledWith(WORKER_ID, 4); // remembers the PIN's length (an old 4-digit one here)
   });
 
   it('unknown or deactivated workers cannot log in', async () => {
@@ -249,6 +253,18 @@ describe('WorkersService — PIN login', () => {
     expect(err.message).toBe(`Too many wrong PINs. Try again in ${LOCK_MINUTES} minutes.`);
     const until: Date = repo.lock.mock.calls[0][1];
     expect(Math.round((until.getTime() - Date.now()) / 60000)).toBe(LOCK_MINUTES);
+  });
+
+  it('each lock in a row lasts longer: 15 min, 30, 1 h … up to a day', async () => {
+    expect([0, 1, 2, 3].map(lockMinutes)).toEqual([15, 30, 60, 120]);
+    expect(lockMinutes(7)).toBe(24 * 60);
+    expect(lockMinutes(500)).toBe(24 * 60);
+    const w = await repo.findById(WORKER_ID);
+    repo.findById.mockResolvedValueOnce(w).mockResolvedValueOnce({ ...w, failedPinAttempts: MAX_FAILED_PINS, pinLockouts: 2 });
+    const err = await login('0000').catch((e) => e);
+    expect(err.message).toBe('Too many wrong PINs. Try again in 60 minutes.');
+    const until: Date = repo.lock.mock.calls[0][1];
+    expect(Math.round((until.getTime() - Date.now()) / 60000)).toBe(60);
   });
 
   it('a worker gone mid-login counts as out of tries', async () => {
@@ -380,16 +396,16 @@ describe('WorkersRepository', () => {
   });
 
   it('writes workers', async () => {
-    await repo.create('f1', 'R', 'h', ['harvests']);
-    expect(prisma.worker.create).toHaveBeenLastCalledWith({ data: { farmId: 'f1', name: 'R', pinHash: 'h', permissions: ['harvests'] } });
-    await repo.create('f1', 'R', 'h');
-    expect(prisma.worker.create).toHaveBeenCalledWith({ data: { farmId: 'f1', name: 'R', pinHash: 'h' } });
+    await repo.create('f1', 'R', 'h', 6, ['harvests']);
+    expect(prisma.worker.create).toHaveBeenLastCalledWith({ data: { farmId: 'f1', name: 'R', pinHash: 'h', pinDigits: 6, permissions: ['harvests'] } });
+    await repo.create('f1', 'R', 'h', 6);
+    expect(prisma.worker.create).toHaveBeenCalledWith({ data: { farmId: 'f1', name: 'R', pinHash: 'h', pinDigits: 6 } });
     await repo.update('w1', { name: 'N', bumpTokenVersion: true, clearLock: true });
     expect(prisma.worker.update).toHaveBeenLastCalledWith({
       where: { id: 'w1' },
       data: {
         name: 'N', pinHash: undefined, active: undefined,
-        tokenVersion: { increment: 1 }, failedPinAttempts: 0, lockedUntil: null,
+        tokenVersion: { increment: 1 }, failedPinAttempts: 0, lockedUntil: null, pinLockouts: 0,
       },
     });
     await repo.update('w1', { active: true });
@@ -413,12 +429,12 @@ describe('WorkersRepository', () => {
     await repo.linkGoogle('w1', 'u1', 'r@gmail.com');
     expect(prisma.worker.update).toHaveBeenLastCalledWith({
       where: { id: 'w1' },
-      data: { authUserId: 'u1', email: 'r@gmail.com', failedPinAttempts: 0, lockedUntil: null, lastLoginAt: expect.any(Date) },
+      data: { authUserId: 'u1', email: 'r@gmail.com', failedPinAttempts: 0, lockedUntil: null, pinLockouts: 0, lastLoginAt: expect.any(Date) },
     });
     await repo.linkGoogle('w1', 'u1', null);
     expect(prisma.worker.update).toHaveBeenLastCalledWith({
       where: { id: 'w1' },
-      data: { authUserId: 'u1', failedPinAttempts: 0, lockedUntil: null, lastLoginAt: expect.any(Date) },
+      data: { authUserId: 'u1', failedPinAttempts: 0, lockedUntil: null, pinLockouts: 0, lastLoginAt: expect.any(Date) },
     });
     await repo.update('w1', { email: null });
     expect(prisma.worker.update).toHaveBeenLastCalledWith({
@@ -442,12 +458,12 @@ describe('WorkersRepository', () => {
     const until = new Date();
     await repo.lock('w1', until);
     expect(prisma.worker.update).toHaveBeenLastCalledWith({
-      where: { id: 'w1' }, data: { lockedUntil: until, failedPinAttempts: 0 },
+      where: { id: 'w1' }, data: { lockedUntil: until, failedPinAttempts: 0, pinLockouts: { increment: 1 } },
     });
-    await repo.recordLogin('w1');
+    await repo.recordLogin('w1', 4);
     expect(prisma.worker.update).toHaveBeenLastCalledWith({
       where: { id: 'w1' },
-      data: { failedPinAttempts: 0, lockedUntil: null, lastLoginAt: expect.any(Date) },
+      data: { failedPinAttempts: 0, lockedUntil: null, pinLockouts: 0, pinDigits: 4, lastLoginAt: expect.any(Date) },
     });
   });
 
@@ -521,10 +537,15 @@ describe('worker controllers', () => {
 });
 
 describe('worker DTOs', () => {
-  it('PINs are 4–6 digits', async () => {
-    expect((await check(CreateWorkerDto, { name: 'R', pin: '1234' })).errors).toHaveLength(0);
-    expect((await check(CreateWorkerDto, { name: 'R', pin: '1234', permissions: ['harvests:write', 'trees:read'] })).errors).toHaveLength(0);
-    expect((await check(CreateWorkerDto, { name: 'R', pin: '1234', permissions: ['fly:write'] })).properties).toEqual(['permissions']);
+  it('new PINs are exactly 6 digits; signing in still accepts old 4- and 5-digit ones', async () => {
+    expect((await check(CreateWorkerDto, { name: 'R', pin: '1234' })).properties).toEqual(['pin']);
+    expect((await check(UpdateWorkerDto, { pin: '12345' })).properties).toEqual(['pin']);
+    expect((await check(UpdateWorkerDto, { pin: '123456' })).errors).toHaveLength(0);
+    for (const pin of ['1234', '12345', '123456']) {
+      expect((await check(WorkerLoginDto, { joinCode: 'ABCD-EFGH', workerId: WORKER_ID, pin })).errors).toHaveLength(0);
+    }
+    expect((await check(CreateWorkerDto, { name: 'R', pin: '135790', permissions: ['harvests:write', 'trees:read'] })).errors).toHaveLength(0);
+    expect((await check(CreateWorkerDto, { name: 'R', pin: '135790', permissions: ['fly:write'] })).properties).toEqual(['permissions']);
     expect((await check(UpdateWorkerDto, { permissions: ['work:read', 'work:read'] })).properties).toEqual(['permissions']);
     expect((await check(CreateWorkerDto, { name: 'R', pin: '123456' })).errors).toHaveLength(0);
     expect((await check(CreateWorkerDto, { name: '', pin: '12a4' })).properties.sort()).toEqual(['name', 'pin']);
@@ -532,7 +553,7 @@ describe('worker DTOs', () => {
   });
 
   it('a Gmail is optional, empty clears it, junk is refused', async () => {
-    expect((await check(CreateWorkerDto, { name: 'R', pin: '1234', email: 'r@gmail.com' })).errors).toHaveLength(0);
+    expect((await check(CreateWorkerDto, { name: 'R', pin: '135790', email: 'r@gmail.com' })).errors).toHaveLength(0);
     expect((await check(UpdateWorkerDto, { email: '' })).errors).toHaveLength(0);
     expect((await check(UpdateWorkerDto, { email: 'not-an-email' })).properties).toEqual(['email']);
     expect((await check(LinkGoogleDto, { workerToken: 'nope' })).properties).toEqual(['workerToken']);

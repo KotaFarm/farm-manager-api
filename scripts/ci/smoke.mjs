@@ -7,6 +7,9 @@
  *
  * Env: VERCEL_BYPASS (optional) — Vercel "Protection Bypass for Automation"
  * secret, needed to reach a deployment's own URL before it is promoted.
+ * APP_ORIGIN (optional) — origin to test CORS with, e.g. the live app's
+ * address while testing a not-yet-promoted deployment (whose own random
+ * address the API's CORS_ORIGIN doesn't list).
  * Retries a few times because a fresh serverless deploy can start slowly.
  */
 const [kind, rawUrl, rawApi] = process.argv.slice(2);
@@ -45,9 +48,9 @@ const apiChecks = {
     const body = await res.json().catch(() => ({}));
     expect(res.status === 200 && body.database === 'ok', `got ${res.status} ${JSON.stringify(body)}`);
   },
-  'API docs load (/docs)': async () => {
+  'API docs are hidden on the live API (/docs → 404)': async () => {
     const res = await get(`${base}/docs`);
-    expect(res.status === 200, `got ${res.status}`);
+    expect(res.status === 404, `got ${res.status}, expected 404`);
   },
   'protected endpoints refuse anonymous callers (/v1/farms → 401)': async () => {
     const res = await get(`${base}/v1/farms`);
@@ -72,7 +75,7 @@ const appChecks = {
     expect(res.status === 200, `got ${res.status}`);
   },
   'API accepts calls from the app (CORS)': async () => {
-    const origin = new URL(base).origin;
+    const origin = new URL(process.env.APP_ORIGIN || base).origin;
     const res = await get(`${expectedApi}/v1/farms`, {
       method: 'OPTIONS',
       headers: { Origin: origin, 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'authorization' },

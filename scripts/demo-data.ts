@@ -2,7 +2,7 @@
  * Add or remove made-up activity, so the app's screens have something to
  * show while real data is still coming in.
  *
- *   npm run demo -- add      [--farm kovana]   # 3 demo workers (PIN 1234) + ~30 days of entries
+ *   npm run demo -- add      [--farm kovana]   # 3 demo workers (PIN 123456) + ~30 days of entries
  *   npm run demo -- remove   [--farm kovana]   # deletes every demo row and the demo workers
  *
  * Demo rows have a clientId starting "demo:" and demo workers end in
@@ -16,7 +16,7 @@ import { arg } from './import/files';
 import { DEMO_PREFIX, DEMO_WORKERS, demoPlan } from './demo/plan';
 
 const prisma = new PrismaClient();
-const DEMO_PIN = '1234';
+const DEMO_PIN = '123456';
 
 async function main() {
   const mode = process.argv[2];
@@ -53,7 +53,7 @@ async function main() {
   const pinHash = await hashPin(DEMO_PIN);
   const workerId = new Map<string, string>();
   for (const name of DEMO_WORKERS) {
-    const w = await prisma.worker.upsert({ where: { farmId_name: { farmId, name } }, update: {}, create: { farmId, name, pinHash } });
+    const w = await prisma.worker.upsert({ where: { farmId_name: { farmId, name } }, update: {}, create: { farmId, name, pinHash, pinDigits: DEMO_PIN.length } });
     workerId.set(name, w.id);
   }
 

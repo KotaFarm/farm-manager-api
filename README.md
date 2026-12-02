@@ -51,7 +51,7 @@ tests and CI workflow, and only talks to this API over HTTP.
 
 ## Endpoints
 
-All paths are under `/v1`. Swagger docs at `/docs` when running.
+All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden on the live API unless `API_DOCS=on`).
 
 | Method | Path | Who | Purpose |
 |--------|------|-----|---------|
@@ -98,7 +98,8 @@ All paths are under `/v1`. Swagger docs at `/docs` when running.
 | GET | `/activities/export.csv` | `field:read` | spreadsheet, one row per line |
 | DELETE | `/activities/:id` | `field:write` (workers: own entry, 24 h after saving) | delete a wrong work entry (lines and photos go with it) |
 | GET | `/reports/labour?groupBy=` | `field:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
-| POST | `/uploads/photo` | worker, member | signed URL to upload a photo to Supabase Storage |
+| POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |
+| GET | `/photos?p&e&s` | anyone with a signed link | opens one private farm photo (302 to a 10-minute storage link); API answers carry these links |
 | **People (Google sign-in)** | | | |
 | GET | `/people` | `team:read` | Owners, Managers and Viewers with their access, unused invites, the areas and role presets |
 | POST | `/people/invites` | `team:write` | invite a Google email to this farm with a role (or Custom access) |
@@ -129,8 +130,9 @@ the nine older areas (`harvests:write`, `staff.manage`…) fold into the three.
 
 **Members** log in with Google (Supabase JWT). **Workers** have no email: a
 farm phone is set up once with the farm's join code, then each worker taps
-their name and types a 4–6 digit PIN. Five wrong PINs lock that worker for
-15 minutes. Changing a PIN or deactivating a worker logs them out everywhere.
+their name and types their PIN (6 digits; older 4-digit PINs still work until
+an owner replaces them). Five wrong PINs lock that worker for 15 minutes, and
+each lock in a row lasts twice as long, up to a day. Changing a PIN or deactivating a worker logs them out everywhere.
 
 ### Recording work
 
@@ -184,6 +186,8 @@ permissions and checks `@Can(...)`.
 Step-by-step in [DEPLOY.md](DEPLOY.md): Supabase, the database migration,
 adding workers (`npm run worker:add`), and two Vercel projects from this
 repo (the API at the root, the worker app in `worker-app/`).
+GitHub Actions deploys them with the Vercel CLI (`deploy.yml` for `main`,
+`preview.yml` for pull requests); Vercel's own Git deploys are off.
 
 The Docker image (`Dockerfile`) still works for any other host.
 

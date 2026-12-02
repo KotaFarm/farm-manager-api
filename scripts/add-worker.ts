@@ -4,8 +4,8 @@
  * The first run also creates the farm's join code and prints it — the
  * code phones are set up with.
  *
- *   npm run worker:add -- --name Ramesh --pin 1234
- *   npm run worker:add -- --name Sita --pin 2468 --farm kovana
+ *   npm run worker:add -- --name Ramesh --pin 135790
+ *   npm run worker:add -- --name Sita --pin 246813 --farm kovana
  *   npm run worker:add -- --new-code            # replace the farm code
  *
  * Uses DATABASE_URL (use the direct connection string, port 5432).
@@ -27,7 +27,7 @@ async function main() {
   if (!name && !newCode) {
     throw new Error('Usage: npm run worker:add -- --name <name> --pin <4-6 digits> [--farm <slug>] [--new-code]');
   }
-  if (name && !/^\d{4,6}$/.test(pin ?? '')) throw new Error('--pin must be 4 to 6 digits');
+  if (name && !/^\d{6}$/.test(pin ?? '')) throw new Error('--pin must be 6 digits');
 
   const prisma = new PrismaClient();
   try {
@@ -50,8 +50,8 @@ async function main() {
     if (name) {
       const worker = await prisma.worker.upsert({
         where: { farmId_name: { farmId: farm.id, name } },
-        update: { pinHash: await hashPin(pin!), active: true, tokenVersion: { increment: 1 } },
-        create: { farmId: farm.id, name, pinHash: await hashPin(pin!) },
+        update: { pinHash: await hashPin(pin!), pinDigits: 6, active: true, tokenVersion: { increment: 1 }, failedPinAttempts: 0, lockedUntil: null, pinLockouts: 0 },
+        create: { farmId: farm.id, name, pinHash: await hashPin(pin!), pinDigits: 6 },
       });
       console.log(`Worker ready: ${worker.name} (PIN set)`);
     }

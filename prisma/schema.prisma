@@ -261,6 +261,10 @@ model Worker {
   active            Boolean   @default(true)
   failedPinAttempts Int       @default(0) @map("failed_pin_attempts")
   lockedUntil       DateTime? @map("locked_until")
+  // Locks in a row since the last good login: each one lasts longer.
+  pinLockouts       Int       @default(0) @map("pin_lockouts")
+  // Length of the current PIN (learned when set or used); NULL = not known yet.
+  pinDigits         Int?      @map("pin_digits") @db.SmallInt
   // Bumped on PIN change / deactivation: older login tokens stop working.
   tokenVersion      Int       @default(0) @map("token_version")
   lastLoginAt       DateTime? @map("last_login_at")

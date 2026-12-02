@@ -27,22 +27,26 @@ npm run worker:add -- --name <n> --pin <pin>   # add a worker / print the farm c
 
 Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`,
 `npm run prisma:deploy && npm run prisma:seed`, `npm run start:dev`. Docs at
-`http://localhost:3000/docs`. A test token: `node scripts/dev-token.mjs <uuid> <email>`.
+`http://localhost:3000/docs` (local only; hidden on the live API). A test token: `node scripts/dev-token.mjs <uuid> <email>`.
 
 ## Live system
 
 | What | Where |
 |------|-------|
 | Worker app (web) | https://kovana-farm-app.vercel.app (Vercel project `kovana-farm-app`, root `worker-app/`) |
-| API | https://kovana-farm-api.vercel.app (Vercel project `kovana-farm-api`), docs at `/docs` |
+| API | https://kovana-farm-api.vercel.app (Vercel project `kovana-farm-api`); `/docs` is local-only |
 | Database + photos | Supabase project `lrwqgicdbyipozuxyako`, region **Mumbai** (ap-south-1), bucket `farm-photos` |
 | API function region | **`bom1` (Mumbai)**, set in `vercel.json` and in Vercel → Settings → Functions |
 
-- Both Vercel projects are **connected to GitHub** (`KotaFarm/farm-manager-api`):
-  every push to `main` deploys to production. Don't use Vercel's Redeploy
-  on an old CLI upload to change settings: it keeps that upload's old
-  region. When the tested pipeline is turned on (`DEPLOY_PIPELINE` = `on`,
-  see Deploy), turn Vercel's own `main` deploys off as `DEPLOY.md` says.
+- **Only GitHub Actions deploys to Vercel.** Vercel's own Git deploys are
+  off (`"git": { "deploymentEnabled": false }` in both `vercel.json`
+  files) so the repo can be private on Vercel's free Hobby plan: `deploy.yml`
+  deploys `main` to production and `preview.yml` deploys previews of pull
+  requests, both with the Vercel CLI (`vercel pull/build/deploy --prebuilt`)
+  and the `VERCEL_TOKEN` secret, once the repo variable `DEPLOY_PIPELINE`
+  is `on`. Don't turn Git deploys back on: they'd race the pipeline's
+  promote/rollback. Don't use Vercel's Redeploy on an old CLI upload to
+  change settings: it keeps that upload's old region.
 - The app reaches the API through `EXPO_PUBLIC_API_URL`; the API reaches the
   database through the transaction pooler (port 6543,
   `?pgbouncer=true&connection_limit=1`).
@@ -121,7 +125,11 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 
 - Never commit secrets. Real values live in `.env` (git-ignored) and Vercel.
 - Don't weaken worker auth: PINs are scrypt-hashed (`src/common/auth/secrets.ts`),
-  5 wrong PINs lock for 15 minutes, `tokenVersion` revokes old tokens. Join
+  new PINs are 6 digits (sign-in still takes old 4–5 digit ones; the Workers
+  screen flags them via `shortPin` / `workers.pin_digits`), 5 wrong PINs lock
+  the worker, each lock in a row lasts longer (`lockMinutes`: 15 min, 30,
+  1 h … 1 day; `workers.pin_lockouts`, reset by a good login or a new PIN),
+  `tokenVersion` revokes old tokens. Join
   codes are looked up by hash; the readable code is also kept (owner's
   choice, so the Workers screen can show it) and only people with `team:read` can read it.
 - **Google sign-ins only.** `JwtAuthGuard` refuses Supabase tokens whose
@@ -129,6 +137,19 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   token's email, and only Google has verified it. Keep Supabase's Email
   provider off too.
 - The service-role key stays on the server; phones get signed upload URLs.
+- **Farm photos are private** (bucket `farm-photos`, not public). The database
+  keeps each photo's canonical address (`…/storage/v1/object/public/farm-photos/<farmId>/…`,
+  what `POST /v1/uploads/photo` returns as `publicUrl`), but nobody can open it.
+  `src/common/http/photo-links.ts`: an onSend hook (before the ETag) swaps
+  those addresses in JSON/CSV answers for signed links
+  `/v1/photos?p=<path>&e=<expiry>&s=<hmac>` (key derived from
+  `WORKER_JWT_SECRET`; valid until midnight UTC + 7 days, same all day so
+  ETags hold); `PhotosController` checks the signature and redirects to a
+  10-minute Supabase link. A preHandler hook turns signed links sent back in
+  a body into the canonical address, so nothing expiring is ever stored.
+  Never return or store raw storage addresses some other way. The
+  "Supabase settings" workflow keeps the bucket private (only once the live
+  API serves signed links).
 - **Supabase's automatic web API is closed**: migration `close_data_api`
   revokes the `anon` / `authenticated` roles from every table, so the
   publishable key in the web app can't read or change data. All data goes
@@ -143,6 +164,18 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 - The phone outbox marks each entry with the worker who saved it (`by`);
   on a shared phone it is sent only with that worker's login.
 - CSV output goes through `csvCell` (defuses spreadsheet formulas).
+- **Rate limit** (`src/common/http/rate-limit.ts`): per device (IP from
+  Vercel's `x-real-ip`), 300 calls a minute, 30 on sign-in endpoints
+  (`worker-auth/device|login|google|link-google`, `auth/login-event`).
+  Each serverless copy counts on its own, so it slows a flood rather than
+  capping it exactly.
+- **CORS** (`src/common/http/cors.ts`): `CORS_ORIGIN` if set; otherwise
+  production allows only `https://kovana-farm-app*.vercel.app`, local dev
+  allows any page. Phone apps send no Origin and are never affected.
+- **/docs is hidden in production** (`VERCEL_ENV`/`NODE_ENV` = production)
+  unless `API_DOCS=on`; it is served locally. The smoke test expects 404.
+- **Dependabot** (`.github/dependabot.yml`) opens weekly PRs: minor + patch
+  grouped per package, majors skipped (plan those), security fixes any time.
 - The public harvest feed (`/v1/public/farms/:slug/harvests`) answers only
   for farms listed in `PUBLIC_HARVEST_FARMS` (default `kovana`); other
   farms' harvests are never public.
@@ -176,11 +209,26 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 staging copy of each on a staging Supabase project.
 
 - Pull requests: `.github/workflows/ci.yml` (API + migration checks) and
-  `worker-app.yml`.
+  `worker-app.yml`, plus `preview.yml` (Vercel previews of both projects,
+  their Preview env vars, no migrations; skipped for forks and Dependabot).
 - Push to `main`: `deploy.yml` runs both CI workflows, then `deploy-env.yml`
-  for staging, then production (backup → `prisma migrate deploy` → upload →
+  for staging (only when the variable `STAGING_API_URL` is set), then
+  production (backup → `prisma migrate deploy` → upload →
   `scripts/ci/smoke.mjs` → promote → smoke → auto-rollback). Deploy jobs run
-  only when the repo variable `DEPLOY_PIPELINE` is `on`.
+  only when the repo variable `DEPLOY_PIPELINE` is `on`. `migrate.yml`
+  shares the `deploy` concurrency group and skips pushes while the pipeline
+  is on, so migrations always run before the new API goes live.
+- `scripts/ci/vercel-project.mjs` finds each project's account id, project
+  id and deployment-protection bypass from `VERCEL_TOKEN` (projects
+  `kovana-farm-api` / `kovana-farm-app`, by their `prj_…` ids, in team
+  `team_l8ujzXCErlrQqWTY4DZdr5wB` by default, since a team-scoped token
+  can't list its teams; repo variables override), so `VERCEL_TOKEN` is the
+  only Vercel value GitHub needs.
+- Phone apps (iOS / Android): GitHub Actions "Phone apps" (`expo.yml`,
+  secret `EXPO_TOKEN`, Expo account `gaganmani90`) sends every `worker-app/`
+  change on main to installed apps as an over-the-air update and starts a
+  new Android build on Expo when native parts change. See
+  `worker-app/AGENTS.md` → Phone apps. Nothing in the pipeline needs a Mac.
 - `scripts/ci/check-migrations.mjs` fails CI on non-additive SQL or edits to
   old migrations. Keep `/v1/health/ready` and the smoke checks passing.
 
@@ -209,7 +257,7 @@ staging copy of each on a staging Supabase project.
   repo is public, so import scripts print counts only, never names, phones
   or notes. Remaining: finish the imports on production, then retire AppSheet.
 - **Demo data:** `npm run demo -- add|remove` adds or removes ~30 days of
-  made-up entries (clientId `demo:…`, workers named "… (demo)", PIN 1234)
+  made-up entries (clientId `demo:…`, workers named "… (demo)", PIN 123456)
   so screens have something to show; real rows are never touched.
 
 ## Known gaps (good next tasks)

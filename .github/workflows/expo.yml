@@ -34,10 +34,6 @@ defaults:
 
 env:
   EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-  # Same public values as eas.json (build env), for over-the-air updates.
-  EXPO_PUBLIC_API_URL: https://kovana-farm-api.vercel.app
-  EXPO_PUBLIC_SUPABASE_URL: https://lrwqgicdbyipozuxyako.supabase.co
-  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_1m2n64DiasQztqc_ptyXBA_f_Zwf_8U
 
 jobs:
   changes:
@@ -71,6 +67,12 @@ jobs:
       - run: npm ci
       - run: npm run check
       - name: Send to installed phones
+        # Same public values as eas.json (build env). Only here: the tests
+        # expect them unset.
+        env:
+          EXPO_PUBLIC_API_URL: https://kovana-farm-api.vercel.app
+          EXPO_PUBLIC_SUPABASE_URL: https://lrwqgicdbyipozuxyako.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_1m2n64DiasQztqc_ptyXBA_f_Zwf_8U
         run: |
           msg=$(git log -1 --format=%s | cut -c1-100)
           npx eas-cli@latest update --channel preview --platform all --message "$msg" --non-interactive

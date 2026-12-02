@@ -206,6 +206,8 @@ export interface ManagedWorker {
   active: boolean;
   lastLoginAt: string | null;
   locked: boolean;
+  /** Their PIN is an old 4- or 5-digit one: give them a new 6-digit PIN. */
+  shortPin?: boolean;
   /** Field access for this worker (usually Write). */
   permissions?: Permission[];
   /** Gmail they can sign in with, if the owner added one. */

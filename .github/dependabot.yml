@@ -1,0 +1,35 @@
+# Weekly dependency update pull requests (each one runs CI before anyone
+# merges it). Minor and patch updates come grouped in one PR per package;
+# major versions are left for a planned upgrade (they can break things:
+# Expo SDK versions must match each other, Nest majors change the server).
+# Security fixes are opened as soon as GitHub knows of them, majors included.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "03:00", timezone: Asia/Kolkata }
+    open-pull-requests-limit: 5
+    groups:
+      api-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /worker-app
+    schedule: { interval: weekly, day: monday, time: "03:00", timezone: Asia/Kolkata }
+    open-pull-requests-limit: 5
+    groups:
+      app-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "03:00", timezone: Asia/Kolkata }
+    groups:
+      actions:
+        patterns: ["*"]

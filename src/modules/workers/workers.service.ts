@@ -22,7 +22,14 @@ import { workerPermissions } from '../../common/auth/permissions';
 
 /** Wrong PINs allowed before the worker is locked out for a while. */
 export const MAX_FAILED_PINS = 5;
+/** The first lock; each further lock in a row doubles it, up to a day. */
 export const LOCK_MINUTES = 15;
+export const MAX_LOCK_MINUTES = 24 * 60;
+
+/** How long the next lock lasts after `lockouts` locks in a row: 15 min, 30, 60 … 1 day. */
+export function lockMinutes(lockouts: number): number {
+  return Math.min(MAX_LOCK_MINUTES, LOCK_MINUTES * 2 ** Math.min(lockouts, 10));
+}
 
 const DUPLICATE_NAME = 'A worker with this name already exists on this farm';
 const DUPLICATE_EMAIL = 'Another worker on this farm already uses this Gmail';
@@ -77,6 +84,8 @@ export class WorkersService {
       lastLoginAt: w.lastLoginAt,
       locked: !!w.lockedUntil && w.lockedUntil.getTime() > now,
       permissions: workerPermissions(w.permissions),
+      /** True when their PIN is an old 4- or 5-digit one: give them a new 6-digit PIN. */
+      shortPin: w.pinDigits !== null && w.pinDigits < 6,
       /** Gmail the worker can sign in with, if any. */
       email: w.email,
       /** True once they have signed in with Google at least once. */
@@ -90,6 +99,7 @@ export class WorkersService {
         farmId,
         dto.name.trim(),
         await hashPin(dto.pin),
+        dto.pin.length,
         employeeList(dto.permissions),
         cleanEmail(dto.email),
       );
@@ -113,6 +123,7 @@ export class WorkersService {
       const worker = await this.repo.update(id, {
         name: dto.name?.trim(),
         pinHash,
+        pinDigits: dto.pin?.length,
         active: dto.active,
         permissions: employeeList(dto.permissions),
         email: cleanEmail(dto.email) === existing.email ? undefined : cleanEmail(dto.email),
@@ -177,9 +188,9 @@ export class WorkersService {
     }
 
     if (!(await verifyPin(dto.pin, worker.pinHash))) {
-      const updated = (await this.repo.findById(worker.id)) ?? { failedPinAttempts: MAX_FAILED_PINS };
+      const updated = (await this.repo.findById(worker.id)) ?? { failedPinAttempts: MAX_FAILED_PINS, pinLockouts: 0 };
       if (updated.failedPinAttempts >= MAX_FAILED_PINS) {
-        const until = new Date(Date.now() + LOCK_MINUTES * 60 * 1000);
+        const until = new Date(Date.now() + lockMinutes(updated.pinLockouts ?? 0) * 60 * 1000);
         await this.repo.lock(worker.id, until);
         throw this.lockedError(until);
       }
@@ -187,7 +198,7 @@ export class WorkersService {
       throw new UnauthorizedException(`Wrong PIN — ${left} ${left === 1 ? 'try' : 'tries'} left`);
     }
 
-    await this.repo.recordLogin(worker.id);
+    await this.repo.recordLogin(worker.id, dto.pin.length);
     return this.session(worker, farm);
   }
 

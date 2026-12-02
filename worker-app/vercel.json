@@ -1,4 +1,7 @@
 {
+  "git": {
+    "deploymentEnabled": false
+  },
   "buildCommand": "npx expo export --platform web && node scripts/build-sw.mjs",
   "outputDirectory": "dist",
   "headers": [
