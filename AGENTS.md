@@ -342,6 +342,16 @@ staging copy of each on a staging Supabase project.
   pickers, old records keep it) and can be shown again. An unused crop that
   is deleted while still in AppSheet comes back on the next daily sync.
   The app screen is Team → Crops (`worker-app/src/app/crops.tsx`).
+- **Pre-tracking baseline:** `crops.baseline_kg` holds kilograms each crop
+  gave before harvests were logged one by one (Kovana: 365.9 kg over 18
+  crops, from `prisma/seed.ts`; the same numbers as `Harvest.BASELINE` in the
+  kota-farm-website repo's `js/harvest/config.js`). `GET /v1/reports/harvest`
+  adds them only to an all-time report (no `from`) for members: in
+  `totals.weightKg` (also shown alone as `totals.baselineKg`) and, grouped
+  by crop, in each crop's group (`count` stays logged entries). Dated
+  periods, other groupings' groups and workers never include it. This is
+  why the app's All Time total matches the website's Harvest Meter while
+  the AppSheet Harvest tab alone is ~366 kg less.
 - `GET /v1/records` gives the owner phone one copy of sales, customers,
   plantings, trees, checks, crops and zones; each section follows the same
   permission as its own list endpoint and is empty otherwise.
