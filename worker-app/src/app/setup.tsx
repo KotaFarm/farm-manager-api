@@ -1,3 +1,4 @@
+import { bi } from '../lib/lang';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -34,12 +35,12 @@ export default function SetupScreen() {
 
   return (
     <Screen>
-      <Header badge="Worker · कर्मचारी" title="Set up this phone" subtitle="फ़ोन सेट करें" onBack={leave} />
+      <Header badge={bi('Worker', 'कर्मचारी')} title="Set up this phone" subtitle="फ़ोन सेट करें" onBack={leave} />
       <View style={styles.body}>
         <Text style={styles.text}>Enter the farm code from the owner. You only do this once on each phone.</Text>
         <Text style={styles.textHi}>मालिक से मिला फ़ार्म कोड डालें।</Text>
         <TextField
-          label="Farm code · फ़ार्म कोड"
+          label={bi('Farm code', 'फ़ार्म कोड')}
           accessibilityLabel="Farm code"
           autoCapitalize="characters"
           autoCorrect={false}
@@ -48,9 +49,9 @@ export default function SetupScreen() {
           onChangeText={setCode}
         />
         {error ? <Banner tone="error">{error}</Banner> : null}
-        <Button label="Connect · जोड़ें" icon="check" onPress={connect} busy={busy} disabled={code.trim().length < 4} />
+        <Button label={bi('Connect', 'जोड़ें')} icon="check" onPress={connect} busy={busy} disabled={code.trim().length < 4} />
         <View style={styles.owner}>
-          <TextLink label="Sign in with Google instead · Google से लॉग इन" icon="google" onPress={() => router.replace('/start')} />
+          <TextLink label={bi('Sign in with Google instead', 'Google से लॉग इन')} icon="google" onPress={() => router.replace('/start')} />
         </View>
       </View>
     </Screen>

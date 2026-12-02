@@ -116,7 +116,7 @@ test('offline: waiting entries count towards today and say so; Send now retries'
 test('nothing yet today', async () => {
   mockApi.recentActivities.mockResolvedValue([]);
   await render(<HomeScreen />);
-  expect(await screen.findByText('Nothing yet today. Tap “Add work”.')).toBeOnTheScreen();
+  expect(await screen.findByText(/^Nothing yet today. Tap “Add work”./)).toBeOnTheScreen();
   expect(screen.getByTestId('today-hours')).toHaveTextContent('0 h');
   expect(screen.queryByText(/^Earlier/)).not.toBeOnTheScreen();
 });
@@ -210,7 +210,7 @@ test('a worker limited to looking sees their entries but no add buttons; with no
   expect(screen.queryByTestId('add-harvest')).not.toBeOnTheScreen();
   await waitFor(() => expect(mockApi.recentHarvests).toHaveBeenCalled());
   expect(mockApi.recentActivities).toHaveBeenCalled();
-  expect(await screen.findByText('Nothing yet today.')).toBeOnTheScreen();
+  expect(await screen.findByText(/^Nothing yet today\. ·/)).toBeOnTheScreen();
 
   mockApi.recentHarvests.mockClear();
   mockApi.recentActivities.mockClear();
@@ -258,4 +258,17 @@ describe('Link Google', () => {
     await r.rerender(<HomeScreen />);
     expect(screen.queryByTestId('link-google')).not.toBeOnTheScreen();
   });
+});
+
+test('pull down to refresh syncs and reloads', async () => {
+  await render(<HomeScreen />);
+  await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(1));
+  const scroll = screen.getByTestId('home-scroll');
+  scroll.props.refreshControl.props.onRefresh();
+  await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(2));
+});
+
+test('the language chooser is at the bottom of the home screen', async () => {
+  await render(<HomeScreen />);
+  expect(await screen.findByRole('button', { name: 'English' })).toBeOnTheScreen();
 });

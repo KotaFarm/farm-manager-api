@@ -2,29 +2,37 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
-import { Banner, Button, Header, Heading, Screen, Tap, TextField, TextLink } from '../components/ui';
+import { LangChooser } from '../components/LangChooser';
+import { PinPad } from '../components/PinPad';
+import { Banner, Header, Heading, Screen, Tap, TextLink } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
 import { ApiError, api } from '../lib/api';
+import { pinLengthFor, rememberPinLength } from '../lib/pinLength';
+import { bi, useLang } from '../lib/lang';
 import { useSession } from '../lib/session';
 
-/** Tap your name, type your PIN. */
+/** Tap your name (big tiles with initials), then type your PIN on the number pad. */
 export default function LoginScreen() {
   const router = useRouter();
+  useLang();
   const { device, setDevice, setSession } = useSession();
   const [workerId, setWorkerId] = useState<string | null>(null);
+  const [autoLength, setAutoLength] = useState<number | undefined>(undefined);
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!device) return <Redirect href="/setup" />;
   const farmDevice = device;
+  const picked = farmDevice.workers.find((w) => w.id === workerId);
 
-  async function logIn() {
+  async function logIn(value: string) {
+    const id = workerId as string;
     setBusy(true);
     setError(null);
     try {
-      const session = await api.login(farmDevice.joinCode, workerId as string, pin);
-      await setSession(session);
+      const session = await api.login(farmDevice.joinCode, id, value);
+      await Promise.all([setSession(session), rememberPinLength(id, value.length)]);
       setPin('');
       router.replace('/home');
     } catch (e) {
@@ -33,6 +41,14 @@ export default function LoginScreen() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function pick(id: string | null) {
+    setWorkerId(id);
+    setAutoLength(undefined);
+    if (id) void pinLengthFor(id).then(setAutoLength);
+    setPin('');
+    setError(null);
   }
 
   /** New workers added by the owner show up after a refresh. */
@@ -53,77 +69,95 @@ export default function LoginScreen() {
 
   return (
     <Screen>
-      <Header farm={farmDevice.farm.name} title="Who are you? · आप कौन हैं?" />
+      <Header farm={farmDevice.farm.name} title={picked ? bi(`Hello, ${picked.name}`, `नमस्ते, ${picked.name}`) : bi('Who are you?', 'आप कौन हैं?')} />
       <ScrollView contentContainerStyle={styles.body}>
-        <Heading en="Tap your name" hi="अपना नाम चुनें" />
-        <View style={styles.names}>
-          {farmDevice.workers.map((w) => {
-            const on = w.id === workerId;
-            return (
-              <Tap
-                key={w.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                onPress={() => {
-                  setWorkerId(w.id);
-                  setError(null);
-                }}
-                style={[styles.name, on && styles.nameOn]}
-              >
-                <Text style={[styles.nameText, on && styles.nameTextOn]}>{w.name}</Text>
-              </Tap>
-            );
-          })}
-          {farmDevice.workers.length === 0 ? (
-            <Text style={styles.muted}>No workers yet. Ask the owner to add you, then tap Refresh.</Text>
-          ) : null}
-        </View>
-
-        {workerId ? (
+        {picked ? (
           <View style={styles.pinBlock}>
+            <View style={styles.pickedRow}>
+              <View style={[styles.initial, styles.initialOn]}>
+                <Text style={styles.initialTextOn}>{initials(picked.name)}</Text>
+              </View>
+              <Text style={styles.pickedName}>{picked.name}</Text>
+              <TextLink label={bi('Not you?', 'आप नहीं?')} onPress={() => pick(null)} />
+            </View>
             <Heading en="Your PIN" hi="अपना पिन" />
-            <TextField
-              label="PIN · पिन"
-              big
-              accessibilityLabel="PIN"
-              keyboardType="number-pad"
-              secureTextEntry
-              maxLength={6}
-              value={pin}
-              onChangeText={(t) => setPin(t.replace(/\D/g, ''))}
-            />
-            <Button label="Log in · लॉग इन" icon="account" onPress={logIn} busy={busy} disabled={pin.length < 4} />
+            <PinPad value={pin} onChange={setPin} onDone={(v) => void logIn(v)} autoLength={autoLength} busy={busy} />
           </View>
-        ) : null}
+        ) : (
+          <>
+            <Heading en="Tap your name" hi="अपना नाम चुनें" />
+            <View style={styles.names}>
+              {farmDevice.workers.map((w) => (
+                <Tap key={w.id} accessibilityRole="button" accessibilityLabel={w.name} onPress={() => pick(w.id)} style={styles.name}>
+                  <View style={styles.initial}>
+                    <Text style={styles.initialText}>{initials(w.name)}</Text>
+                  </View>
+                  <Text numberOfLines={2} style={styles.nameText}>
+                    {w.name}
+                  </Text>
+                </Tap>
+              ))}
+              {farmDevice.workers.length === 0 ? (
+                <Text style={styles.muted}>No workers yet. Ask the owner to add you, then tap Refresh.</Text>
+              ) : null}
+            </View>
+          </>
+        )}
 
         {error ? <Banner tone="error">{error}</Banner> : null}
 
-        <View style={styles.links}>
-          <Button label="Refresh names" variant="secondary" icon="sync" onPress={refreshWorkers} />
-          <Button label="Use another farm code" variant="secondary" onPress={changeFarm} />
-          <TextLink label="Sign in with Google instead · Google से लॉग इन" icon="google" onPress={() => router.replace('/start')} />
-        </View>
+        {picked ? null : (
+          <View style={styles.links}>
+            <TextLink label="Refresh names" icon="sync" onPress={refreshWorkers} />
+            <TextLink label="Use another farm code" onPress={changeFarm} />
+            <TextLink label={bi('Sign in with Google instead', 'Google से लॉग इन')} icon="google" onPress={() => router.replace('/start')} />
+            <LangChooser />
+          </View>
+        )}
       </ScrollView>
     </Screen>
   );
+}
+
+/** "Ramesh Kumar" → "RK", "Sita" → "S". */
+function initials(name: string): string {
+  const parts = name.replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean);
+  return parts
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('');
 }
 
 const styles = StyleSheet.create({
   body: { padding: 16, gap: 14 },
   names: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   name: {
-    minHeight: TOUCH + 8,
-    paddingHorizontal: 18,
+    width: '31%',
+    minHeight: 104,
+    padding: 8,
+    gap: 6,
     borderRadius: radius.lg,
     borderWidth: 2,
     borderColor: colors.border,
     backgroundColor: colors.surface,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  nameOn: { borderColor: colors.primary, backgroundColor: colors.primaryTint },
-  nameText: { fontSize: 17, fontWeight: '600', color: colors.text },
-  nameTextOn: { color: colors.primary },
+  initial: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.primaryTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  initialOn: { backgroundColor: colors.primary },
+  initialText: { fontSize: 18, fontWeight: '800', color: colors.primary },
+  initialTextOn: { fontSize: 18, fontWeight: '800', color: colors.onPrimary },
+  nameText: { fontSize: 16, fontWeight: '600', color: colors.text, textAlign: 'center' },
+  pickedRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH },
+  pickedName: { flex: 1, fontSize: 20, fontWeight: '700', color: colors.text },
   muted: { color: colors.muted, fontSize: 14 },
-  pinBlock: { gap: 10 },
-  links: { gap: 10, marginTop: 8 },
+  pinBlock: { gap: 12 },
+  links: { gap: 4, marginTop: 8 },
 });

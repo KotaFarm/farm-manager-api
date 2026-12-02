@@ -87,6 +87,20 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   (`validPin`); the Workers screen flags old short PINs (`shortPin`).
 - **Labels are English · Hindi** for workers. Activity-type names come from
   the API (`name`, `localName`); add both when adding new UI text.
+  Each phone picks its language (हिन्दी / English / Both, default Both) with
+  `LangChooser` on the name screen and at the bottom of the worker home;
+  it's saved under `KEYS.lang` (`src/lib/lang.tsx`). Write worker labels as
+  `bi('Save', 'सेव करें')` (one string) or `biParts(en, hi)` (main + second
+  line), never a hard-coded "English · Hindi" string. `Heading`, `Tile`,
+  `CheckBox` and `ActivityGrid` already follow it; a screen that calls
+  `bi()` itself calls `useLang()` so it redraws when the language changes.
+  Owner screens stay English only.
+- **Worker login** (`login.tsx`): names are big tiles with initials; after a
+  tap the name list gives way to a big on-screen number pad (`PinPad`, no
+  phone keyboard). ✓ logs in from 4 digits; after the first good login the
+  phone remembers that worker's PIN length (never the PIN, `src/lib/pinLength.ts`)
+  so the last digit logs in by itself. Workers each have their own phone,
+  so they stay signed in until they tap Switch.
 - **Fast on a slow phone.** Never make the worker wait on the network or
   GPS: save to the outbox and leave the screen, show saved copies first and
   refresh behind them, and send independent requests together (`Promise.all`).
@@ -94,7 +108,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   talking to https://kovana-farm-api.vercel.app.
 - **Worker home** (`home.tsx`, logic in `src/lib/workerDay.ts`) shows today's
   hours and kg (sent + waiting), big Add tiles, and each entry marked
-  "Sent ✓" or "Waiting for signal". **Add work** is 3 steps (What → Where →
+  "Sent ✓" or "Waiting for signal". Pull down to send and reload
+  (`pullToRefresh(onRefresh, colors.primary)`). **Add work** is 3 steps (What → Where →
   How long; a tap moves on, the button stays at the bottom) with "Same as
   yesterday" from the last entry saved on the phone (`reads.lastWork`).
   The wizard is `src/components/WorkForm.tsx`, shared with the owner's

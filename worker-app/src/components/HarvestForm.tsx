@@ -1,3 +1,4 @@
+import { bi, biParts } from '../lib/lang';
 import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
@@ -73,9 +74,9 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
                 style={[s.tile, on && s.tileOn]}
               >
                 <Text numberOfLines={1} style={[s.tileEn, on && s.textOn]}>
-                  {c.name}
+                  {biParts(c.name, c.localName ?? undefined).main}
                 </Text>
-                {c.localName ? (
+                {biParts(c.name, c.localName ?? undefined).second ? (
                   <Text numberOfLines={1} style={s.tileHi}>
                     {c.localName}
                   </Text>
@@ -89,7 +90,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
         <Heading en="Weight (kg)" hi="वज़न (किलो)" />
         <View style={s.weightRow}>
           <TextField
-            label="Weight · वज़न"
+            label={bi('Weight', 'वज़न')}
             big
             style={s.weightInput}
             accessibilityLabel="Weight in kg"
@@ -130,8 +131,8 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
                 onPress={() => setGrade(on ? null : g.value)}
                 style={[s.option, on && s.tileOn]}
               >
-                <Text style={[s.optionEn, on && s.textOn]}>{g.en}</Text>
-                <Text style={s.tileHi}>{g.hi}</Text>
+                <Text style={[s.optionEn, on && s.textOn]}>{biParts(g.en, g.hi).main}</Text>
+                {biParts(g.en, g.hi).second ? <Text style={s.tileHi}>{g.hi}</Text> : null}
               </Tap>
             );
           })}
@@ -154,7 +155,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
                 style={[s.option, on && s.tileOn]}
               >
                 <Text style={[s.optionEn, on && s.textOn]}>
-                  {d.en} · {d.hi}
+                  {bi(d.en, d.hi)}
                 </Text>
                 <Text style={s.tileHi}>{d.value}</Text>
               </Tap>
@@ -175,7 +176,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
 
         <Heading en="Note" hi="टिप्पणी (optional)" />
         <TextField
-          label="Note · टिप्पणी"
+          label={bi('Note', 'टिप्पणी')}
           accessibilityLabel="Note"
           multiline
           placeholder="e.g. some pods over-mature"
@@ -186,7 +187,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
 
       {hint ? <Banner tone="warn">{hint}</Banner> : null}
       <View style={s.footer}>
-        <Button label="Save · सेव करें" onPress={save} busy={saving} testID="save-harvest" />
+        <Button label={bi('Save', 'सेव करें')} onPress={save} busy={saving} testID="save-harvest" />
       </View>
     </>
   );

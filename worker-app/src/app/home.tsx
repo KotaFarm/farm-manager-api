@@ -5,6 +5,9 @@ import { Icon, Surface, Text } from 'react-native-paper';
 import { Banner, Button, Header, Heading, Screen, Tap, TextLink, Tile } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
 import { api } from '../lib/api';
+import { bi, useLang } from '../lib/lang';
+import { LangChooser } from '../components/LangChooser';
+import { pullToRefresh } from '../components/records';
 import { todayISO } from '../lib/draft';
 import { formatKg } from '../lib/harvest';
 import { formatDate } from '../lib/records/format';
@@ -23,6 +26,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 /** Today: today's hours, big Add buttons, and each entry marked sent or waiting for signal. */
 export default function HomeScreen() {
   const router = useRouter();
+  useLang();
   const { session, setSession } = useSession();
   // Last time's lists show at once (and with no signal); the server's answer replaces them.
   const me = session ? `${session.farm.id}.${session.worker.id}` : null;
@@ -46,7 +50,7 @@ export default function HomeScreen() {
       return;
     }
     // Waiting entries say so on their own card; only good news needs a line.
-    setStatus(result.sent > 0 ? `${plural(result.sent, 'entry', 'entries')} sent · भेज दिया` : null);
+    setStatus(result.sent > 0 ? bi(`${plural(result.sent, 'entry', 'entries')} sent`, `${result.sent} भेज दिया`) : null);
     try {
       // Only ask for what this worker may see.
       const sees = workerCan(session, 'field:read');
@@ -106,16 +110,16 @@ export default function HomeScreen() {
           </Tap>
         }
       />
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView testID="home-scroll" contentContainerStyle={styles.body} refreshControl={pullToRefresh(() => void refresh(), colors.primary)}>
         <Surface elevation={1} style={styles.today}>
-          <Text style={styles.todayLabel}>Today · आज · {formatDate(todayISO())}</Text>
+          <Text style={styles.todayLabel}>{bi('Today', 'आज')} · {formatDate(todayISO())}</Text>
           <Text testID="today-hours" style={styles.todayValue}>
             {day.hours} h
           </Text>
-          <Text style={styles.todayLabel}>worked today · आज के घंटे</Text>
+          <Text style={styles.todayLabel}>{bi('worked today', 'आज के घंटे')}</Text>
           {day.kg > 0 ? (
             <Text testID="today-kg" style={styles.todayKg}>
-              {formatKg(day.kg)} harvested · तुड़ाई
+              {formatKg(day.kg)} {bi('harvested', 'तुड़ाई')}
             </Text>
           ) : null}
         </Surface>
@@ -131,11 +135,11 @@ export default function HomeScreen() {
 
         <View style={styles.section}>
           <Heading en="Today's entries" hi="आज की एंट्री" />
-          {day.today.length === 0 ? <Text style={styles.empty}>Nothing yet today.{canAdd ? ' Tap “Add work”.' : ''}</Text> : null}
+          {day.today.length === 0 ? <Text style={styles.empty}>{canAdd ? bi('Nothing yet today. Tap “Add work”.', 'आज अभी कुछ नहीं। “काम जोड़ें” दबाएँ।') : bi('Nothing yet today.', 'आज अभी कुछ नहीं।')}</Text> : null}
           {day.today.map((item) => (
             <EntryCard key={item.key} item={item} showDate={item.date !== todayISO()} onRemove={() => remove(item.clientId)} />
           ))}
-          {pending.length > 0 ? <Button label="Send now · अभी भेजें" variant="secondary" icon="sync" onPress={refresh} busy={syncing} /> : null}
+          {pending.length > 0 ? <Button label={bi('Send now', 'अभी भेजें')} variant="secondary" icon="sync" onPress={refresh} busy={syncing} /> : null}
         </View>
 
         {day.earlier.length > 0 ? (
@@ -149,11 +153,14 @@ export default function HomeScreen() {
 
         {owner.enabled && !session.google ? (
           <View style={styles.link} testID="link-google">
-            <Text style={styles.empty}>Sign in with Google next time instead of your PIN · अगली बार Google से लॉग इन करें</Text>
+            <Text style={styles.empty}>{bi('Sign in with Google next time instead of your PIN', 'अगली बार Google से लॉग इन करें')}</Text>
             {linkError ? <Banner tone="error">{linkError}</Banner> : null}
-            <TextLink label="Link Google · Google जोड़ें" icon="google" onPress={linkGoogle} />
+            <TextLink label={bi('Link Google', 'Google जोड़ें')} icon="google" onPress={linkGoogle} />
           </View>
         ) : null}
+        <View style={styles.link}>
+          <LangChooser />
+        </View>
       </ScrollView>
     </Screen>
   );
@@ -187,13 +194,13 @@ function EntryCard({ item, showDate, onRemove }: { item: DayItem; showDate: bool
       {item.state === 'sent' && !showDate ? (
         <View style={styles.mark}>
           <Icon source="check-circle" size={16} color={colors.primary} />
-          <Text style={styles.markSent}>Sent ✓ · भेज दिया</Text>
+          <Text style={styles.markSent}>{bi('Sent ✓', 'भेज दिया ✓')}</Text>
         </View>
       ) : null}
       {item.state === 'waiting' ? (
         <View style={styles.mark}>
           <Icon source="cloud-upload-outline" size={16} color={colors.warnText} />
-          <Text style={styles.markWaiting}>Waiting for signal · सिग्नल का इंतज़ार</Text>
+          <Text style={styles.markWaiting}>{bi('Waiting for signal', 'सिग्नल का इंतज़ार')}</Text>
         </View>
       ) : null}
       {item.state === 'refused' ? (

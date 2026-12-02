@@ -571,8 +571,8 @@ export function SearchBox(props: { value: string; onChangeText: (t: string) => v
 }
 
 /** Pull down to fetch a fresh copy. */
-export function pullToRefresh(onRefresh: () => void) {
-  return <RefreshControl refreshing={false} onRefresh={onRefresh} colors={[c.primary]} tintColor={c.primary} />;
+export function pullToRefresh(onRefresh: () => void, color: string = c.primary) {
+  return <RefreshControl refreshing={false} onRefresh={onRefresh} colors={[color]} tintColor={color} />;
 }
 
 /** Muted note for empty lists and read-only notices. */

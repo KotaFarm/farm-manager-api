@@ -1,3 +1,4 @@
+import { biParts } from '../lib/lang';
 import { Redirect, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator } from 'react-native-paper';
@@ -36,7 +37,7 @@ export default function AddHarvestScreen() {
 
   return (
     <Screen>
-      <Header title="Add Harvest" subtitle="फसल तुड़ाई जोड़ें" onBack={leave} />
+      <Header title={biParts('Add Harvest', 'फसल तुड़ाई जोड़ें').main} subtitle={biParts('Add Harvest', 'फसल तुड़ाई जोड़ें').second} onBack={leave} />
       {catalog ? (
         <HarvestForm crops={catalog.crops} onSave={save} />
       ) : (

@@ -1,3 +1,4 @@
+import { setCurrentLang } from '../../src/lib/lang';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { currentLocation, newClientId, pickPhoto } from '../../src/lib/device';
@@ -206,4 +207,17 @@ test('lines show "Work" for an activity type that has since disappeared', async 
   mockCatalog.mockReturnValue({ catalog: { zones: [], activityTypes: [] }, error: null, refresh });
   await r.rerender(<AddWorkScreen />);
   expect(screen.getByText(/^Work 1/)).toBeOnTheScreen();
+});
+
+test('in English only, the steps and title drop the Hindi', async () => {
+  setCurrentLang('en');
+  await render(<AddWorkScreen />);
+  expect(screen.getByText('Add Work')).toBeOnTheScreen();
+  expect(screen.getByText('29 Nov')).toBeOnTheScreen();
+  expect(screen.queryByText(/सिंचाई/)).not.toBeOnTheScreen();
+  setCurrentLang('hi');
+  await render(<AddWorkScreen />);
+  expect(screen.getByText('काम जोड़ें')).toBeOnTheScreen();
+  expect(screen.getByText('1. क्या')).toBeOnTheScreen();
+  setCurrentLang('both');
 });

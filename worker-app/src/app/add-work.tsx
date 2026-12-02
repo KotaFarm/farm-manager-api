@@ -1,3 +1,4 @@
+import { biParts } from '../lib/lang';
 import { Redirect, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator } from 'react-native-paper';
@@ -25,7 +26,9 @@ export default function AddWorkScreen() {
   const workerId = session.worker.id;
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'));
-  const subtitle = `काम जोड़ें · ${formatDate(todayISO())}`;
+  const name = biParts('Add Work', 'काम जोड़ें');
+  const title = name.main;
+  const subtitle = name.second ? `${name.second} · ${formatDate(todayISO())}` : formatDate(todayISO());
 
   async function save(d: WorkDraft) {
     const location = await currentLocation();
@@ -45,10 +48,10 @@ export default function AddWorkScreen() {
   return (
     <Screen>
       {catalog ? (
-        <WorkForm catalog={catalog} last={last} title="Add Work" subtitle={subtitle} onLeave={leave} onSave={save} />
+        <WorkForm catalog={catalog} last={last} title={title} subtitle={subtitle} onLeave={leave} onSave={save} />
       ) : (
         <>
-          <Header title="Add Work" subtitle={subtitle} onBack={leave} />
+          <Header title={title} subtitle={subtitle} onBack={leave} />
           <View style={styles.loading}>
             {catalogError ? (
               <>
