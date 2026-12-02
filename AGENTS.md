@@ -178,6 +178,11 @@ staging copy of each on a staging Supabase project.
   for staging, then production (backup → `prisma migrate deploy` → upload →
   `scripts/ci/smoke.mjs` → promote → smoke → auto-rollback). Deploy jobs run
   only when the repo variable `DEPLOY_PIPELINE` is `on`.
+- Phone apps (iOS / Android): GitHub Actions "Phone apps" (`expo.yml`,
+  secret `EXPO_TOKEN`, Expo account `gaganmani90`) sends every `worker-app/`
+  change on main to installed apps as an over-the-air update and starts a
+  new Android build on Expo when native parts change. See
+  `worker-app/AGENTS.md` → Phone apps. Nothing in the pipeline needs a Mac.
 - `scripts/ci/check-migrations.mjs` fails CI on non-additive SQL or edits to
   old migrations. Keep `/v1/health/ready` and the smoke checks passing.
 
