@@ -280,6 +280,13 @@ staging copy of each on a staging Supabase project.
   never get ahead of the API**. Don't add another trigger that publishes
   updates around this gate. See
   `worker-app/AGENTS.md` → Phone apps. Nothing in the pipeline needs a Mac.
+- The web app's `EXPO_PUBLIC_*` settings are "sensitive" on Vercel, and
+  `vercel pull` writes sensitive values empty, so the CLI build would point
+  the app at localhost. `deploy-env.yml` passes the public values (API
+  address, Supabase URL and publishable key, from `deploy.yml`, same as
+  `worker-app/eas.json`) into the pulled env file with
+  `scripts/ci/public-env.mjs` before `vercel build`; the smoke test
+  ("app has the right API address built in") refuses a build without them.
 - `scripts/ci/check-migrations.mjs` fails CI on non-additive SQL or edits to
   old migrations. Keep `/v1/health/ready` and the smoke checks passing.
 
