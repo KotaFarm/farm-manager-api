@@ -235,6 +235,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   Connect API key from secrets `ASC_API_KEY_P8`, `ASC_KEY_ID`,
   `ASC_ISSUER_ID`, `APPLE_TEAM_ID` (team type from repo variable
   `APPLE_TEAM_TYPE`, default `INDIVIDUAL`) and `submit.production.ios.ascAppId`
+  (App Store Connect app 6841772529)
   in `eas.json`. It runs when native parts change (once the key is set) or
   from "Run workflow" with "Also build for iPhone". Over-the-air updates go
   to both channels, `preview` and `production`. Testers are added in App
