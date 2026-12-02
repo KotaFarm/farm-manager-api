@@ -39,9 +39,9 @@ jobs:
       matrix:
         include:
           - label: API
-            project: ${{ vars.PROD_VERCEL_API_PROJECT_ID || 'kovana-farm-api' }}
+            project: ${{ vars.PROD_VERCEL_API_PROJECT_ID || 'prj_6yBTJDdaohLhSALHsA4IZLz7OHKL' }}   # kovana-farm-api
           - label: worker app
-            project: ${{ vars.PROD_VERCEL_APP_PROJECT_ID || 'kovana-farm-app' }}
+            project: ${{ vars.PROD_VERCEL_APP_PROJECT_ID || 'prj_E0I3hk4jnssp2oXxuMpHH43Am1nB' }}   # kovana-farm-app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -60,7 +60,11 @@ for (const scope of scopes) {
   tried.push(`project in ${scope ? 'a team' : 'own account'}: ${why(res)}`);
 }
 if (!found) {
-  // Error codes only: no ids or names of other accounts.
+  for (const scope of scopes) {
+    const list = await api(`/v9/projects?limit=100${scope ? `&teamId=${encodeURIComponent(scope)}` : ''}`);
+    tried.push(`projects listed in ${scope ? 'the team' : 'own account'}: ${list.ok ? (list.body.projects ?? []).length : why(list)}`);
+  }
+  // Error codes and counts only: no ids or names of other accounts.
   console.error(`Vercel answered: ${tried.join('; ')}`);
   console.error(`::error::No Vercel project "${project}" that this token can reach. If Vercel says invalidToken/forbidden everywhere, make a new token (scope: the account that owns the project) and save it again as VERCEL_TOKEN (DEPLOY.md).`);
   process.exit(1);

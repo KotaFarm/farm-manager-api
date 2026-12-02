@@ -245,7 +245,7 @@ GitHub → repo → **Settings → Secrets and variables → Actions**.
 | `STAGING_API_URL`, `STAGING_APP_URL` | staging addresses, `https://…`, no trailing slash. Setting `STAGING_API_URL` turns staging on |
 | `VERCEL_ORG_ID` | optional: Team / account id (default: Kovana's team, set in the workflows) |
 | `STAGING_VERCEL_API_PROJECT_ID`, `STAGING_VERCEL_APP_PROJECT_ID` | optional: staging project names or ids (default `kovana-farm-api-staging`, `kovana-farm-app-staging`) |
-| `PROD_VERCEL_API_PROJECT_ID`, `PROD_VERCEL_APP_PROJECT_ID` | optional: production project names or ids (default `kovana-farm-api`, `kovana-farm-app`) |
+| `PROD_VERCEL_API_PROJECT_ID`, `PROD_VERCEL_APP_PROJECT_ID` | optional: production project names or ids (default: the ids of `kovana-farm-api` and `kovana-farm-app`, set in the workflows) |
 | `PROD_API_URL`, `PROD_APP_URL` | optional: production addresses (default `https://kovana-farm-api.vercel.app`, `https://kovana-farm-app.vercel.app`) |
 | `PG_MAJOR` | optional; Postgres major version for backups (default `17`; Supabase shows it under **Settings → Infrastructure**) |
 

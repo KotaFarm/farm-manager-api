@@ -56,8 +56,8 @@ jobs:
     uses: ./.github/workflows/deploy-env.yml
     with:
       environment: production
-      api_project: ${{ vars.PROD_VERCEL_API_PROJECT_ID || 'kovana-farm-api' }}
-      app_project: ${{ vars.PROD_VERCEL_APP_PROJECT_ID || 'kovana-farm-app' }}
+      api_project: ${{ vars.PROD_VERCEL_API_PROJECT_ID || 'prj_6yBTJDdaohLhSALHsA4IZLz7OHKL' }}   # kovana-farm-api
+      app_project: ${{ vars.PROD_VERCEL_APP_PROJECT_ID || 'prj_E0I3hk4jnssp2oXxuMpHH43Am1nB' }}   # kovana-farm-app
       api_url: ${{ vars.PROD_API_URL || 'https://kovana-farm-api.vercel.app' }}
       app_url: ${{ vars.PROD_APP_URL || 'https://kovana-farm-app.vercel.app' }}
       backup: true
