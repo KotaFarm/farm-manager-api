@@ -1,6 +1,6 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import PhotoUpdateScreen from '../../src/app/photo-update';
-import { currentLocation, pickPhoto } from '../../src/lib/device';
+import { currentLocation, pickFromGallery, pickPhoto } from '../../src/lib/device';
 import { setCurrentLang } from '../../src/lib/lang';
 import { enqueue, forgetPhotos } from '../../src/lib/outbox';
 import { useCatalog } from '../../src/lib/useCatalog';
@@ -11,7 +11,7 @@ jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
 jest.mock('../../src/lib/useCatalog', () => ({ useCatalog: jest.fn() }));
 jest.mock('../../src/lib/outbox', () => ({ enqueue: jest.fn(), forgetPhotos: jest.fn() }));
-jest.mock('../../src/lib/device', () => ({ newClientId: () => 'client-1', pickPhoto: jest.fn(), currentLocation: jest.fn() }));
+jest.mock('../../src/lib/device', () => ({ newClientId: () => 'client-1', pickPhoto: jest.fn(), pickFromGallery: jest.fn(), currentLocation: jest.fn() }));
 jest.mock('../../src/lib/photoFiles', () => ({ useShownUri: (u: string) => u }));
 jest.mock('../../src/lib/draft', () => ({ ...jest.requireActual('../../src/lib/draft'), todayISO: () => '2026-12-02' }));
 
@@ -84,4 +84,13 @@ test('going back drops the photos taken; no fields means no field picker; leaves
   await userEvent.press(screen.getByLabelText('Back'));
   expect(forgetPhotos).toHaveBeenCalledWith([{ uri: 'file:///1.jpg', mimeType: 'image/jpeg' }]);
   expect(router.replace).toHaveBeenCalledWith('/home');
+});
+
+test('several photos from the gallery at once; cancel adds none', async () => {
+  (pickFromGallery as jest.Mock).mockResolvedValueOnce([{ uri: 'file:///g1.jpg', mimeType: 'image/jpeg' }, { uri: 'file:///g2.jpg', mimeType: 'image/jpeg' }]).mockResolvedValueOnce([]);
+  await render(<PhotoUpdateScreen />);
+  await userEvent.press(screen.getByTestId('from-gallery'));
+  await userEvent.press(screen.getByTestId('from-gallery'));
+  expect(screen.getByLabelText('Photo 2')).toBeOnTheScreen();
+  expect(screen.queryByLabelText('Photo 3')).toBeNull();
 });

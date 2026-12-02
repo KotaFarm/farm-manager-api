@@ -29,7 +29,28 @@ export async function pickPhoto(): Promise<PendingPhoto | null> {
     ? await ImagePicker.launchCameraAsync(options)
     : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled) return null;
-  const asset = result.assets[0];
+  return keepPicked(result.assets[0]);
+}
+
+/** Most photos picked from the gallery at once. */
+export const GALLERY_MAX = 10;
+
+/**
+ * Photos already on the phone (its gallery / photo library), several at
+ * once, each shrunk and kept like a camera photo. [] when cancelled.
+ */
+export async function pickFromGallery(): Promise<PendingPhoto[]> {
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: GALLERY_MAX, orderedSelection: true,
+  });
+  if (result.canceled) return [];
+  const out: PendingPhoto[] = [];
+  // One at a time: shrinking several big photos at once can run a cheap phone out of memory.
+  for (const asset of result.assets.slice(0, GALLERY_MAX)) out.push(await keepPicked(asset));
+  return out;
+}
+
+async function keepPicked(asset: ImagePicker.ImagePickerAsset): Promise<PendingPhoto> {
   const small = await shrinkPhoto(asset.uri, asset.width, asset.height);
   const uri = await keepPhoto(small ? small : asset.uri, newClientId());
   return { uri, mimeType: small ? 'image/jpeg' : (asset.mimeType ?? 'image/jpeg') };

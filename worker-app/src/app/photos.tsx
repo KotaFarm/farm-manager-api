@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 import { AddMenu, OwnerScroll, SectionTabs } from '../components/ownerNav';
-import { PhotoImage, PhotoViewer } from '../components/Photos';
+import { PhotoImage, PhotoViewer, useBrokenPhotos } from '../components/Photos';
 import { Chips, Muted, OfflineLine, pullToRefresh, recordStyles as rs } from '../components/records';
 import { radius } from '../components/theme';
 import { Banner, Button, Header, Screen } from '../components/ui';
@@ -38,6 +38,8 @@ export default function PhotosScreen() {
   const [kind, setKind] = useState<PhotoFeedKind | 'all'>('all');
   const feed = usePhotoFeed(kind === 'all' ? null : kind);
   const [open, setOpen] = useState<number | null>(null);
+  // A photo that can't be shown is left out, never a blank tile.
+  const [broken, markBroken] = useBrokenPhotos();
   const { refresh } = feed;
 
   useFocusEffect(
@@ -48,7 +50,7 @@ export default function PhotosScreen() {
 
   if (!owner.ready) return null;
   if (!owner.farm) return <Redirect href="/" />;
-  const items = feed.items ?? [];
+  const items = (feed.items ?? []).filter((p) => !broken.has(p.id));
   const index = new Map(items.map((p, i) => [p.id, i]));
 
   return (
@@ -75,7 +77,7 @@ export default function PhotosScreen() {
                   style={styles.cell}
                 >
                   <View>
-                    <PhotoImage uri={p.url} label={p.title} style={styles.photo} />
+                    <PhotoImage uri={p.url} label={p.title} style={styles.photo} onError={() => markBroken(p.id)} />
                     <Text numberOfLines={1} style={styles.label}>
                       {p.where ?? p.title}
                     </Text>

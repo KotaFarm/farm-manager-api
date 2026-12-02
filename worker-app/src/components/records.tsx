@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, RefreshControl, ScrollView, StyleSheet, TextInput as NativeTextInput, View, type KeyboardTypeOptions } from 'react-native';
 import { ActivityIndicator, Button, Chip, HelperText, Icon, IconButton, Snackbar, Surface, Text, TextInput, TouchableRipple } from 'react-native-paper';
+import { searchNames } from '../lib/cropSuggest';
 import { todayISO } from '../lib/draft';
 import { auditLine, formatDate, shiftDate, sinceLabel } from '../lib/records/format';
 import { PhotoStrip } from './Photos';
@@ -206,6 +207,7 @@ export function PickChips(props: {
   label?: string;
 }) {
   const [all, setAll] = useState(false);
+  const [query, setQuery] = useState('');
   const rank = props.ranked ?? [];
   const pos = (v: string) => {
     const i = rank.indexOf(v);
@@ -213,11 +215,15 @@ export function PickChips(props: {
   };
   const sorted = [...props.options].sort((a, b) => pos(a.value) - pos(b.value));
   const many = props.options.length > PICK_LIMIT + 1;
-  let shown = all || !many ? props.options : sorted.slice(0, PICK_LIMIT);
+  // The whole list of a long one can be searched (usual ones still first).
+  const searching = all && many && query.trim() !== '';
+  let shown = searching ? searchNames(sorted, query, (o) => [o.en, o.hi]) : all || !many ? props.options : sorted.slice(0, PICK_LIMIT);
   const chosen = props.options.find((o) => o.value === props.value);
-  if (chosen && !shown.includes(chosen)) shown = [chosen, ...shown];
+  if (chosen && !searching && !shown.includes(chosen)) shown = [chosen, ...shown];
   return (
     <View style={styles.pick}>
+      {all && many ? <SearchBox value={query} onChangeText={setQuery} placeholder={`Search ${(props.label ?? '').toLowerCase() || 'list'}`} /> : null}
+      {searching && !shown.length ? <Muted>Nothing matches</Muted> : null}
       <Chips label={props.label} options={shown} value={props.value} onChange={props.onChange} allowClear={props.allowClear} />
       {many ? (
         <Button
@@ -226,7 +232,10 @@ export function PickChips(props: {
           accessibilityLabel={all ? 'Fewer' : `More (${props.options.length})`}
           icon={all ? 'chevron-up' : 'chevron-down'}
           textColor={c.primary}
-          onPress={() => setAll(!all)}
+          onPress={() => {
+            setAll(!all);
+            setQuery('');
+          }}
           style={styles.more}
           contentStyle={styles.touch}
           labelStyle={styles.moreText}

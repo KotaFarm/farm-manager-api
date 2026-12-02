@@ -2,8 +2,9 @@ import { PhotoImage } from './Photos';
 import { bi, biParts } from '../lib/lang';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Icon, Text } from 'react-native-paper';
-import { pickPhoto } from '../lib/device';
+import { Icon, Text, TextInput } from 'react-native-paper';
+import { rememberCropPick, searchCrops, suggestCrops, type CropUse } from '../lib/cropSuggest';
+import { pickFromGallery, pickPhoto } from '../lib/device';
 import { todayISO } from '../lib/draft';
 import { GRADES, KG_STEPS, addKg, harvestProblem, parseKg, yesterdayISO } from '../lib/harvest';
 import type { PendingPhoto } from '../lib/outbox';
@@ -11,6 +12,11 @@ import type { Crop, Grade } from '../lib/types';
 import { TOUCH, radius, usePalette, type Palette } from './theme';
 import { Banner, Button, Heading, Tap, TextField } from './ui';
 import { NewCropLink, withAdded } from './NewCrop';
+import { KEYS } from '../lib/storage';
+import { useSaved } from '../lib/useSaved';
+
+/** Show the crop search box from this many crops on. */
+export const SEARCH_FROM = 10;
 
 /** What the form hands back when the worker taps Save. */
 export interface HarvestDraft {
@@ -25,8 +31,18 @@ export interface HarvestDraft {
 /**
  * Add Harvest: crop tiles → weight → grade (optional) → photo → note.
  * Used by workers (saved to the outbox) and owners (sent straight away).
+ * The crop step offers "Recent" crops first (`suggestCrops`: the farm's
+ * recent harvests in `history` plus picks saved on this phone under
+ * `scope`, all offline) and a search box when the list is long.
  */
-export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft) => Promise<string | null> }) {
+export function HarvestForm(props: {
+  crops: Crop[];
+  onSave: (draft: HarvestDraft) => Promise<string | null>;
+  /** Whose picks to remember on this phone (farm id for owners, worker id for workers). */
+  scope?: string;
+  /** Recent harvests already on the phone (owner's saved list). */
+  history?: CropUse[];
+}) {
   const p = usePalette();
   const s = makeStyles(p);
   const [date, setDate] = useState(todayISO());
@@ -41,13 +57,43 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
   // Trees (Neem, Sheesham…) are planted and tracked, not harvested.
   const [added, setAdded] = useState<Crop[]>([]);
   const crops = withAdded(props.crops, added).filter((c) => c.category !== 'TREE');
+  const [query, setQuery] = useState('');
+  const [picks] = useSaved<CropUse[]>(props.scope ? `${KEYS.reads}.cropPicks.${props.scope}` : null, []);
+  // A few dozen uses at most: cheap enough to work out on every render.
+  const recentIds = suggestCrops([...picks, ...(props.history ?? [])], new Set(crops.map((c) => c.id)));
+  const searching = query.trim() !== '';
+  const recent = searching ? [] : recentIds.map((id) => crops.find((c) => c.id === id) as Crop);
+  const shown = searching ? searchCrops(crops, query) : crops.filter((c) => !recentIds.includes(c.id));
   const kg = parseKg(kgText);
   const today = todayISO();
   const yesterday = yesterdayISO();
 
-  async function addPhoto() {
-    const photo = await pickPhoto();
-    if (photo) setPhotos([...photos, photo]);
+  function tile(c: Crop) {
+    const on = c.id === cropId;
+    return (
+      <Tap
+        key={c.id}
+        accessibilityRole="button"
+        accessibilityState={{ selected: on }}
+        accessibilityLabel={c.name}
+        onPress={() => setCropId(c.id)}
+        style={[s.tile, on && s.tileOn]}
+      >
+        <Text numberOfLines={1} style={[s.tileEn, on && s.textOn]}>
+          {biParts(c.name, c.localName ?? undefined).main}
+        </Text>
+        {biParts(c.name, c.localName ?? undefined).second ? (
+          <Text numberOfLines={1} style={s.tileHi}>
+            {c.localName}
+          </Text>
+        ) : null}
+      </Tap>
+    );
+  }
+
+  async function addPhoto(gallery = false) {
+    const picked = gallery ? await pickFromGallery() : [await pickPhoto()].filter((x) => x !== null);
+    if (picked.length) setPhotos([...photos, ...picked]);
   }
 
   async function save() {
@@ -57,6 +103,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
     setSaving(true);
     const error = await props.onSave({ date, cropId: cropId as string, kg: kg as number, grade, note, photos });
     setSaving(false);
+    if (!error && props.scope) void rememberCropPick(props.scope, { cropId: cropId as string, date });
     setHint(error);
   }
 
@@ -64,33 +111,33 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
     <>
       <ScrollView contentContainerStyle={s.body}>
         <Heading en="Which crop?" hi="कौन सी फसल?" />
+        {crops.length >= SEARCH_FROM ? (
+          <TextField
+            label={bi('Search crop', 'फसल खोजें')}
+            accessibilityLabel="Search crop"
+            value={query}
+            onChangeText={setQuery}
+            autoCorrect={false}
+            right={searching ? <TextInput.Icon icon="close" accessibilityLabel="Clear search" onPress={() => setQuery('')} /> : undefined}
+          />
+        ) : null}
+        {recent.length ? (
+          <>
+            <Text style={s.label}>{bi('Recent', 'हाल की')}</Text>
+            <View style={s.grid} testID="recent-crops">
+              {recent.map(tile)}
+            </View>
+            {shown.length ? <Text style={s.label}>{bi('All crops', 'सभी फसलें')}</Text> : null}
+          </>
+        ) : null}
         <View style={s.grid}>
-          {crops.map((c) => {
-            const on = c.id === cropId;
-            return (
-              <Tap
-                key={c.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={c.name}
-                onPress={() => setCropId(c.id)}
-                style={[s.tile, on && s.tileOn]}
-              >
-                <Text numberOfLines={1} style={[s.tileEn, on && s.textOn]}>
-                  {biParts(c.name, c.localName ?? undefined).main}
-                </Text>
-                {biParts(c.name, c.localName ?? undefined).second ? (
-                  <Text numberOfLines={1} style={s.tileHi}>
-                    {c.localName}
-                  </Text>
-                ) : null}
-              </Tap>
-            );
-          })}
+          {shown.map(tile)}
           {crops.length === 0 ? <Text style={s.muted}>No crops yet. Ask the owner to add them.</Text> : null}
+          {searching && shown.length === 0 ? <Text style={s.muted}>{bi('No crop matches', 'कोई फसल नहीं मिली')}</Text> : null}
         </View>
         <NewCropLink
           onAdded={(crop) => {
+            setQuery('');
             setAdded((xs) => [...xs, crop]);
             setCropId(crop.id);
           }}
@@ -177,9 +224,13 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
           {photos.map((ph) => (
             <PhotoImage key={ph.uri} uri={ph.uri} style={s.thumb} label="Harvest photo" />
           ))}
-          <Tap accessibilityRole="button" accessibilityLabel="Take photo" onPress={addPhoto} style={s.photoButton}>
+          <Tap accessibilityRole="button" accessibilityLabel="Take photo" onPress={() => void addPhoto()} style={s.photoButton}>
             <Icon source="camera" size={24} color={p.primary} />
             <Text style={s.photoText}>Take photo</Text>
+          </Tap>
+          <Tap accessibilityRole="button" accessibilityLabel="From gallery" onPress={() => void addPhoto(true)} style={s.photoButton}>
+            <Icon source="image" size={24} color={p.primary} />
+            <Text style={s.photoText}>{bi('From gallery', 'गैलरी से')}</Text>
           </Tap>
         </View>
 
@@ -213,6 +264,7 @@ function makeStyles(p: Palette) {
     tileHi: { fontSize: 12, color: p.muted },
     textOn: { color: p.primary },
     muted: { fontSize: 14, color: p.muted },
+    label: { fontSize: 13, fontWeight: '600', color: p.muted },
     weightRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     weightInput: { flex: 1 },
     unit: { fontSize: 20, fontWeight: '700', color: p.muted },

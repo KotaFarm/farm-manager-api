@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { LAST_KNOWN_MAX_AGE_MS, PHOTO_MAX_SIDE, PHOTO_QUALITY, currentLocation, newClientId, pickPhoto, shrinkPhoto } from '../../src/lib/device';
+import { LAST_KNOWN_MAX_AGE_MS, PHOTO_MAX_SIDE, PHOTO_QUALITY, GALLERY_MAX, currentLocation, newClientId, pickFromGallery, pickPhoto, shrinkPhoto } from '../../src/lib/device';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }));
 jest.mock('expo-image-picker', () => ({
@@ -69,6 +69,21 @@ describe('pickPhoto', () => {
     expect(await pickPhoto()).toEqual({ uri: 'kept:uuid-1:file:///b', mimeType: 'image/jpeg' });
     picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: true, assets: null } as never);
     expect(await pickPhoto()).toBeNull();
+  });
+
+  test('gallery: several photos at once, each shrunk and kept, in the order picked; cancel gives none', async () => {
+    const assets = Array.from({ length: GALLERY_MAX + 2 }, (_, i) => ({ uri: `file:///g${i}.jpg`, width: 100, height: 100 }));
+    mockSave.mockImplementation(async () => ({ uri: `file:///cache/s${mockSave.mock.calls.length}.jpg` }));
+    picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: false, assets } as never);
+    const got = await pickFromGallery();
+    expect(picker.launchImageLibraryAsync).toHaveBeenLastCalledWith({
+      mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: GALLERY_MAX, orderedSelection: true,
+    });
+    expect(got).toHaveLength(GALLERY_MAX);
+    expect(got[0]).toEqual({ uri: 'kept:uuid-1:file:///cache/s1.jpg', mimeType: 'image/jpeg' });
+    expect(got[1].uri).toBe('kept:uuid-1:file:///cache/s2.jpg');
+    picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: true, assets: null } as never);
+    expect(await pickFromGallery()).toEqual([]);
   });
 });
 

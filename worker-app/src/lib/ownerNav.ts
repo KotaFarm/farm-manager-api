@@ -117,3 +117,12 @@ export function addActions(farm: MemberFarm | null): NavLink[] {
     can.trees ? { key: 'check', label: 'Tree check', icon: 'pine-tree', path: '/trees?due=1' } : null,
   ]);
 }
+
+/**
+ * Screens reached from the bottom tabs or the Field section tabs. Switching
+ * between them is instant (no slide): a slide on every tab tap was too much
+ * on the eyes. Screens opened on top (forms, More's pages) keep the normal
+ * transition.
+ */
+// One string, not a list of quoted names: the icon-font check reads every quoted word (more is an icon name).
+export const TAB_SCREENS: ReadonlySet<string> = new Set('owner harvests sales photos trees more workers reports'.split(' '));

@@ -39,7 +39,7 @@ export default function AddHarvestScreen() {
     <Screen>
       <Header title={biParts('Add Harvest', 'फसल तुड़ाई जोड़ें').main} subtitle={biParts('Add Harvest', 'फसल तुड़ाई जोड़ें').second} onBack={leave} />
       {catalog ? (
-        <HarvestForm crops={catalog.crops} onSave={save} />
+        <HarvestForm crops={catalog.crops} onSave={save} scope={`worker.${workerId}`} />
       ) : (
         <View style={styles.loading}>
           {error ? (

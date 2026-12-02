@@ -109,12 +109,12 @@ describe('PhotoFeedService', () => {
 describe('PhotoFeedRepository', () => {
   const f = { farmId: 'f1', from: t('2026-11-01'), to: t('2026-11-30') };
 
-  it('work and harvest photos: this farm, the range, newest day first; workers and fields narrow it', async () => {
+  it('work and harvest photos: this farm, the range, newest day first, no Drive page links; workers and fields narrow it', async () => {
     const prisma = mockPrisma();
     const repo = new PhotoFeedRepository(prisma as never);
     await repo.workPhotos(f, 5);
     expect(prisma.activityPhoto.findMany.mock.calls[0][0]).toMatchObject({
-      where: { activity: { farmId: 'f1', activityDate: { gte: f.from, lte: f.to } } },
+      where: { source: { not: 'GOOGLE_DRIVE' }, activity: { farmId: 'f1', activityDate: { gte: f.from, lte: f.to } } },
       orderBy: [{ activity: { activityDate: 'desc' } }, { id: 'desc' }],
       take: 5,
     });
@@ -122,7 +122,7 @@ describe('PhotoFeedRepository', () => {
     expect(prisma.activityPhoto.findMany.mock.calls[1][0].where.activity).toMatchObject({ workerId: 'w1', lines: { some: { zoneId: 7n } } });
     await repo.harvestPhotos(f, 5);
     await repo.harvestPhotos({ ...f, workerId: 'w1' }, 5);
-    expect(prisma.harvestPhoto.findMany.mock.calls[0][0].where).toEqual({ harvest: { farmId: 'f1', harvestDate: { gte: f.from, lte: f.to } } });
+    expect(prisma.harvestPhoto.findMany.mock.calls[0][0].where).toEqual({ source: { not: 'GOOGLE_DRIVE' }, harvest: { farmId: 'f1', harvestDate: { gte: f.from, lte: f.to } } });
     expect(prisma.harvestPhoto.findMany.mock.calls[1][0].where.harvest.workerId).toBe('w1');
   });
 
@@ -132,6 +132,7 @@ describe('PhotoFeedRepository', () => {
     await repo.recordPhotos(f, 5, { planting: true, tree: true });
     expect(prisma.photo.findMany.mock.calls[0][0].where).toEqual({
       farmId: 'f1',
+      source: { not: 'GOOGLE_DRIVE' },
       OR: [{ planting: { sowDate: { gte: f.from, lte: f.to } } }, { treeCheck: { checkDate: { gte: f.from, lte: f.to } } }],
     });
     await repo.recordPhotos({ ...f, workerId: 'w1', zoneId: 7n }, 5, { planting: false, tree: true });

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { PhotoSource } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PERSON } from '../../common/utils/audit';
 
@@ -13,6 +14,13 @@ export interface FeedFilter {
 
 const WHO = { worker: { select: { name: true } }, enteredBy: PERSON } as const;
 
+/**
+ * Only photos the app can show. AppSheet harvests whose photo couldn't be
+ * copied keep a Google Drive page link (source GOOGLE_DRIVE): not an image,
+ * so it would be a blank tile.
+ */
+const SHOWABLE = { source: { not: PhotoSource.GOOGLE_DRIVE } } as const;
+
 /** Photos from every kind of entry, newest day first. Prisma calls only. */
 @Injectable()
 export class PhotoFeedRepository {
@@ -21,6 +29,7 @@ export class PhotoFeedRepository {
   workPhotos(f: FeedFilter, take: number) {
     return this.prisma.activityPhoto.findMany({
       where: {
+        ...SHOWABLE,
         activity: {
           farmId: f.farmId,
           activityDate: { gte: f.from, lte: f.to },
@@ -45,6 +54,7 @@ export class PhotoFeedRepository {
   harvestPhotos(f: FeedFilter, take: number) {
     return this.prisma.harvestPhoto.findMany({
       where: {
+        ...SHOWABLE,
         harvest: {
           farmId: f.farmId,
           harvestDate: { gte: f.from, lte: f.to },
@@ -68,7 +78,7 @@ export class PhotoFeedRepository {
       ...(kinds.tree ? [{ treeCheck: { checkDate: { gte: f.from, lte: f.to }, ...mine, ...(f.zoneId ? { tree: { zoneId: f.zoneId } } : {}) } }] : []),
     ];
     return this.prisma.photo.findMany({
-      where: { farmId: f.farmId, OR: or },
+      where: { farmId: f.farmId, ...SHOWABLE, OR: or },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take,
       select: {

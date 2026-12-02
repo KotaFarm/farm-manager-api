@@ -82,7 +82,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the phone no longer has (e.g. the web app's tab was closed, which drops
   the browser's `blob:` copy) throws `PhotoMissingError`; `uploadPhotos`
   leaves it out and sends the entry, so it never blocks the entries behind it.
-- **Photos** (`pickPhoto` in `device.ts`): shrunk to 1600 px on the long
+- **Photos** (`pickPhoto` in `device.ts`: camera, or the library if the
+  camera isn't allowed; `pickFromGallery`: up to `GALLERY_MAX` (10) photos
+  already on the phone at once). Every photo form (work, harvest, photo
+  update, owner photo update, tree check) has "Take photo" and "From
+  gallery". Each photo is shrunk to 1600 px on the long
   side, JPEG 0.7 (`expo-image-manipulator`; re-saving also drops GPS/EXIF),
   then kept somewhere the phone won't clear until sent (`src/lib/photoFiles.ts`:
   the app's documents folder via `expo-file-system`; `photoFiles.web.ts`:
@@ -103,7 +107,17 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   section, so the Field tab opens on it) and a strip on Today; data from
   `usePhotoFeed` (`GET /photo-feed`, saved copy first, "Show photos before…"
   adds 30 days). Tapping a photo opens `PhotoViewer` with title · field ·
-  who · day and the note.
+  who · day and the note. A photo that fails to load (`PhotoImage` `onError`,
+  `useBrokenPhotos`) is dropped from the grid and from every `PhotoStrip`,
+  never left as a blank tile.
+- **Crop picker on Add harvest** (`HarvestForm`, worker and owner): a
+  "Recent" row first (`suggestCrops` in `src/lib/cropSuggest.ts`: each use
+  counts, a week-old one half; from crops picked on this phone, saved under
+  `reads.cropPicks.<farm.id | worker.id>` after a save, plus the owner's
+  saved recent-harvests list), then the other crops; from `SEARCH_FROM` (10)
+  crops a search box (`searchCrops`: English or local name, starts-with
+  first). All offline, no extra request. `PickChips` (sale, planting, tree
+  pickers) also shows a search box once "All N" is opened.
 - **Owner records (Sales, Plantings, Trees) work from a copy on the phone**
   (`src/lib/records/`): `store.ts` keeps the server copy from `GET /records`
   plus a queue of changes applied on top, so edits show at once and are sent
@@ -230,6 +244,14 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   actions: Work, Harvest, Sale, Photo update, Tree check (`addActions`).
   Harvest and Sales use their own corner `AddFab` (one tap); `?add=1` opens
   the form. Plantings, tagging trees and customers are not in "+ Add".
+  Tab switches are instant: `_layout.tsx` gives the screens in
+  `TAB_SCREENS` (`ownerNav.ts`: the bottom tabs and Field sections)
+  `animation: 'none'` (the owner found the slide on every tab tap too
+  much); screens opened on top keep the usual transition.
+  The sale form's buyer picker has "+ New buyer" (type a name in place;
+  added through the records queue like any customer, so it works offline,
+  and selected at once; a name already on the list picks that buyer) as
+  well as "+ Add “…”" after a search.
   Sales and Customers are one component (`src/components/SalesAndCustomers.tsx`,
   `view="sales" | "customers"`); a new customer can still be added from the
   sale form. Tabs, sections and "+ Add" items follow `farmCan`.

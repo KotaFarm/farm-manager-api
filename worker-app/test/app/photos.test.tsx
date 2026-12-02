@@ -1,4 +1,4 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { fireEvent, render, screen, userEvent } from '@testing-library/react-native';
 import PhotosScreen, { photoCaption } from '../../src/app/photos';
 import { usePhotoFeed } from '../../src/lib/usePhotoFeed';
 import { ownerFarm, ownerState } from '../mocks/owner';
@@ -72,4 +72,11 @@ test('loading, offline, empty and error states', async () => {
 test('caption: title, where, who and day, then the note', () => {
   expect(photoCaption(item('a', '2026-12-02') as never)).toMatch(/^Weeding · Okra Field · Ramesh · .+\nSoil dry$/);
   expect(photoCaption(item('b', '2026-12-02', { where: null, note: null }) as never)).not.toContain('\n');
+});
+
+test('a photo that cannot be shown leaves no blank tile', async () => {
+  await render(<PhotosScreen />);
+  await fireEvent(screen.getByLabelText('Okra · 2 kg'), 'error');
+  expect(screen.queryByText('Okra · 2 kg')).toBeNull();
+  expect(screen.getAllByText('Okra Field')).toHaveLength(2);
 });

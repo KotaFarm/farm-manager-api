@@ -379,6 +379,9 @@ staging copy of each on a staging Supabase project.
 - **Photo feed** (`src/modules/photo-feed`): `GET /v1/photo-feed` merges
   photos from `activity_photos`, `harvest_photos` and `photos` (plantings,
   tree checks) in one `Promise.all`, newest day first, 30 days by default.
+  Only photos the app can show: rows with source `GOOGLE_DRIVE` (AppSheet
+  harvest photos the import couldn't copy keep a Drive page link, not an
+  image) are left out (`SHOWABLE` in the repository), or they'd be blank tiles.
   A **photo update** is a work entry with photos and no lines (the create
   accepts description, lines or photos); its field travels as each photo's
   caption, shown as "where" in the feed.
