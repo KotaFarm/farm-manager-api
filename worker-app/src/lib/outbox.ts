@@ -1,4 +1,4 @@
-import { ApiError, api, uploadPhoto } from './api';
+import { ApiError, PhotoMissingError, api, uploadPhoto } from './api';
 import { KEYS, load, save } from './storage';
 import type { CreateActivityPayload, CreateHarvestPayload } from './types';
 
@@ -136,7 +136,8 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
 
 /**
  * Upload photos not sent yet (each remembers its URL, so a retry skips it).
- * Owners pass their farmId.
+ * Owners pass their farmId. A photo that is no longer on the phone is left
+ * out, so the entry (and every entry waiting behind it) still gets sent.
  */
 export async function uploadPhotos(token: string, photos: PendingPhoto[], farmId?: string) {
   const out: { url: string; source: 'SUPABASE' }[] = [];
@@ -148,6 +149,7 @@ export async function uploadPhotos(token: string, photos: PendingPhoto[], farmId
       } catch (e) {
         // 503: the server has no photo storage set up — send the work without it.
         if (e instanceof ApiError && e.status === 503) continue;
+        if (e instanceof PhotoMissingError) continue;
         throw e;
       }
     }

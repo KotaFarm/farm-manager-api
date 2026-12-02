@@ -87,10 +87,11 @@ const newPlanting = { sowDate: '2026-08-28', cropId: '2', zoneId: '10', method: 
 describe('plantings', () => {
   it('a worker records a planting, credited to them', async () => {
     const { svc, repo } = makeService();
-    const v = await svc.createPlanting(workerCtx, { ...newPlanting, seedKg: 0.02, notes: ' ok ', clientId: 'client-123', photos: [{ url: 'https://p/1.jpg' }] });
+    vi.stubEnv('SUPABASE_URL', 'https://s.co');
+    const v = await svc.createPlanting(workerCtx, { ...newPlanting, seedKg: 0.02, notes: ' ok ', clientId: 'client-123', photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg' }] });
     expect(repo.createPlanting).toHaveBeenCalledWith({
       farmId: 'f1', cropId: 2n, zoneId: 10n, sowDate: new Date('2026-08-28'), method: 'TRANSPLANT', seedKg: 0.02,
-      saplings: 35, notes: 'ok', clientId: 'client-123', workerId: 'w1', createdBy: undefined, photos: [{ url: 'https://p/1.jpg' }],
+      saplings: 35, notes: 'ok', clientId: 'client-123', workerId: 'w1', createdBy: undefined, photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', source: 'SUPABASE' }],
     });
     expect(v).toMatchObject({ seedKg: 0.02, enteredByLabel: 'Ramesh', crop: brinjal, zone: beds });
   });
@@ -257,10 +258,11 @@ describe('tree checks', () => {
   });
 
   it('records a check with photos and health', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://s.co');
     const { svc, repo } = makeService();
-    await svc.createCheck(workerCtx, '7', { checkDate: '2026-09-06', health: 'UNHEALTHY', notes: ' dry ', clientId: 'check-123', photos: [{ url: 'https://p/f.jpg', caption: 'Full' }] });
+    await svc.createCheck(workerCtx, '7', { checkDate: '2026-09-06', health: 'UNHEALTHY', notes: ' dry ', clientId: 'check-123', photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', caption: 'Full' }] });
     expect(repo.createCheck).toHaveBeenCalledWith(
-      { farmId: 'f1', treeId: 7n, checkDate: new Date('2026-09-06'), notes: 'dry', clientId: 'check-123', workerId: 'w1', createdBy: undefined, photos: [{ url: 'https://p/f.jpg', caption: 'Full' }] },
+      { farmId: 'f1', treeId: 7n, checkDate: new Date('2026-09-06'), notes: 'dry', clientId: 'check-123', workerId: 'w1', createdBy: undefined, photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', caption: 'Full', source: 'SUPABASE' }] },
       'UNHEALTHY',
     );
     await svc.createCheck(ownerCtx, '7', { checkDate: '2026-09-06', notes: ' ' });

@@ -95,6 +95,7 @@ describe('ActivitiesService.create', () => {
   });
 
   it('records a worker entry as that worker, with lines and photos', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://s.co');
     const view = await svc.create(workerCtx, {
       activityDate: '2026-11-29',
       description: ' Okra weeds done ',
@@ -102,7 +103,7 @@ describe('ActivitiesService.create', () => {
       latitude: 25.18,
       longitude: 75.83,
       lines: [line({ notes: ' row 3 ' }), line({ activityTypeId: '1', zoneId: undefined, workerCount: undefined, hoursEach: 1.5, notes: '  ' })],
-      photos: [{ url: 'https://p/1.jpg', source: PhotoSource.SUPABASE }],
+      photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', source: PhotoSource.SUPABASE }],
     });
     const input = repo.create.mock.calls[0][0];
     expect(input).toEqual({
@@ -118,7 +119,7 @@ describe('ActivitiesService.create', () => {
         { activityTypeId: 2n, zoneId: 7n, workerCount: 2, hoursEach: 3, notes: 'row 3' },
         { activityTypeId: 1n, zoneId: undefined, workerCount: 1, hoursEach: 1.5, notes: undefined },
       ],
-      photos: [{ url: 'https://p/1.jpg', source: PhotoSource.SUPABASE }],
+      photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', source: PhotoSource.SUPABASE }],
     });
     expect(repo.existingActivityTypeIds).toHaveBeenCalledWith('f1', [2n, 1n]);
     expect(repo.existingZoneIds).toHaveBeenCalledWith('f1', [7n]);

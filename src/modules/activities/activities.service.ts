@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { FarmContext } from '../../common/auth/principal';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { ownFarmPhotos } from '../../common/utils/photos';
 import {
   ActivitiesRepository,
   type ActivityFilter,
@@ -67,7 +68,7 @@ export class ActivitiesService {
           hoursEach: l.hoursEach,
           notes: l.notes?.trim() || undefined,
         })),
-        photos: dto.photos ?? [],
+        photos: ownFarmPhotos(ctx.farmId, dto.photos),
       });
       return toActivityView(created);
     } catch (e) {

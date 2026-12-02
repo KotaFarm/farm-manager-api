@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { FarmContext } from '../../common/auth/principal';
 import { editor, personLabel } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { ownFarmPhotos } from '../../common/utils/photos';
 import {
   PlantingsRepository,
   type PlantingRecord,
@@ -108,7 +109,7 @@ export class PlantingsService {
         notes: dto.notes?.trim() || undefined,
         clientId: dto.clientId,
         ...author(ctx),
-        photos: dto.photos ?? [],
+        photos: ownFarmPhotos(ctx.farmId, dto.photos),
       });
       return toPlantingView(created);
     } catch (e) {
@@ -258,7 +259,7 @@ export class PlantingsService {
           notes: dto.notes?.trim() || undefined,
           clientId: dto.clientId,
           ...author(ctx),
-          photos: dto.photos ?? [],
+          photos: ownFarmPhotos(ctx.farmId, dto.photos),
         },
         dto.health,
       );
