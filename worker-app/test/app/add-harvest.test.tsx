@@ -1,7 +1,7 @@
 import { render, screen, userEvent, within } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { rememberCropPick } from '../../src/lib/cropSuggest';
-import { pickPhoto } from '../../src/lib/device';
+import { pickFromGallery, pickPhoto } from '../../src/lib/device';
 import { enqueue } from '../../src/lib/outbox';
 import { useCatalog } from '../../src/lib/useCatalog';
 import { router } from '../mocks/expo-router';
@@ -12,7 +12,7 @@ jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
 jest.mock('../../src/lib/useCatalog', () => ({ useCatalog: jest.fn() }));
 jest.mock('../../src/lib/outbox', () => ({ enqueue: jest.fn() }));
-jest.mock('../../src/lib/device', () => ({ newClientId: jest.fn(() => 'client-1'), pickPhoto: jest.fn() }));
+jest.mock('../../src/lib/device', () => ({ newClientId: jest.fn(() => 'client-1'), pickPhoto: jest.fn(), pickFromGallery: jest.fn() }));
 jest.mock('../../src/lib/draft', () => ({ ...jest.requireActual('../../src/lib/draft'), todayISO: () => '2026-11-29' }));
 jest.mock('../../src/lib/harvest', () => ({ ...jest.requireActual('../../src/lib/harvest'), yesterdayISO: () => '2026-11-28' }));
 
@@ -127,4 +127,12 @@ test('every crop is a recent one: no "All crops" line', async () => {
   await render(<AddHarvestScreen />);
   expect(await within(await screen.findByTestId('recent-crops')).findByRole('button', { name: 'Okra' })).toBeOnTheScreen();
   expect(screen.queryByText(/All crops/)).not.toBeOnTheScreen();
+});
+
+test('harvest photos from the gallery; cancel adds none', async () => {
+  (pickFromGallery as jest.Mock).mockResolvedValueOnce([{ uri: 'file:///g1.jpg', mimeType: 'image/jpeg' }, { uri: 'file:///g2.jpg', mimeType: 'image/jpeg' }]).mockResolvedValueOnce([]);
+  await render(<AddHarvestScreen />);
+  await userEvent.press(screen.getByRole('button', { name: 'From gallery' }));
+  await userEvent.press(screen.getByRole('button', { name: 'From gallery' }));
+  expect(screen.getAllByLabelText('Harvest photo')).toHaveLength(2);
 });

@@ -7,7 +7,7 @@ import { ZoneChips } from '../components/pickers';
 import { TOUCH, colors, radius } from '../components/theme';
 import { Banner, Button, Header, Heading, Screen, Tap, TextField } from '../components/ui';
 import { buildPayload, todayISO } from '../lib/draft';
-import { currentLocation, newClientId, pickPhoto } from '../lib/device';
+import { currentLocation, newClientId, pickFromGallery, pickPhoto } from '../lib/device';
 import { bi, biParts } from '../lib/lang';
 import { enqueue, forgetPhotos, type PendingPhoto } from '../lib/outbox';
 import { useSession } from '../lib/session';
@@ -34,10 +34,10 @@ export default function PhotoUpdateScreen() {
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'));
   const name = biParts('Photo update', 'फोटो भेजें');
 
-  async function addPhoto() {
-    const photo = await pickPhoto();
-    if (photo) {
-      setPhotos((xs) => [...xs, photo]);
+  async function addPhoto(gallery = false) {
+    const picked = gallery ? await pickFromGallery() : [await pickPhoto()].filter((x) => x !== null);
+    if (picked.length) {
+      setPhotos((xs) => [...xs, ...picked]);
       setHint(null);
     }
   }
@@ -88,6 +88,10 @@ export default function PhotoUpdateScreen() {
           <Tap accessibilityRole="button" accessibilityLabel="Take photo" testID="take-photo" onPress={() => void addPhoto()} style={styles.add}>
             <Icon source="camera-plus" size={32} color={colors.primary} />
             <Text style={styles.addText}>{bi('Take photo', 'फोटो लें')}</Text>
+          </Tap>
+          <Tap accessibilityRole="button" accessibilityLabel="From gallery" testID="from-gallery" onPress={() => void addPhoto(true)} style={styles.add}>
+            <Icon source="image" size={32} color={colors.primary} />
+            <Text style={styles.addText}>{bi('From gallery', 'गैलरी से')}</Text>
           </Tap>
         </View>
 

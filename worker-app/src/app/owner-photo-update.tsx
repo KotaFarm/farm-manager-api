@@ -7,7 +7,7 @@ import { ZoneChips } from '../components/pickers';
 import { TOUCH, ownerColors as c, radius } from '../components/theme';
 import { Banner, Button, Header, Heading, Screen, Tap, TextField } from '../components/ui';
 import { todayISO } from '../lib/draft';
-import { pickPhoto } from '../lib/device';
+import { pickFromGallery, pickPhoto } from '../lib/device';
 import { forgetPhotos, type PendingPhoto } from '../lib/outbox';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
@@ -36,10 +36,10 @@ export default function OwnerPhotoUpdateScreen() {
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/photos'));
   const zones = data.catalog?.zones ?? [];
 
-  async function addPhoto() {
-    const photo = await pickPhoto();
-    if (photo) {
-      setPhotos((xs) => [...xs, photo]);
+  async function addPhoto(gallery = false) {
+    const picked = gallery ? await pickFromGallery() : [await pickPhoto()].filter((x) => x !== null);
+    if (picked.length) {
+      setPhotos((xs) => [...xs, ...picked]);
       setProblem(null);
     }
   }
@@ -89,6 +89,10 @@ export default function OwnerPhotoUpdateScreen() {
           <Tap accessibilityRole="button" accessibilityLabel="Take photo" testID="take-photo" onPress={() => void addPhoto()} style={styles.add}>
             <Icon source="camera-plus" size={32} color={c.primary} />
             <Text style={styles.addText}>Take photo</Text>
+          </Tap>
+          <Tap accessibilityRole="button" accessibilityLabel="From gallery" testID="from-gallery" onPress={() => void addPhoto(true)} style={styles.add}>
+            <Icon source="image" size={32} color={c.primary} />
+            <Text style={styles.addText}>From gallery</Text>
           </Tap>
         </View>
 

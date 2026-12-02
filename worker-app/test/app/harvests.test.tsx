@@ -8,7 +8,7 @@ import type { Crop, HarvestReport, HarvestView } from '../../src/lib/types';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
-jest.mock('../../src/lib/device', () => ({ newClientId: () => 'c', pickPhoto: jest.fn() }));
+jest.mock('../../src/lib/device', () => ({ newClientId: () => 'c', pickPhoto: jest.fn(), pickFromGallery: jest.fn() }));
 
 const mockData: {
   report: HarvestReport | null;

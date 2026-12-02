@@ -1,7 +1,7 @@
 import { setCurrentLang } from '../../src/lib/lang';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
-import { currentLocation, newClientId, pickPhoto } from '../../src/lib/device';
+import { currentLocation, newClientId, pickFromGallery, pickPhoto } from '../../src/lib/device';
 import { enqueue } from '../../src/lib/outbox';
 import { useCatalog } from '../../src/lib/useCatalog';
 import { router } from '../mocks/expo-router';
@@ -14,7 +14,7 @@ jest.mock('../../src/lib/useCatalog', () => ({ useCatalog: jest.fn() }));
 jest.mock('../../src/lib/outbox', () => ({ enqueue: jest.fn() }));
 jest.mock('../../src/lib/device', () => ({
   newClientId: jest.fn(() => 'client-1'),
-  pickPhoto: jest.fn(),
+  pickPhoto: jest.fn(), pickFromGallery: jest.fn(),
   currentLocation: jest.fn(),
 }));
 jest.mock('../../src/lib/draft', () => ({ ...jest.requireActual('../../src/lib/draft'), todayISO: () => '2026-11-29' }));
@@ -94,6 +94,9 @@ test('three steps: what → where → how long, then more work, a photo and a no
   await user.press(screen.getByRole('button', { name: /Take photo/ }));
   expect(await screen.findByLabelText('Work photo')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: /Take photo/ })); // cancelled
+  (pickFromGallery as jest.Mock).mockResolvedValueOnce([{ uri: 'file:///g.jpg', mimeType: 'image/jpeg' }]).mockResolvedValueOnce([]);
+  await user.press(screen.getByRole('button', { name: 'From gallery' }));
+  await user.press(screen.getByRole('button', { name: 'From gallery' })); // cancelled
   await user.type(screen.getByLabelText('Note'), 'Drip line checked');
   await user.press(screen.getByRole('button', { name: /Save/ }));
 
@@ -104,7 +107,7 @@ test('three steps: what → where → how long, then more work, a photo and a no
   expect(mockEnqueue).toHaveBeenCalledWith({
     by: 'w1',
     payload: { activityDate: '2026-11-29', clientId: 'client-1', lines, description: 'Drip line checked', latitude: 25.18, longitude: 75.83 },
-    photos: [{ uri: 'file:///p.jpg', mimeType: 'image/jpeg' }],
+    photos: [{ uri: 'file:///p.jpg', mimeType: 'image/jpeg' }, { uri: 'file:///g.jpg', mimeType: 'image/jpeg' }],
     queuedAt: expect.any(String),
     label: 'Weeding · Okra Field, Irrigation',
   });

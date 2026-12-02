@@ -1,6 +1,6 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import OwnerPhotoUpdateScreen from '../../src/app/owner-photo-update';
-import { pickPhoto } from '../../src/lib/device';
+import { pickFromGallery, pickPhoto } from '../../src/lib/device';
 import { forgetPhotos } from '../../src/lib/outbox';
 import { router } from '../mocks/expo-router';
 import { ownerFarm, ownerState } from '../mocks/owner';
@@ -8,7 +8,7 @@ import { ownerFarm, ownerState } from '../mocks/owner';
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/outbox', () => ({ forgetPhotos: jest.fn() }));
-jest.mock('../../src/lib/device', () => ({ pickPhoto: jest.fn() }));
+jest.mock('../../src/lib/device', () => ({ pickPhoto: jest.fn(), pickFromGallery: jest.fn() }));
 jest.mock('../../src/lib/photoFiles', () => ({ useShownUri: (u: string) => u }));
 jest.mock('../../src/lib/draft', () => ({ ...jest.requireActual('../../src/lib/draft'), todayISO: () => '2026-12-02' }));
 const mockWork = { catalog: { zones: [{ id: '7', name: 'Okra Field', crop: null }], activityTypes: [] } as unknown, add: jest.fn() };
@@ -76,4 +76,13 @@ test('no field: plain label; a refusal stays on the form; remove a photo; back f
   await user.press(screen.getByRole('button', { name: 'Back' }));
   expect(forgetPhotos).toHaveBeenLastCalledWith([{ uri: 'file:///2.jpg', mimeType: 'image/jpeg' }]);
   expect(router.replace).toHaveBeenCalledWith('/photos');
+});
+
+test('photos from the gallery, several at once; cancel adds none', async () => {
+  (pickFromGallery as jest.Mock).mockResolvedValueOnce([{ uri: 'file:///g1.jpg', mimeType: 'image/jpeg' }, { uri: 'file:///g2.jpg', mimeType: 'image/jpeg' }]).mockResolvedValueOnce([]);
+  await render(<OwnerPhotoUpdateScreen />);
+  await userEvent.press(screen.getByTestId('from-gallery'));
+  await userEvent.press(screen.getByTestId('from-gallery'));
+  expect(screen.getByLabelText('Photo 2')).toBeOnTheScreen();
+  expect(screen.queryByLabelText('Photo 3')).toBeNull();
 });

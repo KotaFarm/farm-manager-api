@@ -3,7 +3,7 @@ import { bi, biParts } from '../lib/lang';
 import { useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text, TouchableRipple } from 'react-native-paper';
-import { pickPhoto } from '../lib/device';
+import { pickFromGallery, pickPhoto } from '../lib/device';
 import { labourHours, lineFrom, sameAsLabel, stepHours, stepWorkers, todayISO, usableLines, workLabel, type LastWork } from '../lib/draft';
 import { yesterdayISO } from '../lib/harvest';
 import type { PendingPhoto } from '../lib/outbox';
@@ -106,9 +106,9 @@ export function WorkForm(props: {
     go(0);
   }
 
-  async function addPhoto() {
-    const photo = await pickPhoto();
-    if (photo) setPhotos([...photos, photo]);
+  async function addPhoto(gallery = false) {
+    const picked = gallery ? await pickFromGallery() : [await pickPhoto()].filter((x) => x !== null);
+    if (picked.length) setPhotos([...photos, ...picked]);
   }
 
   async function save() {
@@ -230,9 +230,13 @@ export function WorkForm(props: {
               {photos.map((ph) => (
                 <PhotoImage key={ph.uri} uri={ph.uri} style={styles.thumb} label="Work photo" />
               ))}
-              <Tap accessibilityRole="button" onPress={addPhoto} style={[styles.photoButton, { borderColor: p.border, backgroundColor: p.surface }]}>
+              <Tap accessibilityRole="button" onPress={() => void addPhoto()} style={[styles.photoButton, { borderColor: p.border, backgroundColor: p.surface }]}>
                 <Icon source="camera" size={24} color={p.primary} />
                 <Text style={[styles.photoText, { color: p.text }]}>Take photo</Text>
+              </Tap>
+              <Tap accessibilityRole="button" accessibilityLabel="From gallery" onPress={() => void addPhoto(true)} style={[styles.photoButton, { borderColor: p.border, backgroundColor: p.surface }]}>
+                <Icon source="image" size={24} color={p.primary} />
+                <Text style={[styles.photoText, { color: p.text }]}>{t('From gallery', 'गैलरी से')}</Text>
               </Tap>
             </View>
 

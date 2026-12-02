@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, Text, TextInput } from 'react-native-paper';
 import { rememberCropPick, searchCrops, suggestCrops, type CropUse } from '../lib/cropSuggest';
-import { pickPhoto } from '../lib/device';
+import { pickFromGallery, pickPhoto } from '../lib/device';
 import { todayISO } from '../lib/draft';
 import { GRADES, KG_STEPS, addKg, harvestProblem, parseKg, yesterdayISO } from '../lib/harvest';
 import type { PendingPhoto } from '../lib/outbox';
@@ -91,9 +91,9 @@ export function HarvestForm(props: {
     );
   }
 
-  async function addPhoto() {
-    const photo = await pickPhoto();
-    if (photo) setPhotos([...photos, photo]);
+  async function addPhoto(gallery = false) {
+    const picked = gallery ? await pickFromGallery() : [await pickPhoto()].filter((x) => x !== null);
+    if (picked.length) setPhotos([...photos, ...picked]);
   }
 
   async function save() {
@@ -224,9 +224,13 @@ export function HarvestForm(props: {
           {photos.map((ph) => (
             <PhotoImage key={ph.uri} uri={ph.uri} style={s.thumb} label="Harvest photo" />
           ))}
-          <Tap accessibilityRole="button" accessibilityLabel="Take photo" onPress={addPhoto} style={s.photoButton}>
+          <Tap accessibilityRole="button" accessibilityLabel="Take photo" onPress={() => void addPhoto()} style={s.photoButton}>
             <Icon source="camera" size={24} color={p.primary} />
             <Text style={s.photoText}>Take photo</Text>
+          </Tap>
+          <Tap accessibilityRole="button" accessibilityLabel="From gallery" onPress={() => void addPhoto(true)} style={s.photoButton}>
+            <Icon source="image" size={24} color={p.primary} />
+            <Text style={s.photoText}>{bi('From gallery', 'गैलरी से')}</Text>
           </Tap>
         </View>
 

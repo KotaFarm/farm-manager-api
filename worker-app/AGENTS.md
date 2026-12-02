@@ -82,7 +82,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the phone no longer has (e.g. the web app's tab was closed, which drops
   the browser's `blob:` copy) throws `PhotoMissingError`; `uploadPhotos`
   leaves it out and sends the entry, so it never blocks the entries behind it.
-- **Photos** (`pickPhoto` in `device.ts`): shrunk to 1600 px on the long
+- **Photos** (`pickPhoto` in `device.ts`: camera, or the library if the
+  camera isn't allowed; `pickFromGallery`: up to `GALLERY_MAX` (10) photos
+  already on the phone at once). Every photo form (work, harvest, photo
+  update, owner photo update, tree check) has "Take photo" and "From
+  gallery". Each photo is shrunk to 1600 px on the long
   side, JPEG 0.7 (`expo-image-manipulator`; re-saving also drops GPS/EXIF),
   then kept somewhere the phone won't clear until sent (`src/lib/photoFiles.ts`:
   the app's documents folder via `expo-file-system`; `photoFiles.web.ts`:

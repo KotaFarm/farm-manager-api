@@ -2,7 +2,7 @@ import { PhotoImage } from './Photos';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
-import { pickPhoto } from '../lib/device';
+import { pickFromGallery, pickPhoto } from '../lib/device';
 import { todayISO } from '../lib/draft';
 import { HEALTH } from '../lib/records/labels';
 import { treeBody, treeForm, treeProblem, type TreeForm } from '../lib/records/forms';
@@ -83,9 +83,9 @@ export function CheckEditor(props: { health: TreeHealth | null; onSave: (d: Chec
   const [d, setD] = useState<CheckDraft>({ checkDate: todayISO(), health: props.health, notes: '', photos: [] });
   const set = (patch: Partial<CheckDraft>) => setD((x) => ({ ...x, ...patch }));
 
-  async function addPhoto() {
-    const photo = await pickPhoto();
-    if (photo) setD((x) => ({ ...x, photos: [...x.photos, photo] }));
+  async function addPhoto(gallery = false) {
+    const picked = gallery ? await pickFromGallery() : [await pickPhoto()].filter((x) => x !== null);
+    if (picked.length) setD((x) => ({ ...x, photos: [...x.photos, ...picked] }));
   }
 
   return (
@@ -101,9 +101,13 @@ export function CheckEditor(props: { health: TreeHealth | null; onSave: (d: Chec
           {d.photos.map((p) => (
             <PhotoImage key={p.uri} uri={p.uri} style={styles.photo} label="New photo" />
           ))}
-          <Tap accessibilityRole="button" accessibilityLabel="Add photo" onPress={addPhoto} style={styles.addPhoto}>
+          <Tap accessibilityRole="button" accessibilityLabel="Add photo" onPress={() => void addPhoto()} style={styles.addPhoto}>
             <Icon source="camera-plus" size={26} color={c.primary} />
             <Text style={styles.addPhotoText}>Add</Text>
+          </Tap>
+          <Tap accessibilityRole="button" accessibilityLabel="From gallery" onPress={() => void addPhoto(true)} style={styles.addPhoto}>
+            <Icon source="image" size={26} color={c.primary} />
+            <Text style={styles.addPhotoText}>Gallery</Text>
           </Tap>
         </View>
       </Field>

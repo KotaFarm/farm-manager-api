@@ -3,7 +3,7 @@ import PlantingsScreen, { plantingLine } from '../../src/app/plantings';
 import TreeScreen from '../../src/app/tree/[id]';
 import TreesScreen, { CHECK_DUE_DAYS, checkDue } from '../../src/app/trees';
 import { TreeEditor } from '../../src/components/TreeEditors';
-import { pickPhoto } from '../../src/lib/device';
+import { pickFromGallery, pickPhoto } from '../../src/lib/device';
 import { todayISO } from '../../src/lib/draft';
 import { shiftDate } from '../../src/lib/records/format';
 import { params, router } from '../mocks/expo-router';
@@ -14,7 +14,7 @@ import { base, beds, check, neem, okra, planting, tree } from '../lib/records/fi
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));
-jest.mock('../../src/lib/device', () => ({ newClientId: () => 'c', pickPhoto: jest.fn() }));
+jest.mock('../../src/lib/device', () => ({ newClientId: () => 'c', pickPhoto: jest.fn(), pickFromGallery: jest.fn() }));
 const mockPick = pickPhoto as jest.Mock;
 
 const today = todayISO();
@@ -422,6 +422,10 @@ describe('One tree', () => {
     await user.press(screen.getByRole('button', { name: 'Add photo' }));
     await user.press(screen.getByRole('button', { name: 'Add photo' }));
     expect(screen.getAllByLabelText('New photo')).toHaveLength(1);
+    (pickFromGallery as jest.Mock).mockResolvedValueOnce([{ uri: 'file:///g.jpg', mimeType: 'image/jpeg' }]).mockResolvedValueOnce([]);
+    await user.press(screen.getByRole('button', { name: 'From gallery' }));
+    await user.press(screen.getByRole('button', { name: 'From gallery' })); // cancelled
+    expect(screen.getAllByLabelText('New photo')).toHaveLength(2);
     const health = screen.getAllByRole('button', { name: 'Unhealthy' });
     await user.press(health[health.length - 1]);
     await user.press(screen.getByRole('button', { name: 'Day before' }));
@@ -430,7 +434,7 @@ describe('One tree', () => {
     expect(recordsState.change).toHaveBeenLastCalledWith({
       type: 'create', kind: 'check', clientId: 'cid-1', parentId: '9',
       body: { checkDate: shiftDate(today, -1), health: 'UNHEALTHY', notes: 'yellow leaves' },
-      photos: [{ uri: 'file://a.jpg', mimeType: 'image/jpeg' }],
+      photos: [{ uri: 'file://a.jpg', mimeType: 'image/jpeg' }, { uri: 'file:///g.jpg', mimeType: 'image/jpeg' }],
     });
     await user.press(screen.getByTestId('new-check'));
     const h2 = screen.getAllByRole('button', { name: 'Healthy' });
