@@ -266,6 +266,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   change it also starts `eas build -p android --profile preview`; the build
   page on expo.dev has the install link. An update reaches only builds with
   the same native fingerprint, so native changes need a new build.
+- **Google Play:** "Phone apps" → Run workflow → "Also build the Google
+  Play file" builds the `.aab` (profile `production`) for the Play Console;
+  the first upload and the closed test are by hand (`../docs/STORE.md` →
+  Google Play setup).
 - **iPhone / TestFlight:** the `ios` job in `expo.yml` runs
   `eas build -p ios --profile production --auto-submit` with `EXPO_TOKEN`
   only: the certificate, profile and App Store Connect API key live on Expo

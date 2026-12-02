@@ -24,6 +24,10 @@ on:
         description: Also build for iPhone and send it to TestFlight
         type: boolean
         default: false
+      play_build:
+        description: Also build the Google Play file (.aab) for the Play Console
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['worker-app/**', '.github/workflows/expo.yml']
@@ -105,6 +109,26 @@ jobs:
       - run: npm ci
       # Starts the build on Expo and returns; it takes ~15 minutes there.
       - run: npx eas-cli@latest build --platform android --profile preview --non-interactive --no-wait
+
+  # Google Play: the release file (.aab, profile "production", channel
+  # production) for the Play Console. Run by hand with "Also build the Google
+  # Play file". Signed with the same upload key Expo keeps for the Android
+  # installs. Download it from the build's page on expo.dev and upload it in
+  # Play Console → Testing → Closed testing (the first upload must be by
+  # hand; docs/STORE.md → Google Play setup).
+  play:
+    needs: [update]
+    if: github.event_name == 'workflow_dispatch' && inputs.play_build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker-app/package-lock.json
+      - run: npm ci
+      - run: npx eas-cli@latest build --platform android --profile production --non-interactive --no-wait
 
   # iPhone: builds on Expo and sends the build to TestFlight (--auto-submit,
   # App Store Connect app id in eas.json). Uses only credentials stored on
