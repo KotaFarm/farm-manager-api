@@ -14,8 +14,12 @@ jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));
 const mockToday: { value: { harvestKg: number; hours: number; day?: unknown } | null } = { value: null };
 jest.mock('../../src/lib/useToday', () => ({ useToday: () => mockToday.value }));
-const mockOwnerWaiting = { value: 0 };
-jest.mock('../../src/lib/ownerOutbox', () => ({ useOwnerWaiting: () => mockOwnerWaiting.value }));
+const mockOwnerWaiting = { value: 0, refused: 0, dropRefused: jest.fn(async () => undefined) };
+jest.mock('../../src/lib/ownerOutbox', () => ({
+  useOwnerWaiting: () => ({
+    waiting: mockOwnerWaiting.value, refused: mockOwnerWaiting.refused, reason: 'Unknown crop', dropRefused: mockOwnerWaiting.dropRefused,
+  }),
+}));
 const mockPhotos: { items: { id: string; url: string }[] | null } = { items: null };
 jest.mock('../../src/lib/usePhotoFeed', () => ({ usePhotoFeed: () => mockPhotos }));
 
@@ -32,6 +36,7 @@ beforeEach(() => {
   ownerState.name = 'Gagan Mani';
   mockToday.value = null;
   mockOwnerWaiting.value = 0;
+  mockOwnerWaiting.refused = 0;
   mockPhotos.items = null;
   Object.assign(recordsState, {
     ready: true,
@@ -58,6 +63,16 @@ describe('Today tab', () => {
     mockOwnerWaiting.value = 1;
     await render(<OwnerHomeScreen />);
     expect(screen.getByText('1 work or harvest entry waiting for signal')).toBeOnTheScreen();
+  });
+
+  test('entries the server refused after the form closed: say why, tap to remove', async () => {
+    mockOwnerWaiting.refused = 1;
+    await render(<OwnerHomeScreen />);
+    await userEvent.press(screen.getByText('1 work or harvest entry was not accepted (Unknown crop). Tap to remove and add again.'));
+    expect(mockOwnerWaiting.dropRefused).toHaveBeenCalled();
+    mockOwnerWaiting.refused = 2;
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByText(/2 work or harvest entries were not accepted/)).toBeOnTheScreen();
   });
 
   const day = (over = {}) => ({

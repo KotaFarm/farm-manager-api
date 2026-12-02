@@ -1,22 +1,43 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRetryWhileOffline } from './offline';
-import { discard, enqueue, listPending, ownerMark, syncOutbox, type PendingCreate } from './outbox';
+import { discard, enqueue, listPending, ownerMark, syncOutbox, type PendingChange, type PendingEntry } from './outbox';
 
 /**
- * Work and harvests an owner or manager adds go through the phone's outbox
- * too (marked `owner:<farmId>`), so they are saved with no signal and sent
- * later, and one clientId per entry means a retry never makes a duplicate.
+ * Work and harvests an owner or manager adds (and harvests they delete) go
+ * through the phone's outbox too (marked `owner:<farmId>`), so they are
+ * saved with no signal and sent later, and one clientId per entry means a
+ * retry never makes a duplicate.
  */
+
+/**
+ * How long a form waits for the server before it closes anyway. Saving is
+ * done the moment the entry is on the phone; this short wait only lets a
+ * quick refusal ("unknown crop") come back to the form. On weak signal the
+ * entry keeps sending in the background.
+ */
+export const OWNER_SEND_WAIT_MS = 1500;
+
+/** An outbox entry before the owner marks are added (Omit spread over each kind). */
+type NewOwnerEntry = PendingEntry extends infer E ? (E extends PendingEntry ? Omit<E, 'by' | 'farmId' | 'queuedAt'> : never) : never;
 
 /**
  * Save the entry on the phone and try to send it now. Resolves to an error
- * message only when the server refused it (the entry is then dropped so the
- * form can be fixed); with no signal it resolves to null and waits.
+ * message only when the server refused it at once (the entry is then dropped
+ * so the form can be fixed). With no or slow signal it resolves to null
+ * within `OWNER_SEND_WAIT_MS` and the entry waits / keeps sending.
  */
-export async function saveOwnerEntry(token: () => Promise<string>, farmId: string, entry: Omit<PendingCreate, 'by' | 'farmId' | 'queuedAt'>): Promise<string | null> {
+export async function saveOwnerEntry(token: () => Promise<string>, farmId: string, entry: NewOwnerEntry): Promise<string | null> {
   const by = ownerMark(farmId);
-  await enqueue({ ...entry, by, farmId, queuedAt: new Date().toISOString() } as PendingCreate);
-  await sendOwnerEntries(token, farmId);
+  await enqueue({ ...entry, by, farmId, queuedAt: new Date().toISOString() } as PendingEntry);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const answered = await Promise.race([
+    sendOwnerEntries(token, farmId).then(() => true),
+    new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), OWNER_SEND_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (!answered) return null;
   const mine = (await listPending(by)).find((e) => e.payload.clientId === entry.payload.clientId);
   if (mine?.stuck) {
     await discard(entry.payload.clientId);
@@ -37,21 +58,44 @@ export async function sendOwnerEntries(token: () => Promise<string>, farmId: str
   }
 }
 
+/** Ids of harvests this owner deleted that the server hasn't heard about yet: hide them from lists. */
+export async function pendingHarvestDeletes(farmId: string): Promise<Set<string>> {
+  const waiting = await listPending(ownerMark(farmId));
+  return new Set(waiting.filter((e): e is PendingChange => e.kind === 'delete-harvest').map((e) => e.id));
+}
+
+export interface OwnerWaiting {
+  /** Entries saved on this phone that wait for signal. */
+  waiting: number;
+  /** Entries the server refused after the form had closed, with the first reason. */
+  refused: number;
+  reason: string | null;
+  /** Remove the refused entries from the phone. */
+  dropRefused: () => Promise<void>;
+}
+
 /**
- * How many entries this owner saved that still wait for signal. Sends them
- * when the screen opens and every 20 s while any wait.
+ * What this owner saved that is not on the server yet. Sends it when the
+ * screen opens and every 20 s while anything waits.
  */
-export function useOwnerWaiting(token: () => Promise<string>, farmId: string | undefined): number {
-  const [waiting, setWaiting] = useState(0);
+export function useOwnerWaiting(token: () => Promise<string>, farmId: string | undefined): OwnerWaiting {
+  const [list, setList] = useState<PendingEntry[]>([]);
   const send = useCallback(async () => {
-    // Only runs while something waits, which needs a farm.
-    setWaiting(await sendOwnerEntries(token, farmId as string));
+    if (!farmId) return;
+    await sendOwnerEntries(token, farmId);
+    setList(await listPending(ownerMark(farmId)));
   }, [token, farmId]);
   useEffect(() => {
     void (async () => {
-      if (farmId) setWaiting(await sendOwnerEntries(token, farmId));
+      await send();
     })();
-  }, [token, farmId]);
+  }, [send]);
+  const refused = list.filter((e) => e.stuck);
+  const waiting = list.length - refused.length;
   useRetryWhileOffline(waiting > 0, send);
-  return waiting;
+  const dropRefused = useCallback(async () => {
+    for (const e of refused) await discard(e.payload.clientId);
+    await send();
+  }, [refused, send]);
+  return { waiting, refused: refused.length, reason: refused[0]?.lastError ?? null, dropRefused };
 }

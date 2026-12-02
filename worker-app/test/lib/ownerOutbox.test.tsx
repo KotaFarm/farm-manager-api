@@ -2,15 +2,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { ApiError, api } from '../../src/lib/api';
 import { listPending, ownerMark } from '../../src/lib/outbox';
-import { saveOwnerEntry, sendOwnerEntries, useOwnerWaiting } from '../../src/lib/ownerOutbox';
+import { OWNER_SEND_WAIT_MS, pendingHarvestDeletes, saveOwnerEntry, sendOwnerEntries, useOwnerWaiting } from '../../src/lib/ownerOutbox';
 
 jest.mock('../../src/lib/photoFiles', () => ({ forgetPhoto: jest.fn(async () => undefined) }));
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { createActivity: jest.fn(), createHarvest: jest.fn(), signPhotoUpload: jest.fn() },
+  api: { createActivity: jest.fn(), createHarvest: jest.fn(), signPhotoUpload: jest.fn(), deleteHarvest: jest.fn() },
   uploadPhoto: jest.fn(),
 }));
-const mockApi = api as unknown as Record<'createActivity' | 'createHarvest' | 'signPhotoUpload', jest.Mock>;
+const mockApi = api as unknown as Record<'createActivity' | 'createHarvest' | 'signPhotoUpload' | 'deleteHarvest', jest.Mock>;
 const token = jest.fn(async () => 'gtok');
 const work = (clientId: string) => ({ kind: 'activity' as const, payload: { activityDate: '2026-12-01', clientId, lines: [] }, photos: [] });
 
@@ -59,17 +59,60 @@ test('the Today screen hook sends waiting entries and keeps trying every 20 s', 
   mockApi.createActivity.mockRejectedValue(new ApiError('No internet connection', 0));
   await saveOwnerEntry(token, 'f1', work('a'));
   const { result } = await renderHook(() => useOwnerWaiting(token, 'f1'));
-  await waitFor(() => expect(result.current).toBe(1));
+  await waitFor(() => expect(result.current.waiting).toBe(1));
   mockApi.createActivity.mockResolvedValue({});
   await act(async () => {
     await jest.advanceTimersByTimeAsync(20_000);
   });
-  await waitFor(() => expect(result.current).toBe(0));
+  await waitFor(() => expect(result.current.waiting).toBe(0));
   jest.useRealTimers();
 });
 
 test('no farm yet: the hook does nothing', async () => {
   const { result } = await renderHook(() => useOwnerWaiting(token, undefined));
-  expect(result.current).toBe(0);
+  expect(result.current).toMatchObject({ waiting: 0, refused: 0, reason: null });
   expect(token).not.toHaveBeenCalled();
+});
+
+test('slow signal: the form closes after a short wait and the entry keeps sending', async () => {
+  jest.useFakeTimers();
+  let answer: (v: unknown) => void = () => undefined;
+  mockApi.createActivity.mockReturnValue(new Promise((r) => (answer = r)));
+  const saving = saveOwnerEntry(token, 'f1', work('a'));
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(OWNER_SEND_WAIT_MS);
+  });
+  expect(await saving).toBeNull();
+  expect(await listPending()).toHaveLength(1);
+  answer({});
+  jest.useRealTimers();
+  await waitFor(async () => expect(await listPending()).toEqual([]));
+});
+
+test('a refusal after the form closed shows on Today with its reason and can be removed', async () => {
+  mockApi.createActivity.mockRejectedValue(new ApiError('Unknown field', 400));
+  await enqueueStuck();
+  const { result } = await renderHook(() => useOwnerWaiting(token, 'f1'));
+  await waitFor(() => expect(result.current).toMatchObject({ waiting: 0, refused: 1, reason: 'Unknown field' }));
+  await act(async () => {
+    await result.current.dropRefused();
+  });
+  expect(result.current.refused).toBe(0);
+  expect(await listPending()).toEqual([]);
+});
+
+async function enqueueStuck() {
+  const { enqueue } = jest.requireActual('../../src/lib/outbox');
+  await enqueue({ ...work('s'), by: ownerMark('f1'), farmId: 'f1', queuedAt: '2026-12-01T00:00:00Z' });
+}
+
+test('an owner deleting a harvest: saved on the phone, hidden, sent to the farm', async () => {
+  mockApi.deleteHarvest.mockRejectedValue(new ApiError('No internet connection', 0));
+  const del = { kind: 'delete-harvest' as const, id: '5', payload: { clientId: 'd' }, photos: [] };
+  expect(await saveOwnerEntry(token, 'f1', del)).toBeNull();
+  expect(await pendingHarvestDeletes('f1')).toEqual(new Set(['5']));
+  expect(await pendingHarvestDeletes('f2')).toEqual(new Set());
+  mockApi.deleteHarvest.mockResolvedValue({ deleted: true });
+  expect(await sendOwnerEntries(token, 'f1')).toBe(0);
+  expect(mockApi.deleteHarvest).toHaveBeenLastCalledWith('gtok', 'f1', '5');
 });
