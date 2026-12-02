@@ -76,7 +76,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   change, turning the worker off or `tokenVersion` still ends it (401).
 - **Farm code:** stored hashed for lookup **and** readable (owner's choice)
   so the Workers screen can show it. People with `team:read` can read it;
-  `team:write` manages workers and replaces the code.
+  `team:write` (Owner, Admin) manages workers and replaces the code.
 
 ## Performance rules (the API is serverless and far from phones)
 
@@ -109,11 +109,16 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    (`src/modules/access`) and reads the farm with `@CurrentFarm()`. Never take
    a farm id from the body. Every query filters by `farmId`. Ids sent by a
    client (zone, activity type…) must be checked to belong to that farm.
-4. **Two kinds of caller:** members (Google/Supabase JWT, roles `owner`,
-   `manager`, `viewer`; old `admin` = Owner) and workers (PIN login,
-   API-issued JWT, role `worker`). Three areas: `field`, `sales`, `team`. Restrict with `@Can('<area>:read|write')` (Write includes Read;
-   `@MembersOnly()` keeps workers off edit/delete); areas, role presets,
-   per-person access and old-name translation live in `src/common/auth/permissions.ts`.
+4. **Two kinds of caller:** members (Google/Supabase JWT, fixed roles
+   `owner`, `manager`, `office` (shown as "Admin": workers and hours only),
+   `viewer`; old stored `admin` = Owner) and workers (PIN login, API-issued
+   JWT, role `worker`). Five areas: `field`, `sales`, `team` (workers),
+   `hours`, `setup` (people, roles, fields, work types). Each role is a fixed
+   list of abilities in `src/common/auth/permissions.ts` (the one place; the
+   app mirrors it in `worker-app/src/lib/permissions.ts`, keep them in
+   step). There is no per-person Custom access any more: saved lists are
+   ignored. Restrict with `@Can('<area>:read|write')` (Write includes Read;
+   `@MembersOnly()` keeps workers off edit/delete).
    Never check a role name in a service. Workers only ever see their own entries,
    and may fix or delete only their own work / harvest entries for 24 hours
    after saving: call `assertMayChange(ctx.principal, row)`
@@ -363,7 +368,7 @@ staging copy of each on a staging Supabase project.
   worker setup and name screens) and land on the Today tab (`owner.tsx`)
   of a five-tab owner app (Today · Harvest · Sales · Field · More, see
   `worker-app/AGENTS.md`), each part shown only to people with that
-  permission. Layout rule (agreed with the owner): data that changes daily
+  permission. An Admin (office) gets Workers · Hours · More instead. Layout rule (agreed with the owner): data that changes daily
   (work, harvests, sales, photo updates, tree checks) is up front and one
   tap to add; rarely changed setup data (crops, plantings, customers,
   workers, people) sits under More → Farm setup / Team. CSV download screens are still to come.

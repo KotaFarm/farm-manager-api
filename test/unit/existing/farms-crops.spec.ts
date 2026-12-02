@@ -74,7 +74,7 @@ describe('FarmsController', () => {
         name: 'Kovana',
         slug: 'kovana',
         role: 'owner',
-        permissions: ['field:write', 'sales:write', 'team:write'],
+        permissions: ['field:write', 'sales:write', 'team:write', 'hours:read', 'setup:write'],
       },
     ]);
   });

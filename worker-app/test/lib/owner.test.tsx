@@ -82,7 +82,7 @@ test('restores a saved owner sign-in when the Google session is still there', as
   expect(result.current.name).toBe('Gagan Mani');
 });
 
-test('after restoring, picks up permission changes the Admin made', async () => {
+test('after restoring, picks up role changes an Owner made', async () => {
   await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
   mocked.ownerAccessToken.mockResolvedValue('gtok');
   const fresh = { ...kovana, role: 'manager', permissions: ['work:write'] };
@@ -150,6 +150,20 @@ test('refreshes the Google session only while the app is open', async () => {
   expect(mocked.autoRefresh.mock.calls).toEqual([[true], [false]]);
   await unmount();
   expect(removeListener).toHaveBeenCalled();
+});
+
+test('an Admin (office) signs in to the owner screens too', async () => {
+  mocked.signInWithGoogle.mockResolvedValue(true);
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  const office = { ...kovana, role: 'office' };
+  myFarms.mockResolvedValue([office]);
+  const { result } = await mount();
+  let ok: unknown = false;
+  await act(async () => {
+    ok = await result.current.signIn();
+  });
+  expect(ok).toEqual({ kind: 'owner' });
+  expect(result.current.farm).toEqual(office);
 });
 
 test('signs in and keeps the first farm they manage', async () => {

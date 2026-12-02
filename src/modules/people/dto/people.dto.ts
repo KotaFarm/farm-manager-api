@@ -1,17 +1,15 @@
 import { ArrayUnique, IsArray, IsEmail, IsIn, IsOptional, MaxLength } from 'class-validator';
 import { ACCEPTED_NAMES, ACCEPTED_ROLES } from '../../../common/auth/permissions';
 
-/** Role, and optionally Custom access, for someone who signs in with Google. */
+/** The role of someone who signs in with Google. */
 export class SetAccessDto {
-  /** 'owner', 'manager' or 'viewer' (old 'admin' is read as 'owner'). */
+  /** 'owner', 'manager', 'office' (shown as Admin) or 'viewer'. Old 'admin' is read as 'owner'. */
   @IsIn(ACCEPTED_ROLES)
   role!: string;
 
   /**
-   * Custom access, one entry per area: "field", "sales" or "team" with
-   * ":read" or ":write" (Write includes Read; leave an area out for None).
-   * Leave the list out to use the role's preset (and follow it if the
-   * preset changes later). Old names such as "harvests:write" are accepted.
+   * Ignored: roles are fixed now. Still accepted so older apps that send
+   * a Custom list keep working; the person gets the role's abilities.
    */
   @IsOptional()
   @IsArray()

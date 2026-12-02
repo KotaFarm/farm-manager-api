@@ -33,8 +33,8 @@ test('waits for the saved sign-in, then needs one', async () => {
   expect(screen.getByText('redirect:/')).toBeOnTheScreen();
 });
 
-test('without Sales access: back to the owner home', async () => {
-  ownerState.farm = { ...ownerFarm, permissions: ['field:write'] };
+test('without Sales access (an Admin): back to the owner home', async () => {
+  ownerState.farm = { ...ownerFarm, role: 'office' };
   await render(<SalesScreen />);
   expect(screen.getByText('redirect:/owner')).toBeOnTheScreen();
 });

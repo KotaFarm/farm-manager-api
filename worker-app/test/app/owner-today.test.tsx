@@ -208,22 +208,16 @@ describe('Today tab', () => {
     expect(screen.getByText('No sales yet today')).toBeOnTheScreen();
   });
 
-  test('a Manager with no access: no numbers, no + button, only Today and More tabs', async () => {
-    ownerState.farm = { ...managerFarm, permissions: [] };
+  test('with no name saved, the title is just Today', async () => {
     ownerState.name = null;
-    recordsState.data = base({ trees: [tree({ health: 'UNHEALTHY' })] });
     await render(<OwnerHomeScreen />);
     expect(screen.getAllByText('Today').length).toBeGreaterThan(1); // title and tab
-    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Manager');
-    expect(screen.queryByTestId('stat-sales')).toBeNull();
-    expect(screen.queryByTestId('attention-unwell')).toBeNull();
-    expect(screen.getByTestId('all-good')).toBeOnTheScreen();
-    expect(screen.queryByTestId('add-menu')).toBeNull();
-    expect(screen.getByTestId('tab-today')).toBeOnTheScreen();
-    expect(screen.getByTestId('tab-menu')).toBeOnTheScreen();
-    expect(screen.queryByTestId('tab-harvest')).toBeNull();
-    expect(screen.queryByTestId('tab-field')).toBeNull();
-    expect(screen.queryByTestId('tab-sales')).toBeNull();
+  });
+
+  test('an Admin (office) has no Today: opens their Workers tab', async () => {
+    ownerState.farm = { ...managerFarm, role: 'office' };
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByText('redirect:/workers')).toBeOnTheScreen();
   });
 
   test('"+ Add" opens a short menu of the daily things this person may add', async () => {
@@ -324,12 +318,14 @@ describe('More tab', () => {
     del.mockRestore();
   });
 
-  test('nothing ticked: just the person and Sign out', async () => {
-    ownerState.farm = { ...managerFarm, permissions: [] };
+  test('an Admin: just the person and Sign out (Workers and Hours are bottom tabs)', async () => {
+    ownerState.farm = { ...managerFarm, role: 'office' };
     ownerState.name = null;
     await render(<MoreScreen />);
     expect(screen.getByText('Signed in')).toBeOnTheScreen();
-    expect(screen.getByText('Manager · Kovana Natural Farm')).toBeOnTheScreen();
+    expect(screen.getByText('Admin · Kovana Natural Farm')).toBeOnTheScreen();
     expect(screen.queryByTestId('open-workers')).toBeNull();
+    expect(screen.queryByTestId('open-reports')).toBeNull();
+    expect(screen.getByTestId('tab-workers')).toBeOnTheScreen();
   });
 });

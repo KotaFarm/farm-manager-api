@@ -62,7 +62,7 @@ export class ActivitiesController {
 @ApiBearerAuth()
 @ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
-@Can('field:read')
+@Can('hours:read')
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly activities: ActivitiesService) {}

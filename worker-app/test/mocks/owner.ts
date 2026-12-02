@@ -30,12 +30,12 @@ export const ownerFarm: MemberFarm = {
   name: 'Kovana Natural Farm',
   slug: 'kovana',
   role: 'owner',
-  permissions: ['field:write', 'sales:write', 'team:write'],
+  permissions: ['field:write', 'sales:write', 'team:write', 'hours:read', 'setup:write'],
 };
 
 /** A Manager on the usual preset (an older saved farm without a list). */
 export const managerFarm: MemberFarm = { id: 'f1', name: 'Kovana Natural Farm', slug: 'kovana', role: 'manager' };
 
 export const OwnerProvider = ({ children }: { children: unknown }) => children;
-export const OWNER_ROLES = ['owner', 'manager', 'viewer', 'admin', 'supervisor'];
+export const OWNER_ROLES = ['owner', 'manager', 'office', 'viewer', 'admin', 'supervisor'];
 export const firstName = (name: string): string => jest.requireActual('../../src/lib/owner').firstName(name);

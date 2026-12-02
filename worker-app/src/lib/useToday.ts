@@ -24,8 +24,8 @@ export interface TodayNumbers {
 export function useToday(): TodayNumbers | null {
   const { farm, token } = useOwner();
   const farmId = farm?.id;
+  // Everyone who sees the field also sees the workers list (lib/permissions.ts).
   const allowed = farmCan(farm, 'field:read');
-  const seesTeam = farmCan(farm, 'team:read');
   const [numbers, setNumbers] = useState<TodayNumbers | null>(null);
 
   useEffect(() => {
@@ -44,7 +44,7 @@ export function useToday(): TodayNumbers | null {
           api.labourReport(t, farmId, 'worker', from),
           api.labourReport(t, farmId, 'worker', today),
           api.harvestReport(t, farmId, 'worker', today),
-          seesTeam ? api.workers(t, farmId) : null,
+          api.workers(t, farmId),
         ]);
         const fresh = {
           harvestKg: harvest.totals.weightKg,
@@ -57,7 +57,7 @@ export function useToday(): TodayNumbers | null {
         // No signal or the server said no: keep showing the saved copy.
       }
     })();
-  }, [farmId, allowed, seesTeam, token]);
+  }, [farmId, allowed, token]);
 
   return allowed ? numbers : null;
 }

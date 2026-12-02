@@ -99,7 +99,7 @@ describe('Harvests screen', () => {
   });
 
   test('hides add, delete and totals from people without those permissions', async () => {
-    ownerState.farm = { ...ownerFarm, permissions: [] };
+    ownerState.farm = { ...ownerFarm, role: 'office' };
     Object.assign(mockData, { recent: [okra] });
     await render(<HarvestsScreen />);
     expect(screen.getByText(/Okra/)).toBeOnTheScreen();

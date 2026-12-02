@@ -1,24 +1,36 @@
 /**
- * What a person may see and change on a farm. The app has three areas,
- * matching its tabs, and each has Read and Write ("field:read",
- * "field:write"). Write includes Read.
+ * What a person may do on a farm: the one place roles are defined.
  *
- * - field: work log, harvests, plantings, trees and tree checks, and their reports
- * - sales: sales, customers and sales reports
- * - team:  workers (PINs, farm code), people (invites, access), zones and work types
+ * Roles are fixed. Each role is a short list of abilities, written
+ * "<area>:read" or "<area>:write" (Write includes Read). Endpoints ask for
+ * an ability with @Can(...); nothing else checks a role name.
  *
- * Each Google member has a role: Owner, Manager or Viewer, each with a
- * preset. "Custom" is a role plus a saved list of grants
- * (farm_memberships.permissions; NULL = the role's preset). Workers (PIN
- * login) add field entries and only ever see their own; they may fix or
- * delete their own work and harvest entries for 24 hours after saving
- * (common/auth/own-entry.ts). Everything else that edits is for Google
- * members (@MembersOnly).
+ * Areas:
+ * - field: work log, harvests, photos, plantings, trees, tree checks, crops
+ * - sales: sales and customers
+ * - team:  workers (add, PINs, farm code)
+ * - hours: the labour-hours report (read only)
+ * - setup: people and roles, fields (zones), work types
  *
- * Lists and roles saved by older versions (nine areas, or one-word names
- * like "staff.manage", role "admin") are translated when read.
+ * |               | field | sales | team  | hours | setup |
+ * |---------------|-------|-------|-------|-------|-------|
+ * | Owner         | write | write | write | read  | write |
+ * | Manager       | write | write | read  | read  |   -   |
+ * | Admin (office)|   -   |   -   | write | read  |   -   |
+ * | Viewer        | read  | read  | read  | read  |   -   |
+ * | Worker (PIN)  | write |   -   |   -   |   -   |   -   |
+ *
+ * Workers only ever see their own entries and may fix or delete their own
+ * work and harvest entries for 24 hours (common/auth/own-entry.ts);
+ * everything else that edits is for Google members (@MembersOnly).
+ *
+ * The office role is stored as "office" (shown as "Admin"), because the
+ * stored name "admin" is Owner's old name. Saved per-person lists
+ * ("Custom", farm_memberships.permissions) from older versions are ignored:
+ * everyone gets their role's list. Old names sent by older phones are
+ * still accepted and translated.
  */
-export const AREAS = ['field', 'sales', 'team'] as const;
+export const AREAS = ['field', 'sales', 'team', 'hours', 'setup'] as const;
 
 export type Area = (typeof AREAS)[number];
 export type Level = 'read' | 'write';
@@ -31,20 +43,22 @@ export const PERMISSIONS: readonly Permission[] = AREAS.flatMap((a): Permission[
 
 export const OWNER = 'owner';
 export const MANAGER = 'manager';
+export const OFFICE = 'office';
 export const VIEWER = 'viewer';
 export const WORKER = 'worker';
 
-export type MemberRole = typeof OWNER | typeof MANAGER | typeof VIEWER;
-export const MEMBER_ROLES: readonly MemberRole[] = [OWNER, MANAGER, VIEWER];
+export type MemberRole = typeof OWNER | typeof MANAGER | typeof OFFICE | typeof VIEWER;
+export const MEMBER_ROLES: readonly MemberRole[] = [OWNER, MANAGER, OFFICE, VIEWER];
 
-/** Roles a client may send: today's and the old ones ("admin" is now Owner). */
+/** Roles a client may send: today's and the old ones ("admin" is Owner's old name). */
 export const ACCEPTED_ROLES: readonly string[] = [...MEMBER_ROLES, 'admin', 'supervisor'];
 
-/** The permissions each role starts with. */
+/** What each role may do. */
 export const PRESETS: Record<MemberRole | typeof WORKER, readonly Permission[]> = {
-  owner: ['field:write', 'sales:write', 'team:write'],
-  manager: ['field:write', 'sales:write', 'team:read'],
-  viewer: ['field:read', 'sales:read', 'team:read'],
+  owner: ['field:write', 'sales:write', 'team:write', 'hours:read', 'setup:write'],
+  manager: ['field:write', 'sales:write', 'team:read', 'hours:read'],
+  office: ['team:write', 'hours:read'],
+  viewer: ['field:read', 'sales:read', 'team:read', 'hours:read'],
   worker: ['field:write'],
 };
 
@@ -57,20 +71,20 @@ const OLD_AREA: Record<string, Area> = {
   sales: 'sales',
   reports: 'sales',
   workers: 'team',
-  people: 'team',
-  setup: 'team',
+  people: 'setup',
+  setup: 'setup',
 };
 const OLD_WORDS: Record<string, readonly Permission[]> = {
   work: ['field:write'],
   harvests: ['field:write'],
   plantings: ['field:write'],
   sales: ['sales:write'],
-  reports: ['sales:read', 'field:read'],
+  reports: ['sales:read', 'field:read', 'hours:read'],
   'entries.edit': [],
   'staff.manage': ['team:write'],
   'farmCode.reset': ['team:write'],
-  'people.manage': ['team:write'],
-  'setup.manage': ['team:write'],
+  'people.manage': ['setup:write'],
+  'setup.manage': ['setup:write'],
 };
 
 /** Everything a client may send: today's names and the old ones (phones running an older app). */
@@ -114,12 +128,13 @@ export function expandPermissions(grants: readonly Permission[]): Permission[] {
 /** Stored role → today's role. "admin" is Owner's old name; "supervisor" and anything unknown is Manager. */
 export function memberRole(stored: string | null | undefined): MemberRole {
   if (stored === OWNER || stored === 'admin') return OWNER;
-  return stored === VIEWER ? VIEWER : MANAGER;
+  if (stored === OFFICE || stored === VIEWER) return stored;
+  return MANAGER;
 }
 
-/** A member's grants: their own saved list (Custom), or their role's preset when none is saved. */
-export function memberPermissions(role: string | null | undefined, stored: unknown): Permission[] {
-  return Array.isArray(stored) ? normalizePermissions(stored) : [...PRESETS[memberRole(role)]];
+/** A member's abilities: always their role's list (saved Custom lists from older versions are ignored). */
+export function memberPermissions(role: string | null | undefined): Permission[] {
+  return [...PRESETS[memberRole(role)]];
 }
 
 /** A worker's grants: their saved Field access only, or the worker preset. */

@@ -170,10 +170,11 @@ export interface SignedUpload {
 
 // ── Owner screens (Google sign-in) ─────────────────────────
 
-export type MemberRole = 'owner' | 'manager' | 'viewer';
+/** 'office' is shown as Admin (see lib/permissions.ts). */
+export type MemberRole = 'owner' | 'manager' | 'office' | 'viewer';
 
 /** Read or Write on one area (see lib/permissions.ts). */
-export type Permission = `${'field' | 'sales' | 'team'}:${'read' | 'write'}`;
+export type Permission = `${'field' | 'sales' | 'team' | 'hours' | 'setup'}:${'read' | 'write'}`;
 
 /** A farm the signed-in owner belongs to (GET /farms). */
 export interface MemberFarm extends Farm {
@@ -190,7 +191,6 @@ export interface FarmPerson {
   lastLoginAt: string | null;
   role: MemberRole;
   permissions: Permission[];
-  usesPreset: boolean;
   isYou: boolean;
 }
 
@@ -199,7 +199,6 @@ export interface FarmInvite {
   email: string;
   role: MemberRole;
   permissions: Permission[];
-  usesPreset: boolean;
 }
 
 export interface PeopleList {
@@ -207,10 +206,9 @@ export interface PeopleList {
   invites: FarmInvite[];
 }
 
-/** A role, plus a Custom list. Leave permissions out to follow the role's preset. */
+/** The role to give someone. */
 export interface AccessInput {
   role: MemberRole;
-  permissions?: Permission[];
 }
 
 /** A worker as owners see them (GET /workers). */

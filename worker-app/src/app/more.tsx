@@ -7,7 +7,7 @@ import { AddMenu } from '../components/ownerNav';
 import { Banner, Button, Header, Screen } from '../components/ui';
 import { api } from '../lib/api';
 import { useOwner } from '../lib/owner';
-import { reportSections, setupSections, teamSections, type NavLink } from '../lib/ownerNav';
+import { moreGroups, type NavLink } from '../lib/ownerNav';
 import { ROLE_LABELS, roleOf } from '../lib/permissions';
 import { modeBadge } from '../lib/records/access';
 
@@ -15,7 +15,8 @@ import { modeBadge } from '../lib/records/access';
  * More tab: everything that rarely changes, kept out of the way of daily
  * work. Who is signed in, Reports (Hours), Farm setup (crops, plantings,
  * customers, tagging trees), Team (workers, people), Sign out and Delete my
- * account. Each group shows only what this person may open.
+ * account. Each group shows only what this person may open, and leaves
+ * out what is already a bottom tab (Workers and Hours for an Admin).
  */
 export default function MoreScreen() {
   const router = useRouter();
@@ -26,11 +27,7 @@ export default function MoreScreen() {
   if (!owner.ready) return null;
 
   if (!owner.farm) return <Redirect href="/" />;
-  const groups = [
-    { key: 'reports', title: 'Reports', links: reportSections(owner.farm) },
-    { key: 'setup', title: 'Farm setup', links: setupSections(owner.farm) },
-    { key: 'team', title: 'Team', links: teamSections(owner.farm) },
-  ].filter((g) => g.links.length);
+  const groups = moreGroups(owner.farm);
   const name = owner.name ?? 'Signed in';
 
   async function signOut() {

@@ -56,7 +56,7 @@ test('no signal: calm offline state, retried; a refusal is an error; older photo
 });
 
 test('without Field access, or before anything loaded, nothing is asked', async () => {
-  ownerState.farm = { ...ownerFarm, permissions: ['sales:read'] };
+  ownerState.farm = { ...ownerFarm, role: 'office' };
   const { result } = await renderHook(() => usePhotoFeed());
   await act(() => result.current.showOlder());
   expect(mockFeed).not.toHaveBeenCalled();

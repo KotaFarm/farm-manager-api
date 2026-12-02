@@ -111,15 +111,18 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   use `useRecords()`; what a person may change comes from `access.ts`
   (`recordsAccess`, `canSee*`), which reads farm permissions via `farmCan`.
 - **Owners sign in with Google** (Supabase, `src/lib/supabase.ts`,
-  `src/lib/owner.tsx`); every Owner, Manager and Viewer gets the owner home (areas `field`, `sales`, `team`), and each
-  tile shows only if `farmCan(owner.farm, '<area>:read')` and each button
-  only with `'<area>:write'` (Write includes Read; list from
-  `GET /v1/farms`); worker screens use `workerCan(session, ...)` (list from
-  the PIN login). The API checks again, so hiding is for clarity only. After sign-in, call `api.recordLogin` **before** `api.myFarms`:
+  `src/lib/owner.tsx`); every Owner, Manager, Admin (`office`) and Viewer
+  gets the owner screens. Roles are fixed: `src/lib/permissions.ts` maps
+  each role to its abilities (areas `field`, `sales`, `team`, `hours`,
+  `setup`; same table as the API's), and screens ask
+  `farmCan(owner.farm, '<area>:read|write')`, which goes by the role only
+  (never a saved list, never a role name in a screen). The People screen
+  picks one role per person; there is no Custom grid. Worker screens use
+  `workerCan(session, ...)` (list from the PIN login). The API checks again, so hiding is for clarity only. After sign-in, call `api.recordLogin` **before** `api.myFarms`:
   recording the login is what turns a pending invite into a membership. Only the publishable key goes in the app, never the service-role key.
 - **One sign-in screen** (`start.tsx`): "Sign in with Google" for everyone,
   "Use farm code and PIN" below it. The account decides the screens: a farm
-  member (Owner/Manager/Viewer) gets the owner screens; otherwise
+  member (Owner/Manager/Admin/Viewer, `OWNER_ROLES`) gets the owner screens; otherwise
   `POST /worker-auth/google` gives a worker login (Gmail added by the owner on
   Workers, or linked with "Link Google" on the worker home). Workers keep only
   the worker token, never the Google session. Google stays optional for
@@ -205,7 +208,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   - **Today** (`owner.tsx`): "Today on the farm" first (each person's hours
     and kg today, and active workers with no entry yet; `useToday` →
     `todayWork`, from the worker-grouped labour and harvest reports since
-    today plus `/workers` when the person has `team:read`; a saved copy from
+    today plus `/workers`; a saved copy from
     another day is not shown), "Sales today", latest photos, needs attention
     ("trees due" opens `/trees?due=1`), then "This month" numbers, the 7-day
     sales bars (a day without sales is a flat line) and latest sales.
@@ -218,6 +221,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     `api.deleteAccount`, then signs out; a farm's only Owner sees why it was
     refused). Screens opened from More keep the More tab lit and have a back
     arrow to `/more`.
+  - **Admin (office)** has no field or sales, so no Today: `ownerTabs` gives
+    Workers · Hours · More, `/owner` redirects to `/workers`, those two
+    screens light their own tab with no back arrow (`tabFor`), and More
+    (`moreGroups`) leaves out what is already a tab. People & roles is
+    Owner-only (`setup:write`).
   "+ Add" (`AddMenu`, on Today, Field and More) offers only the daily
   actions: Work, Harvest, Sale, Photo update, Tree check (`addActions`).
   Harvest and Sales use their own corner `AddFab` (one tap); `?add=1` opens

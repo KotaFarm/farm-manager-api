@@ -41,14 +41,6 @@ test('loads the work types, fields and active workers for the owner farm', async
   expect(mockApi.workers).toHaveBeenCalledWith('gtok', 'f1');
 });
 
-test('without Team access, no worker list is asked for', async () => {
-  ownerState.farm = { ...ownerFarm, permissions: ['field:write'] };
-  const { result } = await renderHook(() => useOwnerWork());
-  await waitFor(() => expect(result.current.catalog).not.toBeNull());
-  expect(mockApi.workers).not.toHaveBeenCalled();
-  expect(result.current.workers).toEqual([]);
-});
-
 test('signed out: nothing is loaded; offline is calm, a refusal is an error', async () => {
   ownerState.farm = null;
   await renderHook(() => useOwnerWork());
