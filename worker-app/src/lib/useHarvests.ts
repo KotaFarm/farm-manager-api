@@ -4,15 +4,15 @@ import { api } from './api';
 import { newClientId } from './device';
 import { readFailure, useRetryWhileOffline } from './offline';
 import { buildHarvestPayload, periodStart, type Period } from './harvest';
-import { pendingHarvestDeletes, saveOwnerEntry } from './ownerOutbox';
+import { pendingHarvestDeletes, pendingHarvestFixes, saveOwnerEntry } from './ownerOutbox';
 import { useOwner } from './owner';
 import { farmCan } from './permissions';
 import { KEYS } from './storage';
 import { useSaved } from './useSaved';
-import type { Crop, HarvestReport, HarvestView } from './types';
+import type { Crop, HarvestFix, HarvestReport, HarvestView } from './types';
 
 /**
- * Data and actions for the owner's Harvests screens. Adds and deletes are
+ * Data and actions for the owner's Harvests screens. Adds, fixes and deletes are
  * saved on the phone first and sent when there is signal (`ownerOutbox.ts`),
  * so they never wait on the network. Each action resolves to an error
  * message, or null when it worked. Pass autoLoad = false when the screen
@@ -39,10 +39,10 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
         api.recentHarvests(t, 30, farmId),
         api.crops(t, farmId),
       ]);
-      // A delete still waiting for signal stays hidden.
-      const deleted = await pendingHarvestDeletes(farmId);
+      // A delete still waiting for signal stays hidden; a fix still waiting shows as made.
+      const [deleted, fixes] = await Promise.all([pendingHarvestDeletes(farmId), pendingHarvestFixes(farmId)]);
       setReport(r);
-      setRecent(list.filter((h) => !deleted.has(h.id)));
+      setRecent(list.filter((h) => !deleted.has(h.id)).map((h) => withFix(h, fixes.get(h.id), cropList)));
       setCrops(cropList);
       setError(null);
       setOffline(false);
@@ -83,5 +83,25 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
     [token, farmId, recent, setRecent],
   );
 
-  return { report, recent, crops, error, offline, refresh, add, remove };
+  /** Shown at once; the change is sent now or when there is signal. */
+  const fix = useCallback(
+    async (id: string, change: HarvestFix) => {
+      const error = await saveOwnerEntry(token, farmId, {
+        kind: 'fix-harvest', id, payload: { clientId: newClientId(), ...change }, photos: [],
+      });
+      if (!error && recent) setRecent(recent.map((h) => (h.id === id ? withFix(h, change, crops) : h)));
+      return error;
+    },
+    [token, farmId, recent, crops, setRecent],
+  );
+
+  return { report, recent, crops, error, offline, refresh, add, fix, remove };
+}
+
+/** A harvest with a change applied (the crop's name comes from the crop list). */
+export function withFix(h: HarvestView, fix: HarvestFix | undefined, crops: Crop[] | null): HarvestView {
+  if (!fix) return h;
+  const { cropId, ...rest } = fix;
+  const crop = cropId ? crops?.find((c) => c.id === cropId) : undefined;
+  return crop ? { ...h, ...rest, crop: { id: crop.id, name: crop.name, localName: crop.localName } } : { ...h, ...rest };
 }

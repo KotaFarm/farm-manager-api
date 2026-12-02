@@ -156,6 +156,9 @@ describe('Today tab', () => {
     expect(router.push).toHaveBeenLastCalledWith('/sales');
     // Latest sales, newest first.
     expect(screen.getByText('Okra · Ravi')).toBeOnTheScreen();
+    // Tapping one opens that sale.
+    await user.press(screen.getAllByRole('button', { name: /^Open sale Okra/ })[0]);
+    expect(router.push).toHaveBeenLastCalledWith(expect.stringMatching(/^\/sales\?sale=/));
     expect(screen.getByTestId('all-good')).toBeOnTheScreen();
     await user.press(screen.getByTestId('sync-dot'));
     expect(recordsState.refresh).toHaveBeenCalled();    // The 7-day sales trend opens Sales.

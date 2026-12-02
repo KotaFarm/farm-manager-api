@@ -81,7 +81,7 @@ describe('FarmAccessGuard — workers', () => {
   it('keeps workers out of owner-only endpoints', async () => {
     const { guard } = setup(['reports', 'staff.manage']);
     await expect(guard.canActivate(httpContext(req('Bearer worker-t')))).rejects.toThrow(
-      "You don't have permission for this (needs reports or staff.manage)",
+      "Your role can't do this. Ask an Owner if you need it.",
     );
   });
 });
@@ -113,13 +113,13 @@ describe('FarmAccessGuard — members', () => {
     expect((r.farmContext as { role: string }).role).toBe('manager');
     // A Custom list saved by an older version is ignored: a Viewer still can't add.
     farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'viewer', permissions: ['field:write'] } as never);
-    await expect(guard.canActivate(httpContext(req('Bearer g')))).rejects.toThrow('needs field:write');
+    await expect(guard.canActivate(httpContext(req('Bearer g')))).rejects.toThrow("Your role can't do this");
     // ...and a Manager limited to Read by an older version may add again.
     farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'manager', permissions: ['field:read'] } as never);
     expect(await guard.canActivate(httpContext(req('Bearer g')))).toBe(true);
     // Admin (office) has no field access.
     farms.resolveFarmForUser.mockResolvedValueOnce({ farmId: 'f1', role: 'office' } as never);
-    await expect(guard.canActivate(httpContext(req('Bearer g')))).rejects.toThrow('needs field:write');
+    await expect(guard.canActivate(httpContext(req('Bearer g')))).rejects.toThrow("Your role can't do this");
   });
 
   it('keeps workers out of members-only endpoints (fixing or deleting entries), even with Write', async () => {

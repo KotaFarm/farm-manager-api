@@ -194,7 +194,7 @@ test('fixes and deletes of sent entries are sent in order; an entry already gone
   mockApi.deleteHarvest.mockRejectedValue(new ApiError('Harvest not found', 404));
   mockApi.deleteActivity.mockResolvedValue({});
   expect(await syncOutbox('tok')).toEqual({ sent: 3, remaining: 0, needsLogin: false, error: undefined });
-  expect(mockApi.updateHarvest).toHaveBeenCalledWith('tok', '9', { weightKg: 3, quality: null, notes: 'x' });
+  expect(mockApi.updateHarvest).toHaveBeenCalledWith('tok', '9', { weightKg: 3, quality: null, notes: 'x' }, undefined); // a worker's token names the farm
   expect(mockApi.deleteHarvest).toHaveBeenCalledWith('tok', undefined, '8');
   expect(mockApi.deleteActivity).toHaveBeenCalledWith('tok', '4');
   expect(await listPending()).toEqual([]);

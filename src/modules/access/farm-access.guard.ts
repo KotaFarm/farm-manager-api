@@ -58,7 +58,7 @@ export class FarmAccessGuard implements CanActivate {
       context.getClass(),
     ]);
     if (required?.length && !required.some((p) => farmContext.permissions.includes(p))) {
-      throw new ForbiddenException(`You don't have permission for this (needs ${required.join(' or ')})`);
+      throw new ForbiddenException("Your role can't do this. Ask an Owner if you need it.");
     }
     const membersOnly = this.reflector.getAllAndOverride<boolean>(MEMBERS_ONLY_KEY, [
       context.getHandler(),

@@ -138,11 +138,13 @@ export interface HarvestView {
   createdAt?: string;
 }
 
-/** What a worker may change on their own harvest. */
+/** A change to a harvest: a worker changes kg, grade or note on their own; Owners and Managers may also change the day and crop. */
 export interface HarvestFix {
   weightKg?: number;
   quality?: Grade | null;
   notes?: string | null;
+  harvestDate?: string;
+  cropId?: string;
 }
 
 export type HarvestGroup = 'crop' | 'month' | 'grade' | 'worker';

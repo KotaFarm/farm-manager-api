@@ -1,14 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { ApiError, api } from '../../src/lib/api';
-import { pendingHarvestDeletes, saveOwnerEntry } from '../../src/lib/ownerOutbox';
+import { pendingHarvestDeletes, pendingHarvestFixes, saveOwnerEntry } from '../../src/lib/ownerOutbox';
 import { KEYS } from '../../src/lib/storage';
-import { useHarvests } from '../../src/lib/useHarvests';
+import { useHarvests, withFix } from '../../src/lib/useHarvests';
 import { ownerFarm, ownerState } from '../mocks/owner';
 
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/device', () => ({ newClientId: () => 'client-9' }));
-jest.mock('../../src/lib/ownerOutbox', () => ({ saveOwnerEntry: jest.fn(), pendingHarvestDeletes: jest.fn() }));
+jest.mock('../../src/lib/ownerOutbox', () => ({ saveOwnerEntry: jest.fn(), pendingHarvestDeletes: jest.fn(), pendingHarvestFixes: jest.fn() }));
 jest.mock('../../src/lib/harvest', () => ({ ...jest.requireActual('../../src/lib/harvest'), periodStart: (p: string) => (p === 'all' ? undefined : '2026-11-01') }));
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
@@ -17,6 +17,7 @@ jest.mock('../../src/lib/api', () => ({
 const mockApi = api as unknown as Record<'harvestReport' | 'recentHarvests' | 'crops' | 'createHarvest' | 'deleteHarvest', jest.Mock>;
 const mockSave = saveOwnerEntry as jest.Mock;
 const mockPendingDeletes = pendingHarvestDeletes as jest.Mock;
+const mockPendingFixes = pendingHarvestFixes as jest.Mock;
 
 const report = { groupBy: 'crop', totals: { weightKg: 3, count: 1 }, groups: [] };
 const crops = [{ id: '17', name: 'Okra', localName: 'भिंडी' }];
@@ -27,6 +28,7 @@ beforeEach(async () => {
   Object.values(mockApi).forEach((f) => f.mockReset());
   mockSave.mockReset().mockResolvedValue(null);
   mockPendingDeletes.mockReset().mockResolvedValue(new Set());
+  mockPendingFixes.mockReset().mockResolvedValue(new Map());
   ownerState.token.mockReset().mockResolvedValue('gtok');
   ownerState.farm = ownerFarm;
   mockApi.harvestReport.mockResolvedValue(report);
@@ -107,6 +109,46 @@ test('a delete waiting for signal stays hidden when the list reloads', async () 
   const { result } = await renderHook(() => useHarvests());
   await waitFor(() => expect(result.current.recent).toEqual([{ id: '7' }]));
   expect(mockPendingDeletes).toHaveBeenCalledWith('f1');
+});
+
+test('fixes a harvest through the phone outbox: shown changed at once (new crop named from the list)', async () => {
+  const okra = { id: '5', crop: { id: '1', name: 'Old', localName: null }, weightKg: 3 };
+  mockApi.recentHarvests.mockResolvedValue([okra, { id: '7' }]);
+  const { result } = await renderHook(() => useHarvests());
+  await waitFor(() => expect(result.current.recent).toHaveLength(2));
+  await act(async () => {
+    expect(await result.current.fix('5', { weightKg: 4, cropId: '17' })).toBeNull();
+  });
+  expect(mockSave).toHaveBeenLastCalledWith(ownerState.token, 'f1', {
+    kind: 'fix-harvest', id: '5', payload: { clientId: 'client-9', weightKg: 4, cropId: '17' }, photos: [],
+  });
+  expect(result.current.recent?.[0]).toEqual({ id: '5', weightKg: 4, crop: { id: '17', name: 'Okra', localName: 'भिंडी' } });
+  mockSave.mockResolvedValueOnce('Unknown crop');
+  await act(async () => {
+    expect(await result.current.fix('7', { notes: 'x' })).toBe('Unknown crop');
+  });
+  expect(result.current.recent?.[1]).toEqual({ id: '7' });
+});
+
+test('a fix waiting for signal still shows when the list reloads', async () => {
+  mockPendingFixes.mockResolvedValue(new Map([['5', { weightKg: 9 }]]));
+  mockApi.recentHarvests.mockResolvedValue([{ id: '5', weightKg: 3 }, { id: '7', weightKg: 1 }]);
+  const { result } = await renderHook(() => useHarvests());
+  await waitFor(() => expect(result.current.recent).toEqual([{ id: '5', weightKg: 9 }, { id: '7', weightKg: 1 }]));
+});
+
+test('nothing to fix before the list loaded', async () => {
+  const early = await renderHook(() => useHarvests('month', false));
+  await act(async () => {
+    expect(await early.result.current.fix('5', { weightKg: 2 })).toBeNull();
+  });
+  expect(early.result.current.recent).toBeNull();
+});
+
+test('withFix keeps the crop when the new one is unknown', () => {
+  const h = { id: '5', crop: { id: '1', name: 'Old', localName: null } } as never;
+  expect(withFix(h, { cropId: '99' }, [])).toEqual(h);
+  expect(withFix(h, { cropId: '99' }, null)).toEqual(h);
 });
 
 test('nothing to delete from before the list loaded', async () => {
