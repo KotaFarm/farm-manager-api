@@ -60,7 +60,9 @@ jobs:
           npx $VERCEL_CLI build --token="$VERCEL_TOKEN"
       - name: Upload
         id: deploy
-        run: echo "url=$(npx $VERCEL_CLI deploy --prebuilt --token="$VERCEL_TOKEN")" >> "$GITHUB_OUTPUT"
+        run: |
+          url=$(npx $VERCEL_CLI deploy --prebuilt --token="$VERCEL_TOKEN")   # a failed upload fails the step
+          echo "url=$url" >> "$GITHUB_OUTPUT"
       # Hit a few API routes on the preview (with the project's automation
       # bypass) so a broken build shows up here, and its errors land in
       # Vercel's runtime logs, before anything reaches main.
