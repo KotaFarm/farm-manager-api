@@ -17,6 +17,7 @@ import {
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { WorkersRepository } from './workers.repository';
 import type { CreateWorkerDto, UpdateWorkerDto, WorkerLoginDto } from './dto/worker.dto';
+import type { FarmContext } from '../../common/auth/principal';
 import type { AuthUser } from '../../common/guards/jwt-auth.guard';
 import { workerPermissions } from '../../common/auth/permissions';
 
@@ -238,6 +239,20 @@ export class WorkersService {
       }
       throw e;
     }
+  }
+
+  /**
+   * A fresh login for a worker whose login still works (FarmAccessGuard
+   * checked it: active, same farm, PIN not changed since). Keeps phones
+   * signed in while they are used, like any app; members renew with Google.
+   */
+  async renew(ctx: FarmContext) {
+    if (ctx.principal.kind !== 'worker') throw new ForbiddenException('Only a worker login can be renewed');
+    const worker = await this.repo.findWithFarm(ctx.principal.workerId);
+    if (!worker || !worker.active || !worker.farm.isActive) {
+      throw new UnauthorizedException('Login expired — please log in again');
+    }
+    return this.session(worker, worker.farm);
   }
 
   private async session(

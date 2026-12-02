@@ -128,10 +128,20 @@ test('reports sign-in failures', async () => {
   await expect(signInWithGoogle()).rejects.toThrow('code expired');
 });
 
+test('no signal to refresh the token is offline, not signed out', async () => {
+  auth.getSession.mockResolvedValueOnce({ data: { session: null }, error: { name: 'AuthRetryableFetchError' } });
+  await expect(ownerAccessToken()).rejects.toMatchObject({ status: 0, retryable: true });
+  auth.getSession.mockRejectedValueOnce(new TypeError('Network request failed'));
+  await expect(ownerAccessToken()).rejects.toMatchObject({ status: 0 });
+});
+
 test('reads the access token and signs out', async () => {
   auth.getSession.mockResolvedValueOnce({ data: { session: { access_token: 'gtok' } } });
   expect(await ownerAccessToken()).toBe('gtok');
   auth.getSession.mockResolvedValueOnce({ data: { session: null } });
+  expect(await ownerAccessToken()).toBeNull();
+  // A refresh token the server refused: really signed out.
+  auth.getSession.mockResolvedValueOnce({ data: { session: null }, error: { name: 'AuthApiError' } });
   expect(await ownerAccessToken()).toBeNull();
   await signOutOwner();
   expect(auth.signOut).toHaveBeenCalled();

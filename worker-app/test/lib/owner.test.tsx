@@ -101,6 +101,34 @@ test('after restoring, leaves owner mode if access to the farm was removed', asy
   expect(await AsyncStorage.getItem(KEYS.ownerFarm)).toBeNull();
 });
 
+test('opens at once with the saved farm and name, before checking Google', async () => {
+  await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
+  await AsyncStorage.setItem(KEYS.ownerName, JSON.stringify('Gagan'));
+  mocked.ownerAccessToken.mockReturnValue(new Promise(() => undefined)); // slow network
+  const { result } = await mount();
+  expect(result.current).toMatchObject({ ready: true, farm: kovana, name: 'Gagan' });
+});
+
+test('no signal to refresh Google never signs the owner out', async () => {
+  await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
+  mocked.ownerAccessToken.mockRejectedValue(new ApiError('No internet connection', 0));
+  const { result } = await mount();
+  expect(result.current.farm).toEqual(kovana);
+  await expect(result.current.token()).rejects.toMatchObject({ status: 0 });
+  expect(result.current.farm).toEqual(kovana);
+  expect(await AsyncStorage.getItem(KEYS.ownerFarm)).not.toBeNull();
+  expect(myFarms).not.toHaveBeenCalled();
+});
+
+test('keeps the last known name when Google gives none', async () => {
+  await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
+  await AsyncStorage.setItem(KEYS.ownerName, JSON.stringify('Gagan'));
+  mocked.ownerAccessToken.mockResolvedValue('gtok');
+  mocked.ownerName.mockResolvedValue(null);
+  const { result } = await mount();
+  expect(result.current.name).toBe('Gagan');
+});
+
 test('forgets the saved farm when the Google session is gone', async () => {
   await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
   mocked.ownerAccessToken.mockResolvedValue(null);
@@ -139,6 +167,7 @@ test('signs in and keeps the first farm they manage', async () => {
   expect(result.current.farm).toEqual(kovana);
   expect(result.current.name).toBe('Gagan Mani');
   expect(JSON.parse((await AsyncStorage.getItem(KEYS.ownerFarm)) as string)).toEqual(kovana);
+  expect(JSON.parse((await AsyncStorage.getItem(KEYS.ownerName)) as string)).toBe('Gagan Mani');
 });
 
 test('on web, finishes the sign-in when Google sends the page back', async () => {

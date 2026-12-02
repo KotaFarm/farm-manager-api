@@ -102,6 +102,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET | `/worker-auth/me` | worker, member | who this token is |
 | POST | `/worker-auth/google` | Google token | Google sign-in for a worker whose Gmail an owner added (or who linked it) → worker token; 403 if not linked |
 | POST | `/worker-auth/link-google` | Google token + `workerToken` | "Link Google" after a PIN login |
+| POST | `/worker-auth/renew` | worker | a fresh worker token (same shape as login) for one that still works; the app calls it in the background so workers stay signed in |
 | GET, POST | `/workers` | list: `team:read`; add: `team:write` | list / add workers (name + PIN + optional `permissions`, optional `email` for Google sign-in) |
 | PATCH | `/workers/:id` | `team:write` | rename, reset PIN, deactivate (logs them out) |
 | GET | `/workers/join-code` | `team:read` | the farm code phones are set up with (`code` null if none yet) |
