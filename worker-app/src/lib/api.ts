@@ -33,6 +33,8 @@ import type {
   TreeView,
   TreeCheckView,
   HarvestFix,
+  PushDeviceInput,
+  PushPrefs,
 } from './types';
 
 type Body = Record<string, unknown>;
@@ -183,6 +185,14 @@ export const api = {
 
   /** Deletes the signed-in person's account: their Google sign-in, profile and farm access (409 if they are a farm's only Owner). */
   deleteAccount: (token: string) => request<void>('/auth/me', { method: 'DELETE', token }),
+
+  /** Registers this phone for notifications about new harvests / sales, or changes its switches. */
+  savePushDevice: (token: string, device: PushDeviceInput) =>
+    request<PushPrefs>('/push-devices', { method: 'PUT', body: device, token }),
+
+  /** Stops notifications to this phone (sign-out). */
+  removePushDevice: (token: string, pushToken: string) =>
+    request<{ deleted: boolean }>(`/push-devices/${encodeURIComponent(pushToken)}`, { method: 'DELETE', token }),
 
   /** Farms the signed-in owner belongs to, with their role on each. */
   myFarms: (token: string) => request<MemberFarm[]>('/farms', { token }),

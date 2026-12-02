@@ -67,6 +67,7 @@ model Profile {
   customersEdited   Customer[]       @relation("CustomerEditedBy")
   treesEntered      Tree[]           @relation("TreeEnteredBy")
   treesEdited       Tree[]           @relation("TreeEditedBy")
+  pushDevices       PushDevice[]
 
   @@map("profiles")
 }
@@ -542,6 +543,26 @@ model Photo {
   @@index([plantingId])
   @@index([treeCheckId])
   @@map("photos")
+}
+
+// ── Phones that get push notifications (Owners and Managers) ──
+// One row per phone (Expo push token). harvests / sales: this phone's
+// switches in More → Notifications. Deleted on sign-out, when Expo says the
+// app was removed, and with the profile.
+model PushDevice {
+  id        BigInt   @id @default(autoincrement())
+  userId    String   @map("user_id") @db.Uuid
+  token     String   @unique
+  platform  String
+  harvests  Boolean
+  sales     Boolean
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_devices")
 }
 
 // ── Enums (stable, controlled vocabularies) ───────────────

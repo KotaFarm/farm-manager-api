@@ -409,3 +409,19 @@ export interface PhotoFeed {
   /** More photos in this range than one answer holds. */
   more: boolean;
 }
+
+/** Which notifications this phone gets (More → Notifications). */
+export interface PushPrefs {
+  /** The phone's Expo push address. */
+  token: string;
+  harvests: boolean;
+  sales: boolean;
+}
+
+/** What the app sends to register a phone or change its switches. */
+export interface PushDeviceInput {
+  token: string;
+  platform: 'ios' | 'android';
+  harvests?: boolean;
+  sales?: boolean;
+}

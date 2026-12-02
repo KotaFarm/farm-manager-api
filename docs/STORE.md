@@ -55,6 +55,7 @@ Tracking: **No** (no ads, no cross-app tracking, no data brokers).
 | Precise location (work entries, only while in use) | Yes | Yes | App functionality |
 | Other user content (work, harvest and sales records, notes) | Yes | Yes | App functionality |
 | User ID | Yes | Yes | App functionality |
+| Device ID (push notification address, Owners and Managers who allow notifications) | Yes | Yes | App functionality |
 | Crash data | Yes, if `EXPO_PUBLIC_SENTRY_DSN` is set | No | App functionality |
 
 Not collected: contacts, health, financial info, browsing or search history,
@@ -67,8 +68,9 @@ purchases, advertising data, audio.
 - **Shared with third parties:** No (Supabase, Vercel, Expo, Sentry are service providers, which Play does not count as sharing).
 - Collected: Personal info (name, email, user IDs, phone number), Photos,
   Location (precise, optional), App activity (other user-generated content),
+  Device or other IDs (push notification address, optional),
   App info and performance (crash logs, if on). All for **App functionality**,
-  none optional except location and crash logs.
+  none optional except location, notifications and crash logs.
 - **Closed test first:** a new personal Play developer account must run a
   closed test with **12 testers for 14 days** before it can publish to
   production. Start it as soon as the first Play build is uploaded.

@@ -6,6 +6,7 @@ import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { ownFarmPhotos } from '../../common/utils/photos';
 import { toCsv } from '../activities/csv';
 import { CropsService } from '../crops/crops.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   HarvestsRepository,
   type HarvestFilter,
@@ -31,6 +32,7 @@ export class HarvestsService {
   constructor(
     private readonly repo: HarvestsRepository,
     private readonly crops: CropsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -65,7 +67,10 @@ export class HarvestsService {
         createdBy: p.kind === 'member' ? p.userId : undefined,
         photos: ownFarmPhotos(ctx.farmId, dto.photos),
       });
-      return toHarvestView(created);
+      const view = toHarvestView(created);
+      // Only a new harvest: a retry of one already saved returned above.
+      this.notifications.newHarvest(ctx, view);
+      return view;
     } catch (e) {
       // Two copies of the same offline harvest arrived at once: keep the first.
       if (dto.clientId && isUniqueViolation(e)) {

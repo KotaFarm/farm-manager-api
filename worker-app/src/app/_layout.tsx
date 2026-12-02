@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { PaperProvider } from 'react-native-paper';
 import { UpdateBanner } from '../components/AppUpdate';
 import { CrashScreen } from '../components/CrashScreen';
+import { PushSetup, useOpenFromNotification } from '../components/Notifications';
 import { FarmIcons } from '../components/FarmIcons';
 import { paperThemes } from '../components/theme';
 import { useUpdateOnForeground } from '../lib/appUpdates';
@@ -31,6 +32,7 @@ export default function RootLayout() {
     void startErrorReporting();
   }, []);
   useUpdateOnForeground();
+  useOpenFromNotification();
   return (
     <PaperProvider theme={paperThemes.worker} settings={paperSettings}>
       <LangProvider>
@@ -39,6 +41,7 @@ export default function RootLayout() {
             <StatusBar style="light" />
             <Stack screenOptions={screenOptions} />
             <UpdateBanner />
+            <PushSetup />
           </OwnerProvider>
         </SessionProvider>
       </LangProvider>

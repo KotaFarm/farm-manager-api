@@ -343,6 +343,31 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   page template (viewport-fit=cover, 100dvh). Text inputs use font size 16+
   so phone browsers don't zoom in.
 
+- **Notifications** (Owners and Managers, phones only; API side in
+  `../AGENTS.md` → Push notifications): `src/lib/push.ts` (`push.web.ts`
+  turns it all off on the web, so `expo-notifications` stays out of the web
+  bundle). `PushSetup` (`src/components/Notifications.tsx`, mounted in
+  `_layout.tsx`) registers the phone once an owner with `field:write` or
+  `sales:write` is signed in (`getsNotifications`), asking the phone's
+  permission the first time, and saves the answer `{ token, harvests, sales }`
+  under `KEYS.push`; offline it just tries again next open. More →
+  Notifications (`NotificationSwitches`): a switch per kind ("New harvests",
+  "New sales", each only with that ability), "Turn on notifications" if not
+  asked yet, or "Open phone settings" if refused. Switches are per phone
+  (`PUT /push-devices`, straight to the API). Sign-out calls `forgetPush`
+  (DELETE on the server while the Google sign-in still works; the phone copy
+  is dropped even with no signal). A tapped notification opens its
+  `data.url` (`/harvests`, `/sales?sale=<id>`) through
+  `useOpenFromNotification`; only paths starting with `/` are followed.
+  Tests use `test/mocks/expo-notifications.ts` (set in `test/setup.ts`).
+  **Credentials (once, on Expo):** iOS needs an Apple Push Notifications key
+  on the Expo project (`eas credentials -p ios` → production → Push
+  Notifications: set up, on a computer signed in to Apple; the CI build
+  can't make one); Android needs Firebase Cloud Messaging V1 (a Firebase
+  project for `com.kotafarm.farmwork`, its service-account key uploaded in
+  expo.dev → Credentials → Android → FCM V1). Without them the app still
+  works; phones just get no notifications. `expo-notifications` is a native
+  module, so it needed a new build (fingerprint changed).
 - **Crashes:** `_layout.tsx` exports `ErrorBoundary` (`CrashScreen`): a
   crashed screen shows "Something went wrong · कुछ गड़बड़ हो गई" with Try
   again instead of a blank page. `src/lib/errors.ts` sends errors to Sentry

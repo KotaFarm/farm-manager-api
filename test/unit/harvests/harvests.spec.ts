@@ -1,3 +1,4 @@
+import type { NotificationsService } from '../../../src/modules/notifications/notifications.service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { HarvestQuality, PhotoSource } from '@prisma/client';
@@ -77,11 +78,13 @@ function makeService() {
     cropBaselines: vi.fn(async (): Promise<{ id: bigint; name: string; baselineKg: unknown }[]> => []),
   };
   const crops = { resolveOrCreate: vi.fn(async () => ({ id: 99n })) };
+  const notifications = { newHarvest: vi.fn() };
   const svc = new HarvestsService(
     repo as unknown as HarvestsRepository,
     crops as unknown as CropsService,
+    notifications as unknown as NotificationsService,
   );
-  return { svc, repo, crops };
+  return { svc, repo, crops, notifications };
 }
 
 const base = { harvestDate: '2026-11-29', cropId: '17', weightKg: 2.5 } as CreateHarvestDto;
@@ -116,6 +119,8 @@ describe('HarvestsService.create', () => {
     });
     expect(out.weightKg).toBe(2.5);
     expect(out.enteredByLabel).toBe('Ramesh');
+    // Owners and Managers hear about the new harvest.
+    expect(s.notifications.newHarvest).toHaveBeenCalledWith(workerCtx, out);
   });
 
   it('records a member as the person who entered it; blank notes become nothing', async () => {
@@ -152,7 +157,7 @@ describe('HarvestsService.create', () => {
     s.repo.findByClientId.mockResolvedValueOnce(record({ id: 5n }));
     const out = await s.svc.create(workerCtx, { ...base, clientId: 'client-123' });
     expect(out.id).toBe(5n);
-    expect(s.repo.create).not.toHaveBeenCalled();
+    expect(s.repo.create).not.toHaveBeenCalled();    expect(s.notifications.newHarvest).not.toHaveBeenCalled();
   });
 
   it('keeps the first copy when two retries arrive at once', async () => {

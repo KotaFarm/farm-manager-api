@@ -56,6 +56,13 @@
           "locationWhenInUsePermission": "Note where on the farm a work entry was saved, so the farm knows which field it was."
         }
       ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#1E6A3A"
+        }
+      ],
       "expo-status-bar",
       "expo-font",
       "expo-asset"

@@ -16,6 +16,7 @@ import { PeopleModule } from './modules/people/people.module';
 import { RecordsModule } from './modules/records/records.module';
 import { PhotoFeedModule } from './modules/photo-feed/photo-feed.module';
 import { PublicModule } from './modules/public/public.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { PublicModule } from './modules/public/public.module';
     RecordsModule,
     PhotoFeedModule,
     PublicModule,
+    NotificationsModule,
     HealthModule,
   ],
 })

@@ -347,6 +347,19 @@ test('signOut clears the Google session, the saved farm and saved farm data', as
   expect(await AsyncStorage.getItem(`${KEYS.reads}.harvests.f1`)).toBeNull();
 });
 
+test('signOut stops notifications to this phone first, and still signs out with no signal', async () => {
+  await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(kovana));
+  await AsyncStorage.setItem(KEYS.push, JSON.stringify({ token: 'ExponentPushToken[p]', harvests: true, sales: true }));
+  mocked.ownerAccessToken.mockResolvedValueOnce('gtok').mockRejectedValue(new ApiError('No internet connection', 0));
+  const { result } = await mount();
+  await act(async () => {
+    await result.current.signOut();
+  });
+  expect(mocked.signOutOwner).toHaveBeenCalled();
+  expect(await AsyncStorage.getItem(KEYS.push)).toBeNull();
+  expect(result.current.farm).toBeNull();
+});
+
 test('firstName picks the first word of a full name', () => {
   expect(firstName('  Gagan   Mani ')).toBe('Gagan');
   expect(firstName('Gagan')).toBe('Gagan');
