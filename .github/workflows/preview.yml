@@ -70,10 +70,18 @@ jobs:
           VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
         run: node scripts/ci/vercel-project.mjs "${{ matrix.project }}" "${{ matrix.live }}"
       # Run from the repo root: the app's Vercel project has Root Directory worker-app.
+      # The app's public settings are "sensitive" on Vercel, so `vercel pull`
+      # writes them empty and the build would point at localhost: give it the
+      # public values (same as eas.json / deploy.yml). The API ignores them.
       - name: Build
         if: steps.changed.outputs.run == 'true'
+        env:
+          PUBLIC_EXPO_PUBLIC_API_URL: ${{ vars.PROD_API_URL || 'https://kovana-farm-api.vercel.app' }}
+          PUBLIC_EXPO_PUBLIC_SUPABASE_URL: ${{ vars.PROD_SUPABASE_URL || 'https://lrwqgicdbyipozuxyako.supabase.co' }}
+          PUBLIC_EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PROD_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_1m2n64DiasQztqc_ptyXBA_f_Zwf_8U' }}
         run: |
           npx $VERCEL_CLI pull --yes --environment=preview --token="$VERCEL_TOKEN"
+          node scripts/ci/public-env.mjs .vercel/.env.preview.local
           npx $VERCEL_CLI build --token="$VERCEL_TOKEN"
       - name: Upload
         if: steps.changed.outputs.run == 'true'
