@@ -10,7 +10,7 @@ import { base, planting, sale, tree } from '../lib/records/fixtures';
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));
-const mockToday: { value: { harvestKg: number; hours: number } | null } = { value: null };
+const mockToday: { value: { harvestKg: number; hours: number; day?: unknown } | null } = { value: null };
 jest.mock('../../src/lib/useToday', () => ({ useToday: () => mockToday.value }));
 
 const today = `${todayISO()}T00:00:00.000Z`;
@@ -37,6 +37,60 @@ beforeEach(() => {
 });
 
 describe('Today tab', () => {
+  const day = (over = {}) => ({
+    date: todayISO(),
+    hours: 14,
+    kg: 4.5,
+    people: [
+      { key: 'by:w1', name: 'Ramesh', hours: 6, kg: 4.5 },
+      { key: 'by:w2', name: 'Sita', hours: 8, kg: 0 },
+      { key: 'by:w3', name: 'A', hours: 0, kg: 0 },
+      { key: 'by:w4', name: 'B', hours: 0, kg: 0 },
+      { key: 'by:w5', name: 'C', hours: 0, kg: 0 },
+      { key: 'by:w6', name: 'D', hours: 0, kg: 0 },
+    ],
+    missing: ['Mohan', 'Geeta'],
+    ...over,
+  });
+
+  test('who worked today: totals, each person, who has no entry yet; tap for Hours', async () => {
+    mockToday.value = { harvestKg: 42, hours: 18.5, day: day() };
+    const user = userEvent.setup();
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByText('Today on the farm')).toBeOnTheScreen();
+    expect(screen.getByText('14 h · 4.5 kg')).toBeOnTheScreen();
+    expect(screen.getByText('6 h · 4.5 kg')).toBeOnTheScreen();
+    expect(screen.getByText('8 h')).toBeOnTheScreen();
+    expect(screen.getByText('+1 more')).toBeOnTheScreen();
+    expect(screen.getByTestId('today-missing')).toHaveTextContent('No entry yet: Mohan, Geeta');
+    await user.press(screen.getByTestId('today-work'));
+    expect(router.push).toHaveBeenLastCalledWith('/reports');
+  });
+
+  test('who worked today: nothing yet', async () => {
+    mockToday.value = { harvestKg: 0, hours: 0, day: day({ hours: 0, kg: 0, people: [], missing: [] }) };
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByText('No work recorded yet today')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Today on the farm: 0 people, nothing yet' })).toBeOnTheScreen();
+    expect(screen.queryByTestId('today-missing')).not.toBeOnTheScreen();
+  });
+
+  test('7-day trend: days without sales are a flat line, not an empty box', async () => {
+    await render(<OwnerHomeScreen />);
+    const bars = screen.getAllByLabelText(/: ₹/);
+    expect(bars.length).toBeGreaterThanOrEqual(7);
+  });
+
+  test('scrolling shrinks "+ Add" to a round button; back at the top it has its label again', async () => {
+    await render(<OwnerHomeScreen />);
+    const scroll = screen.getByTestId('owner-scroll');
+    expect(screen.getByText('Add')).toBeOnTheScreen();
+    await act(() => fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { y: 200 } } }));
+    expect(screen.queryByText('Add')).not.toBeOnTheScreen();
+    await act(() => fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { y: 0 } } }));
+    expect(screen.getByText('Add')).toBeOnTheScreen();
+  });
+
   test('signed out: back to the start screen', async () => {
     ownerState.farm = null;
     await render(<OwnerHomeScreen />);

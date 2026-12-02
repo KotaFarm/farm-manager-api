@@ -16,7 +16,7 @@ import {
 import { useRouter } from 'expo-router';
 import type { OwnerTab } from '../lib/ownerNav';
 import { biParts, bi, useLang } from '../lib/lang';
-import { OwnerNav } from './ownerNav';
+import { FabScrollProvider, OwnerNav } from './ownerNav';
 import { MAX_WIDTH, ModeProvider, TOUCH, paperThemes, palettes, radius, useMode, usePalette, type Mode } from './theme';
 
 export type { IconName };
@@ -113,10 +113,12 @@ export function Screen({ children, mode = 'worker', tab, fab }: { children: Reac
           style={[styles.screen, { backgroundColor: p.ground }, wide && { ...styles.screenWide, borderColor: p.border }]}
           edges={['bottom', 'left', 'right']}
         >
-          <View style={styles.page}>
-            {children}
-            {fab}
-          </View>
+          <FabScrollProvider>
+            <View style={styles.page}>
+              {children}
+              {fab}
+            </View>
+          </FabScrollProvider>
           {tab ? <OwnerNav tab={tab} /> : null}
         </SafeAreaView>
       </View>

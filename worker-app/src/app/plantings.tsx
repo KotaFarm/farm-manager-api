@@ -1,11 +1,11 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { Text } from 'react-native-paper';
 import { PlantingEditor } from '../components/PlantingEditor';
 import { pullToRefresh, Chips, EditSheet, Muted, ReadOnly, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { TOUCH, ownerColors as c, radius } from '../components/theme';
-import { AddFab, SectionTabs, SyncDot } from '../components/ownerNav';
+import { AddFab, SectionTabs, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { Header, Screen, Tap } from '../components/ui';
 import { fieldSections } from '../lib/ownerNav';
 import { useOwner } from '../lib/owner';
@@ -99,7 +99,7 @@ export default function PlantingsScreen() {
       fab={r.can.plantings && open !== 'new' ? <AddFab label="Planting" onPress={() => setOpen('new')} testID="new-planting" /> : null}
     >
       <Header badge={modeBadge(owner.farm.role)} title="Plantings" right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
-      <ScrollView testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
+      <OwnerScroll testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
         <SectionTabs sections={fieldSections(owner.farm)} current="plantings" />
         <SyncBar syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
         {r.can.plantings ? null : (
@@ -142,7 +142,7 @@ export default function PlantingsScreen() {
             }
           />
         ))}
-      </ScrollView>
+      </OwnerScroll>
       <EditSheet visible={open === 'new' || !!openPlanting} title={openPlanting ? openPlanting.crop.name : 'New planting'} onClose={() => setOpen(null)}>
         {openPlanting ? (
           r.can.fixEntries ? (

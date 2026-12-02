@@ -1,8 +1,8 @@
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
-import { AddFab, SectionTabs } from '../components/ownerNav';
+import { AddFab, SectionTabs, OwnerScroll } from '../components/ownerNav';
 import { Chips, EditSheet, Muted, OfflineLine, RecordCard, Thumbs, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
 import { Banner, Header, Screen, Tap } from '../components/ui';
 import { fieldSections } from '../lib/ownerNav';
@@ -46,7 +46,7 @@ export default function HarvestsScreen() {
       fab={canDelete ? <AddFab label="Harvest" onPress={() => router.push('/owner-add-harvest')} testID="add-harvest" /> : null}
     >
       <Header badge={modeBadge(owner.farm.role)} title="Harvests" />
-      <ScrollView contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} testID="harvests-scroll">
+      <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} testID="harvests-scroll">
         <SectionTabs sections={fieldSections(owner.farm)} current="harvests" />
         {data.error ? <Banner tone="error">{data.error}</Banner> : null}
         {data.offline ? <OfflineLine saved={!!data.recent} onPress={() => void refresh()} /> : null}
@@ -93,7 +93,7 @@ export default function HarvestsScreen() {
             ))}
           </View>
         ))}
-      </ScrollView>
+      </OwnerScroll>
       <EditSheet visible={!!open} title={open ? `${open.crop.name} · ${formatKg(open.weightKg)}` : ''} onClose={() => setOpen(null)}>
         {open ? (
           <HarvestDetails
