@@ -1,0 +1,27 @@
+name: Sentry check
+
+# Sends one test message to the Sentry projects kovana-api and kovana-app, to
+# show error reporting is connected. Runs when this file changes on main, or
+# by hand: Actions → "Sentry check" → Run workflow. Real errors are sent by
+# the API (SENTRY_DSN, set on Vercel by the deploy) and the app
+# (EXPO_PUBLIC_SENTRY_DSN in eas.json, expo.yml and on Vercel).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sentry-check.yml', 'scripts/ci/sentry-check.mjs']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/ci/sentry-check.mjs "${{ vars.SENTRY_DSN_API || 'https://aeb7cb417445e6943e29efb4329a03dc@o4512530121162752.ingest.us.sentry.io/4512530128896000' }}" "${{ vars.SENTRY_DSN_APP || 'https://6ed7ed02cea29f32b124d0cd36d1f791@o4512530121162752.ingest.us.sentry.io/4512530137546752' }}"
