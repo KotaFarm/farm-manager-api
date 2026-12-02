@@ -128,8 +128,9 @@ the nine older areas (`harvests:write`, `staff.manage`…) fold into the three.
 
 **Members** log in with Google (Supabase JWT). **Workers** have no email: a
 farm phone is set up once with the farm's join code, then each worker taps
-their name and types a 4–6 digit PIN. Five wrong PINs lock that worker for
-15 minutes. Changing a PIN or deactivating a worker logs them out everywhere.
+their name and types their PIN (6 digits; older 4-digit PINs still work until
+an owner replaces them). Five wrong PINs lock that worker for 15 minutes, and
+each lock in a row lasts twice as long, up to a day. Changing a PIN or deactivating a worker logs them out everywhere.
 
 ### Recording work
 

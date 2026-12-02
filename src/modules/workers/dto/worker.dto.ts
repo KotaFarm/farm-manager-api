@@ -1,7 +1,10 @@
 import { ArrayUnique, IsArray, IsBoolean, IsEmail, IsIn, IsJWT, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { ACCEPTED_NAMES } from '../../../common/auth/permissions';
 
-/** 4–6 digits. Short enough to type with dirty hands, long enough with lockout. */
+/** New PINs: 6 digits (a million choices; with the lockout, years to guess). */
+const NEW_PIN_PATTERN = /^\d{6}$/;
+const NEW_PIN_MESSAGE = 'PIN must be 6 digits';
+/** Signing in still accepts the older 4- and 5-digit PINs until an owner replaces them. */
 const PIN_PATTERN = /^\d{4,6}$/;
 const PIN_MESSAGE = 'PIN must be 4 to 6 digits';
 const EMAIL_MESSAGE = 'Enter a Gmail address like name@gmail.com';
@@ -12,7 +15,8 @@ export class CreateWorkerDto {
   @MaxLength(60)
   name!: string;
 
-  @Matches(PIN_PATTERN, { message: PIN_MESSAGE })
+  /** 6 digits. */
+  @Matches(NEW_PIN_PATTERN, { message: NEW_PIN_MESSAGE })
   pin!: string;
 
   /** The worker's Gmail, so they can also sign in with Google. Optional. */
@@ -40,8 +44,9 @@ export class UpdateWorkerDto {
   @MaxLength(60)
   name?: string;
 
+  /** A new PIN: 6 digits. */
   @IsOptional()
-  @Matches(PIN_PATTERN, { message: PIN_MESSAGE })
+  @Matches(NEW_PIN_PATTERN, { message: NEW_PIN_MESSAGE })
   pin?: string;
 
   @IsOptional()

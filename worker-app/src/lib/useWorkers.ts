@@ -85,6 +85,7 @@ export function useWorkers() {
 }
 
 /** 4–6 digits, same rule as the API. */
+/** New PINs are 6 digits (old 4-digit PINs still sign in until replaced). */
 export function validPin(pin: string): boolean {
-  return /^\d{4,6}$/.test(pin);
+  return /^\d{6}$/.test(pin);
 }

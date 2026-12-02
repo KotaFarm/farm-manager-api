@@ -177,9 +177,9 @@ function AddWorker({
         maxLength={60}
       />
       <TextField
-        label="PIN (4–6 digits)"
+        label="PIN (6 digits)"
         accessibilityLabel="New worker PIN"
-        placeholder="PIN (4–6 digits)"
+        placeholder="PIN (6 digits)"
         keyboardType="number-pad"
         value={pin}
         onChangeText={(t) => setPin(t.replace(/\D/g, ''))}
@@ -273,6 +273,11 @@ function WorkerRow(props: {
       <Text style={styles.muted}>{status(w)}</Text>
       {note ? <Text style={styles.muted}>{note}</Text> : null}
       <Text style={styles.muted} testID={`google-${w.id}`}>{googleNote(w)}</Text>
+      {w.shortPin ? (
+        <Text style={styles.muted} testID={`shortpin-${w.id}`}>
+          Old short PIN: tap Reset PIN and give them a new 6-digit one.
+        </Text>
+      ) : null}
       {error ? <Banner tone="error">{error}</Banner> : null}
       {editingEmail ? (
         <View style={styles.gap}>
@@ -293,9 +298,9 @@ function WorkerRow(props: {
       ) : resetting ? (
         <View style={styles.gap}>
           <TextField
-            label="New PIN (4–6 digits)"
+            label="New PIN (6 digits)"
             accessibilityLabel={`New PIN for ${w.name}`}
-            placeholder="New PIN (4–6 digits)"
+            placeholder="New PIN (6 digits)"
             keyboardType="number-pad"
             value={pin}
             onChangeText={(t) => setPin(t.replace(/\D/g, ''))}

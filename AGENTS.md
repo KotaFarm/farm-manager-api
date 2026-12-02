@@ -118,7 +118,11 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 
 - Never commit secrets. Real values live in `.env` (git-ignored) and Vercel.
 - Don't weaken worker auth: PINs are scrypt-hashed (`src/common/auth/secrets.ts`),
-  5 wrong PINs lock for 15 minutes, `tokenVersion` revokes old tokens. Join
+  new PINs are 6 digits (sign-in still takes old 4–5 digit ones; the Workers
+  screen flags them via `shortPin` / `workers.pin_digits`), 5 wrong PINs lock
+  the worker, each lock in a row lasts longer (`lockMinutes`: 15 min, 30,
+  1 h … 1 day; `workers.pin_lockouts`, reset by a good login or a new PIN),
+  `tokenVersion` revokes old tokens. Join
   codes are looked up by hash; the readable code is also kept (owner's
   choice, so the Workers screen can show it) and only people with `team:read` can read it.
 - **Google sign-ins only.** `JwtAuthGuard` refuses Supabase tokens whose
@@ -223,7 +227,7 @@ staging copy of each on a staging Supabase project.
   repo is public, so import scripts print counts only, never names, phones
   or notes. Remaining: finish the imports on production, then retire AppSheet.
 - **Demo data:** `npm run demo -- add|remove` adds or removes ~30 days of
-  made-up entries (clientId `demo:…`, workers named "… (demo)", PIN 1234)
+  made-up entries (clientId `demo:…`, workers named "… (demo)", PIN 123456)
   so screens have something to show; real rows are never touched.
 
 ## Known gaps (good next tasks)

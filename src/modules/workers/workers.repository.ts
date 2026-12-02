@@ -26,8 +26,8 @@ export class WorkersRepository {
     return this.prisma.worker.findFirst({ where: { id, farmId } });
   }
 
-  create(farmId: string, name: string, pinHash: string, permissions?: string[], email?: string | null) {
-    return this.prisma.worker.create({ data: { farmId, name, pinHash, permissions, email } });
+  create(farmId: string, name: string, pinHash: string, pinDigits: number, permissions?: string[], email?: string | null) {
+    return this.prisma.worker.create({ data: { farmId, name, pinHash, pinDigits, permissions, email } });
   }
 
   /**
@@ -50,7 +50,7 @@ export class WorkersRepository {
   linkGoogle(id: string, authUserId: string, email: string | null) {
     return this.prisma.worker.update({
       where: { id },
-      data: { authUserId, ...(email ? { email } : {}), failedPinAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
+      data: { authUserId, ...(email ? { email } : {}), failedPinAttempts: 0, lockedUntil: null, pinLockouts: 0, lastLoginAt: new Date() },
     });
   }
 
@@ -59,6 +59,7 @@ export class WorkersRepository {
     data: {
       name?: string;
       pinHash?: string;
+      pinDigits?: number;
       active?: boolean;
       permissions?: string[];
       /** A new Gmail (null clears it); the old Google link is dropped with it. */
@@ -72,11 +73,12 @@ export class WorkersRepository {
       data: {
         name: data.name,
         pinHash: data.pinHash,
+        pinDigits: data.pinDigits,
         active: data.active,
         permissions: data.permissions,
         ...(data.email !== undefined ? { email: data.email, authUserId: null } : {}),
         tokenVersion: data.bumpTokenVersion ? { increment: 1 } : undefined,
-        ...(data.clearLock ? { failedPinAttempts: 0, lockedUntil: null } : {}),
+        ...(data.clearLock ? { failedPinAttempts: 0, lockedUntil: null, pinLockouts: 0 } : {}),
       },
     });
   }
@@ -99,17 +101,19 @@ export class WorkersRepository {
     return count === 1;
   }
 
+  /** Lock until `until`, and count one more lock in a row (the next one lasts longer). */
   lock(id: string, until: Date) {
     return this.prisma.worker.update({
       where: { id },
-      data: { lockedUntil: until, failedPinAttempts: 0 },
+      data: { lockedUntil: until, failedPinAttempts: 0, pinLockouts: { increment: 1 } },
     });
   }
 
-  recordLogin(id: string) {
+  /** A good PIN login: clear failures and locks, remember the PIN's length. */
+  recordLogin(id: string, pinDigits: number) {
     return this.prisma.worker.update({
       where: { id },
-      data: { failedPinAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
+      data: { failedPinAttempts: 0, lockedUntil: null, pinLockouts: 0, pinDigits, lastLoginAt: new Date() },
     });
   }
 

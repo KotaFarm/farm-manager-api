@@ -138,17 +138,17 @@ test('Read on Team: sees the code and the list, but no buttons to change anythin
   expect(screen.queryByRole('button', { name: 'Reset PIN for Ramesh' })).not.toBeOnTheScreen();
 });
 
-test('adds a worker with a name and a 4–6 digit PIN', async () => {
+test('adds a worker with a name and a 6-digit PIN', async () => {
   const user = userEvent.setup();
   await render(<WorkersScreen />);
   const add = screen.getByRole('button', { name: 'Add worker' });
   expect(add).toBeDisabled();
   await user.type(screen.getByLabelText('Worker name'), 'Geeta');
-  await user.type(screen.getByLabelText('New worker PIN'), '12a3');
-  expect(add).toBeDisabled(); // only digits kept: "123"
-  await user.type(screen.getByLabelText('New worker PIN'), '4');
+  await user.type(screen.getByLabelText('New worker PIN'), '12a345');
+  expect(add).toBeDisabled(); // only digits kept: "12345", one short
+  await user.type(screen.getByLabelText('New worker PIN'), '6');
   await user.press(add);
-  expect(mockData.addWorker).toHaveBeenCalledWith('Geeta', '1234', undefined, '');
+  expect(mockData.addWorker).toHaveBeenCalledWith('Geeta', '123456', undefined, '');
   expect(await screen.findByText('Geeta added. Tell them their PIN.')).toBeOnTheScreen();
   expect(screen.getByLabelText('Worker name')).toHaveDisplayValue('');
 });
@@ -158,7 +158,7 @@ test('shows why a worker could not be added', async () => {
   const user = userEvent.setup();
   await render(<WorkersScreen />);
   await user.type(screen.getByLabelText('Worker name'), 'Ramesh');
-  await user.type(screen.getByLabelText('New worker PIN'), '1234');
+  await user.type(screen.getByLabelText('New worker PIN'), '123456');
   await user.press(screen.getByRole('button', { name: 'Add worker' }));
   expect(await screen.findByText('A worker with this name already exists on this farm')).toBeOnTheScreen();
   expect(screen.getByLabelText('Worker name')).toHaveDisplayValue('Ramesh');
@@ -171,8 +171,10 @@ test('resets a PIN', async () => {
   const save = screen.getByRole('button', { name: 'Save PIN' });
   expect(save).toBeDisabled();
   await user.type(screen.getByLabelText('New PIN for Ramesh'), '98x76');
+  expect(save).toBeDisabled(); // "9876": old length, not allowed for new PINs
+  await user.type(screen.getByLabelText('New PIN for Ramesh'), '54');
   await user.press(save);
-  expect(mockData.updateWorker).toHaveBeenCalledWith('w1', { pin: '9876' });
+  expect(mockData.updateWorker).toHaveBeenCalledWith('w1', { pin: '987654' });
   expect(screen.queryByLabelText('New PIN for Ramesh')).not.toBeOnTheScreen();
 });
 
@@ -180,11 +182,18 @@ test('adds a worker with a Gmail for Google sign-in', async () => {
   const user = userEvent.setup();
   await render(<WorkersScreen />);
   await user.type(screen.getByLabelText('Worker name'), 'Geeta');
-  await user.type(screen.getByLabelText('New worker PIN'), '1234');
+  await user.type(screen.getByLabelText('New worker PIN'), '123456');
   await user.type(screen.getByLabelText('New worker Gmail'), 'geeta@gmail.com');
   await user.press(screen.getByRole('button', { name: 'Add worker' }));
-  expect(mockData.addWorker).toHaveBeenCalledWith('Geeta', '1234', undefined, 'geeta@gmail.com');
+  expect(mockData.addWorker).toHaveBeenCalledWith('Geeta', '123456', undefined, 'geeta@gmail.com');
   expect(screen.getByLabelText('New worker Gmail')).toHaveDisplayValue('');
+});
+
+test('flags workers who still have an old short PIN', async () => {
+  mockData.workers = [{ ...ramesh, shortPin: true }, sita];
+  await render(<WorkersScreen />);
+  expect(screen.getByTestId('shortpin-w1')).toHaveTextContent('Old short PIN: tap Reset PIN and give them a new 6-digit one.');
+  expect(screen.queryByTestId('shortpin-w2')).not.toBeOnTheScreen();
 });
 
 test('shows who can sign in with Google', async () => {
@@ -227,7 +236,7 @@ test('a failed PIN reset keeps the form open with the error; cancel closes it', 
   const user = userEvent.setup();
   await render(<WorkersScreen />);
   await user.press(screen.getByRole('button', { name: 'Reset PIN for Ramesh' }));
-  await user.type(screen.getByLabelText('New PIN for Ramesh'), '9876');
+  await user.type(screen.getByLabelText('New PIN for Ramesh'), '987654');
   await user.press(screen.getByRole('button', { name: 'Save PIN' }));
   expect(await screen.findByText('Worker not found')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Cancel' }));

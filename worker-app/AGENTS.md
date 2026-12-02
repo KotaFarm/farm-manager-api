@@ -83,7 +83,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `POST /worker-auth/google` gives a worker login (Gmail added by the owner on
   Workers, or linked with "Link Google" on the worker home). Workers keep only
   the worker token, never the Google session. Google stays optional for
-  workers: farm code + name + PIN must always work.
+  workers: farm code + name + PIN must always work. New PINs are 6 digits
+  (`validPin`); the Workers screen flags old short PINs (`shortPin`).
 - **Labels are English · Hindi** for workers. Activity-type names come from
   the API (`name`, `localName`); add both when adding new UI text.
 - **Fast on a slow phone.** Never make the worker wait on the network or

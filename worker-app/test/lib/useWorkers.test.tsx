@@ -108,8 +108,9 @@ test('makes a new farm code and shows it', async () => {
   expect(result.current.joinCode?.code).toBe('NEWC-ODE1');
 });
 
-test('PINs are 4 to 6 digits', () => {
-  expect(validPin('1234')).toBe(true);
+test('new PINs are exactly 6 digits', () => {
+  expect(validPin('1234')).toBe(false);
+  expect(validPin('12345')).toBe(false);
   expect(validPin('123456')).toBe(true);
   expect(validPin('123')).toBe(false);
   expect(validPin('1234567')).toBe(false);
