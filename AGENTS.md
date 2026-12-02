@@ -289,6 +289,12 @@ staging copy of each on a staging Supabase project.
 - **Demo data:** `npm run demo -- add|remove` adds or removes ~30 days of
   made-up entries (clientId `demo:…`, workers named "… (demo)", PIN 123456)
   so screens have something to show; real rows are never touched.
+  The separate "Demo Farm" (slug `demo`) for store reviewers is kept by
+  GitHub Actions "Reviewer demo farm" (`reviewer-farm.yml`: makes the farm
+  with `scripts/reviewer-farm.ts`, copying Kovana's crops, work types and
+  fields via `scripts/demo/farm.ts`, sets its farm code from a committed
+  sha256 hash, then `npm run demo -- add --farm demo`; weekly). Never commit
+  the readable code (the repo is public).
 
 ## Known gaps (good next tasks)
 
