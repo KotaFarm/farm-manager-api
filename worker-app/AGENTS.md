@@ -66,9 +66,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   they need an immediate answer (e.g. "name already taken"). Work and
   harvests an owner or manager adds also go through the outbox
   (`src/lib/ownerOutbox.ts`: `saveOwnerEntry`, marked `by: owner:<farmId>`
-  with `farmId`, sent with their Google sign-in); a refusal comes back to the
-  form, no signal just waits, and Today shows "N entries waiting for signal"
-  (`useOwnerWaiting`, retries every 20 s). A worker's sync never sends them.
+  with `farmId`, sent with their Google sign-in). The form waits at most
+  `OWNER_SEND_WAIT_MS` (1.5 s) for the server: a quick refusal comes back
+  to the form, otherwise it closes and the entry keeps sending. Today shows
+  "N entries waiting for signal" (`useOwnerWaiting`, retries every 20 s) and
+  any refused later with its reason ("Tap to remove and add again",
+  `dropRefused`). An owner deleting a harvest (`useHarvests().remove`) is a
+  `delete-harvest` outbox entry with `farmId`: hidden from the list at once
+  and while it waits (`pendingHarvestDeletes`). A worker's sync never sends
+  owner entries. What still goes straight to the API (needs an answer at
+  once): Workers, People & roles, Crops / "+ New crop", Delete my account.
 - **Network calls have time limits** (`REQUEST_TIMEOUT_MS` 20 s,
   `UPLOAD_TIMEOUT_MS` 90 s in `api.ts`); a timeout counts as no signal, so
   one stuck call on weak signal never holds up the outbox. A waiting photo

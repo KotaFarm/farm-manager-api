@@ -79,9 +79,17 @@ export default function OwnerHomeScreen() {
     stats.push({ key: 'growing', label: 'Growing', value: String(growing), note: `planting${growing === 1 ? '' : 's'}`, icon: 'sprout', path: '/plantings' });
   }
 
-  const attention: { key: string; text: string; path?: string }[] = [];
+  const attention: { key: string; text: string; path?: string; onPress?: () => void }[] = [];
   if (refused) attention.push({ key: 'refused', text: `${refused} change${refused === 1 ? ' was' : 's were'} not accepted` });
-  if (ownerWaiting) attention.push({ key: 'entries', text: `${ownerWaiting} work or harvest entr${ownerWaiting === 1 ? 'y' : 'ies'} waiting for signal` });
+  if (ownerWaiting.waiting) attention.push({ key: 'entries', text: `${ownerWaiting.waiting} work or harvest entr${ownerWaiting.waiting === 1 ? 'y' : 'ies'} waiting for signal` });
+  if (ownerWaiting.refused) {
+    const n = ownerWaiting.refused;
+    attention.push({
+      key: 'entries-refused',
+      text: `${n} work or harvest entr${n === 1 ? 'y was' : 'ies were'} not accepted (${ownerWaiting.reason}). Tap to remove and add again.`,
+      onPress: () => void ownerWaiting.dropRefused(),
+    });
+  }
   if (r.waiting) attention.push({ key: 'waiting', text: `${r.waiting} change${r.waiting === 1 ? '' : 's'} waiting for signal` });
   if (canSeeTrees(farm) && unwell) attention.push({ key: 'unwell', text: `${unwell} tree${unwell === 1 ? '' : 's'} marked unwell`, path: '/trees' });
   if (canSeeTrees(farm) && due) attention.push({ key: 'due', text: `${due} tree${due === 1 ? '' : 's'} due for a check`, path: '/trees?due=1' });
@@ -134,8 +142,8 @@ export default function OwnerHomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={a.text}
                 testID={`attention-${a.key}`}
-                disabled={!a.path}
-                onPress={() => router.push(a.path as never)}
+                disabled={!a.path && !a.onPress}
+                onPress={() => (a.onPress ? a.onPress() : router.push(a.path as never))}
                 style={styles.warn}
               >
                 <Icon source="alert-circle-outline" size={20} color={c.warnText} />

@@ -85,7 +85,8 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (`worker-app/AGENTS.md`). Measure with the "Performance" workflow
   (`scripts/perf/measure.mjs`: weak 3G open times, offline open, headers).
 - **Phones never wait on the network to save.** Writes go to the outbox
-  first; reads show the saved copy first (`useCatalog`). Location uses the
+  first (owner forms wait at most 1.5 s for a quick refusal, then close);
+  reads show the saved copy first (`useCatalog`). Location uses the
   phone's recent fix and gives up quickly (`device.ts`).
 
 ## Architecture rules (do not break)

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { HarvestDraft } from '../components/HarvestForm';
-import { ApiError, api } from './api';
+import { api } from './api';
 import { newClientId } from './device';
 import { readFailure, useRetryWhileOffline } from './offline';
 import { buildHarvestPayload, periodStart, type Period } from './harvest';
-import { saveOwnerEntry } from './ownerOutbox';
+import { pendingHarvestDeletes, saveOwnerEntry } from './ownerOutbox';
 import { useOwner } from './owner';
 import { farmCan } from './permissions';
 import { KEYS } from './storage';
@@ -12,10 +12,11 @@ import { useSaved } from './useSaved';
 import type { Crop, HarvestReport, HarvestView } from './types';
 
 /**
- * Data and actions for the owner's Harvests screens. Owner changes go
- * straight to the server (no outbox), like the Workers screen. Each action
- * resolves to an error message, or null when it worked. Pass
- * autoLoad = false when the screen loads on focus itself.
+ * Data and actions for the owner's Harvests screens. Adds and deletes are
+ * saved on the phone first and sent when there is signal (`ownerOutbox.ts`),
+ * so they never wait on the network. Each action resolves to an error
+ * message, or null when it worked. Pass autoLoad = false when the screen
+ * loads on focus itself.
  */
 export function useHarvests(period: Period = 'month', autoLoad = true) {
   const { farm, token } = useOwner();
@@ -29,18 +30,6 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
 
-  const run = useCallback(
-    async (action: (t: string) => Promise<void>): Promise<string | null> => {
-      try {
-        await action(await token());
-        return null;
-      } catch (e) {
-        return (e as ApiError).message;
-      }
-    },
-    [token],
-  );
-
   const refresh = useCallback(async () => {
     try {
       const t = await token();
@@ -50,8 +39,10 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
         api.recentHarvests(t, 30, farmId),
         api.crops(t, farmId),
       ]);
+      // A delete still waiting for signal stays hidden.
+      const deleted = await pendingHarvestDeletes(farmId);
       setReport(r);
-      setRecent(list);
+      setRecent(list.filter((h) => !deleted.has(h.id)));
       setCrops(cropList);
       setError(null);
       setOffline(false);
@@ -80,13 +71,16 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
     [token, farmId],
   );
 
+  /** Hidden at once; the delete is sent now or when there is signal. */
   const remove = useCallback(
-    (id: string) =>
-      run(async (t) => {
-        await api.deleteHarvest(t, farmId, id);
-        await refresh();
-      }),
-    [run, farmId, refresh],
+    async (id: string) => {
+      const error = await saveOwnerEntry(token, farmId, {
+        kind: 'delete-harvest', id, payload: { clientId: newClientId() }, photos: [],
+      });
+      if (!error && recent) setRecent(recent.filter((h) => h.id !== id));
+      return error;
+    },
+    [token, farmId, recent, setRecent],
   );
 
   return { report, recent, crops, error, offline, refresh, add, remove };

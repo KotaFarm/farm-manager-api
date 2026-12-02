@@ -179,7 +179,7 @@ async function sendChange(token: string, entry: PendingChange): Promise<void> {
     if (entry.kind === 'fix-harvest') {
       const { clientId: _clientId, ...fix } = entry.payload;
       await api.updateHarvest(token, entry.id, fix);
-    } else if (entry.kind === 'delete-harvest') await api.deleteHarvest(token, undefined, entry.id);
+    } else if (entry.kind === 'delete-harvest') await api.deleteHarvest(token, entry.farmId, entry.id);
     else await api.deleteActivity(token, entry.id);
   } catch (e) {
     if (entry.kind !== 'fix-harvest' && e instanceof ApiError && e.status === 404) return;

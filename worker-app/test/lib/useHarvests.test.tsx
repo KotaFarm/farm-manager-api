@@ -1,13 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { ApiError, api } from '../../src/lib/api';
-import { saveOwnerEntry } from '../../src/lib/ownerOutbox';
+import { pendingHarvestDeletes, saveOwnerEntry } from '../../src/lib/ownerOutbox';
+import { KEYS } from '../../src/lib/storage';
 import { useHarvests } from '../../src/lib/useHarvests';
 import { ownerFarm, ownerState } from '../mocks/owner';
 
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/device', () => ({ newClientId: () => 'client-9' }));
-jest.mock('../../src/lib/ownerOutbox', () => ({ saveOwnerEntry: jest.fn() }));
+jest.mock('../../src/lib/ownerOutbox', () => ({ saveOwnerEntry: jest.fn(), pendingHarvestDeletes: jest.fn() }));
 jest.mock('../../src/lib/harvest', () => ({ ...jest.requireActual('../../src/lib/harvest'), periodStart: (p: string) => (p === 'all' ? undefined : '2026-11-01') }));
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
@@ -15,6 +16,7 @@ jest.mock('../../src/lib/api', () => ({
 }));
 const mockApi = api as unknown as Record<'harvestReport' | 'recentHarvests' | 'crops' | 'createHarvest' | 'deleteHarvest', jest.Mock>;
 const mockSave = saveOwnerEntry as jest.Mock;
+const mockPendingDeletes = pendingHarvestDeletes as jest.Mock;
 
 const report = { groupBy: 'crop', totals: { weightKg: 3, count: 1 }, groups: [] };
 const crops = [{ id: '17', name: 'Okra', localName: 'भिंडी' }];
@@ -24,6 +26,7 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   Object.values(mockApi).forEach((f) => f.mockReset());
   mockSave.mockReset().mockResolvedValue(null);
+  mockPendingDeletes.mockReset().mockResolvedValue(new Set());
   ownerState.token.mockReset().mockResolvedValue('gtok');
   ownerState.farm = ownerFarm;
   mockApi.harvestReport.mockResolvedValue(report);
@@ -80,17 +83,38 @@ test('adds a harvest with its photos through the phone outbox (works with no sig
   expect(await result.current.add(draft)).toBe('Unknown crop');
 });
 
-test('deletes a harvest and reloads', async () => {
+test('deletes a harvest through the phone outbox: gone from the list at once', async () => {
+  await AsyncStorage.setItem(`${KEYS.reads}.harvests.f1`, JSON.stringify([{ id: '5' }, { id: '7' }]));
+  const { result } = await renderHook(() => useHarvests('month', false));
+  await waitFor(() => expect(result.current.recent).toHaveLength(2));
+  await act(async () => {
+    expect(await result.current.remove('5')).toBeNull();
+  });
+  expect(mockSave).toHaveBeenLastCalledWith(ownerState.token, 'f1', {
+    kind: 'delete-harvest', id: '5', payload: { clientId: 'client-9' }, photos: [],
+  });
+  expect(result.current.recent).toEqual([{ id: '7' }]);
+  mockSave.mockResolvedValueOnce('Not allowed');
+  await act(async () => {
+    expect(await result.current.remove('7')).toBe('Not allowed');
+  });
+  expect(result.current.recent).toEqual([{ id: '7' }]);
+});
+
+test('a delete waiting for signal stays hidden when the list reloads', async () => {
+  mockPendingDeletes.mockResolvedValue(new Set(['5']));
+  mockApi.recentHarvests.mockResolvedValue([{ id: '5' }, { id: '7' }]);
+  const { result } = await renderHook(() => useHarvests());
+  await waitFor(() => expect(result.current.recent).toEqual([{ id: '7' }]));
+  expect(mockPendingDeletes).toHaveBeenCalledWith('f1');
+});
+
+test('nothing to delete from before the list loaded', async () => {
   const { result } = await renderHook(() => useHarvests('month', false));
   await act(async () => {
     expect(await result.current.remove('5')).toBeNull();
   });
-  expect(mockApi.deleteHarvest).toHaveBeenCalledWith('gtok', 'f1', '5');
-  expect(mockApi.harvestReport).toHaveBeenCalled();
-  mockApi.deleteHarvest.mockRejectedValueOnce(new ApiError('Not allowed', 403));
-  await act(async () => {
-    expect(await result.current.remove('6')).toBe('Not allowed');
-  });
+  expect(result.current.recent).toBeNull();
 });
 
 test('no signal: shows the totals, harvests and crops saved last time', async () => {
