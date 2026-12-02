@@ -102,7 +102,8 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 ## Architecture rules (do not break)
 
 1. **Database = storage only.** No triggers, functions, RLS policies or
-   defaults that encode business rules. All rules live in services.
+   defaults that encode business rules. All rules live in services. (Row
+   level security is on everywhere with no policies, as a lock only.)
 2. **Layers:** controller (HTTP, validation, guards) → service (rules) →
    repository (Prisma calls only, no rules). Controllers never touch Prisma.
 3. **Every farm-scoped endpoint uses `FarmAccessGuard`**
@@ -173,8 +174,14 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 - **Supabase's automatic web API is closed**: migration `close_data_api`
   revokes the `anon` / `authenticated` roles from every table, so the
   publishable key in the web app can't read or change data. All data goes
-  through this API. The "Supabase settings" workflow re-checks this after
-  every migration and keeps Email and anonymous sign-in off.
+  through this API. As a second lock, migration `enable_rls` turns on row
+  level security on every table with **no policies** (deny by default for
+  those roles; the API and imports connect as the table owner, which it
+  doesn't apply to). **A migration that creates a table must also run
+  `ALTER TABLE "<table>" ENABLE ROW LEVEL SECURITY;`**: CI fails otherwise.
+  The "Supabase settings" workflow re-checks all this after every
+  migration, prints Supabase's security advisor counts, and keeps Email
+  and anonymous sign-in off.
 - PIN tries are counted *before* the PIN is checked (`reservePinTry`), so
   parallel guesses can't slip past the lock. Removing a member also deletes
   their invite, or their next sign-in would re-add them.
