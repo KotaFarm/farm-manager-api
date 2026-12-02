@@ -90,7 +90,7 @@ jobs:
         env:
           VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
           VERCEL_BYPASS_SECRET: ${{ secrets.vercel_bypass_api }}
-        run: node scripts/ci/vercel-project.mjs "${{ inputs.api_project }}"
+        run: node scripts/ci/vercel-project.mjs "${{ inputs.api_project }}" "${{ inputs.api_url }}"
       - name: Build
         run: |
           npx $VERCEL_CLI pull --yes --environment=production --token="$VERCEL_TOKEN"
@@ -125,7 +125,7 @@ jobs:
         env:
           VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
           VERCEL_BYPASS_SECRET: ${{ secrets.vercel_bypass_app }}
-        run: node scripts/ci/vercel-project.mjs "${{ inputs.app_project }}"
+        run: node scripts/ci/vercel-project.mjs "${{ inputs.app_project }}" "${{ inputs.app_url }}"
       # Run from the repo root: the Vercel project's Root Directory is worker-app.
       - name: Build
         run: |

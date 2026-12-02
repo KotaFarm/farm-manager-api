@@ -2,7 +2,10 @@
  * Finds a Vercel project for the deploy workflows, so the only setup GitHub
  * needs is the VERCEL_TOKEN secret (no ids to copy on a phone).
  *
- *   VERCEL_TOKEN=… node scripts/ci/vercel-project.mjs <project name or id>
+ *   VERCEL_TOKEN=… node scripts/ci/vercel-project.mjs <project name or id> [live url]
+ *
+ * If the project isn't found by name/id, the live url's current deployment
+ * names it (covers a renamed or re-created project).
  *
  * Optional env:
  *   VERCEL_ORG_ID_OVERRIDE  team / account id, if the token sees several
@@ -59,12 +62,28 @@ for (const scope of scopes) {
   }
   tried.push(`project in ${scope ? 'a team' : 'own account'}: ${why(res)}`);
 }
+const liveUrl = process.argv[3];
+if (!found && liveUrl) {
+  const host = new URL(liveUrl).host;
+  for (const scope of scopes) {
+    const dep = await api(`/v13/deployments/${encodeURIComponent(host)}${q(scope)}`);
+    const id = dep.body.projectId;
+    tried.push(`live address in ${scope ? 'a team' : 'own account'}: ${dep.ok ? 'found' : why(dep)}`);
+    if (!id) continue;
+    const res = await api(`/v9/projects/${id}${q(scope)}`);
+    if (res.ok && res.body.id) {
+      found = { ...res.body, scope };
+      console.log(`::notice::Found the project from ${host}; set the repo variable for its id to ${id} to skip this lookup.`);
+      break;
+    }
+  }
+}
 if (!found) {
   for (const scope of scopes) {
     const list = await api(`/v9/projects?limit=100${scope ? `&teamId=${encodeURIComponent(scope)}` : ''}`);
-    tried.push(`projects listed in ${scope ? 'the team' : 'own account'}: ${list.ok ? (list.body.projects ?? []).length : why(list)}`);
+    tried.push(`projects listed in ${scope ? 'the team' : 'own account'}: ${list.ok ? (list.body.projects ?? []).map((p) => p.name).join(', ') || 'none' : why(list)}`);
   }
-  // Error codes and counts only: no ids or names of other accounts.
+  // Error codes and project names only.
   console.error(`Vercel answered: ${tried.join('; ')}`);
   console.error(`::error::No Vercel project "${project}" that this token can reach. If Vercel says invalidToken/forbidden everywhere, make a new token (scope: the account that owns the project) and save it again as VERCEL_TOKEN (DEPLOY.md).`);
   process.exit(1);

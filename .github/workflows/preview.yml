@@ -40,8 +40,10 @@ jobs:
         include:
           - label: API
             project: ${{ vars.PROD_VERCEL_API_PROJECT_ID || 'prj_6yBTJDdaohLhSALHsA4IZLz7OHKL' }}   # kovana-farm-api
+            live: ${{ vars.PROD_API_URL || 'https://kovana-farm-api.vercel.app' }}
           - label: worker app
             project: ${{ vars.PROD_VERCEL_APP_PROJECT_ID || 'prj_E0I3hk4jnssp2oXxuMpHH43Am1nB' }}   # kovana-farm-app
+            live: ${{ vars.PROD_APP_URL || 'https://kovana-farm-app.vercel.app' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,7 +52,7 @@ jobs:
       - name: Find the Vercel project
         env:
           VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
-        run: node scripts/ci/vercel-project.mjs "${{ matrix.project }}"
+        run: node scripts/ci/vercel-project.mjs "${{ matrix.project }}" "${{ matrix.live }}"
       # Run from the repo root: the app's Vercel project has Root Directory worker-app.
       - name: Build
         run: |
