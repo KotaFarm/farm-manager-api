@@ -248,9 +248,9 @@ staging copy of each on a staging Supabase project.
   `worker-app.yml`, plus `preview.yml` (Vercel previews, their Preview env
   vars, no migrations; skipped for forks and Dependabot). Previews only the
   part a PR changes (`worker-app/` → app, anything else → API): Vercel's
-  Hobby plan allows **100 deployments a day** across both projects, and a
-  refused upload fails the step (a deploy whose upload is refused never
-  goes live).
+  Hobby plan allows **100 deployments a day** across both projects. An
+  upload refused for that limit is a warning, not a failure (nothing goes
+  live); any other refused upload fails the step.
 - Push to `main`: `deploy.yml` runs both CI workflows, then `deploy-env.yml`
   for staging (only when the variable `STAGING_API_URL` is set), then
   production (backup → `prisma migrate deploy` → upload →
@@ -260,7 +260,9 @@ staging copy of each on a staging Supabase project.
   (`worker-app/` → app; anything else but `*.md` → API) or its settings
   (Sentry DSN) since the commit its live address serves (`--meta gitSha` /
   `settings` on every upload); when unsure it deploys, and Actions → Deploy
-  → Run workflow always deploys both. `migrate.yml`
+  → Run workflow always deploys both. When Vercel's daily limit refuses an
+  upload, the step warns instead of failing (nothing goes live) and the
+  daily 02:30 UTC Deploy run catches up. `migrate.yml`
   shares the `deploy` concurrency group and skips pushes while the pipeline
   is on, so migrations always run before the new API goes live.
 - `scripts/ci/vercel-project.mjs` finds each project's account id, project

@@ -195,9 +195,11 @@ automatically. A failure at any step stops everything after it.
 Pull requests: `.github/workflows/preview.yml` builds the changed
 project(s) with their Vercel **Preview** environment variables and uploads
 them as previews (no migrations). Vercel's Hobby plan allows 100
-deployments a day; past that, uploads fail with "Resource is limited" and
-the Deploy run goes red without changing the live site. Run Deploy again
-the next day (Actions → Deploy → Run workflow, which always deploys both).
+deployments a day; past that, Vercel refuses uploads ("Resource is
+limited"). The run then shows a yellow warning instead of failing, and
+nothing changes on the live site. Deploy also runs every day at 02:30 UTC
+and deploys whatever is still waiting; to deploy sooner, Actions → Deploy →
+Run workflow (always deploys both).
 To save deployments, a push only re-deploys the project(s) whose files
 changed since what is live (`scripts/ci/needs-deploy.mjs`). Not run for forks or Dependabot, which get no
 secrets.

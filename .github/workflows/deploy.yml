@@ -13,6 +13,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Daily catch-up: deploys whatever a push couldn't because Vercel's daily
+  # limit was used up (needs-deploy.mjs skips projects already up to date).
+  schedule:
+    - cron: '30 2 * * *'
 
 # One deploy at a time, and never cancel one halfway through a migration.
 concurrency:
@@ -60,7 +64,7 @@ jobs:
       app_project: ${{ vars.PROD_VERCEL_APP_PROJECT_ID || 'prj_E0I3hk4jnssp2oXxuMpHH43Am1nB' }}   # kovana-farm-app
       api_url: ${{ vars.PROD_API_URL || 'https://kovana-farm-api.vercel.app' }}
       app_url: ${{ vars.PROD_APP_URL || 'https://kovana-farm-app.vercel.app' }}
-      backup: true
+      backup: ${{ github.event_name != 'schedule' }}   # backup.yml already dumps nightly
       # Sentry projects kovana-api / kovana-app (DSNs are public: they only let
       # someone send errors). Set on Vercel by the deploy; repo variables win.
       sentry_dsn_api: ${{ vars.SENTRY_DSN_API || 'https://aeb7cb417445e6943e29efb4329a03dc@o4512530121162752.ingest.us.sentry.io/4512530128896000' }}

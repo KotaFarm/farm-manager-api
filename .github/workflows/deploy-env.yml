@@ -113,22 +113,36 @@ jobs:
         if: steps.need.outputs.run == 'true'
         id: deploy
         run: |
-          # Its own line, so a refused upload (e.g. Vercel's daily limit) fails this step.
-          url=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --meta gitSha=${{ github.sha }} --meta settings=${{ steps.need.outputs.settings }} --token="$VERCEL_TOKEN")
+          # Vercel's Hobby plan allows 100 deployments a day. Past that, warn
+          # instead of failing (nothing goes live; the next push or the daily
+          # run of Deploy catches up). Any other refusal fails the step.
+          set +e
+          out=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --meta gitSha=${{ github.sha }} --meta settings=${{ steps.need.outputs.settings }} --token="$VERCEL_TOKEN" 2>&1); code=$?
+          set -e
+          if [ $code -ne 0 ]; then
+            echo "$out" | tail -5
+            if echo "$out" | grep -q 'api-deployments-free-per-day'; then
+              echo "::warning::Vercel's daily limit of 100 deployments is used up, so nothing new went live. It is deployed by the next push or the daily Deploy run."
+              echo "limited=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit $code
+          fi
+          url=$(echo "$out" | grep -Eo 'https://[^ ]+\.vercel\.app' | tail -1)
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Smoke-test the new version
-        if: steps.need.outputs.run == 'true'
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         run: node scripts/ci/smoke.mjs api "${{ steps.deploy.outputs.url }}"
       - name: Remember the current live version
-        if: steps.need.outputs.run == 'true'
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         id: previous
         run: echo "id=$(node scripts/ci/live-deployment.mjs "${{ inputs.api_url }}")" >> "$GITHUB_OUTPUT"
       - name: Go live
-        if: steps.need.outputs.run == 'true'
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         id: promote
         run: npx $VERCEL_CLI promote "${{ steps.deploy.outputs.url }}" --yes --token="$VERCEL_TOKEN"
       - name: Smoke-test the live address
-        if: steps.need.outputs.run == 'true'
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         run: node scripts/ci/smoke.mjs api "${{ inputs.api_url }}"
       - name: Roll back to the previous version
         if: failure() && steps.promote.outcome == 'success' && steps.previous.outputs.id != ''
@@ -169,24 +183,38 @@ jobs:
         if: steps.need.outputs.run == 'true'
         id: deploy
         run: |
-          # Its own line, so a refused upload (e.g. Vercel's daily limit) fails this step.
-          url=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --meta gitSha=${{ github.sha }} --meta settings=${{ steps.need.outputs.settings }} --token="$VERCEL_TOKEN")
+          # Vercel's Hobby plan allows 100 deployments a day. Past that, warn
+          # instead of failing (nothing goes live; the next push or the daily
+          # run of Deploy catches up). Any other refusal fails the step.
+          set +e
+          out=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --meta gitSha=${{ github.sha }} --meta settings=${{ steps.need.outputs.settings }} --token="$VERCEL_TOKEN" 2>&1); code=$?
+          set -e
+          if [ $code -ne 0 ]; then
+            echo "$out" | tail -5
+            if echo "$out" | grep -q 'api-deployments-free-per-day'; then
+              echo "::warning::Vercel's daily limit of 100 deployments is used up, so nothing new went live. It is deployed by the next push or the daily Deploy run."
+              echo "limited=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit $code
+          fi
+          url=$(echo "$out" | grep -Eo 'https://[^ ]+\.vercel\.app' | tail -1)
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Smoke-test the new version
-        if: steps.need.outputs.run == 'true'
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         env:
           APP_ORIGIN: ${{ inputs.app_url }}   # CORS is checked for the live address
         run: node scripts/ci/smoke.mjs app "${{ steps.deploy.outputs.url }}" "${{ inputs.api_url }}"
       - name: Remember the current live version
-        if: steps.need.outputs.run == 'true'
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         id: previous
         run: echo "id=$(node scripts/ci/live-deployment.mjs "${{ inputs.app_url }}")" >> "$GITHUB_OUTPUT"
       - name: Go live
-        if: steps.need.outputs.run == 'true'
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         id: promote
         run: npx $VERCEL_CLI promote "${{ steps.deploy.outputs.url }}" --yes --token="$VERCEL_TOKEN"
       - name: Smoke-test the live address
-        if: steps.need.outputs.run == 'true'
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         run: node scripts/ci/smoke.mjs app "${{ inputs.app_url }}" "${{ inputs.api_url }}"
       - name: Roll back to the previous version
         if: failure() && steps.promote.outcome == 'success' && steps.previous.outputs.id != ''
