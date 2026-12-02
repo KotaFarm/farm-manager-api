@@ -7,7 +7,12 @@ import { Banner, Button, Header, Screen } from '../components/ui';
 import { colors } from '../components/theme';
 import { newClientId } from '../lib/device';
 import { buildHarvestPayload, formatKg } from '../lib/harvest';
+import { markJustSaved } from '../lib/justSaved';
 import { enqueue } from '../lib/outbox';
+import { KEYS } from '../lib/storage';
+import { useSaved } from '../lib/useSaved';
+import type { HarvestView } from '../lib/types';
+import { useMemo } from 'react';
 import { useSession } from '../lib/session';
 import { useCatalog } from '../lib/useCatalog';
 
@@ -16,6 +21,10 @@ export default function AddHarvestScreen() {
   const router = useRouter();
   const { session } = useSession();
   const { catalog, error, refresh } = useCatalog(session?.token);
+  // This worker's recent harvests (saved by the home screen) give each crop its usual kg.
+  const me = session ? `${session.farm.id}.${session.worker.id}` : null;
+  const [mine] = useSaved<HarvestView[]>(me && `${KEYS.reads}.myHarvests.${me}`, []);
+  const history = useMemo(() => mine.map((h) => ({ cropId: h.crop.id, date: h.harvestDate, kg: h.weightKg })), [mine]);
 
   if (!session) return <Redirect href="/login" />;
   const workerId = session.worker.id;
@@ -23,14 +32,17 @@ export default function AddHarvestScreen() {
 
   async function save(d: HarvestDraft) {
     const crop = catalog?.crops.find((c) => c.id === d.cropId)?.name;
+    const clientId = newClientId();
+    const label = `${crop} · ${formatKg(d.kg)}`;
     await enqueue({
       kind: 'harvest',
-      label: `${crop} · ${formatKg(d.kg)}`,
-      payload: buildHarvestPayload({ clientId: newClientId(), date: d.date, cropId: d.cropId, kg: d.kg, grade: d.grade, note: d.note }),
+      label,
+      payload: buildHarvestPayload({ clientId, date: d.date, cropId: d.cropId, kg: d.kg, grade: d.grade, note: d.note }),
       photos: d.photos,
       queuedAt: new Date().toISOString(),
       by: workerId,
     });
+    markJustSaved({ clientId, label });
     leave();
     return null;
   }
@@ -39,7 +51,7 @@ export default function AddHarvestScreen() {
     <Screen>
       <Header title={biParts('Add Harvest', 'फसल तुड़ाई जोड़ें').main} subtitle={biParts('Add Harvest', 'फसल तुड़ाई जोड़ें').second} onBack={leave} />
       {catalog ? (
-        <HarvestForm crops={catalog.crops} onSave={save} scope={`worker.${workerId}`} />
+        <HarvestForm crops={catalog.crops} onSave={save} scope={`worker.${workerId}`} history={history} />
       ) : (
         <View style={styles.loading}>
           {error ? (

@@ -50,14 +50,14 @@ test('signed out: back to the start', async () => {
   expect(screen.getByText('redirect:/')).toBeOnTheScreen();
 });
 
-test('the same 3 steps in English, then who did it and which day; sent for that worker', async () => {
+test('the same one screen in English, with who did it and which day; sent for that worker', async () => {
   const user = userEvent.setup();
   await render(<OwnerAddWorkScreen />);
   expect(screen.getByTestId('mode-badge')).toBeOnTheScreen();
-  expect(screen.queryByText(/आगे/)).not.toBeOnTheScreen();
+  expect(screen.queryByText(/क्या/)).not.toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Weeding' }));
   await user.press(screen.getByRole('button', { name: 'Okra Field' }));
-  expect(screen.getByText('Workers')).toBeOnTheScreen();
+  expect(screen.getByText('People')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'day 2026-11-29' }));
   await user.press(screen.getByText('Ramesh'));
   await user.press(screen.getByRole('button', { name: 'Save' }));
@@ -74,7 +74,7 @@ test('their own entry by default; a refusal stays on the screen; tapping "Me" ke
   router.canGoBack.mockReturnValue(false);
   const user = userEvent.setup();
   await render(<OwnerAddWorkScreen />);
-  await user.press(screen.getByRole('link', { name: 'No work? Just a note' }));
+  await user.press(screen.getByRole('link', { name: 'Note' }));
   expect(screen.getByPlaceholderText('Anything to remember?')).toBeOnTheScreen();
   await user.type(screen.getByLabelText('Note'), 'Fence fixed');
   await user.press(screen.getByText('Me'));

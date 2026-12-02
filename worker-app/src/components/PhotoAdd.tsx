@@ -1,0 +1,148 @@
+import { useState } from 'react';
+import { Modal, StyleSheet, View } from 'react-native';
+import { Icon, Surface, Text, TouchableRipple } from 'react-native-paper';
+import { pickFromGallery, pickPhoto } from '../lib/device';
+import { bi, useLang } from '../lib/lang';
+import { forgetPhotos, type PendingPhoto } from '../lib/outbox';
+import { PhotoImage } from './Photos';
+import { radius, useMode, usePalette } from './theme';
+import { Tap } from './ui';
+
+/** Picture tips in the photo sheet. Harvests also ask for the scale in the photo. */
+export type PhotoTips = 'general' | 'harvest';
+
+const TIPS: Record<PhotoTips, { emoji: string; en: string; hi: string }[]> = {
+  general: [
+    { emoji: '☀️', en: 'Daylight', hi: 'रोशनी में' },
+    { emoji: '🔍', en: 'Get close', hi: 'पास से' },
+    { emoji: '✋', en: 'Hold still', hi: 'हाथ स्थिर' },
+  ],
+  harvest: [
+    { emoji: '☀️', en: 'Daylight', hi: 'रोशनी में' },
+    { emoji: '🔍', en: 'Get close', hi: 'पास से' },
+    { emoji: '⚖️', en: 'Show the scale', hi: 'तराज़ू दिखाएँ' },
+  ],
+};
+
+/**
+ * One photo button for every form: a tap opens a sheet with picture tips,
+ * "Take photo" first (the camera; the library if the camera isn't allowed)
+ * and "From gallery" second (several at once). Photos show as thumbnails
+ * with ✕ to drop one (its phone copy is deleted).
+ */
+export function PhotoAdd(props: {
+  photos: PendingPhoto[];
+  onChange: (photos: PendingPhoto[]) => void;
+  tips?: PhotoTips;
+  /** Accessibility label of each thumbnail, e.g. "Harvest photo". */
+  label?: string;
+  /** Button text (English, Hindi). */
+  en?: string;
+  hi?: string;
+}) {
+  useLang();
+  const p = usePalette();
+  const owner = useMode() === 'owner';
+  const t = (en: string, hi: string) => (owner ? en : bi(en, hi));
+  const [open, setOpen] = useState(false);
+  const label = props.label ?? 'Photo';
+  const close = () => setOpen(false);
+
+  async function add(gallery: boolean) {
+    close();
+    const picked = gallery ? await pickFromGallery() : [await pickPhoto()].filter((x) => x !== null);
+    if (picked.length) props.onChange([...props.photos, ...picked]);
+  }
+
+  function drop(uri: string) {
+    props.onChange(props.photos.filter((x) => x.uri !== uri));
+    void forgetPhotos(props.photos.filter((x) => x.uri === uri));
+  }
+
+  const button = props.photos.length ? t('Add another photo', 'एक और फोटो') : t(props.en ?? 'Photo', props.hi ?? 'फोटो');
+
+  return (
+    <View style={styles.wrap}>
+      {props.photos.length ? (
+        <View style={styles.thumbs}>
+          {props.photos.map((ph) => (
+            <View key={ph.uri}>
+              <PhotoImage uri={ph.uri} style={styles.thumb} label={label} />
+              <Tap
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${label.toLowerCase()}`}
+                onPress={() => drop(ph.uri)}
+                style={[styles.drop, { backgroundColor: p.surface, borderColor: p.border }]}
+              >
+                <Icon source="close" size={16} color={p.text} />
+              </Tap>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <Tap
+        accessibilityRole="button"
+        accessibilityLabel="Add photo"
+        testID="add-photo"
+        onPress={() => setOpen(true)}
+        style={[styles.button, { borderColor: p.primary, backgroundColor: p.surface }]}
+      >
+        <Icon source="camera" size={26} color={p.primary} />
+        <Text style={[styles.buttonText, { color: p.primary }]}>{button}</Text>
+      </Tap>
+
+      <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
+        <View style={styles.backdrop}>
+          <TouchableRipple accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.outside}>
+            <View />
+          </TouchableRipple>
+          <Surface elevation={4} style={[styles.sheet, { backgroundColor: p.surface }]} testID="photo-sheet">
+            <Text style={[styles.title, { color: p.text }]}>{t('Add a photo', 'फोटो जोड़ें')}</Text>
+            <View style={styles.tips} accessibilityLabel="Photo tips">
+              {TIPS[props.tips ?? 'general'].map((tip) => (
+                <View key={tip.en} style={[styles.tip, { backgroundColor: p.ground }]}>
+                  <Text style={styles.tipEmoji}>{tip.emoji}</Text>
+                  <Text style={[styles.tipText, { color: p.text }]}>{tip.en}</Text>
+                  {owner ? null : <Text style={[styles.tipHi, { color: p.muted }]}>{tip.hi}</Text>}
+                </View>
+              ))}
+            </View>
+            <Tap accessibilityRole="button" accessibilityLabel="Take photo" testID="take-photo" onPress={() => void add(false)} style={[styles.big, { backgroundColor: p.primary }]}>
+              <Icon source="camera" size={28} color={p.onPrimary} />
+              <Text style={[styles.bigText, { color: p.onPrimary }]}>{t('Take photo', 'फोटो खींचें')}</Text>
+            </Tap>
+            <Tap accessibilityRole="button" accessibilityLabel="From gallery" testID="from-gallery" onPress={() => void add(true)} style={[styles.big, { backgroundColor: p.primaryTint }]}>
+              <Icon source="image" size={28} color={p.primary} />
+              <Text style={[styles.bigText, { color: p.primary }]}>{t('From gallery', 'गैलरी से')}</Text>
+            </Tap>
+            <Tap accessibilityRole="button" accessibilityLabel="Cancel" onPress={close} style={styles.cancel}>
+              <Text style={[styles.cancelText, { color: p.muted }]}>{t('Cancel', 'रद्द करें')}</Text>
+            </Tap>
+          </Surface>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { gap: 10 },
+  thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  thumb: { width: 72, height: 72, borderRadius: radius.sm },
+  drop: { position: 'absolute', top: -8, right: -8, width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 56, borderRadius: radius.lg, borderWidth: 2, borderStyle: 'dashed', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  buttonText: { fontSize: 17, fontWeight: '800' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  outside: { flex: 1 },
+  sheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, gap: 12, paddingBottom: 24, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  title: { fontSize: 17, fontWeight: '800' },
+  tips: { flexDirection: 'row', gap: 8 },
+  tip: { flex: 1, borderRadius: radius.md, alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4, gap: 2 },
+  tipEmoji: { fontSize: 28 },
+  tipText: { fontSize: 12, fontWeight: '700', textAlign: 'center' },
+  tipHi: { fontSize: 12, textAlign: 'center' },
+  big: { minHeight: 60, borderRadius: radius.lg, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18 },
+  bigText: { fontSize: 18, fontWeight: '800' },
+  cancel: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  cancelText: { fontSize: 15, fontWeight: '700' },
+});

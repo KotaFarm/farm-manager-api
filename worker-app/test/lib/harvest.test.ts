@@ -1,6 +1,11 @@
+import { setCurrentLang } from '../../src/lib/lang';
 import {
-  addKg,
+  BIG_KG,
   buildHarvestPayload,
+  kgLooksHigh,
+  kgWarning,
+  pressKg,
+  usualKg,
   formatKg,
   gradeLabel,
   harvestProblem,
@@ -9,11 +14,48 @@ import {
   yesterdayISO,
 } from '../../src/lib/harvest';
 
-test('quick weight steps stay between 0 and the maximum', () => {
-  expect(addKg(0, 0.1)).toBe(0.1);
-  expect(addKg(0.2, 0.1)).toBe(0.3);
-  expect(addKg(9999, 5)).toBe(10000);
-  expect(addKg(0, -1)).toBe(0);
+test('the kg pad: one point, two decimals, no leading zero, never above the maximum', () => {
+  const type = (keys: string[]) => keys.reduce((t, k) => pressKg(t, k as Parameters<typeof pressKg>[1]), '');
+  expect(type(['1', '2', '.', '5'])).toBe('12.5');
+  expect(type(['.', '5'])).toBe('0.5');
+  expect(type(['0', '7'])).toBe('7');
+  expect(type(['1', '.', '.', '2', '5', '9'])).toBe('1.25');
+  expect(type(['9', '9', '9', '9', '9'])).toBe('9999');
+  expect(type(['1', '0', '0', '0', '0'])).toBe('10000');
+  expect(type(['4', '2', 'back'])).toBe('4');
+  expect(type(['back'])).toBe('');
+});
+
+test("a crop's usual kg is the median of its latest weights", () => {
+  const uses = [
+    { cropId: 'a', kg: 4 },
+    { cropId: 'b', kg: 100 },
+    { cropId: 'a' },
+    { cropId: 'a', kg: 6 },
+    { cropId: 'a', kg: 5 },
+  ];
+  expect(usualKg(uses, 'a')).toBe(5);
+  expect(usualKg(uses.slice(0, 2), 'a')).toBe(4);
+  expect(usualKg([{ cropId: 'a', kg: 4 }, { cropId: 'a', kg: 7 }], 'a')).toBe(5.5);
+  expect(usualKg(uses, 'c')).toBeNull();
+  // Only the latest 10 count.
+  const many = [...Array(10).fill({ cropId: 'a', kg: 2 }), ...Array(20).fill({ cropId: 'a', kg: 50 })];
+  expect(usualKg(many, 'a')).toBe(2);
+});
+
+test('a weight far above usual (or above BIG_KG with no history) looks high, with a warning', () => {
+  expect(kgLooksHigh(15, 5)).toBe(false);
+  expect(kgLooksHigh(16, 5)).toBe(true);
+  expect(kgLooksHigh(10, 1)).toBe(true);
+  expect(kgLooksHigh(6, 1)).toBe(false);
+  expect(kgLooksHigh(BIG_KG, null)).toBe(false);
+  expect(kgLooksHigh(BIG_KG + 1, null)).toBe(true);
+  expect(kgWarning(null, 5)).toBeNull();
+  expect(kgWarning(10, 5)).toBeNull();
+  setCurrentLang('en');
+  expect(kgWarning(42, 6)).toBe('Usually about 6 kg. 42 kg is a lot: check the scale.');
+  expect(kgWarning(60, null)).toBe('60 kg is a lot: check the scale.');
+  setCurrentLang('both');
 });
 
 test('reads typed weights, including a comma decimal', () => {

@@ -1,13 +1,12 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Icon, Text } from 'react-native-paper';
-import { PhotoImage } from '../components/Photos';
+import { PhotoAdd } from '../components/PhotoAdd';
 import { ZoneChips } from '../components/pickers';
-import { TOUCH, colors, radius } from '../components/theme';
-import { Banner, Button, Header, Heading, Screen, Tap, TextField } from '../components/ui';
+import { colors } from '../components/theme';
+import { Banner, Button, Header, Heading, Screen, TextField } from '../components/ui';
 import { buildPayload, todayISO } from '../lib/draft';
-import { currentLocation, newClientId, pickFromGallery, pickPhoto } from '../lib/device';
+import { currentLocation, newClientId } from '../lib/device';
 import { bi, biParts } from '../lib/lang';
 import { enqueue, forgetPhotos, type PendingPhoto } from '../lib/outbox';
 import { useSession } from '../lib/session';
@@ -33,20 +32,6 @@ export default function PhotoUpdateScreen() {
   const workerId = session.worker.id;
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'));
   const name = biParts('Photo update', 'फोटो भेजें');
-
-  async function addPhoto(gallery = false) {
-    const picked = gallery ? await pickFromGallery() : [await pickPhoto()].filter((x) => x !== null);
-    if (picked.length) {
-      setPhotos((xs) => [...xs, ...picked]);
-      setHint(null);
-    }
-  }
-
-  async function removePhoto(uri: string) {
-    const gone = photos.filter((p) => p.uri === uri);
-    setPhotos((xs) => xs.filter((p) => p.uri !== uri));
-    await forgetPhotos(gone);
-  }
 
   async function cancel() {
     await forgetPhotos(photos);
@@ -76,24 +61,7 @@ export default function PhotoUpdateScreen() {
       <Header title={name.main} subtitle={name.second} onBack={() => void cancel()} />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Heading en="Photos" hi="फोटो" />
-        <View style={styles.photos}>
-          {photos.map((p, i) => (
-            <View key={p.uri}>
-              <PhotoImage uri={p.uri} style={styles.thumb} label={`Photo ${i + 1}`} />
-              <Tap accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`} onPress={() => void removePhoto(p.uri)} style={styles.remove}>
-                <Icon source="close" size={18} color={colors.onPrimary} />
-              </Tap>
-            </View>
-          ))}
-          <Tap accessibilityRole="button" accessibilityLabel="Take photo" testID="take-photo" onPress={() => void addPhoto()} style={styles.add}>
-            <Icon source="camera-plus" size={32} color={colors.primary} />
-            <Text style={styles.addText}>{bi('Take photo', 'फोटो लें')}</Text>
-          </Tap>
-          <Tap accessibilityRole="button" accessibilityLabel="From gallery" testID="from-gallery" onPress={() => void addPhoto(true)} style={styles.add}>
-            <Icon source="image" size={32} color={colors.primary} />
-            <Text style={styles.addText}>{bi('From gallery', 'गैलरी से')}</Text>
-          </Tap>
-        </View>
+        <PhotoAdd photos={photos} onChange={(xs) => { setPhotos(xs); setHint(null); }} en="Take photo" hi="फोटो लें" />
 
         {catalog?.zones.length ? (
           <>
@@ -115,10 +83,5 @@ export default function PhotoUpdateScreen() {
 
 const styles = StyleSheet.create({
   body: { padding: 16, gap: 12 },
-  photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  thumb: { width: 96, height: 96, borderRadius: radius.sm },
-  remove: { position: 'absolute', top: -8, right: -8, width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
-  add: { width: 96, height: 96, borderRadius: radius.sm, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.primary, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  addText: { fontSize: 13, fontWeight: '700', color: colors.primary, textAlign: 'center' },
   footer: { padding: 16, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
 });

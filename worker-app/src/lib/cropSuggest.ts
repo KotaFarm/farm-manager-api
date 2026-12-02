@@ -6,6 +6,8 @@ export interface CropUse {
   cropId: string;
   /** ISO date (YYYY-MM-DD) of the harvest or pick. */
   date: string;
+  /** The weight saved, when known: makes the crop's "usual" kg (`usualKg`). */
+  kg?: number;
 }
 
 /** Crops offered under "Recent" at the top of the harvest form. */
