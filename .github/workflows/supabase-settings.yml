@@ -130,6 +130,7 @@ jobs:
           feed=$(curl -s -m 30 "https://kovana-farm-api.vercel.app/v1/public/farms/kovana/harvests?limit=100")
           link=$(echo "$feed" | jq -r '[.[]?.photos[]?.url | select(test("/v1/photos"))][0] // empty' 2>/dev/null || true)
           echo "Feed photos: $(echo "$feed" | jq '[.[]?.photos[]?] | length' 2>/dev/null), as signed links: $(echo "$feed" | grep -o '/v1/photos?p=' | wc -l), raw storage addresses: $(echo "$feed" | grep -o 'storage/v1/object/public' | wc -l)"
+          echo "Feed photo hosts: $(echo "$feed" | jq -r '[.[]?.photos[]?.url | capture("^(?<h>[a-z]+://[^/]+)").h] | group_by(.) | map("\(.[0]) x\(length)") | join(", ")' 2>/dev/null)"
           if [ -z "$link" ]; then echo "No photo in the public feed to check."; exit 0; fi
           echo "Photo through signed link: HTTP $(curl -s -L -o /dev/null -w '%{http_code}' -m 30 "$link")"
           direct="https://$PROJECT_REF.supabase.co/storage/v1/object/public/farm-photos/$(echo "$link" | sed -E 's/.*[?&]p=([^&]+).*/\1/' | python3 -c 'import sys,urllib.parse;print(urllib.parse.unquote(sys.stdin.read().strip()))' | python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.stdin.read().strip()))')"
