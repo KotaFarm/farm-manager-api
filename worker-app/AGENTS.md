@@ -361,9 +361,14 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `useOpenFromNotification`; only paths starting with `/` are followed.
   Tests use `test/mocks/expo-notifications.ts` (set in `test/setup.ts`).
   **Credentials (once, on Expo):** iOS needs an Apple Push Notifications key
-  on the Expo project (`eas credentials -p ios` → production → Push
-  Notifications: set up, on a computer signed in to Apple; the CI build
-  can't make one); Android needs Firebase Cloud Messaging V1 (a Firebase
+  on the Expo project *and* an App Store provisioning profile with the Push
+  Notifications capability. The CI build can't make either: with the old
+  profile it fails with "Provisioning profile … doesn't include the Push
+  Notifications capability" (first seen 2026-12-02, build 4). Fix once on a
+  Mac: in `worker-app/`, `npx eas-cli@latest build -p ios --profile
+  production --auto-submit`, sign in to Apple, and say yes to setting up
+  push notifications and to a new provisioning profile; CI builds work
+  after that; Android needs Firebase Cloud Messaging V1 (a Firebase
   project for `com.kotafarm.farmwork`, its service-account key uploaded in
   expo.dev → Credentials → Android → FCM V1). Without them the app still
   works; phones just get no notifications. `expo-notifications` is a native
