@@ -51,6 +51,20 @@ export interface Crop {
   category?: string;
 }
 
+/** A crop on the owner's Crops screen (`GET /crops?all=true`). */
+export interface ManagedCrop extends Crop {
+  /** false: hidden from pickers; its records keep it. */
+  active: boolean;
+  /** How many harvests, sales, plantings, trees and fields use it. 0 = Remove deletes it. */
+  uses: number;
+}
+
+export interface CropInput {
+  name?: string;
+  localName?: string;
+  active?: boolean;
+}
+
 export interface Catalog {
   zones: Zone[];
   activityTypes: ActivityType[];

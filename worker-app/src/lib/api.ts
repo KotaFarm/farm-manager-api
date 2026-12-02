@@ -7,6 +7,8 @@ import type {
   CreateActivityPayload,
   CreateHarvestPayload,
   Crop,
+  CropInput,
+  ManagedCrop,
   Device,
   HarvestGroup,
   HarvestReport,
@@ -194,6 +196,22 @@ export const api = {
 
   newJoinCode: (token: string, farmId: string) =>
     request<JoinCode>('/workers/join-code', { method: 'POST', token, farmId }),
+
+  // ── Crops (Owners and Managers change them; workers only read) ──
+
+  /** Every crop, hidden ones too, with how many records use each. */
+  allCrops: (token: string, farmId: string) => request<ManagedCrop[]>('/crops?all=true', { token, farmId }),
+
+  addCrop: (token: string, farmId: string, input: CropInput) =>
+    request<Crop>('/crops', { method: 'POST', body: { ...input }, token, farmId }),
+
+  /** Rename (every record shows the new name), Hindi name, hide (`active: false`) or show again. */
+  updateCrop: (token: string, farmId: string, id: string, input: CropInput) =>
+    request<Crop>(`/crops/${id}`, { method: 'PATCH', body: { ...input }, token, farmId }),
+
+  /** Deletes an unused crop; hides one that records use. */
+  removeCrop: (token: string, farmId: string, id: string) =>
+    request<{ removed: 'deleted' | 'hidden' }>(`/crops/${id}`, { method: 'DELETE', token, farmId }),
 
   // ── People with Google access (needs people.manage) ──
 

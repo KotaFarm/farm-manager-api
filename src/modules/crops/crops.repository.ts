@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import type { CropCategory } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+
+const PICK = { id: true, name: true, localName: true, category: true } as const;
+
+/** Records that point at a crop. A crop with any of these is hidden, never deleted. */
+const USES = { harvests: true, sales: true, plantings: true, trees: true, zones: true } as const;
 
 /** Data access for the crop master list. No business rules here. */
 @Injectable()
@@ -27,7 +33,56 @@ export class CropsRepository {
     return this.prisma.crop.findMany({
       where: { farmId, active: true },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, localName: true, category: true },
+      select: PICK,
     });
+  }
+
+  /** Every crop, hidden ones too, with how many records use each. */
+  listAll(farmId: string) {
+    return this.prisma.crop.findMany({
+      where: { farmId },
+      orderBy: { name: 'asc' },
+      select: { ...PICK, active: true, _count: { select: USES } },
+    });
+  }
+
+  find(farmId: string, id: bigint) {
+    return this.prisma.crop.findFirst({
+      where: { id, farmId },
+      select: { ...PICK, active: true, _count: { select: USES } },
+    });
+  }
+
+  add(farmId: string, data: { name: string; localName?: string | null; category?: CropCategory }) {
+    return this.prisma.crop.create({ data: { farmId, ...data }, select: { ...PICK, active: true } });
+  }
+
+  /** One write: the new values, plus `keepAlias` (the old name) as an alias if it isn't one yet. */
+  update(
+    id: bigint,
+    data: { name?: string; localName?: string | null; category?: CropCategory; active?: boolean },
+    keepAlias?: string,
+  ) {
+    return this.prisma.crop.update({
+      where: { id },
+      data: {
+        ...data,
+        ...(keepAlias
+          ? {
+              aliases: {
+                connectOrCreate: {
+                  where: { cropId_alias: { cropId: id, alias: keepAlias } },
+                  create: { alias: keepAlias },
+                },
+              },
+            }
+          : {}),
+      },
+      select: { ...PICK, active: true },
+    });
+  }
+
+  delete(id: bigint) {
+    return this.prisma.crop.delete({ where: { id } });
   }
 }

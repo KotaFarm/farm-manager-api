@@ -185,9 +185,15 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   sales bars (a day without sales is a flat line), needs attention, latest
   sales, one "+ Add" menu), Field (Harvests · Plantings ·
   Trees, switched with `SectionTabs`), Sales, Team (`team.tsx`: Workers,
-  Hours, People, Sign out, Delete my account (asks once, `api.deleteAccount`,
+  Hours, People, Crops, Sign out, Delete my account (asks once, `api.deleteAccount`,
   then signs out; a farm's only Owner sees why it was refused)). Tabs, sections and "+ Add" items follow
   `farmCan`. List tabs add with a corner `AddFab`; `?add=1` opens the form.
+  **Crops** (`crops.tsx`, data from `useCrops`, straight to the API like
+  Workers): anyone with `field:read` sees the list (hidden crops apart, each
+  row "Used in N records"); `field:write` adds (English + optional Hindi
+  name), renames (every record shows it, they link by id) and removes (the
+  API deletes an unused crop, hides one with records; "Show again" brings it
+  back). Worker and owner pickers pick up changes on their next refresh.
   Owner screens scroll with `OwnerScroll` (not a bare `ScrollView`): once
   scrolled, `AddFab` / `AddMenu` drop their label to a round "+" so they
   don't cover rows (`FabScrollProvider`, set up by `Screen`).

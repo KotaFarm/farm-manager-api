@@ -15,6 +15,7 @@ const NOTES: Record<string, string> = {
   workers: 'Farm code, add workers, reset PINs',
   reports: 'Labour hours by worker, work and field',
   people: 'Invite Owners, Managers and Viewers, choose their role',
+  crops: 'Add, rename or remove crops',
 };
 
 /** Team tab: who is signed in, the people screens they may use, Sign out and Delete my account. */

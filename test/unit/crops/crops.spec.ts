@@ -1,0 +1,198 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { CropsService } from '../../../src/modules/crops/crops.service';
+import { CropsRepository } from '../../../src/modules/crops/crops.repository';
+import { CropsController } from '../../../src/modules/crops/crops.controller';
+import { CreateCropDto, CropQueryDto, UpdateCropDto } from '../../../src/modules/crops/dto/crop.dto';
+import type { PrismaService } from '../../../src/prisma/prisma.service';
+import type { FarmContext } from '../../../src/common/auth/principal';
+import { mockPrisma } from '../../helpers/mocks';
+import { check } from '../../helpers/validate';
+
+const none = { harvests: 0, sales: 0, plantings: 0, trees: 0, zones: 0 };
+const okra = { id: 5n, name: 'Okra', localName: 'भिंडी', category: 'VEGETABLE', active: true, _count: none };
+
+function repoMock() {
+  return {
+    findByNameOrAlias: vi.fn(async (): Promise<unknown> => null),
+    create: vi.fn(),
+    list: vi.fn(async () => []),
+    listAll: vi.fn(async (): Promise<unknown[]> => []),
+    find: vi.fn(async (): Promise<unknown> => okra),
+    add: vi.fn(async () => ({ id: 6n })),
+    update: vi.fn(async () => ({ id: 5n })),
+    delete: vi.fn(async () => ({ id: 5n })),
+  };
+}
+
+describe('CropsService — managing the list', () => {
+  let repo: ReturnType<typeof repoMock>;
+  let svc: CropsService;
+  beforeEach(() => {
+    repo = repoMock();
+    svc = new CropsService(repo as unknown as CropsRepository);
+  });
+
+  it('lists every crop with how many records use it', async () => {
+    repo.listAll.mockResolvedValueOnce([{ ...okra, _count: { harvests: 3, sales: 2, plantings: 1, trees: 0, zones: 1 } }]);
+    expect(await svc.listAll('f1')).toEqual([
+      { id: 5n, name: 'Okra', localName: 'भिंडी', category: 'VEGETABLE', active: true, uses: 7 },
+    ]);
+    expect(repo.listAll).toHaveBeenCalledWith('f1');
+  });
+
+  it('adds a crop, trimming names; empty Hindi name is stored as none', async () => {
+    await svc.create('f1', { name: ' Kiwi ', localName: ' कीवी ', category: 'FRUIT' as never });
+    expect(repo.findByNameOrAlias).toHaveBeenCalledWith('f1', 'Kiwi');
+    expect(repo.add).toHaveBeenCalledWith('f1', { name: 'Kiwi', localName: 'कीवी', category: 'FRUIT' });
+    await svc.create('f1', { name: 'Fig', localName: ' ' });
+    expect(repo.add).toHaveBeenLastCalledWith('f1', { name: 'Fig', localName: null, category: undefined });
+  });
+
+  it('refuses a name already on the list (or an alias), saying when it is hidden', async () => {
+    repo.findByNameOrAlias.mockResolvedValueOnce({ ...okra });
+    await expect(svc.create('f1', { name: 'bhindi' })).rejects.toThrow('"Okra" is already on the list');
+    repo.findByNameOrAlias.mockResolvedValueOnce({ ...okra, active: false });
+    await expect(svc.create('f1', { name: 'okra' })).rejects.toThrow('"Okra" is already on the list (hidden: show it again)');
+    expect(repo.add).not.toHaveBeenCalled();
+  });
+
+  it('turns a racing duplicate into 409 and passes other errors on', async () => {
+    repo.add.mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'P2002' }));
+    await expect(svc.create('f1', { name: 'X' })).rejects.toThrow('A crop with this name already exists');
+    repo.add.mockRejectedValueOnce(new Error('db'));
+    await expect(svc.create('f1', { name: 'X' })).rejects.toThrow('db');
+  });
+
+  it('renames in place (records link by id) and keeps the old name as an alias', async () => {
+    await svc.update('f1', '5', { name: ' Lady Finger ' });
+    expect(repo.find).toHaveBeenCalledWith('f1', 5n);
+    expect(repo.update).toHaveBeenCalledWith(
+      5n,
+      { name: 'Lady Finger', localName: undefined, category: undefined, active: undefined },
+      'Okra',
+    );
+  });
+
+  it('a case-only rename keeps no alias; the same name changes nothing', async () => {
+    await svc.update('f1', '5', { name: 'OKRA' });
+    expect(repo.update).toHaveBeenLastCalledWith(5n, expect.objectContaining({ name: 'OKRA' }), undefined);
+    await svc.update('f1', '5', { name: 'Okra', localName: '', category: 'HERB' as never, active: true });
+    expect(repo.findByNameOrAlias).toHaveBeenCalledTimes(1);
+    expect(repo.update).toHaveBeenLastCalledWith(5n, { name: undefined, localName: null, category: 'HERB', active: true }, undefined);
+  });
+
+  it('a rename may take one of its own aliases, never another crop’s name', async () => {
+    repo.findByNameOrAlias.mockResolvedValueOnce({ ...okra });
+    await svc.update('f1', '5', { name: 'Bhindi' });
+    expect(repo.update).toHaveBeenLastCalledWith(5n, expect.objectContaining({ name: 'Bhindi' }), 'Okra');
+    repo.findByNameOrAlias.mockResolvedValueOnce({ id: 8n, name: 'Brinjal' });
+    await expect(svc.update('f1', '5', { name: 'Baingan' })).rejects.toThrow('"Brinjal" is already on the list');
+  });
+
+  it('hides or shows a crop again', async () => {
+    await svc.update('f1', '5', { active: false });
+    expect(repo.update).toHaveBeenLastCalledWith(5n, { name: undefined, localName: undefined, category: undefined, active: false }, undefined);
+  });
+
+  it('404s for a crop on another farm', async () => {
+    repo.find.mockResolvedValue(null);
+    await expect(svc.update('f1', '9', {})).rejects.toBeInstanceOf(NotFoundException);
+    await expect(svc.remove('f1', '9')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('deletes an unused crop', async () => {
+    expect(await svc.remove('f1', '5')).toEqual({ removed: 'deleted' });
+    expect(repo.delete).toHaveBeenCalledWith(5n);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('hides a crop that records use, never deleting them', async () => {
+    repo.find.mockResolvedValueOnce({ ...okra, _count: { ...none, harvests: 12 } });
+    expect(await svc.remove('f1', '5')).toEqual({ removed: 'hidden' });
+    expect(repo.delete).not.toHaveBeenCalled();
+    expect(repo.update).toHaveBeenCalledWith(5n, { active: false });
+  });
+
+  it('hides instead when a record arrived just before the delete; other errors pass on', async () => {
+    repo.delete.mockRejectedValueOnce(Object.assign(new Error('fk'), { code: 'P2003' }));
+    expect(await svc.remove('f1', '5')).toEqual({ removed: 'hidden' });
+    repo.delete.mockRejectedValueOnce(new Error('db'));
+    await expect(svc.remove('f1', '5')).rejects.toThrow('db');
+    repo.delete.mockRejectedValueOnce(null);
+    await expect(svc.remove('f1', '5')).rejects.toBeNull();
+  });
+
+  it('conflict errors are ConflictException', async () => {
+    repo.findByNameOrAlias.mockResolvedValueOnce({ ...okra });
+    await expect(svc.create('f1', { name: 'Okra' })).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('CropsRepository — managing the list', () => {
+  it('lists all with usage counts, finds within the farm, adds, updates, deletes', async () => {
+    const prisma = mockPrisma();
+    const repo = new CropsRepository(prisma as unknown as PrismaService);
+    await repo.listAll('f1');
+    expect(prisma.crop.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { farmId: 'f1' },
+      select: expect.objectContaining({ active: true, _count: { select: { harvests: true, sales: true, plantings: true, trees: true, zones: true } } }),
+    }));
+    await repo.find('f1', 5n);
+    expect(prisma.crop.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 5n, farmId: 'f1' } }));
+    await repo.add('f1', { name: 'Kiwi', localName: null });
+    expect(prisma.crop.create).toHaveBeenCalledWith(expect.objectContaining({ data: { farmId: 'f1', name: 'Kiwi', localName: null } }));
+    await repo.update(5n, { name: 'Lady Finger' }, 'Okra');
+    expect(prisma.crop.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 5n },
+      data: {
+        name: 'Lady Finger',
+        aliases: { connectOrCreate: { where: { cropId_alias: { cropId: 5n, alias: 'Okra' } }, create: { alias: 'Okra' } } },
+      },
+    }));
+    await repo.update(5n, { active: false });
+    expect(prisma.crop.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: { active: false } }));
+    await repo.delete(5n);
+    expect(prisma.crop.delete).toHaveBeenCalledWith({ where: { id: 5n } });
+  });
+});
+
+describe('CropsController', () => {
+  const member: FarmContext = { farmId: 'f1', role: 'owner', permissions: [], principal: { kind: 'member', userId: 'u1' } };
+  const worker: FarmContext = { farmId: 'f1', role: 'worker', permissions: [], principal: { kind: 'worker', workerId: 'w1', name: 'R' } };
+
+  it('routes to the service; only members get the full list', async () => {
+    const svc = { list: vi.fn(), listAll: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn() };
+    const ctl = new CropsController(svc as unknown as CropsService);
+    ctl.list(member, {});
+    expect(svc.list).toHaveBeenCalledWith('f1');
+    ctl.list(member, { all: true });
+    expect(svc.listAll).toHaveBeenCalledWith('f1');
+    ctl.list(worker, { all: true });
+    expect(svc.list).toHaveBeenCalledTimes(2);
+    ctl.create(member, { name: 'Kiwi' });
+    expect(svc.create).toHaveBeenCalledWith('f1', { name: 'Kiwi' });
+    ctl.update(member, '5', { active: false });
+    expect(svc.update).toHaveBeenCalledWith('f1', '5', { active: false });
+    ctl.remove(member, '5');
+    expect(svc.remove).toHaveBeenCalledWith('f1', '5');
+  });
+});
+
+describe('crop DTOs', () => {
+  it('validates names, Hindi names, categories and the active flag', async () => {
+    expect((await check(CreateCropDto, { name: 'Kiwi', localName: 'कीवी', category: 'FRUIT' })).errors).toHaveLength(0);
+    expect((await check(CreateCropDto, { name: '', category: 'CAR' })).properties.sort()).toEqual(['category', 'name']);
+    expect((await check(CreateCropDto, { name: 'x'.repeat(81) })).properties).toEqual(['name']);
+    expect((await check(UpdateCropDto, {})).errors).toHaveLength(0);
+    expect((await check(UpdateCropDto, { name: '' })).properties).toEqual(['name']);
+    expect((await check(UpdateCropDto, { active: 'no' })).properties).toEqual(['active']);
+    expect((await check(UpdateCropDto, { localName: '', active: false, category: 'HERB' })).errors).toHaveLength(0);
+  });
+
+  it('reads ?all=true', async () => {
+    expect((await check(CropQueryDto, { all: 'true' })).instance.all).toBe(true);
+    expect((await check(CropQueryDto, { all: true })).instance.all).toBe(true);
+    expect((await check(CropQueryDto, { all: 'yes' })).instance.all).toBe(false);
+  });
+});

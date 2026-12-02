@@ -320,6 +320,17 @@ staging copy of each on a staging Supabase project.
   A **photo update** is a work entry with photos and no lines (the create
   accepts description, lines or photos); its field travels as each photo's
   caption, shown as "where" in the feed.
+- **Crops** (`src/modules/crops`): harvests, sales, plantings, trees and
+  fields point at a crop by id, so never copy a crop's name into a record.
+  Owners and Managers (`field:write`, `@MembersOnly`) add, rename and
+  remove crops (`POST/PATCH/DELETE /v1/crops`; `GET /v1/crops?all=true`
+  lists hidden ones too with `uses`, a count of records). A rename keeps the
+  old name as an alias (`crop_aliases`) so the AppSheet sync and typed names
+  still find the crop instead of creating a duplicate. Remove deletes only
+  an unused crop; one with records is hidden (`active: false`: left out of
+  pickers, old records keep it) and can be shown again. An unused crop that
+  is deleted while still in AppSheet comes back on the next daily sync.
+  The app screen is Team → Crops (`worker-app/src/app/crops.tsx`).
 - `GET /v1/records` gives the owner phone one copy of sales, customers,
   plantings, trees, checks, crops and zones; each section follows the same
   permission as its own list endpoint and is empty otherwise.
