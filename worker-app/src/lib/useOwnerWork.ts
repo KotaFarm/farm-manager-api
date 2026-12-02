@@ -1,28 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { WorkDraft } from '../components/WorkForm';
-import { type ApiError, api } from './api';
+import { api } from './api';
 import { newClientId } from './device';
 import { buildPayload, type LastWork } from './draft';
 import { readFailure, useRetryWhileOffline } from './offline';
-import { uploadPhotos } from './outbox';
+import { saveOwnerEntry } from './ownerOutbox';
 import { useOwner } from './owner';
-import { farmCan } from './permissions';
 import { KEYS } from './storage';
 import { useSaved } from './useSaved';
 import type { ActivityType, ManagedWorker, Zone } from './types';
 
 /**
  * Data for the owner's Add work screen: the farm's work types and fields,
- * its workers (for "who did it", when this person may see the team), and
+ * its workers (for "who did it"; everyone who adds work sees workers), and
  * the last entry for "Same as yesterday". Saved copies show at once. The
- * entry goes straight to the server, like the owner's other changes.
+ * entry is saved on the phone first (`ownerOutbox.ts`), so it works offline.
  */
 export function useOwnerWork() {
   const { farm, token } = useOwner();
   const farmId = farm?.id as string;
-  const seesTeam = farmCan(farm, 'team:read');
   const [catalog, setCatalog] = useSaved<{ activityTypes: ActivityType[]; zones: Zone[] } | null>(farmId ? `${KEYS.reads}.workCatalog.${farmId}` : null, null);
-  const [workers, setWorkers] = useSaved<ManagedWorker[]>(farmId && seesTeam ? `${KEYS.reads}.workers.${farmId}` : null, []);
+  const [workers, setWorkers] = useSaved<ManagedWorker[]>(farmId ? `${KEYS.reads}.workers.${farmId}` : null, []);
   const [last, setLast] = useSaved<LastWork | null>(farmId ? `${KEYS.reads}.lastWork.owner.${farmId}` : null, null);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
@@ -30,9 +28,9 @@ export function useOwnerWork() {
   const refresh = useCallback(async () => {
     try {
       const t = await token();
-      const [activityTypes, zones, team] = await Promise.all([api.activityTypes(t, farmId), api.zones(t, farmId), seesTeam ? api.workers(t, farmId) : null]);
+      const [activityTypes, zones, team] = await Promise.all([api.activityTypes(t, farmId), api.zones(t, farmId), api.workers(t, farmId)]);
       setCatalog({ activityTypes, zones });
-      if (team) setWorkers(team);
+      setWorkers(team);
       setError(null);
       setOffline(false);
     } catch (e) {
@@ -40,7 +38,7 @@ export function useOwnerWork() {
       setError(failed.error);
       setOffline(failed.offline);
     }
-  }, [token, farmId, seesTeam, setCatalog, setWorkers]);
+  }, [token, farmId, setCatalog, setWorkers]);
   useRetryWhileOffline(offline, refresh);
 
   useEffect(() => {
@@ -49,19 +47,21 @@ export function useOwnerWork() {
     })();
   }, [farm, refresh]);
 
-  /** Send the entry. Resolves to an error message, or null when it was saved. */
+  /**
+   * Save the entry on the phone and send it (now, or when there is signal).
+   * Resolves to an error message only when the server refused it.
+   */
   const add = useCallback(
     async (d: WorkDraft, date: string, workerId: string | null): Promise<string | null> => {
-      try {
-        const t = await token();
-        const photos = await uploadPhotos(t, d.photos, farmId);
-        const payload = buildPayload({ clientId: newClientId(), date, lines: d.lines, note: d.note, location: null });
-        await api.createActivity(t, { ...payload, ...(photos.length ? { photos } : {}), ...(workerId ? { workerId } : {}) }, farmId);
-        if (d.lines.length) setLast({ date, lines: d.lines });
-        return null;
-      } catch (e) {
-        return (e as ApiError).message;
-      }
+      const payload = buildPayload({ clientId: newClientId(), date, lines: d.lines, note: d.note, location: null });
+      const error = await saveOwnerEntry(token, farmId, {
+        kind: 'activity',
+        payload: { ...payload, ...(workerId ? { workerId } : {}) },
+        photos: d.photos,
+        ...(d.label ? { label: d.label } : {}),
+      });
+      if (!error && d.lines.length) setLast({ date, lines: d.lines });
+      return error;
     },
     [token, farmId, setLast],
   );

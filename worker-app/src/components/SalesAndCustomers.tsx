@@ -1,0 +1,231 @@
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useMemo, useState, type ReactNode } from 'react';
+import { View } from 'react-native';
+import { Text } from 'react-native-paper';
+import { pullToRefresh, AddButton, Chips, EditSheet, Muted, ReadOnly, RecordCard, SyncBar, recordStyles as rs, useSavedNotice } from './records';
+import { CustomerEditor, SaleEditor } from './SalesEditors';
+import { AddFab, SyncDot, OwnerScroll } from './ownerNav';
+import { Header, Screen } from './ui';
+import { PERIODS, type Period } from '../lib/harvest';
+import { useOwner } from '../lib/owner';
+import { formatDate, formatInr, formatKg } from '../lib/records/format';
+import { compact, diff, saleBody, saleForm, customerBody, customerForm } from '../lib/records/forms';
+import { localId } from '../lib/records/ops';
+import { byDay, customerStats, mostUsed, regulars, salesInPeriod, salesTotals } from '../lib/records/summary';
+import { canSeeSales, modeBadge } from '../lib/records/access';
+import { useRecords } from '../lib/records/useRecords';
+import type { CustomerView, SaleView } from '../lib/types';
+
+/** Sales shown at first; "Show more" adds this many. */
+export const PAGE = 40;
+
+/**
+ * Owner screens for sales (the Sales tab, daily) and customers (More → Farm
+ * setup → Customers, rarely changed). One component, so both share the same
+ * copy on the phone and editors. Forms slide up from the bottom; every change
+ * says Saved, with Undo; works offline.
+ */
+export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }) {
+  const router = useRouter();
+  const owner = useOwner();
+  const r = useRecords();
+  // From "+ Add" → Sale: open the new-sale form at once. From Today's latest sales (?sale=<id>): open that sale.
+  const { add, sale } = useLocalSearchParams<{ add?: string; sale?: string }>();
+  const [period, setPeriod] = useState<Period>('month');
+  const [open, setOpen] = useState<string | null>(add && r.can.sales ? 'new-sale' : sale ? `sale:${sale}` : null);
+  const [limit, setLimit] = useState(PAGE);
+  const { notify, notice } = useSavedNotice();
+
+  const { sales, customers, crops } = r.data;
+  const inPeriod = useMemo(() => salesInPeriod(sales, period), [sales, period]);
+  const totals = useMemo(() => salesTotals(inPeriod), [inPeriod]);
+  const stats = useMemo(() => customerStats(sales), [sales]);
+  const regularIds = useMemo(() => regulars(sales), [sales]);
+  const topCrops = useMemo(() => mostUsed(sales, (s) => s.crop?.id), [sales]);
+
+  // Wait for the saved sign-in before deciding (a reload lands here directly).
+  if (!owner.ready) return null;
+  if (!owner.farm) return <Redirect href="/" />;
+  if (!canSeeSales(owner.farm)) return <Redirect href="/owner" />;
+  const refused = r.ops.filter((o) => o.stuck).length;
+
+  function newCustomer(name: string): string {
+    const clientId = r.newClientId();
+    void r.change({ type: 'create', kind: 'customer', clientId, body: { name } });
+    return localId(clientId);
+  }
+
+  /** Undo a new sale: delete it by the id it has now (local until sent, then the server's). */
+  const undoNewSale = (clientId: string) => () => {
+    const id = r.latest().data.sales.find((x) => x.clientId === clientId)?.id ?? localId(clientId);
+    void r.change({ type: 'delete', kind: 'sale', id });
+  };
+
+  function saveSale(sale: SaleView | undefined, body: Record<string, unknown>) {
+    if (sale) {
+      const before = saleBody(saleForm(sale));
+      const changed = diff(before, body);
+      if (Object.keys(changed).length) {
+        void r.change({ type: 'update', kind: 'sale', id: sale.id, body: changed });
+        notify('Sale saved', () => void r.change({ type: 'update', kind: 'sale', id: sale.id, body: diff(body, before) }));
+      }
+    } else {
+      const clientId = r.newClientId();
+      void r.change({ type: 'create', kind: 'sale', clientId, body: compact(body) });
+      notify('Sale added', undoNewSale(clientId));
+    }
+    setOpen(null);
+  }
+
+  function saveCustomer(c: CustomerView | undefined, body: Record<string, unknown>) {
+    if (c) {
+      const before = customerBody(customerForm(c));
+      const changed = diff(before, body);
+      if (Object.keys(changed).length) {
+        void r.change({ type: 'update', kind: 'customer', id: c.id, body: changed });
+        notify('Customer saved', () => void r.change({ type: 'update', kind: 'customer', id: c.id, body: diff(body, before) }));
+      }
+    } else {
+      void r.change({ type: 'create', kind: 'customer', clientId: r.newClientId(), body: compact(body) });
+      notify('Customer added');
+    }
+    setOpen(null);
+  }
+
+  function deleteSale(s: SaleView) {
+    void r.change({ type: 'delete', kind: 'sale', id: s.id });
+    setOpen(null);
+    notify('Sale deleted', () => void r.change({ type: 'create', kind: 'sale', clientId: r.newClientId(), body: compact(saleBody(saleForm(s))) }));
+  }
+
+  function toggleCustomer(c: CustomerView) {
+    void r.change({ type: 'update', kind: 'customer', id: c.id, body: { active: !c.active } });
+    notify(c.active ? 'Customer turned off' : 'Customer turned on', () => void r.change({ type: 'update', kind: 'customer', id: c.id, body: { active: c.active } }));
+  }
+
+  const saleEditor = (s?: SaleView) => (
+    <SaleEditor
+      sale={s}
+      crops={crops}
+      customers={customers}
+      regulars={regularIds}
+      topCrops={topCrops}
+      onSave={(body) => saveSale(s, body)}
+      onCancel={() => setOpen(null)}
+      onDelete={s ? () => deleteSale(s) : undefined}
+      onNewCustomer={newCustomer}
+    />
+  );
+
+  // One "+" in the corner: a sale on the Sales tab, a customer on Customers. Hidden while its form is open.
+  function fab() {
+    if (!r.can.sales) return null;
+    if (tab === 'sales') return open === 'new-sale' ? null : <AddFab label="Sale" onPress={() => setOpen('new-sale')} testID="new-sale" />;
+    return open === 'new-customer' ? null : <AddFab label="Customer" onPress={() => setOpen('new-customer')} testID="new-customer" />;
+  }
+
+  // Sales and customers are numbered separately, so the open one is named with its kind.
+  const openSale = sales.find((s) => `sale:${s.id}` === open);
+  const openCustomer = customers.find((c) => `customer:${c.id}` === open);
+  let sheet: { title: string; body: ReactNode } | null = null;
+  if (open === 'new-sale') sheet = { title: 'New sale', body: saleEditor() };
+  else if (open === 'new-customer') sheet = { title: 'New customer', body: <CustomerEditor onSave={(b) => saveCustomer(undefined, b)} onCancel={() => setOpen(null)} /> };
+  else if (openSale) sheet = { title: 'Sale', body: r.can.sales ? saleEditor(openSale) : <ReadOnly row={openSale} /> };
+  else if (openCustomer)
+    sheet = {
+      title: openCustomer.name,
+      body: r.can.sales ? (
+        <CustomerEditor customer={openCustomer} onSave={(b) => saveCustomer(openCustomer, b)} onCancel={() => setOpen(null)} onToggleActive={() => toggleCustomer(openCustomer)} />
+      ) : (
+        <ReadOnly row={openCustomer} />
+      ),
+    };
+
+  return (
+    <Screen mode="owner" tab={tab === 'sales' ? 'sales' : 'menu'} fab={fab()}>
+      <Header
+        badge={modeBadge(owner.farm.role)}
+        title={tab === 'sales' ? 'Sales' : 'Customers'}
+        subtitle={tab === 'customers' ? `${customers.filter((c) => c.active).length} active` : undefined}
+        onBack={tab === 'customers' ? () => (router.canGoBack() ? router.back() : router.replace('/more')) : undefined}
+        right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={refused} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
+      <OwnerScroll testID="records-scroll"
+        contentContainerStyle={rs.body}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={pullToRefresh(() => void r.refresh())}
+      >
+        <SyncBar syncing={r.syncing} waiting={r.waiting} refused={refused} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
+
+        {tab === 'sales' ? (
+          <>
+            <Chips row label="Period" options={PERIODS.map((p) => ({ value: p.value, en: p.en }))} value={period} onChange={(v) => v && setPeriod(v as Period)} />
+            <View style={rs.summary} testID="sales-summary">
+              <Text style={rs.summaryLabel}>Received</Text>
+              <Text testID="sales-total" style={rs.summaryValue}>
+                {formatInr(totals.amountInr)}
+              </Text>
+              <Text style={rs.summaryMeta}>
+                {totals.count} sale{totals.count === 1 ? '' : 's'}
+                {totals.quantityKg ? ` · ${formatKg(totals.quantityKg)}` : ''}
+              </Text>
+              {totals.byCrop.slice(0, 4).map((g) => (
+                <View key={g.key} style={{ gap: 4 }}>
+                  <View style={rs.summaryRow}>
+                    <Text style={rs.summaryRowLabel}>{g.label}</Text>
+                    <Text style={rs.summaryRowValue}>{formatInr(g.amountInr)}</Text>
+                  </View>
+                  <View style={[rs.bar, { width: `${Math.max(4, Math.round(g.share * 100))}%` }]} />
+                </View>
+              ))}
+            </View>
+
+            {r.can.sales ? null : (
+              <Muted>You can look, not change. Adding sales needs Write on Sales (ask the Owner).</Muted>
+            )}
+
+            {r.ready && inPeriod.length === 0 ? <Muted>No sales in this period.</Muted> : null}
+            {byDay(inPeriod.slice(0, limit), (s) => s.saleDate).map((g) => (
+              <View key={g.day} style={{ gap: 8 }}>
+                <Text style={rs.dayHeader}>{formatDate(g.day)}</Text>
+                {g.rows.map((s) => (
+                  <RecordCard
+                    key={s.id}
+                    title={`${s.crop?.name ?? 'Other goods'} · ${s.customer?.name ?? 'Walk-in'}`}
+                    subtitle={[s.quantityKg ? formatKg(s.quantityKg) : null, s.notes].filter(Boolean).join(' · ') || null}
+                    value={formatInr(s.amountInr)}
+                    pending={r.pending.has(s.id)}
+                    error={r.errors.get(s.id)}
+                    onPress={() => setOpen(`sale:${s.id}`)}
+                  />
+                ))}
+              </View>
+            ))}
+            {inPeriod.length > limit ? <AddButton label={`Show more (${inPeriod.length - limit})`} onPress={() => setLimit(limit + PAGE)} /> : null}
+          </>
+        ) : (
+          <>
+            {r.ready && customers.length === 0 ? <Muted>No customers yet.</Muted> : null}
+            {customers.map((c) => {
+              const st = stats.get(c.id);
+              return (
+                <RecordCard
+                  key={c.id}
+                  title={c.active ? c.name : `${c.name} (off)`}
+                  subtitle={[c.phone, c.location, st ? `${st.count} sale${st.count === 1 ? '' : 's'}` : 'No sales yet'].filter(Boolean).join(' · ')}
+                  value={st ? formatInr(st.amountInr) : null}
+                  pending={r.pending.has(c.id)}
+                  error={r.errors.get(c.id)}
+                  onPress={() => setOpen(`customer:${c.id}`)}
+                />
+              );
+            })}
+          </>
+        )}
+      </OwnerScroll>
+      <EditSheet visible={!!sheet} title={sheet?.title ?? ''} onClose={() => setOpen(null)}>
+        {sheet?.body}
+      </EditSheet>
+      {notice}
+    </Screen>
+  );
+}

@@ -1,6 +1,8 @@
 import { randomUUID } from 'expo-crypto';
 import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as Location from 'expo-location';
+import { keepPhoto } from './photoFiles';
 import type { PendingPhoto } from './outbox';
 
 /** Phone features: ids, camera, location. Thin wrappers so screens stay simple. */
@@ -9,16 +11,63 @@ export function newClientId(): string {
   return randomUUID();
 }
 
-/** Camera if allowed, else the photo library. null if the worker cancels. */
+/** Photos are shrunk to this many pixels on the long side (about 200–400 KB). */
+export const PHOTO_MAX_SIDE = 1600;
+/** JPEG quality for shrunk photos. */
+export const PHOTO_QUALITY = 0.7;
+
+/**
+ * Camera if allowed, else the photo library. null if the worker cancels.
+ * The photo is shrunk (fast to send on weak signal, and re-saving drops the
+ * GPS and phone details hidden in the original) and kept somewhere the
+ * phone won't clear until it has been sent.
+ */
 export async function pickPhoto(): Promise<PendingPhoto | null> {
-  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.5 };
+  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1 };
   const { granted } = await ImagePicker.requestCameraPermissionsAsync();
   const result = granted
     ? await ImagePicker.launchCameraAsync(options)
     : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled) return null;
-  const asset = result.assets[0];
-  return { uri: asset.uri, mimeType: asset.mimeType ?? 'image/jpeg' };
+  return keepPicked(result.assets[0]);
+}
+
+/** Most photos picked from the gallery at once. */
+export const GALLERY_MAX = 10;
+
+/**
+ * Photos already on the phone (its gallery / photo library), several at
+ * once, each shrunk and kept like a camera photo. [] when cancelled.
+ */
+export async function pickFromGallery(): Promise<PendingPhoto[]> {
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: GALLERY_MAX, orderedSelection: true,
+  });
+  if (result.canceled) return [];
+  const out: PendingPhoto[] = [];
+  // One at a time: shrinking several big photos at once can run a cheap phone out of memory.
+  for (const asset of result.assets.slice(0, GALLERY_MAX)) out.push(await keepPicked(asset));
+  return out;
+}
+
+async function keepPicked(asset: ImagePicker.ImagePickerAsset): Promise<PendingPhoto> {
+  const small = await shrinkPhoto(asset.uri, asset.width, asset.height);
+  const uri = await keepPhoto(small ? small : asset.uri, newClientId());
+  return { uri, mimeType: small ? 'image/jpeg' : (asset.mimeType ?? 'image/jpeg') };
+}
+
+/** A smaller JPEG copy of the photo, or null if it couldn't be made (then the original is sent). */
+export async function shrinkPhoto(uri: string, width: number, height: number): Promise<string | null> {
+  try {
+    const step = ImageManipulator.manipulate(uri);
+    const long = Math.max(width, height);
+    if (long > PHOTO_MAX_SIDE) step.resize(width >= height ? { width: PHOTO_MAX_SIDE } : { height: PHOTO_MAX_SIDE });
+    const image = await step.renderAsync();
+    const saved = await image.saveAsync({ compress: PHOTO_QUALITY, format: SaveFormat.JPEG });
+    return saved.uri;
+  } catch {
+    return null;
+  }
 }
 
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;

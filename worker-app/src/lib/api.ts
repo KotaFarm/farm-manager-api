@@ -1,4 +1,5 @@
 import { API_URL } from './config';
+import { readPhoto } from './photoFiles';
 import type {
   AccessInput,
   ActivityType,
@@ -6,6 +7,8 @@ import type {
   CreateActivityPayload,
   CreateHarvestPayload,
   Crop,
+  CropInput,
+  ManagedCrop,
   Device,
   HarvestGroup,
   HarvestReport,
@@ -22,6 +25,8 @@ import type {
   WorkerPatch,
   Zone,
   RecordsSnapshot,
+  PhotoFeed,
+  PhotoFeedKind,
   SaleView,
   CustomerView,
   PlantingView,
@@ -121,6 +126,9 @@ export const api = {
   workerGoogleLogin: (googleToken: string) =>
     request<Session>('/worker-auth/google', { method: 'POST', body: {}, token: googleToken }),
 
+  /** A fresh worker login for one that still works, so a phone in use stays signed in. */
+  renewLogin: (token: string) => request<Session>('/worker-auth/renew', { method: 'POST', body: {}, token }),
+
   /** "Link Google" after a PIN login. */
   linkGoogle: (googleToken: string, workerToken: string) =>
     request<ManagedWorker>('/worker-auth/link-google', { method: 'POST', body: { workerToken }, token: googleToken }),
@@ -173,6 +181,9 @@ export const api = {
   recordLogin: (token: string) =>
     request<void>('/auth/login-event', { method: 'POST', body: {}, token }),
 
+  /** Deletes the signed-in person's account: their Google sign-in, profile and farm access (409 if they are a farm's only Owner). */
+  deleteAccount: (token: string) => request<void>('/auth/me', { method: 'DELETE', token }),
+
   /** Farms the signed-in owner belongs to, with their role on each. */
   myFarms: (token: string) => request<MemberFarm[]>('/farms', { token }),
 
@@ -188,6 +199,22 @@ export const api = {
 
   newJoinCode: (token: string, farmId: string) =>
     request<JoinCode>('/workers/join-code', { method: 'POST', token, farmId }),
+
+  // ── Crops (Owners and Managers change them; workers only read) ──
+
+  /** Every crop, hidden ones too, with how many records use each. */
+  allCrops: (token: string, farmId: string) => request<ManagedCrop[]>('/crops?all=true', { token, farmId }),
+
+  addCrop: (token: string, farmId: string, input: CropInput) =>
+    request<Crop>('/crops', { method: 'POST', body: { ...input }, token, farmId }),
+
+  /** Rename (every record shows the new name), Hindi name, hide (`active: false`) or show again. */
+  updateCrop: (token: string, farmId: string, id: string, input: CropInput) =>
+    request<Crop>(`/crops/${id}`, { method: 'PATCH', body: { ...input }, token, farmId }),
+
+  /** Deletes an unused crop; hides one that records use. */
+  removeCrop: (token: string, farmId: string, id: string) =>
+    request<{ removed: 'deleted' | 'hidden' }>(`/crops/${id}`, { method: 'DELETE', token, farmId }),
 
   // ── People with Google access (needs people.manage) ──
 
@@ -236,6 +263,12 @@ export const api = {
     request<TreeView>('/trees', { method: 'POST', body, token, farmId }),
   updateTree: (token: string, farmId: string, id: string, body: Body) =>
     request<TreeView>(`/trees/${id}`, { method: 'PATCH', body, token, farmId }),
+  /** Latest photos from every kind of entry (default: the last 30 days). */
+  photoFeed: (token: string, farmId: string, q: { to?: string; from?: string; kind?: PhotoFeedKind } = {}) => {
+    const qs = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString();
+    return request<PhotoFeed>(`/photo-feed${qs ? `?${qs}` : ''}`, { token, farmId });
+  },
+
   createTreeCheck: (token: string, farmId: string, treeId: string, body: Body) =>
     request<TreeCheckView>(`/trees/${treeId}/checks`, { method: 'POST', body, token, farmId }),
 };
@@ -256,7 +289,7 @@ export async function uploadPhoto(signed: SignedUpload, localUri: string): Promi
   let file: Blob;
   try {
     // Reading a local photo needs no signal: if it fails, the photo is gone.
-    file = await (await fetch(localUri)).blob();
+    file = await readPhoto(localUri);
   } catch {
     throw new PhotoMissingError();
   }

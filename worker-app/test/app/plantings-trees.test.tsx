@@ -3,7 +3,7 @@ import PlantingsScreen, { plantingLine } from '../../src/app/plantings';
 import TreeScreen from '../../src/app/tree/[id]';
 import TreesScreen, { CHECK_DUE_DAYS, checkDue } from '../../src/app/trees';
 import { TreeEditor } from '../../src/components/TreeEditors';
-import { pickPhoto } from '../../src/lib/device';
+import { pickFromGallery, pickPhoto } from '../../src/lib/device';
 import { todayISO } from '../../src/lib/draft';
 import { shiftDate } from '../../src/lib/records/format';
 import { params, router } from '../mocks/expo-router';
@@ -14,7 +14,7 @@ import { base, beds, check, neem, okra, planting, tree } from '../lib/records/fi
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));
-jest.mock('../../src/lib/device', () => ({ newClientId: () => 'c', pickPhoto: jest.fn() }));
+jest.mock('../../src/lib/device', () => ({ newClientId: () => 'c', pickPhoto: jest.fn(), pickFromGallery: jest.fn() }));
 const mockPick = pickPhoto as jest.Mock;
 
 const today = todayISO();
@@ -39,7 +39,7 @@ describe('Plantings', () => {
   });
 
   test('without permission: back to the owner home; refused changes are counted', async () => {
-    ownerState.farm = { ...ownerFarm, permissions: ['sales:write'] };
+    ownerState.farm = { ...ownerFarm, role: 'office' };
     await render(<PlantingsScreen />);
     expect(screen.getByText('redirect:/owner')).toBeOnTheScreen();
     await render(<TreesScreen />);
@@ -93,11 +93,13 @@ describe('Plantings', () => {
     expect(recordsState.refresh).toHaveBeenCalled();
     await user.press(screen.getByTestId('sync-dot'));
     expect(recordsState.refresh).toHaveBeenCalledTimes(2);
-    // Field tab: switch to Trees; tapping the current screen stays put.
-    await user.press(screen.getByRole('tab', { name: 'Plantings' }));
-    expect(router.replace).not.toHaveBeenCalled();
-    await user.press(screen.getByRole('tab', { name: 'Trees' }));
-    expect(router.replace).toHaveBeenCalledWith('/trees');
+    // Plantings is setup data now (More → Farm setup): a back arrow, no Field switcher.
+    expect(screen.queryByRole('tab', { name: 'Trees' })).toBeNull();
+    router.canGoBack.mockReturnValueOnce(false);
+    await user.press(screen.getByRole('button', { name: 'Back' }));
+    expect(router.replace).toHaveBeenCalledWith('/more');
+    await user.press(screen.getByRole('button', { name: 'Back' }));
+    expect(router.back).toHaveBeenCalled();
   });
 
   test('opened from "+ Add" on Today: the new-planting form is already open', async () => {
@@ -271,11 +273,23 @@ describe('Trees', () => {
     screen.getByTestId('records-scroll').props.refreshControl.props.onRefresh();
     await user.press(screen.getByTestId('sync-dot'));
     expect(recordsState.refresh).toHaveBeenCalledTimes(2);
-    await user.press(screen.getByRole('tab', { name: 'Harvests' }));
-    expect(router.replace).toHaveBeenCalledWith('/harvests');
+    // Field tab: Photos · Trees.
+    await user.press(screen.getByRole('tab', { name: 'Photos' }));
+    expect(router.replace).toHaveBeenCalledWith('/photos');
   });
 
-  test('opened from "+ Add" on Today: the tag-a-tree form is already open', async () => {
+  test('"+ Add" → Tree check: opens on the trees due for a check', async () => {
+    params.due = '1';
+    recordsState.data = base({ trees: [tree({ lastCheckDate: null }), tree({ id: '8', tag: 'S-002', lastCheckDate: todayISO() })] });
+    await render(<TreesScreen />);
+    expect(screen.getByText('S-001 · Neem')).toBeOnTheScreen();
+    expect(screen.queryByText('S-002 · Neem')).toBeNull();
+    // Tagging is setup (More → Farm setup), so there is no "+ Tree" here, only the daily "+ Add".
+    expect(screen.queryByTestId('new-tree')).toBeNull();
+    expect(screen.getByTestId('add-menu')).toBeOnTheScreen();
+  });
+
+  test('opened from More → Tag a new tree: the tag-a-tree form is already open', async () => {
     params.add = '1';
     await render(<TreesScreen />);
     expect(screen.getByLabelText('Tree tag')).toBeOnTheScreen();
@@ -283,8 +297,8 @@ describe('Trees', () => {
 
   test('tag a tree: next tag suggested, tree species first, tag must be free', async () => {
     const user = userEvent.setup();
-    await render(<TreesScreen />);
-    await user.press(screen.getByTestId('new-tree'));
+    params.add = '1';
+    const r = await render(<TreesScreen />);
     expect(screen.getByLabelText('Tree tag')).toHaveDisplayValue('S-002');
     await user.clear(screen.getByLabelText('Tree tag'));
     await user.type(screen.getByLabelText('Tree tag'), 'S-001');
@@ -301,10 +315,13 @@ describe('Trees', () => {
     expect(recordsState.change).toHaveBeenLastCalledWith({
       type: 'create', kind: 'tree', clientId: 'cid-1', body: { tag: 'S-050', cropId: '40', zoneId: '10', health: 'UNHEALTHY', notes: 'near gate' },
     });
-    await user.press(screen.getByTestId('new-tree'));
+    expect(screen.queryByTestId('edit-sheet')).toBeNull();
+    await r.unmount();
+    const again = await render(<TreesScreen />);
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByTestId('new-tree')).toBeOnTheScreen();
-    await user.press(screen.getByTestId('new-tree'));
+    expect(screen.queryByTestId('edit-sheet')).toBeNull();
+    await again.unmount();
+    await render(<TreesScreen />);
     await user.press(screen.getByRole('button', { name: 'Close form' }));
     expect(screen.queryByTestId('edit-sheet')).toBeNull();
   });
@@ -405,6 +422,10 @@ describe('One tree', () => {
     await user.press(screen.getByRole('button', { name: 'Add photo' }));
     await user.press(screen.getByRole('button', { name: 'Add photo' }));
     expect(screen.getAllByLabelText('New photo')).toHaveLength(1);
+    (pickFromGallery as jest.Mock).mockResolvedValueOnce([{ uri: 'file:///g.jpg', mimeType: 'image/jpeg' }]).mockResolvedValueOnce([]);
+    await user.press(screen.getByRole('button', { name: 'From gallery' }));
+    await user.press(screen.getByRole('button', { name: 'From gallery' })); // cancelled
+    expect(screen.getAllByLabelText('New photo')).toHaveLength(2);
     const health = screen.getAllByRole('button', { name: 'Unhealthy' });
     await user.press(health[health.length - 1]);
     await user.press(screen.getByRole('button', { name: 'Day before' }));
@@ -413,7 +434,7 @@ describe('One tree', () => {
     expect(recordsState.change).toHaveBeenLastCalledWith({
       type: 'create', kind: 'check', clientId: 'cid-1', parentId: '9',
       body: { checkDate: shiftDate(today, -1), health: 'UNHEALTHY', notes: 'yellow leaves' },
-      photos: [{ uri: 'file://a.jpg', mimeType: 'image/jpeg' }],
+      photos: [{ uri: 'file://a.jpg', mimeType: 'image/jpeg' }, { uri: 'file:///g.jpg', mimeType: 'image/jpeg' }],
     });
     await user.press(screen.getByTestId('new-check'));
     const h2 = screen.getAllByRole('button', { name: 'Healthy' });

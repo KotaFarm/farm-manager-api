@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clientIp, createRateLimitHook } from '../../../src/common/http/rate-limit';
-import { APP_ORIGIN, corsOrigin, isProduction } from '../../../src/common/http/cors';
+import { APP_ORIGIN, corsOptionsFor, corsOrigin, isProduction } from '../../../src/common/http/cors';
 
 function reply() {
   const r = {
@@ -71,6 +71,18 @@ describe('CORS origins', () => {
     expect(corsOrigin({ NODE_ENV: 'development' })).toBe(true);
     expect(corsOrigin()).toBe(true); // tests run with NODE_ENV=test
     expect(isProduction()).toBe(false);
+  });
+
+  it('the public API is open to every website, GET only and without credentials', () => {
+    const prod = { VERCEL_ENV: 'production' };
+    for (const url of ['/v1/public/farms/kovana', '/v1/public/farms/kovana/harvests?limit=5', '/v1/public/docs', '/v1/public']) {
+      expect(corsOptionsFor(url, prod)).toEqual({ origin: '*', methods: ['GET', 'HEAD'], maxAge: 86400 });
+    }
+    // Look-alikes and everything else keep the app-only rule.
+    for (const url of ['/v1/publicity', '/v1/farms', '/public/farms/kovana', undefined]) {
+      expect(corsOptionsFor(url, prod)).toEqual(expect.objectContaining({ origin: [APP_ORIGIN], credentials: true }));
+    }
+    expect(corsOptionsFor('/v1/farms').origin).toBe(true);
   });
 
   it('the app pattern matches the app and its copies, nothing else', () => {

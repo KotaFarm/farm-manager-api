@@ -6,7 +6,6 @@ import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { ownFarmPhotos } from '../../common/utils/photos';
 import { toCsv } from '../activities/csv';
 import { CropsService } from '../crops/crops.service';
-import { FarmsService } from '../farms/farms.service';
 import {
   HarvestsRepository,
   type HarvestFilter,
@@ -32,7 +31,6 @@ export class HarvestsService {
   constructor(
     private readonly repo: HarvestsRepository,
     private readonly crops: CropsService,
-    private readonly farms: FarmsService,
   ) {}
 
   /**
@@ -113,9 +111,20 @@ export class HarvestsService {
     return { deleted: true };
   }
 
-  /** Kilograms by crop, month, grade or worker. */
+  /**
+   * Kilograms by crop, month, grade or worker. An all-time report (no
+   * `from`) for a member also counts each crop's pre-tracking baseline
+   * (`crops.baseline_kg`, kilograms harvested before entries were logged one
+   * by one): in the total and, grouped by crop, in that crop's group, the
+   * same as the website's Harvest Meter. Never in counts, other groupings or
+   * dated periods, and never for workers (they see only their own entries).
+   */
   async report(ctx: FarmContext, q: HarvestReportQueryDto) {
-    const rows = await this.repo.list(this.filter(ctx, q), MAX_ANALYSIS_ROWS, 'asc');
+    const withBaseline = !q.from && ctx.principal.kind === 'member';
+    const [rows, baselines] = await Promise.all([
+      this.repo.list(this.filter(ctx, q), MAX_ANALYSIS_ROWS, 'asc'),
+      withBaseline ? this.repo.cropBaselines(ctx.farmId) : [],
+    ]);
     const groups = new Map<string, { key: string; label: string; weightKg: number; count: number }>();
     let total = 0;
     for (const h of rows) {
@@ -130,11 +139,22 @@ export class HarvestsService {
       g.count += 1;
       total += kg;
     }
+    let baselineKg = 0;
+    for (const c of baselines) {
+      const kg = Number(c.baselineKg);
+      baselineKg += kg;
+      if (q.groupBy !== 'crop') continue;
+      const key = `crop:${c.id}`;
+      const g = groups.get(key) ?? { key, label: c.name, weightKg: 0, count: 0 };
+      g.weightKg += kg;
+      groups.set(key, g);
+    }
     return {
       groupBy: q.groupBy,
       from: q.from ?? null,
       to: q.to ?? null,
-      totals: { weightKg: round2(total), count: rows.length },
+      // weightKg includes baselineKg; count is logged entries only.
+      totals: { weightKg: round2(total + baselineKg), count: rows.length, baselineKg: round2(baselineKg) },
       groups: [...groups.values()]
         .map((g) => ({ ...g, weightKg: round2(g.weightKg) }))
         .sort((x, y) => y.weightKg - x.weightKg || x.label.localeCompare(y.label)),
@@ -161,18 +181,6 @@ export class HarvestsService {
     return toCsv(out);
   }
 
-  /**
-   * Public read for the Harvest Meter — by farm slug, no auth. Only farms
-   * that chose a public feed (PUBLIC_HARVEST_FARMS, default "kovana"); any
-   * other farm answers "not found", the same as a slug that doesn't exist.
-   */
-  async publicListBySlug(slug: string, limit?: number) {
-    if (!publicHarvestFarms().includes(slug)) throw new NotFoundException('Farm not found');
-    const farm = await this.farms.findBySlug(slug);
-    if (!farm) throw new NotFoundException('Farm not found');
-    return this.repo.publicListForFarm(farm.id, limit);
-  }
-
   /** The crop's id, or null if a picked crop isn't this farm's. */
   private async cropIdFor(farmId: string, dto: CreateHarvestDto): Promise<bigint | null> {
     if (dto.cropId) return (await this.repo.findCrop(farmId, BigInt(dto.cropId)))?.id ?? null;
@@ -189,14 +197,6 @@ export class HarvestsService {
       workerId: ctx.principal.kind === 'worker' ? ctx.principal.workerId : undefined,
     };
   }
-}
-
-/** Slugs of farms whose harvests are public (comma-separated env, default Kovana's). */
-export function publicHarvestFarms(): string[] {
-  return (process.env.PUBLIC_HARVEST_FARMS ?? 'kovana')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
 }
 
 const GRADE_LABELS: Record<string, string> = { HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' };

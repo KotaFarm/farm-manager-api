@@ -1,0 +1,141 @@
+import { Redirect, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Avatar, List, Surface, Text } from 'react-native-paper';
+import { ownerColors as c, radius } from '../components/theme';
+import { AddMenu } from '../components/ownerNav';
+import { Banner, Button, Header, Screen } from '../components/ui';
+import { api } from '../lib/api';
+import { useOwner } from '../lib/owner';
+import { moreGroups, type NavLink } from '../lib/ownerNav';
+import { ROLE_LABELS, roleOf } from '../lib/permissions';
+import { modeBadge } from '../lib/records/access';
+
+/**
+ * More tab: everything that rarely changes, kept out of the way of daily
+ * work. Who is signed in, Reports (Hours), Farm setup (crops, plantings,
+ * customers, tagging trees), Team (workers, people), Sign out and Delete my
+ * account. Each group shows only what this person may open, and leaves
+ * out what is already a bottom tab (Workers and Hours for an Admin).
+ */
+export default function MoreScreen() {
+  const router = useRouter();
+  const owner = useOwner();
+
+  // Wait for the saved sign-in before deciding (a reload lands here directly).
+
+  if (!owner.ready) return null;
+
+  if (!owner.farm) return <Redirect href="/" />;
+  const groups = moreGroups(owner.farm);
+  const name = owner.name ?? 'Signed in';
+
+  async function signOut() {
+    await owner.signOut();
+    router.replace('/');
+  }
+
+  return (
+    <Screen mode="owner" tab="menu" fab={<AddMenu />}>
+      <Header badge={modeBadge(owner.farm.role)} title="More" />
+      <ScrollView contentContainerStyle={styles.body}>
+        <Surface elevation={1} style={styles.me}>
+          <Avatar.Text size={48} label={name.slice(0, 1).toUpperCase()} color={c.onPrimary} style={{ backgroundColor: c.primary }} />
+          <View style={styles.meText}>
+            <Text variant="titleMedium" style={styles.meName}>
+              {name}
+            </Text>
+            <Text style={styles.meSub}>
+              {ROLE_LABELS[roleOf(owner.farm.role)].en} · {owner.farm.name}
+            </Text>
+          </View>
+        </Surface>
+
+        {groups.map((g) => (
+          <LinkGroup key={g.key} title={g.title} links={g.links} onOpen={(path) => router.push(path as never)} />
+        ))}
+
+        <Button label="Sign out" icon="logout" variant="secondary" onPress={signOut} />
+        <DeleteAccount farmName={owner.farm.name} token={owner.token} onDeleted={signOut} />
+      </ScrollView>
+    </Screen>
+  );
+}
+
+/** A titled card of links (Farm setup, Team…), one row each with its note. */
+function LinkGroup(props: { title: string; links: NavLink[]; onOpen: (path: string) => void }) {
+  return (
+    <View style={styles.group} testID={`group-${props.title}`}>
+      <Text style={styles.groupTitle}>{props.title}</Text>
+      <Surface elevation={1} style={styles.list}>
+        {props.links.map((s, i) => (
+          <List.Item
+            key={s.key}
+            title={s.label}
+            description={s.note}
+            accessibilityRole="button"
+            accessibilityLabel={s.label}
+            testID={`open-${s.key}`}
+            onPress={() => props.onOpen(s.path)}
+            left={(lp) => <List.Icon {...lp} icon={s.icon} color={c.primary} />}
+            right={(lp) => <List.Icon {...lp} icon="chevron-right" />}
+            titleStyle={styles.itemTitle}
+            style={[styles.item, i > 0 && styles.divider]}
+          />
+        ))}
+      </Surface>
+    </View>
+  );
+}
+
+/**
+ * Delete my account (the app stores require it): asks once, then removes the
+ * person's Google sign-in, profile and farm access on the server and signs out.
+ * The farm's records stay. A farm's only Owner is told to hand over first.
+ */
+function DeleteAccount(props: { farmName: string; token: () => Promise<string>; onDeleted: () => Promise<void> }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteAccount(await props.token());
+      await props.onDeleted();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Something went wrong');
+      setBusy(false);
+    }
+  }
+
+  if (!asking) {
+    return <Button label="Delete my account" icon="account-remove" variant="secondary" onPress={() => setAsking(true)} />;
+  }
+  return (
+    <View style={styles.confirm}>
+      <Banner tone="warn">
+        {`This deletes your sign-in and your access to ${props.farmName}. Work, harvests and sales you entered stay with the farm. This can't be undone.`}
+      </Banner>
+      {error ? <Banner tone="error">{error}</Banner> : null}
+      <Button label="Yes, delete my account" busy={busy} onPress={() => void remove()} />
+      <Button label="Cancel" variant="secondary" onPress={() => setAsking(false)} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { padding: 16, gap: 16, paddingBottom: 110 },
+  me: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: radius.lg, backgroundColor: c.surface },
+  meText: { flex: 1, gap: 2 },
+  meName: { fontWeight: '700', color: c.text },
+  meSub: { fontSize: 13, color: c.muted },
+  group: { gap: 8 },
+  groupTitle: { fontSize: 13, fontWeight: '700', color: c.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
+  list: { borderRadius: radius.lg, backgroundColor: c.surface, overflow: 'hidden' },
+  item: { minHeight: 64, justifyContent: 'center' },
+  divider: { borderTopWidth: 1, borderTopColor: c.border },
+  itemTitle: { fontWeight: '700', color: c.text },
+  confirm: { gap: 8 },
+});

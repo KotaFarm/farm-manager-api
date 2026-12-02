@@ -28,13 +28,13 @@ export class ZonesController {
   }
 
   @Post()
-  @Can('team:write')
+  @Can('setup:write')
   create(@CurrentFarm() farm: FarmContext, @Body() dto: CreateZoneDto) {
     return this.catalog.createZone(farm.farmId, dto);
   }
 
   @Patch(':id')
-  @Can('team:write')
+  @Can('setup:write')
   update(
     @CurrentFarm() farm: FarmContext,
     @Param('id', IdParamPipe) id: string,
@@ -58,13 +58,13 @@ export class ActivityTypesController {
   }
 
   @Post()
-  @Can('team:write')
+  @Can('setup:write')
   create(@CurrentFarm() farm: FarmContext, @Body() dto: CreateActivityTypeDto) {
     return this.catalog.createActivityType(farm.farmId, dto);
   }
 
   @Patch(':id')
-  @Can('team:write')
+  @Can('setup:write')
   update(
     @CurrentFarm() farm: FarmContext,
     @Param('id', IdParamPipe) id: string,

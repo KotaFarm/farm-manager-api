@@ -91,6 +91,14 @@ export class HarvestsRepository {
     return this.prisma.crop.findFirst({ where: { id, farmId }, select: { id: true } });
   }
 
+  /** Crops with kilograms harvested before entries were logged one by one. */
+  cropBaselines(farmId: string) {
+    return this.prisma.crop.findMany({
+      where: { farmId, baselineKg: { gt: 0 } },
+      select: { id: true, name: true, baselineKg: true },
+    });
+  }
+
   update(id: bigint, data: UpdateHarvestInput) {
     return this.prisma.harvest.update({ where: { id }, data, include: HARVEST_INCLUDE });
   }
@@ -111,26 +119,6 @@ export class HarvestsRepository {
       orderBy: [{ harvestDate: order }, { id: order }],
       take,
       include: HARVEST_INCLUDE,
-    });
-  }
-
-  /** Public projection: only display fields, no created_by / internal ids. */
-  publicListForFarm(farmId: string, limit = 200) {
-    return this.prisma.harvest.findMany({
-      where: { farmId },
-      orderBy: { harvestDate: 'desc' },
-      take: limit,
-      select: {
-        harvestDate: true,
-        weightKg: true,
-        quality: true,
-        notes: true,
-        crop: { select: { name: true, category: true } },
-        photos: {
-          select: { url: true, caption: true },
-          orderBy: { sortOrder: 'asc' },
-        },
-      },
     });
   }
 }

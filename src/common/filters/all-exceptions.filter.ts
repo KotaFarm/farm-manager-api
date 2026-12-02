@@ -7,12 +7,13 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
+import { reportError } from '../monitoring/errors';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger('Exception');
 
-  catch(exception: unknown, host: ArgumentsHost): void {
+  async catch(exception: unknown, host: ArgumentsHost): Promise<void> {
     const res = host.switchToHttp().getResponse<FastifyReply>();
     const status =
       exception instanceof HttpException
@@ -23,7 +24,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ? exception.getResponse()
         : 'Internal server error';
 
-    if (status >= 500) this.logger.error(exception);
+    if (status >= 500) {
+      this.logger.error(exception);
+      await reportError(exception);
+    }
     res.status(status).send({ statusCode: status, error: body });
   }
 }

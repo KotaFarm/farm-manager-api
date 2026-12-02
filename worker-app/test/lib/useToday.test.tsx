@@ -58,13 +58,6 @@ test('asks for the month, today by person and the workers together, and saves th
   expect(JSON.parse((await AsyncStorage.getItem(`${KEYS.today}.f1`)) as string)).toEqual({ harvestKg: 42, hours: 18.5, day });
 });
 
-test('without Team read: nobody is listed as missing, and the worker list is not asked for', async () => {
-  ownerState.farm = { ...managerFarm, permissions: ['field:read'] };
-  const { result } = await renderHook(() => useToday());
-  await waitFor(() => expect(result.current?.day?.missing).toEqual([]));
-  expect(mockApi.workers).not.toHaveBeenCalled();
-});
-
 test('no signal: shows the saved copy, but not yesterday\'s "today"', async () => {
   mockApi.labourReport.mockRejectedValue(new Error('offline'));
   await AsyncStorage.setItem(`${KEYS.today}.f1`, JSON.stringify({ harvestKg: 7, hours: 2, day: { ...day, date: '2026-11-30' } }));
@@ -76,8 +69,8 @@ test('no signal: shows the saved copy, but not yesterday\'s "today"', async () =
   await waitFor(() => expect(again.result.current).toEqual({ harvestKg: 7, hours: 2, day }));
 });
 
-test('without the reports permission: nothing, and no requests', async () => {
-  ownerState.farm = { ...managerFarm, permissions: ['sales:read'] };
+test('an Admin (no field access): nothing, and no requests', async () => {
+  ownerState.farm = { ...managerFarm, role: 'office' };
   const { result } = await renderHook(() => useToday());
   expect(result.current).toBeNull();
   expect(mockApi.harvestReport).not.toHaveBeenCalled();

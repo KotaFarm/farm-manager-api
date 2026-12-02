@@ -1,7 +1,8 @@
+import { PhotoImage } from './Photos';
 import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
-import { pickPhoto } from '../lib/device';
+import { pickFromGallery, pickPhoto } from '../lib/device';
 import { todayISO } from '../lib/draft';
 import { HEALTH } from '../lib/records/labels';
 import { treeBody, treeForm, treeProblem, type TreeForm } from '../lib/records/forms';
@@ -11,6 +12,7 @@ import type { Crop, TreeHealth, TreeView, Zone } from '../lib/types';
 import { AuditText, Chips, PickChips, DateField, EditorActions, Field, Hint, Input, recordStyles as rs } from './records';
 import { TOUCH, ownerColors as c, radius } from './theme';
 import { Tap } from './ui';
+import { CropPicker } from './CropPicker';
 
 /** Tree editor: tag, species, field, tagged date, health, note. */
 export function TreeEditor(props: {
@@ -40,7 +42,7 @@ export function TreeEditor(props: {
         <Input label="Tree tag" value={f.tag} onChangeText={(tag) => set({ tag })} placeholder="S-048" big />
       </Field>
       <Field en="Species" hi="किस्म">
-        <PickChips label="Species" options={props.crops.map((x) => ({ value: x.id, en: x.name, hi: x.localName }))} ranked={treeIds} value={f.cropId} onChange={(cropId) => set({ cropId })} />
+        <CropPicker label="Species" crops={props.crops} ranked={treeIds} value={f.cropId} onChange={(cropId) => set({ cropId })} />
       </Field>
       <Field en="Field" hi="खेत">
         <PickChips label="Field" options={props.zones.map((z) => ({ value: z.id, en: z.name }))} value={f.zoneId} onChange={(zoneId) => set({ zoneId })} allowClear />
@@ -73,9 +75,9 @@ export function CheckEditor(props: { health: TreeHealth | null; onSave: (d: Chec
   const [d, setD] = useState<CheckDraft>({ checkDate: todayISO(), health: props.health, notes: '', photos: [] });
   const set = (patch: Partial<CheckDraft>) => setD((x) => ({ ...x, ...patch }));
 
-  async function addPhoto() {
-    const photo = await pickPhoto();
-    if (photo) setD((x) => ({ ...x, photos: [...x.photos, photo] }));
+  async function addPhoto(gallery = false) {
+    const picked = gallery ? await pickFromGallery() : [await pickPhoto()].filter((x) => x !== null);
+    if (picked.length) setD((x) => ({ ...x, photos: [...x.photos, ...picked] }));
   }
 
   return (
@@ -89,11 +91,15 @@ export function CheckEditor(props: { health: TreeHealth | null; onSave: (d: Chec
       <Field en="Photos" hi="फ़ोटो">
         <View style={styles.photos}>
           {d.photos.map((p) => (
-            <Image key={p.uri} source={{ uri: p.uri }} style={styles.photo} accessibilityLabel="New photo" />
+            <PhotoImage key={p.uri} uri={p.uri} style={styles.photo} label="New photo" />
           ))}
-          <Tap accessibilityRole="button" accessibilityLabel="Add photo" onPress={addPhoto} style={styles.addPhoto}>
+          <Tap accessibilityRole="button" accessibilityLabel="Add photo" onPress={() => void addPhoto()} style={styles.addPhoto}>
             <Icon source="camera-plus" size={26} color={c.primary} />
             <Text style={styles.addPhotoText}>Add</Text>
+          </Tap>
+          <Tap accessibilityRole="button" accessibilityLabel="From gallery" onPress={() => void addPhoto(true)} style={styles.addPhoto}>
+            <Icon source="image" size={26} color={c.primary} />
+            <Text style={styles.addPhotoText}>Gallery</Text>
           </Tap>
         </View>
       </Field>

@@ -4,57 +4,125 @@ import { canSeePlantings, canSeeSales, canSeeTrees, recordsAccess } from './reco
 import type { MemberFarm } from './types';
 
 /**
- * Where an Owner, Manager or Viewer can go: four bottom tabs, and the screens
- * inside Field and Team. Everything here follows the person's farm
- * permissions (farmCan); the API checks them again on every request.
+ * Where an Owner, Manager, Admin or Viewer can go. The layout follows one
+ * rule: what changes every day (work, harvests, sales, photos, tree checks)
+ * is up front and one tap away; setup data that rarely changes (crops,
+ * plantings, customers, workers, people) is tucked under More.
+ *
+ * Bottom tabs: Today · Harvest · Sales · Field · More. An Admin (office:
+ * workers and hours only) gets Workers · Hours · More instead. Everything
+ * here follows the person's abilities (farmCan); the API checks them again
+ * on every request.
  */
 
-export type OwnerTab = 'today' | 'field' | 'sales' | 'team';
+/** Tab keys. The More tab's key is 'menu' (its icon), so no new icon name is added to the font. */
+export type OwnerTab = 'today' | 'harvest' | 'sales' | 'field' | 'workers' | 'hours' | 'menu';
 
 export interface NavLink {
   key: string;
   label: string;
   icon: IconName;
   path: string;
+  /** One line under the name on the More screen. */
+  note?: string;
 }
 
-/** Screens under the Field tab, in order. */
+/** The links a person may open (null = not allowed). */
+function links(xs: (NavLink | null)[]): NavLink[] {
+  return xs.filter((x): x is NavLink => x !== null);
+}
+
+/** Screens under the Field tab (daily field updates), in order. */
 export function fieldSections(farm: MemberFarm | null): NavLink[] {
-  return [
-    farmCan(farm, 'field:read') ? { key: 'harvests', label: 'Harvests', icon: 'basket', path: '/harvests' } : null,
-    canSeePlantings(farm) ? { key: 'plantings', label: 'Plantings', icon: 'sprout', path: '/plantings' } : null,
+  return links([
+    farmCan(farm, 'field:read') ? { key: 'photos', label: 'Photos', icon: 'image', path: '/photos' } : null,
     canSeeTrees(farm) ? { key: 'trees', label: 'Trees', icon: 'pine-tree', path: '/trees' } : null,
-  ].filter((x): x is NavLink => x !== null);
+  ]);
 }
 
-/** Screens under the Team tab, in order. The Team tab itself (/team) is always there: it holds Sign out. */
-export function teamSections(farm: MemberFarm | null): NavLink[] {
-  return [
-    farmCan(farm, 'team:read') ? { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers' } : null,
-    farmCan(farm, 'field:read') ? { key: 'reports', label: 'Hours', icon: 'clock-outline', path: '/reports' } : null,
-    farmCan(farm, 'team:read') ? { key: 'people', label: 'People', icon: 'account-key', path: '/people' } : null,
-  ].filter((x): x is NavLink => x !== null);
+/** More → Farm setup: the farm's master data, which rarely changes. */
+export function setupSections(farm: MemberFarm | null): NavLink[] {
+  return links([
+    farmCan(farm, 'field:read') ? { key: 'crops', label: 'Crops', icon: 'sprout', path: '/crops', note: 'Add, rename or remove crops' } : null,
+    canSeePlantings(farm) ? { key: 'plantings', label: 'Plantings', icon: 'sprout', path: '/plantings', note: 'What is planted in each field' } : null,
+    canSeeSales(farm) ? { key: 'customers', label: 'Customers', icon: 'account-group', path: '/customers', note: 'Buyers, phone numbers, regulars' } : null,
+    recordsAccess(farm).trees ? { key: 'tag-tree', label: 'Tag a new tree', icon: 'pine-tree', path: '/trees?add=1', note: 'Give a new tree its tag' } : null,
+  ]);
 }
+
+/** More → Team: who works on and who manages the farm. */
+export function teamSections(farm: MemberFarm | null): NavLink[] {
+  return links([
+    farmCan(farm, 'team:read') ? { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers', note: 'Farm code, add workers, reset PINs' } : null,
+    farmCan(farm, 'setup:write') ? { key: 'people', label: 'People & roles', icon: 'account-key', path: '/people', note: 'Invite Managers, Admins and Viewers' } : null,
+  ]);
+}
+
+/** More → Reports. */
+export function reportSections(farm: MemberFarm | null): NavLink[] {
+  return links([
+    farmCan(farm, 'hours:read') ? { key: 'reports', label: 'Hours', icon: 'clock-outline', path: '/reports', note: 'Labour hours by worker, work and field' } : null,
+  ]);
+}
+
+type Tab = NavLink & { key: OwnerTab };
+const MORE: Tab = { key: 'menu', label: 'More', icon: 'menu', path: '/more' };
 
 /** The bottom tabs this person gets. */
-export function ownerTabs(farm: MemberFarm | null): (NavLink & { key: OwnerTab })[] {
+export function ownerTabs(farm: MemberFarm | null): Tab[] {
   const field = fieldSections(farm);
-  return [
-    { key: 'today' as const, label: 'Today', icon: 'home-variant' as IconName, path: '/owner' },
-    field.length ? { key: 'field' as const, label: 'Field', icon: 'sprout' as IconName, path: field[0].path } : null,
-    canSeeSales(farm) ? { key: 'sales' as const, label: 'Sales', icon: 'cash-multiple' as IconName, path: '/sales' } : null,
-    { key: 'team' as const, label: 'Team', icon: 'account-group' as IconName, path: '/team' },
-  ].filter((x): x is NavLink & { key: OwnerTab } => x !== null);
+  // An office Admin sees no field or sales: their daily screens are Workers and Hours.
+  if (farm && !farmCan(farm, 'field:read') && !canSeeSales(farm)) {
+    return [
+      { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers' },
+      { key: 'hours', label: 'Hours', icon: 'clock-outline', path: '/reports' },
+      MORE,
+    ];
+  }
+  return links([
+    { key: 'today', label: 'Today', icon: 'home-variant', path: '/owner' },
+    farmCan(farm, 'field:read') ? { key: 'harvest', label: 'Harvest', icon: 'basket', path: '/harvests' } : null,
+    canSeeSales(farm) ? { key: 'sales', label: 'Sales', icon: 'cash-multiple', path: '/sales' } : null,
+    field.length ? { key: 'field', label: 'Field', icon: 'image', path: field[0].path } : null,
+    MORE,
+  ]) as Tab[];
 }
 
-/** What the "+ Add" button offers: only things this person may add. */
+/** A screen that is a bottom tab for this person (Workers, Hours for an Admin) lights that tab; otherwise it sits under More. */
+export function tabFor(farm: MemberFarm | null, key: OwnerTab): OwnerTab {
+  return ownerTabs(farm).some((t) => t.key === key) ? key : 'menu';
+}
+
+/** More's groups, leaving out what is already a bottom tab. */
+export function moreGroups(farm: MemberFarm | null): { key: string; title: string; links: NavLink[] }[] {
+  const tabPaths = new Set(ownerTabs(farm).map((t) => t.path));
+  return [
+    { key: 'reports', title: 'Reports', links: reportSections(farm) },
+    { key: 'setup', title: 'Farm setup', links: setupSections(farm) },
+    { key: 'team', title: 'Team', links: teamSections(farm) },
+  ]
+    .map((g) => ({ ...g, links: g.links.filter((l) => !tabPaths.has(l.path)) }))
+    .filter((g) => g.links.length);
+}
+
+/** What the "+ Add" button offers: only the daily things, and only what this person may add. */
 export function addActions(farm: MemberFarm | null): NavLink[] {
   const can = recordsAccess(farm);
-  return [
-    can.sales ? { key: 'sale', label: 'New sale', icon: 'cash-plus', path: '/sales?add=1' } : null,
-    farmCan(farm, 'field:write') ? { key: 'work', label: 'Work', icon: 'sprout', path: '/owner-add-work' } : null,
-    farmCan(farm, 'field:write') ? { key: 'harvest', label: 'Harvest', icon: 'basket-plus', path: '/owner-add-harvest' } : null,
-    can.plantings ? { key: 'planting', label: 'Planting', icon: 'sprout', path: '/plantings?add=1' } : null,
-    can.trees ? { key: 'tree', label: 'Tag a tree', icon: 'pine-tree', path: '/trees?add=1' } : null,
-  ].filter((x): x is NavLink => x !== null);
+  const field = farmCan(farm, 'field:write');
+  return links([
+    field ? { key: 'work', label: 'Work', icon: 'clock-outline', path: '/owner-add-work' } : null,
+    field ? { key: 'harvest', label: 'Harvest', icon: 'basket-plus', path: '/owner-add-harvest' } : null,
+    can.sales ? { key: 'sale', label: 'Sale', icon: 'cash-plus', path: '/sales?add=1' } : null,
+    field ? { key: 'photo', label: 'Photo update', icon: 'camera-plus', path: '/owner-photo-update' } : null,
+    can.trees ? { key: 'check', label: 'Tree check', icon: 'pine-tree', path: '/trees?due=1' } : null,
+  ]);
 }
+
+/**
+ * Screens reached from the bottom tabs or the Field section tabs. Switching
+ * between them is instant (no slide): a slide on every tab tap was too much
+ * on the eyes. Screens opened on top (forms, More's pages) keep the normal
+ * transition.
+ */
+// One string, not a list of quoted names: the icon-font check reads every quoted word (more is an icon name).
+export const TAB_SCREENS: ReadonlySet<string> = new Set('owner harvests sales photos trees more workers reports'.split(' '));

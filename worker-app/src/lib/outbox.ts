@@ -1,4 +1,5 @@
 import { ApiError, PhotoMissingError, api, uploadPhoto } from './api';
+import { forgetPhoto } from './photoFiles';
 import { KEYS, load, save } from './storage';
 import type { CreateActivityPayload, CreateHarvestPayload, HarvestFix } from './types';
 
@@ -13,6 +14,8 @@ export interface PendingPhoto {
   mimeType: string;
   /** Set once uploaded, so a retry doesn't upload it again. */
   uploadedUrl?: string;
+  /** Shown with the photo, e.g. the field of a photo update. */
+  caption?: string;
 }
 
 interface PendingBase {
@@ -28,7 +31,15 @@ interface PendingBase {
    * have none and go with whoever is logged in.
    */
   by?: string;
+  /**
+   * Set on entries an owner or manager saved (`by` is then `owner:<farmId>`):
+   * sent to this farm with their Google sign-in. Workers' entries have none.
+   */
+  farmId?: string;
 }
+
+/** The outbox `by` mark for an owner or manager adding to a farm. */
+export const ownerMark = (farmId: string) => `owner:${farmId}`;
 
 /** A work entry. Entries saved before harvests existed have no `kind`. */
 export interface PendingWork extends PendingBase {
@@ -92,6 +103,12 @@ export async function enqueue(entry: PendingEntry): Promise<void> {
 export async function discard(clientId: string): Promise<void> {
   const all = await listPending();
   await save(KEYS.outbox, all.filter((e) => e.payload.clientId !== clientId));
+  await forgetPhotos(all.find((e) => e.payload.clientId === clientId)?.photos ?? []);
+}
+
+/** Delete the phone's copies of photos that are no longer needed. */
+export async function forgetPhotos(photos: PendingPhoto[]): Promise<void> {
+  await Promise.all(photos.map((p) => forgetPhoto(p.uri)));
 }
 
 let running: Promise<SyncResult> | null = null;
@@ -129,10 +146,11 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
     try {
       if (isChange(entry)) await sendChange(token, entry);
       else {
-        const photos = await uploadPhotos(token, entry.photos);
+        const photos = await uploadPhotos(token, entry.photos, entry.farmId);
         const withPhotos = photos.length ? { photos } : {};
-        if (entry.kind === 'harvest') await api.createHarvest(token, { ...entry.payload, ...withPhotos });
-        else await api.createActivity(token, { ...entry.payload, ...withPhotos });
+        if (entry.kind === 'harvest') await api.createHarvest(token, { ...entry.payload, ...withPhotos }, entry.farmId);
+        else await api.createActivity(token, { ...entry.payload, ...withPhotos }, entry.farmId);
+        await forgetPhotos(entry.photos);
       }
       sent += 1;
     } catch (e) {
@@ -160,8 +178,8 @@ async function sendChange(token: string, entry: PendingChange): Promise<void> {
   try {
     if (entry.kind === 'fix-harvest') {
       const { clientId: _clientId, ...fix } = entry.payload;
-      await api.updateHarvest(token, entry.id, fix);
-    } else if (entry.kind === 'delete-harvest') await api.deleteHarvest(token, undefined, entry.id);
+      await api.updateHarvest(token, entry.id, fix, entry.farmId);
+    } else if (entry.kind === 'delete-harvest') await api.deleteHarvest(token, entry.farmId, entry.id);
     else await api.deleteActivity(token, entry.id);
   } catch (e) {
     if (entry.kind !== 'fix-harvest' && e instanceof ApiError && e.status === 404) return;
@@ -175,7 +193,7 @@ async function sendChange(token: string, entry: PendingChange): Promise<void> {
  * out, so the entry (and every entry waiting behind it) still gets sent.
  */
 export async function uploadPhotos(token: string, photos: PendingPhoto[], farmId?: string) {
-  const out: { url: string; source: 'SUPABASE' }[] = [];
+  const out: { url: string; source: 'SUPABASE'; caption?: string }[] = [];
   for (const photo of photos) {
     if (!photo.uploadedUrl) {
       try {
@@ -188,7 +206,7 @@ export async function uploadPhotos(token: string, photos: PendingPhoto[], farmId
         throw e;
       }
     }
-    out.push({ url: photo.uploadedUrl, source: 'SUPABASE' });
+    out.push({ url: photo.uploadedUrl, source: 'SUPABASE', ...(photo.caption ? { caption: photo.caption } : {}) });
   }
   return out;
 }

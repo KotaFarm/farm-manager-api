@@ -4,11 +4,10 @@ import { readFailure, useRetryWhileOffline } from './offline';
 import { useOwner } from './owner';
 import { KEYS } from './storage';
 import { useSaved } from './useSaved';
-import { normalize, presetOf } from './permissions';
-import type { AccessInput, MemberRole, PeopleList, Permission } from './types';
+import type { AccessInput, PeopleList } from './types';
 
 /**
- * Data and actions for the People screen (team:read to look, team:write to change).
+ * Data and actions for the People screen (Owners only: setup:write).
  * Like Workers, changes go straight to the server for a clear answer.
  * Each action resolves to an error message, or null when it worked.
  */
@@ -64,12 +63,6 @@ export function usePeople() {
     updatePerson: (id: string, access: AccessInput) => run((t) => api.updatePerson(t, farmId, id, access)),
     removePerson: (id: string) => run((t) => api.removePerson(t, farmId, id)),
   };
-}
-
-/** What to send: just the role when the ticks match its preset (so it follows the preset), else the ticks too. */
-export function accessFor(role: MemberRole, granted: Permission[]): AccessInput {
-  const preset = presetOf(granted);
-  return preset ? { role: preset } : { role, permissions: normalize(granted) };
 }
 
 /** A loose email check before asking the server. */

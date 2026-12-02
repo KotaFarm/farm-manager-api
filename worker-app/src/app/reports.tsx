@@ -7,6 +7,7 @@ import { OfflineLine } from '../components/records';
 import { TOUCH, ownerColors as colors, radius } from '../components/theme';
 import { PERIODS, type Period } from '../lib/harvest';
 import { useOwner } from '../lib/owner';
+import { tabFor } from '../lib/ownerNav';
 import { modeBadge } from '../lib/records/access';
 import { LABOUR_GROUPS, formatHours, useLabourReport } from '../lib/useLabourReport';
 import type { LabourGroup } from '../lib/types';
@@ -24,11 +25,13 @@ export default function ReportsScreen() {
   if (!owner.ready) return null;
 
   if (!owner.farm) return <Redirect href="/" />;
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
+  const tab = tabFor(owner.farm, 'hours');
+  // A bottom tab (an Admin's Workers / Hours) has no back arrow; opened from More it does.
+  const leave = tab === 'menu' ? () => (router.canGoBack() ? router.back() : router.replace('/more')) : undefined;
   const max = Math.max(1, ...(data.report?.groups.map((g) => g.labourHours) ?? []));
 
   return (
-    <Screen mode="owner" tab="team">
+    <Screen mode="owner" tab={tab}>
       <Header badge={modeBadge(owner.farm.role)} title="Hours worked" onBack={leave} />
       <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.card}>

@@ -3,7 +3,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
+import { ApiError } from './api';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
+
+const OFFLINE = 'No internet connection';
 
 /** Owner sign-in works only when the Supabase project is configured. */
 export const ownerSignInEnabled = !!SUPABASE_URL && !!SUPABASE_KEY;
@@ -79,10 +82,22 @@ export async function finishGoogleSignIn(returnUrl: string): Promise<void> {
   if (exchanged.error) throw new Error(exchanged.error.message);
 }
 
-/** The current Google access token (refreshed if needed), or null if signed out. */
+/**
+ * The current Google access token (refreshed if needed), or null when the
+ * person is really signed out. With no signal to refresh an expired token it
+ * throws an offline `ApiError` (status 0) instead: Supabase keeps the session
+ * and refreshes it later, so being offline must never sign anyone out.
+ */
 export async function ownerAccessToken(): Promise<string | null> {
-  const { data } = await (await supabase()).auth.getSession();
-  return data.session?.access_token ?? null;
+  let result: Awaited<ReturnType<SupabaseClient['auth']['getSession']>>;
+  try {
+    result = await (await supabase()).auth.getSession();
+  } catch {
+    throw new ApiError(OFFLINE, 0);
+  }
+  if (result.data.session) return result.data.session.access_token;
+  if (result.error?.name === 'AuthRetryableFetchError') throw new ApiError(OFFLINE, 0);
+  return null;
 }
 
 export async function signOutOwner(): Promise<void> {

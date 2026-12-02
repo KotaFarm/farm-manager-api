@@ -9,7 +9,7 @@ import { CreateWorkerDto, UpdateWorkerDto } from './dto/worker.dto';
 
 /**
  * Owner screens: manage the farm's workers and the phone join code.
- * People with team:write (Owner by default) manage workers; team:read sees them and the farm code;
+ * People with team:write (Owner, Admin) manage workers; team:read sees them and the farm code;
  * replacing the code (the old one stops working) is a team:write change too.
  */
 @ApiTags('workers')

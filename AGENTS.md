@@ -64,9 +64,19 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (`workers.auth_user_id`, set by `POST /v1/worker-auth/link-google` after a
   PIN login) and returns the same worker token. Both start on one sign-in
   screen; the app tries owner membership first.
+- **Staying signed in (like any app):** sign in once. Owners: the app opens
+  at once with the saved farm and name (`KEYS.ownerFarm`, `KEYS.ownerName`)
+  and checks Google behind it; `ownerAccessToken()` throws an offline
+  `ApiError` (status 0) when there is no signal to refresh the 1-hour Google
+  token, and only a session Supabase really ended signs the owner out. Never
+  treat "couldn't refresh" as "signed out". Workers: tokens last 30 days
+  (`WORKER_TOKEN_TTL_DAYS`); when less than 25 days are left the app swaps
+  it in the background for a fresh one (`POST /v1/worker-auth/renew`,
+  `SessionProvider`), so a phone in use never asks for the PIN again. A PIN
+  change, turning the worker off or `tokenVersion` still ends it (401).
 - **Farm code:** stored hashed for lookup **and** readable (owner's choice)
   so the Workers screen can show it. People with `team:read` can read it;
-  `team:write` manages workers and replaces the code.
+  `team:write` (Owner, Admin) manages workers and replaces the code.
 
 ## Performance rules (the API is serverless and far from phones)
 
@@ -85,24 +95,33 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (`worker-app/AGENTS.md`). Measure with the "Performance" workflow
   (`scripts/perf/measure.mjs`: weak 3G open times, offline open, headers).
 - **Phones never wait on the network to save.** Writes go to the outbox
-  first; reads show the saved copy first (`useCatalog`). Location uses the
+  first (owner forms wait at most 1.5 s for a quick refusal, then close);
+  reads show the saved copy first (`useCatalog`). Location uses the
   phone's recent fix and gives up quickly (`device.ts`).
 
 ## Architecture rules (do not break)
 
 1. **Database = storage only.** No triggers, functions, RLS policies or
-   defaults that encode business rules. All rules live in services.
+   defaults that encode business rules. All rules live in services. (Row
+   level security is on everywhere with no policies, as a lock only.)
 2. **Layers:** controller (HTTP, validation, guards) → service (rules) →
    repository (Prisma calls only, no rules). Controllers never touch Prisma.
 3. **Every farm-scoped endpoint uses `FarmAccessGuard`**
    (`src/modules/access`) and reads the farm with `@CurrentFarm()`. Never take
    a farm id from the body. Every query filters by `farmId`. Ids sent by a
    client (zone, activity type…) must be checked to belong to that farm.
-4. **Two kinds of caller:** members (Google/Supabase JWT, roles `owner`,
-   `manager`, `viewer`; old `admin` = Owner) and workers (PIN login,
-   API-issued JWT, role `worker`). Three areas: `field`, `sales`, `team`. Restrict with `@Can('<area>:read|write')` (Write includes Read;
-   `@MembersOnly()` keeps workers off edit/delete); areas, role presets,
-   per-person access and old-name translation live in `src/common/auth/permissions.ts`.
+4. **Two kinds of caller:** members (Google/Supabase JWT, fixed roles
+   `owner`, `manager`, `office` (shown as "Admin": workers and hours only),
+   `viewer`; old stored `admin` = Owner) and workers (PIN login, API-issued
+   JWT, role `worker`). Five areas: `field`, `sales`, `team` (workers),
+   `hours`, `setup` (people, roles, fields, work types). Each role is a fixed
+   list of abilities in `src/common/auth/permissions.ts` (the one place; the
+   app mirrors it in `worker-app/src/lib/permissions.ts`, keep them in
+   step). There is no per-person Custom access any more: saved lists are
+   ignored. Restrict with `@Can('<area>:read|write')` (Write includes Read;
+   `@MembersOnly()` keeps workers off edit/delete). A refusal says "Your
+   role can't do this. Ask an Owner if you need it." and never names an
+   area: people see these messages, so keep ability names out of them.
    Never check a role name in a service. Workers only ever see their own entries,
    and may fix or delete only their own work / harvest entries for 24 hours
    after saving: call `assertMayChange(ctx.principal, row)`
@@ -157,8 +176,14 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 - **Supabase's automatic web API is closed**: migration `close_data_api`
   revokes the `anon` / `authenticated` roles from every table, so the
   publishable key in the web app can't read or change data. All data goes
-  through this API. The "Supabase settings" workflow re-checks this after
-  every migration and keeps Email and anonymous sign-in off.
+  through this API. As a second lock, migration `enable_rls` turns on row
+  level security on every table with **no policies** (deny by default for
+  those roles; the API and imports connect as the table owner, which it
+  doesn't apply to). **A migration that creates a table must also run
+  `ALTER TABLE "<table>" ENABLE ROW LEVEL SECURITY;`**: CI fails otherwise.
+  The "Supabase settings" workflow re-checks all this after every
+  migration, prints Supabase's security advisor counts, and keeps Email
+  and anonymous sign-in off.
 - PIN tries are counted *before* the PIN is checked (`reservePinTry`), so
   parallel guesses can't slip past the lock. Removing a member also deletes
   their invite, or their next sign-in would re-add them.
@@ -173,16 +198,68 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (`worker-auth/device|login|google|link-google`, `auth/login-event`).
   Each serverless copy counts on its own, so it slows a flood rather than
   capping it exactly.
-- **CORS** (`src/common/http/cors.ts`): `CORS_ORIGIN` if set; otherwise
-  production allows only `https://kovana-farm-app*.vercel.app`, local dev
-  allows any page. Phone apps send no Origin and are never affected.
+- **CORS** (`src/common/http/cors.ts`, `corsOptionsFor`, set per request in
+  `main.ts` through @fastify/cors's `delegator`): `/v1/public/...` allows
+  every origin (GET/HEAD, no credentials). Everything else: `CORS_ORIGIN` if
+  set; otherwise production allows only `https://kovana-farm-app*.vercel.app`,
+  local dev allows any page. Phone apps send no Origin and are never affected.
 - **/docs is hidden in production** (`VERCEL_ENV`/`NODE_ENV` = production)
   unless `API_DOCS=on`; it is served locally. The smoke test expects 404.
+  The public API's own docs (`/v1/public/docs`) are always served.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly PRs: minor + patch
   grouped per package, majors skipped (plan those), security fixes any time.
-- The public harvest feed (`/v1/public/farms/:slug/harvests`) answers only
-  for farms listed in `PUBLIC_HARVEST_FARMS` (default `kovana`); other
-  farms' harvests are never public.
+- **Public API** (`src/modules/public`, `/v1/public/farms/:slug[/harvest-summary|/harvests|/crops]`):
+  read-only, no sign-in, for websites and partners (kotaearth.com). It is
+  kept apart from the app's endpoints on purpose: never expose an app
+  endpoint to outsiders, add a public one here instead. Rules:
+  - Only farms in `PUBLIC_FARMS` (default `kovana`; the old name
+    `PUBLIC_HARVEST_FARMS` is still read) answer; any other slug is 404
+    without a database lookup, the same as a missing or inactive farm.
+  - Display fields only, chosen with explicit Prisma `select`s
+    (`PUBLIC_HARVEST_SELECT`): never notes (they can hold private remarks),
+    workers or who entered/edited a record, customers, prices, sales,
+    join codes or settings. A test checks the harvest select.
+  - Lists answer `{ data, nextCursor }` (cursor = last harvest id, newest
+    first); summaries reuse the baseline rule (all time includes
+    `crops.baseline_kg`).
+  - Every answer carries `Cache-Control: public, max-age=300, s-maxage=300,
+    stale-while-revalidate=600` (`PUBLIC_CACHE`), so Vercel's edge serves
+    repeats. Photo links in answers are signed and expire (about a week).
+  - Its own OpenAPI docs are always served at `/v1/public/docs`
+    (`-json` for the spec); they list only `PublicModule`. Changing a public
+    answer's shape breaks outside sites: add fields, don't rename or
+    remove them; a breaking change needs a new path.
+- **Account deletion** (stores require it): `DELETE /v1/auth/me` deletes the
+  person's invite, unlinks workers' Google, deletes the profile (memberships
+  cascade; `created_by` on records becomes null) and their Supabase sign-in
+  (admin API, service-role key). A farm's only Owner gets 409 and must hand
+  over first. The app's More tab has "Delete my account".
+- **Privacy policy** is `worker-app/public/privacy.html`
+  (https://kovana-farm-app.vercel.app/privacy.html). When the app starts
+  keeping new kinds of data, update it and `docs/STORE.md` (store privacy
+  answers, listing, review notes, reviewer demo farm) in the same change.
+
+## Monitoring and backups
+
+- **Errors:** server errors (5xx) go to Sentry when `SENTRY_DSN` is set on
+  the API (`src/common/monitoring/errors.ts`, called from
+  `AllExceptionsFilter`). Request bodies, headers, cookies and query strings
+  are stripped (`scrub`): bodies hold PINs and Google tokens. The app
+  reports crashes the same way with `EXPO_PUBLIC_SENTRY_DSN`
+  (`worker-app/AGENTS.md`). Unset = off. Live: Sentry projects
+  `kovana-api` and `kovana-app`; their DSNs (public values) are in
+  `deploy.yml`, which sets `SENTRY_DSN` / `EXPO_PUBLIC_SENTRY_DSN` on the
+  Vercel projects at each production deploy (`scripts/ci/vercel-env.mjs`;
+  repo variables `SENTRY_DSN_API` / `SENTRY_DSN_APP` win), and the app DSN
+  is in `worker-app/eas.json` and `expo.yml` for phone builds and updates.
+  "Sentry check" (`sentry-check.yml`) sends a test message to both.
+- **Uptime:** `.github/workflows/uptime.yml` checks `/v1/health/ready` and
+  the web app every 15 minutes; a failed run emails the repo admins.
+- **Backups:** `.github/workflows/backup.yml` dumps the live database every
+  night (03:00 India time) and copies every photo on Sundays
+  (`scripts/ci/backup-photos.mjs`), encrypted with `BACKUP_PASSPHRASE`, kept
+  30 days as workflow artifacts. Restore steps are at the top of the
+  workflow. Deploys still back up first too.
 
 ## Adding an endpoint (checklist)
 
@@ -213,14 +290,25 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 staging copy of each on a staging Supabase project.
 
 - Pull requests: `.github/workflows/ci.yml` (API + migration checks) and
-  `worker-app.yml`, plus `preview.yml` (Vercel previews of both projects,
-  their Preview env vars, no migrations; the API preview is smoke-tested
-  with `scripts/ci/smoke.mjs`; skipped for forks and Dependabot).
+  `worker-app.yml`, plus `preview.yml` (Vercel previews, their Preview env
+  vars, no migrations; the API preview is smoke-tested with
+  `scripts/ci/smoke.mjs`; skipped for forks and Dependabot). Previews only the
+  part a PR changes (`worker-app/` → app, anything else → API): Vercel's
+  Hobby plan allows **100 deployments a day** across both projects. An
+  upload refused for that limit is a warning, not a failure (nothing goes
+  live); any other refused upload fails the step.
 - Push to `main`: `deploy.yml` runs both CI workflows, then `deploy-env.yml`
   for staging (only when the variable `STAGING_API_URL` is set), then
   production (backup → `prisma migrate deploy` → upload →
   `scripts/ci/smoke.mjs` → promote → smoke → auto-rollback). Deploy jobs run
-  only when the repo variable `DEPLOY_PIPELINE` is `on`. `migrate.yml`
+  only when the repo variable `DEPLOY_PIPELINE` is `on`. Each project is
+  uploaded only if `scripts/ci/needs-deploy.mjs` finds changes in its part
+  (`worker-app/` → app; anything else but `*.md` → API) or its settings
+  (Sentry DSN) since the commit its live address serves (`--meta gitSha` /
+  `settings` on every upload); when unsure it deploys, and Actions → Deploy
+  → Run workflow always deploys both. When Vercel's daily limit refuses an
+  upload, the step warns instead of failing (nothing goes live) and the
+  daily 02:30 UTC Deploy run catches up. `migrate.yml`
   shares the `deploy` concurrency group and skips pushes while the pipeline
   is on, so migrations always run before the new API goes live.
 - `scripts/ci/vercel-project.mjs` finds each project's account id, project
@@ -232,8 +320,20 @@ staging copy of each on a staging Supabase project.
 - Phone apps (iOS / Android): GitHub Actions "Phone apps" (`expo.yml`,
   secret `EXPO_TOKEN`, Expo account `gaganmani90`) sends every `worker-app/`
   change on main to installed apps as an over-the-air update and starts a
-  new Android build on Expo when native parts change. See
+  new Android build on Expo when native parts change. With the pipeline on,
+  `deploy.yml` calls it after production, and it sends nothing (warning)
+  unless the live API already serves that commit's API code: **phones must
+  never get ahead of the API**. Don't add another trigger that publishes
+  updates around this gate. See
   `worker-app/AGENTS.md` → Phone apps. Nothing in the pipeline needs a Mac.
+- The web app's `EXPO_PUBLIC_*` settings are "sensitive" on Vercel, and
+  `vercel pull` writes sensitive values empty, so the CLI build would point
+  the app at localhost. `deploy-env.yml` passes the public values (API
+  address, Supabase URL and publishable key, from `deploy.yml`, same as
+  `worker-app/eas.json`) into the pulled env file with
+  `scripts/ci/public-env.mjs` before `vercel build`; the smoke test
+  ("app has the right API address built in") refuses a build without them.
+  `preview.yml` does the same for previews (production API and Supabase).
 - `scripts/ci/check-migrations.mjs` fails CI on non-additive SQL or edits to
   old migrations. Keep `/v1/health/ready` and the smoke checks passing.
 - **No ES-module-only packages at runtime.** Vercel's function loader can't
@@ -271,19 +371,59 @@ staging copy of each on a staging Supabase project.
 - **Demo data:** `npm run demo -- add|remove` adds or removes ~30 days of
   made-up entries (clientId `demo:…`, workers named "… (demo)", PIN 123456)
   so screens have something to show; real rows are never touched.
+  The separate "Demo Farm" (slug `demo`) for store reviewers is kept by
+  GitHub Actions "Reviewer demo farm" (`reviewer-farm.yml`: makes the farm
+  with `scripts/reviewer-farm.ts`, copying Kovana's crops, work types and
+  fields via `scripts/demo/farm.ts`, sets its farm code from a committed
+  sha256 hash, then `npm run demo -- add --farm demo`; weekly). Never commit
+  the readable code (the repo is public).
 
 ## Known gaps (good next tasks)
 
 - Owner screens in the app: a new phone opens on a Worker / Owner choice
   (`start.tsx`); owners sign in on `owner-login.tsx` (also linked from the
   worker setup and name screens) and land on the Today tab (`owner.tsx`)
-  of a four-tab owner app (Today · Field · Sales · Team, see
+  of a five-tab owner app (Today · Harvest · Sales · Field · More, see
   `worker-app/AGENTS.md`), each part shown only to people with that
-  permission. CSV download screens are still to come.
+  permission. An Admin (office) gets Workers · Hours · More instead. Layout rule (agreed with the owner): data that changes daily
+  (work, harvests, sales, photo updates, tree checks) is up front and one
+  tap to add; rarely changed setup data (crops, plantings, customers,
+  workers, people) sits under More → Farm setup / Team. CSV download screens are still to come.
 - Audit: sales, customers, plantings, trees, tree checks and harvests keep
   `created_by` / `updated_by` (profiles) and `updated_at`; views carry
   `enteredByLabel` / `editedByLabel`. Set `updatedBy: editor(principal)`
   (`src/common/utils/audit.ts`) on every update.
+- **Photo feed** (`src/modules/photo-feed`): `GET /v1/photo-feed` merges
+  photos from `activity_photos`, `harvest_photos` and `photos` (plantings,
+  tree checks) in one `Promise.all`, newest day first, 30 days by default.
+  Only photos the app can show: rows with source `GOOGLE_DRIVE` (AppSheet
+  harvest photos the import couldn't copy keep a Drive page link, not an
+  image) are left out (`SHOWABLE` in the repository), or they'd be blank tiles.
+  A **photo update** is a work entry with photos and no lines (the create
+  accepts description, lines or photos); its field travels as each photo's
+  caption, shown as "where" in the feed.
+- **Crops** (`src/modules/crops`): harvests, sales, plantings, trees and
+  fields point at a crop by id, so never copy a crop's name into a record.
+  Owners and Managers (`field:write`, `@MembersOnly`) add, rename and
+  remove crops (`POST/PATCH/DELETE /v1/crops`; `GET /v1/crops?all=true`
+  lists hidden ones too with `uses`, a count of records). A rename keeps the
+  old name as an alias (`crop_aliases`) so the AppSheet sync and typed names
+  still find the crop instead of creating a duplicate. Remove deletes only
+  an unused crop; one with records is hidden (`active: false`: left out of
+  pickers, old records keep it) and can be shown again. An unused crop that
+  is deleted while still in AppSheet comes back on the next daily sync.
+  The app screen is More → Farm setup → Crops (`worker-app/src/app/crops.tsx`);
+  every owner crop picker also has an inline "+ New crop".
+- **Pre-tracking baseline:** `crops.baseline_kg` holds kilograms each crop
+  gave before harvests were logged one by one (Kovana: 365.9 kg over 18
+  crops, from `prisma/seed.ts`; the same numbers as `Harvest.BASELINE` in the
+  kota-farm-website repo's `js/harvest/config.js`). `GET /v1/reports/harvest`
+  adds them only to an all-time report (no `from`) for members: in
+  `totals.weightKg` (also shown alone as `totals.baselineKg`) and, grouped
+  by crop, in each crop's group (`count` stays logged entries). Dated
+  periods, other groupings' groups and workers never include it. This is
+  why the app's All Time total matches the website's Harvest Meter while
+  the AppSheet Harvest tab alone is ~366 kg less.
 - `GET /v1/records` gives the owner phone one copy of sales, customers,
   plantings, trees, checks, crops and zones; each section follows the same
   permission as its own list endpoint and is empty otherwise.

@@ -1,7 +1,7 @@
 {
   "name": "farm-manager-api",
   "version": "0.1.0",
-  "description": "Farm management API \u2014 authentication + business logic. Database is storage only.",
+  "description": "Farm management API — authentication + business logic. Database is storage only.",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
@@ -39,6 +39,7 @@
     "@nestjs/platform-fastify": "^11.2.12",
     "@nestjs/swagger": "^11.4.8",
     "@prisma/client": "^5.20.0",
+    "@sentry/node": "^10.78.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
     "dotenv": "^17.4.2",

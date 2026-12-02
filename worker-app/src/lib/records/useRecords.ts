@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import { newClientId } from '../device';
 import { useOwner } from '../owner';
 import { waitsForParent, type Change } from './ops';
-import { recordsAccess } from './access';
+import { canSeePlantings, canSeeSales, recordsAccess } from './access';
 import { recordsStore } from './store';
 
 /** Wait this long (ms) before trying again after a failed send: 3 s, 10 s, 30 s, then every minute. */
@@ -16,7 +16,8 @@ export const RETRY_MS = [3_000, 10_000, 30_000, 60_000];
  */
 export function useRecords() {
   const owner = useOwner();
-  const farmId = owner.farm?.id ?? '';
+  // An Admin (office) sees no sales or field records: nothing to load or send.
+  const farmId = owner.farm && (canSeeSales(owner.farm) || canSeePlantings(owner.farm)) ? owner.farm.id : '';
   const store = recordsStore(farmId);
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const attempts = useRef(0);

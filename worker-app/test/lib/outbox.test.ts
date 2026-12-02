@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, PhotoMissingError, api, uploadPhoto } from '../../src/lib/api';
-import { discard, enqueue, listPending, syncOutbox, uploadPhotos, type PendingEntry } from '../../src/lib/outbox';
+import { discard, enqueue, listPending, ownerMark, syncOutbox, uploadPhotos, type PendingEntry } from '../../src/lib/outbox';
 
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
@@ -12,6 +12,8 @@ const mockApi = api as unknown as {
   updateHarvest: jest.Mock; deleteHarvest: jest.Mock; deleteActivity: jest.Mock;
 };
 const mockUpload = uploadPhoto as jest.Mock;
+const mockForget = jest.fn(async (_uri: string) => undefined);
+jest.mock('../../src/lib/photoFiles', () => ({ forgetPhoto: (uri: string) => mockForget(uri) }));
 
 const entry = (clientId: string, photos: PendingEntry['photos'] = []): PendingEntry => ({
   payload: { activityDate: '2026-11-29', clientId, lines: [{ activityTypeId: '2', workerCount: 1, hoursEach: 1 }] },
@@ -39,7 +41,7 @@ test('sends everything and empties the queue', async () => {
   await enqueue(entry('b'));
   mockApi.createActivity.mockResolvedValue({});
   expect(await syncOutbox('tok')).toEqual({ sent: 2, remaining: 0, needsLogin: false, error: undefined });
-  expect(mockApi.createActivity).toHaveBeenCalledWith('tok', entry('a').payload);
+  expect(mockApi.createActivity).toHaveBeenCalledWith('tok', entry('a').payload, undefined);
   expect(await listPending()).toEqual([]);
 });
 
@@ -61,8 +63,9 @@ test('sends harvests to the harvest endpoint, with their photos', async () => {
   expect(mockApi.createHarvest).toHaveBeenCalledWith('tok', {
     ...harvest.payload,
     photos: [{ url: 'https://s/1.jpg', source: 'SUPABASE' }],
-  });
-  expect(mockApi.createActivity).toHaveBeenCalledWith('tok', entry('a').payload);
+  }, undefined);
+  expect(mockForget).toHaveBeenCalledWith('file:///1.jpg');
+  expect(mockApi.createActivity).toHaveBeenCalledWith('tok', entry('a').payload, undefined);
 });
 
 test('owners upload photos for their farm', async () => {
@@ -191,7 +194,7 @@ test('fixes and deletes of sent entries are sent in order; an entry already gone
   mockApi.deleteHarvest.mockRejectedValue(new ApiError('Harvest not found', 404));
   mockApi.deleteActivity.mockResolvedValue({});
   expect(await syncOutbox('tok')).toEqual({ sent: 3, remaining: 0, needsLogin: false, error: undefined });
-  expect(mockApi.updateHarvest).toHaveBeenCalledWith('tok', '9', { weightKg: 3, quality: null, notes: 'x' });
+  expect(mockApi.updateHarvest).toHaveBeenCalledWith('tok', '9', { weightKg: 3, quality: null, notes: 'x' }, undefined); // a worker's token names the farm
   expect(mockApi.deleteHarvest).toHaveBeenCalledWith('tok', undefined, '8');
   expect(mockApi.deleteActivity).toHaveBeenCalledWith('tok', '4');
   expect(await listPending()).toEqual([]);
@@ -207,4 +210,35 @@ test('a refused fix stays, marked stuck; no signal keeps it waiting', async () =
   const [fix, del] = await listPending();
   expect(fix.stuck).toBe(true);
   expect(del.stuck).toBe(false);
+});
+
+test("an owner's entry goes to their farm, only with the owner's sync, and its photos are cleaned up", async () => {
+  const owned: PendingEntry = { ...entry('o', [{ uri: 'file:///waiting-photos/o.jpg', mimeType: 'image/jpeg' }]), farmId: 'f1', by: ownerMark('f1') };
+  await enqueue(owned);
+  mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+  mockUpload.mockResolvedValue('https://s/o.jpg');
+  mockApi.createActivity.mockResolvedValue({});
+  // A worker's sync on the same phone leaves it alone.
+  expect(await syncOutbox('wtok', 'w1')).toMatchObject({ sent: 0, remaining: 0 });
+  expect(mockApi.createActivity).not.toHaveBeenCalled();
+  expect(await syncOutbox('otok', ownerMark('f1'))).toMatchObject({ sent: 1, remaining: 0 });
+  expect(mockApi.signPhotoUpload).toHaveBeenCalledWith('otok', 'image/jpeg', 'f1');
+  expect(mockApi.createActivity).toHaveBeenCalledWith('otok', { ...owned.payload, photos: [{ url: 'https://s/o.jpg', source: 'SUPABASE' }] }, 'f1');
+  expect(mockForget).toHaveBeenCalledWith('file:///waiting-photos/o.jpg');
+});
+
+test('discarding an entry deletes its waiting photos too', async () => {
+  await enqueue(entry('x', [{ uri: 'file:///waiting-photos/x.jpg', mimeType: 'image/jpeg' }]));
+  await discard('x');
+  expect(await listPending()).toEqual([]);
+  expect(mockForget).toHaveBeenCalledWith('file:///waiting-photos/x.jpg');
+  await discard('not-there');
+});
+
+test('a photo caption (e.g. the field of a photo update) goes with the photo', async () => {
+  mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+  mockUpload.mockResolvedValue('https://s/c.jpg');
+  expect(await uploadPhotos('tok', [{ uri: 'file:///c.jpg', mimeType: 'image/jpeg', caption: 'Okra Field' }])).toEqual([
+    { url: 'https://s/c.jpg', source: 'SUPABASE', caption: 'Okra Field' },
+  ]);
 });

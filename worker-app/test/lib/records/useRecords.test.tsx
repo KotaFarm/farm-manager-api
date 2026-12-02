@@ -8,7 +8,7 @@ import { base, sale } from './fixtures';
 
 jest.mock('../../../src/lib/owner', () => require('../../mocks/owner'));
 jest.mock('../../../src/lib/device', () => ({ newClientId: () => 'new-client-id' }));
-jest.mock('../../../src/lib/outbox', () => ({ uploadPhotos: jest.fn(async () => []) }));
+jest.mock('../../../src/lib/outbox', () => ({ uploadPhotos: jest.fn(async () => []), forgetPhotos: jest.fn(async () => undefined) }));
 jest.mock('../../../src/lib/api', () => ({
   ...jest.requireActual('../../../src/lib/api'),
   api: { records: jest.fn(), createSale: jest.fn(), updateSale: jest.fn() },
@@ -42,6 +42,12 @@ test('signed out: does nothing', async () => {
   expect(mockApi.records).not.toHaveBeenCalled();
 });
 
+test('an Admin (office) has no sales or field records: nothing is fetched', async () => {
+  ownerState.farm = { ...ownerFarm, role: 'office' };
+  await renderHook(() => useRecords());
+  expect(mockApi.records).not.toHaveBeenCalled();
+});
+
 test('shows the copy, fetches, and hands out actions; managers can edit', async () => {
   const { result, unmount } = await renderHook(() => useRecords());
   await waitFor(() => expect(result.current.data.sales).toHaveLength(1));
@@ -64,12 +70,11 @@ test('shows the copy, fetches, and hands out actions; managers can edit', async 
   expect(remove).toHaveBeenCalled();
 });
 
-test('edit rights follow the ticked permissions', async () => {
-  // Saved by an older app with the old names: still understood.
-  ownerState.farm = { ...ownerFarm, role: 'admin', permissions: ['reports', 'work'] as never };
+test('edit rights follow the role (a list saved by an older app is ignored)', async () => {
+  ownerState.farm = { ...ownerFarm, role: 'viewer', permissions: ['reports', 'work'] as never };
   const { result } = await renderHook(() => useRecords());
   await waitFor(() => expect(result.current.ready).toBe(true));
-  expect(result.current.can).toEqual({ sales: false, plantings: true, fixEntries: true, trees: true });
+  expect(result.current.can).toEqual({ sales: false, plantings: false, fixEntries: false, trees: false });
 });
 
 test('no signal: keeps trying with growing waits; a refused change can be thrown away', async () => {

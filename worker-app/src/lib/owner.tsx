@@ -12,7 +12,7 @@ import {
 import type { MemberFarm, Session } from './types';
 
 /** Roles that may use the owner screens (and the old names: 'admin' is Owner, 'supervisor' is Manager). */
-export const OWNER_ROLES = ['owner', 'manager', 'viewer', 'admin', 'supervisor'];
+export const OWNER_ROLES = ['owner', 'manager', 'office', 'viewer', 'admin', 'supervisor'];
 
 export const NOT_AN_OWNER =
   "This Google account isn't linked to a farm yet. Workers: ask the owner to add your Gmail, or use your farm code and PIN. Owners and managers: ask to be invited.";
@@ -39,7 +39,7 @@ interface OwnerState {
   /** "Link Google" for a worker logged in with their PIN. False if the window was closed. */
   linkGoogle: (workerToken: string) => Promise<SignInResult | false>;
   signOut: () => Promise<void>;
-  /** A fresh access token for API calls; signs out if the session is gone. */
+  /** A fresh access token for API calls; signs out only if the session is really gone (offline throws status 0). */
   token: () => Promise<string>;
 }
 
@@ -53,6 +53,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(async () => {
     await remove(KEYS.ownerFarm);
+    await remove(KEYS.ownerName);
     // Farm data stays on the phone only while someone is signed in.
     await removeAll(KEYS.reads);
     await removeAll(KEYS.today);
@@ -60,32 +61,48 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     setName(null);
   }, []);
 
+  /** Show the name from the Google profile, and keep it for opening offline. */
+  const keepName = useCallback(async () => {
+    const n = await ownerName();
+    if (!n) return;
+    await save(KEYS.ownerName, n);
+    setName(n);
+  }, []);
+
   useEffect(() => {
     if (!ownerSignInEnabled) return;
     void (async () => {
-      const saved = await load<MemberFarm>(KEYS.ownerFarm);
-      const token = saved ? await ownerAccessToken() : null;
-      if (saved && token) {
+      const [saved, savedName] = await Promise.all([load<MemberFarm>(KEYS.ownerFarm), load<string>(KEYS.ownerName)]);
+      // Open at once with what the phone kept (like any app): the Google
+      // session is checked behind it, and only a real sign-out ends it.
+      if (saved) {
         setFarm(saved);
-        setName(await ownerName());
-      } else if (saved) await remove(KEYS.ownerFarm);
-      setReady(true);
-      // An Owner may have changed this person's access since: refresh quietly.
-      if (saved && token) {
-        const fresh = await api.myFarms(token).then(
-          (farms) => farms.find((f) => f.id === saved.id && OWNER_ROLES.includes(f.role)),
-          () => saved,
-        );
-        if (fresh) {
-          await save(KEYS.ownerFarm, fresh);
-          setFarm(fresh);
-        } else await clear();
+        setName(savedName);
       }
+      setReady(true);
+      if (!saved) return;
+      let token: string | null;
+      try {
+        token = await ownerAccessToken();
+      } catch {
+        return; // no signal: stay signed in, Supabase refreshes later
+      }
+      if (!token) return clear();
+      await keepName();
+      // An Owner may have changed this person's access since: refresh quietly.
+      const fresh = await api.myFarms(token).then(
+        (farms) => farms.find((f) => f.id === saved.id && OWNER_ROLES.includes(f.role)),
+        () => saved,
+      );
+      if (fresh) {
+        await save(KEYS.ownerFarm, fresh);
+        setFarm(fresh);
+      } else await clear();
     })();
     // Refresh the Google session only while the app is open.
     const sub = AppState.addEventListener('change', (state) => autoRefresh(state === 'active'));
     return () => sub.remove();
-  }, [clear]);
+  }, [clear, keepName]);
 
   /**
    * After Google. A worker linking Google: link and stop. Otherwise record
@@ -127,10 +144,10 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
       }
     }
     await save(KEYS.ownerFarm, managed);
-    setName(await ownerName());
+    await keepName();
     setFarm(managed);
     return { kind: 'owner' };
-  }, []);
+  }, [keepName]);
 
   const signIn = useCallback(async () => {
     if (!(await signInWithGoogle())) return false;
@@ -160,6 +177,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     await clear();
   }, [clear]);
 
+  /** No signal throws an offline ApiError (status 0) and keeps the sign-in; only a real sign-out clears it. */
   const token = useCallback(async () => {
     const t = await ownerAccessToken();
     if (t) return t;

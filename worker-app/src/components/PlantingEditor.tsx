@@ -4,6 +4,7 @@ import { METHODS, STATUSES } from '../lib/records/labels';
 import { plantingBody, plantingForm, plantingProblem, type PlantingForm } from '../lib/records/forms';
 import type { Body } from '../lib/records/ops';
 import type { Crop, PlantingView, Zone } from '../lib/types';
+import { CropPicker } from './CropPicker';
 import { AuditText, Chips, PickChips, DateField, EditorActions, Field, Hint, Input, Thumbs, recordStyles as rs } from './records';
 
 /** Planting editor, opened in place: crop, field, date, how, how many. */
@@ -30,7 +31,7 @@ export function PlantingEditor(props: {
   return (
     <View style={rs.editor}>
       <Field en="Crop" hi="फसल">
-        <PickChips label="Crop" options={props.crops.map((c) => ({ value: c.id, en: c.name, hi: c.localName }))} ranked={props.topCrops} value={f.cropId} onChange={(cropId) => set({ cropId })} />
+        <CropPicker crops={props.crops} ranked={props.topCrops} value={f.cropId} onChange={(cropId) => set({ cropId })} />
       </Field>
       <Field en="Field" hi="खेत">
         <PickChips label="Field" options={props.zones.map((z) => ({ value: z.id, en: z.name }))} value={f.zoneId} onChange={(zoneId) => set({ zoneId })} allowClear />

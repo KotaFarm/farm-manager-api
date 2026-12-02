@@ -51,6 +51,20 @@ export interface Crop {
   category?: string;
 }
 
+/** A crop on the owner's Crops screen (`GET /crops?all=true`). */
+export interface ManagedCrop extends Crop {
+  /** false: hidden from pickers; its records keep it. */
+  active: boolean;
+  /** How many harvests, sales, plantings, trees and fields use it. 0 = Remove deletes it. */
+  uses: number;
+}
+
+export interface CropInput {
+  name?: string;
+  localName?: string;
+  active?: boolean;
+}
+
 export interface Catalog {
   zones: Zone[];
   activityTypes: ActivityType[];
@@ -71,7 +85,7 @@ export interface CreateActivityPayload {
   latitude?: number;
   longitude?: number;
   lines: LineInput[];
-  photos?: { url: string; source: 'SUPABASE' }[];
+  photos?: { url: string; source: 'SUPABASE'; caption?: string }[];
   /** Owners only: the worker who did it. */
   workerId?: string;
 }
@@ -124,11 +138,13 @@ export interface HarvestView {
   createdAt?: string;
 }
 
-/** What a worker may change on their own harvest. */
+/** A change to a harvest: a worker changes kg, grade or note on their own; Owners and Managers may also change the day and crop. */
 export interface HarvestFix {
   weightKg?: number;
   quality?: Grade | null;
   notes?: string | null;
+  harvestDate?: string;
+  cropId?: string;
 }
 
 export type HarvestGroup = 'crop' | 'month' | 'grade' | 'worker';
@@ -156,10 +172,11 @@ export interface SignedUpload {
 
 // ── Owner screens (Google sign-in) ─────────────────────────
 
-export type MemberRole = 'owner' | 'manager' | 'viewer';
+/** 'office' is shown as Admin (see lib/permissions.ts). */
+export type MemberRole = 'owner' | 'manager' | 'office' | 'viewer';
 
 /** Read or Write on one area (see lib/permissions.ts). */
-export type Permission = `${'field' | 'sales' | 'team'}:${'read' | 'write'}`;
+export type Permission = `${'field' | 'sales' | 'team' | 'hours' | 'setup'}:${'read' | 'write'}`;
 
 /** A farm the signed-in owner belongs to (GET /farms). */
 export interface MemberFarm extends Farm {
@@ -176,7 +193,6 @@ export interface FarmPerson {
   lastLoginAt: string | null;
   role: MemberRole;
   permissions: Permission[];
-  usesPreset: boolean;
   isYou: boolean;
 }
 
@@ -185,7 +201,6 @@ export interface FarmInvite {
   email: string;
   role: MemberRole;
   permissions: Permission[];
-  usesPreset: boolean;
 }
 
 export interface PeopleList {
@@ -193,10 +208,9 @@ export interface PeopleList {
   invites: FarmInvite[];
 }
 
-/** A role, plus a Custom list. Leave permissions out to follow the role's preset. */
+/** The role to give someone. */
 export interface AccessInput {
   role: MemberRole;
-  permissions?: Permission[];
 }
 
 /** A worker as owners see them (GET /workers). */
@@ -367,4 +381,31 @@ export interface RecordsSnapshot {
   checks: TreeCheckView[];
   crops: Crop[];
   zones: Zone[];
+}
+
+// ── Latest photos (GET /photo-feed) ─────────────────────────
+
+export type PhotoFeedKind = 'work' | 'harvest' | 'planting' | 'tree';
+
+export interface PhotoFeedItem {
+  id: string;
+  kind: PhotoFeedKind;
+  url: string;
+  caption: string | null;
+  /** The entry's day (ISO date). */
+  date: string;
+  takenAt: string;
+  by: string;
+  title: string;
+  where: string | null;
+  note: string | null;
+  entryId: string;
+}
+
+export interface PhotoFeed {
+  from: string;
+  to: string;
+  items: PhotoFeedItem[];
+  /** More photos in this range than one answer holds. */
+  more: boolean;
 }

@@ -53,19 +53,35 @@ tests and CI workflow, and only talks to this API over HTTP.
 
 All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden on the live API unless `API_DOCS=on`).
 
+### Public API (websites and partners)
+
+Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached 5 minutes. Only farms in `PUBLIC_FARMS` (default `kovana`) answer; any other slug is 404. Display fields only: never notes, people, customers, prices or settings. Its own docs are always served: https://kovana-farm-api.vercel.app/v1/public/docs (JSON: `/v1/public/docs-json`).
+
+| Method | Path | Returns |
+|--------|------|---------|
+| GET | `/public/farms/:slug` | `{ slug, name, timezone, trackingSince }` (first logged harvest date) |
+| GET | `/public/farms/:slug/harvest-summary?groupBy=crop\|month&from&to` | `{ groupBy, from, to, totals: { weightKg, count, baselineKg }, groups: [{ key, label, weightKg, count }] }`; all time (no `from`) includes the pre-tracking baseline (Kovana: 365.9 kg) |
+| GET | `/public/farms/:slug/harvests?from&to&limit&cursor` | `{ data: [{ id, date, crop: { id, name, category }, weightKg, grade, photos: [{ url, caption }] }], nextCursor }`, newest first; `limit` 1–200 (default 50); pass `nextCursor` back as `cursor` |
+| GET | `/public/farms/:slug/crops` | `{ data: [{ id, name, localName, category }] }` (crops in use) |
+
+### App endpoints (sign-in required)
+
+
 | Method | Path | Who | Purpose |
 |--------|------|-----|---------|
 | GET | `/health` | anyone | uptime check |
 | GET | `/health/ready` | anyone | checks the database too (503 if unreachable); deploys smoke-test it |
 | POST | `/auth/login-event` | member | record the current user's login |
 | GET | `/auth/me` | member | current profile + recent logins |
+| DELETE | `/auth/me` | member | delete my account: Google sign-in, profile, invite and farm access (409 if I'm a farm's only Owner); records stay with the farm |
 | GET | `/farms` | member | my farms with my role and permissions (for the farm switcher and hiding screens) |
-| GET | `/crops` | worker, member | crops with Hindi names (harvest crop tiles) |
+| GET | `/crops` | worker, member | crops with Hindi names (harvest crop tiles); `?all=true` (members): hidden ones too, with `active` and `uses` |
+| POST, PATCH | `/crops`, `/crops/:id` | `field:write`, members | add a crop; rename (old name kept as alias; records link by id), Hindi name, category, hide/show (`active`) |
+| DELETE | `/crops/:id` | `field:write`, members | deletes an unused crop, hides one with records: `{ removed: 'deleted' \| 'hidden' }` |
 | POST, GET | `/harvests` | add: `field:write`; list: `field:read` | add a harvest (offline-safe `clientId`) / list (workers see their own) |
 | PATCH, DELETE | `/harvests/:id` | `field:write` (workers: own entry, 24 h after saving) | fix or delete a harvest |
 | GET | `/harvests/export.csv` | `field:read` | harvest spreadsheet |
-| GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | `field:read` | kilograms by group |
-| GET | `/public/farms/:slug/harvests` | anyone | public harvest feed (only farms in `PUBLIC_HARVEST_FARMS`, default `kovana`) |
+| GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | `field:read` | kilograms by group; all time (no `from`, members) adds each crop's pre-tracking `baseline_kg` to the total and crop groups (`totals.baselineKg`) |
 | **Sales** | | | |
 | POST, GET | `/sales` | add: `sales:write`; list: `sales:read` | add a sale (crop, kg, ₹, customer; offline-safe `clientId`) / list |
 | PATCH, DELETE | `/sales/:id` | `sales:write` (members only) | fix or delete a sale |
@@ -86,47 +102,52 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 | GET | `/worker-auth/me` | worker, member | who this token is |
 | POST | `/worker-auth/google` | Google token | Google sign-in for a worker whose Gmail an owner added (or who linked it) → worker token; 403 if not linked |
 | POST | `/worker-auth/link-google` | Google token + `workerToken` | "Link Google" after a PIN login |
+| POST | `/worker-auth/renew` | worker | a fresh worker token (same shape as login) for one that still works; the app calls it in the background so workers stay signed in |
 | GET, POST | `/workers` | list: `team:read`; add: `team:write` | list / add workers (name + PIN + optional `permissions`, optional `email` for Google sign-in) |
 | PATCH | `/workers/:id` | `team:write` | rename, reset PIN, deactivate (logs them out) |
 | GET | `/workers/join-code` | `team:read` | the farm code phones are set up with (`code` null if none yet) |
 | POST | `/workers/join-code` | `team:write` | replace the farm code (the old one stops working) |
 | **Work log** | | | |
 | GET | `/zones`, `/activity-types` | worker, member | pick-lists (`?includeInactive=true`) |
-| POST, PATCH | `/zones`, `/activity-types` | `team:write` | edit pick-lists |
+| POST, PATCH | `/zones`, `/activity-types` | `setup:write` | edit pick-lists |
 | POST | `/activities` | `field:write` | record work: `description` and/or `lines`; members may set `workerId` (a worker on the farm) |
 | GET | `/activities` | `field:read` | recent entries (workers see only their own) |
 | GET | `/activities/export.csv` | `field:read` | spreadsheet, one row per line |
 | DELETE | `/activities/:id` | `field:write` (workers: own entry, 24 h after saving) | delete a wrong work entry (lines and photos go with it) |
-| GET | `/reports/labour?groupBy=` | `field:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
+| GET | `/reports/labour?groupBy=` | `hours:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
 | POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |
+| GET | `/photo-feed?from&to&kind&zoneId` | field:read (workers: own photos) | latest photos from work entries (incl. photo updates), harvests, plantings and tree checks, newest day first; default the last 30 days, at most 200 (`more` when there are older ones in the range) |
 | GET | `/photos?p&e&s` | anyone with a signed link | opens one private farm photo (302 to a 10-minute storage link); API answers carry these links |
 | **People (Google sign-in)** | | | |
-| GET | `/people` | `team:read` | Owners, Managers and Viewers with their access, unused invites, the areas and role presets |
-| POST | `/people/invites` | `team:write` | invite a Google email to this farm with a role (or Custom access) |
-| PATCH, DELETE | `/people/invites/:id` | `team:write` | change or cancel an invite |
-| PATCH, DELETE | `/people/:id` | `team:write` | change a person's role and access / remove their access (never your own `team:write`) |
+| GET | `/people` | `setup:write` | everyone with Google access and their role, unused invites, the roles and what each may do |
+| POST | `/people/invites` | `setup:write` | invite a Google email to this farm with a role |
+| PATCH, DELETE | `/people/invites/:id` | `setup:write` | change or cancel an invite |
+| PATCH, DELETE | `/people/:id` | `setup:write` | change a person's role / remove their access (you can't stop being an Owner yourself) |
 
-**Who can do what.** Three areas, matching the app's tabs, each with
-**None**, **Read** or **Write** (Write includes Read):
+**Who can do what.** Each person gets one fixed role; there is no per-person
+tick list. A role is a short list of abilities on five areas, Read or Write
+(Write includes Read), all defined in one place
+(`src/common/auth/permissions.ts`, mirrored by the app's `src/lib/permissions.ts`):
 
-- `field`: work log, harvests, plantings, trees and tree checks, and their reports
-- `sales`: sales, customers and sales reports
-- `team`: workers (PINs, farm code), people (invites, roles), zones and work types
+- `field`: work log, harvests, photos, plantings, trees, tree checks, crops
+- `sales`: sales and customers
+- `team`: workers (add, PINs, farm code)
+- `hours`: the labour-hours report
+- `setup`: people and roles, fields (zones), work types
 
-Each person gets a role; **Custom** sets the three areas by hand
-(`src/common/auth/permissions.ts`). The app shows a screen only to people
-who can read it, and its buttons only to people who can write it.
+| Role | Field | Sales | Workers | Hours | Setup |
+|---|---|---|---|---|---|
+| Owner | Write | Write | Write | Read | Write |
+| Manager | Write | Write | Read | Read | |
+| Admin (office; stored `office`) | | | Write | Read | |
+| Viewer | Read | Read | Read | Read | |
+| Worker (PIN) | Write, own entries only | | | | |
 
-| Role | Field | Sales | Team |
-|---|---|---|---|
-| Owner | Write | Write | Write |
-| Manager | Write | Write | Read |
-| Viewer | Read | Read | Read |
-| Worker (PIN) | Write, own entries only | | |
-
-Workers never fix or delete entries (`@MembersOnly()`). Roles and lists
-saved by older versions are translated when read: `admin` is Owner, and
-the nine older areas (`harvests:write`, `staff.manage`…) fold into the three.
+The app shows a screen only to people who can read it, and its buttons only
+to people who can write it. Workers never fix or delete others' entries
+(`@MembersOnly()`). Old stored roles are read as today's: `admin` is Owner
+(which is why the office role is stored as `office`), `supervisor` is
+Manager. Per-person lists saved by older versions are ignored.
 
 **Members** log in with Google (Supabase JWT). **Workers** have no email: a
 farm phone is set up once with the farm's join code, then each worker taps
@@ -174,8 +195,9 @@ no business logic — it just calls the API.
 ## Roles / authorization
 
 Permissions are enforced **in the API**, never in the database. Members have
-`farm_memberships.role` (`owner`, `manager` or `viewer`; old rows say
-`admin` = Owner and `supervisor` = Manager) and an optional `permissions` list (NULL = role preset);
+`farm_memberships.role` (`owner`, `manager`, `office` (shown as Admin) or
+`viewer`; old rows say `admin` = Owner and `supervisor` = Manager); the old
+`permissions` column is no longer read for members;
 PIN-logged-in workers have the role `worker` and the worker preset (Field write).
 Endpoints go through `FarmAccessGuard` (`src/modules/access`), which
 authenticates either kind of token, fixes the farm, works out the caller's

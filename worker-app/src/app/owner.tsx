@@ -4,33 +4,43 @@ import { StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text } from 'react-native-paper';
 import { AddMenu, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { ownerColors as c, radius } from '../components/theme';
-import { Header, Screen, Tap, type IconName } from '../components/ui';
+import { Header, Screen, Tap, TextLink, type IconName } from '../components/ui';
 import { formatKg } from '../lib/harvest';
 import { firstName, useOwner } from '../lib/owner';
-import { farmCan } from '../lib/permissions';
-import { canSeePlantings, canSeeSales, canSeeTrees, modeBadge } from '../lib/records/access';
+import { modeBadge } from '../lib/records/access';
 import { todayISO } from '../lib/draft';
 import { formatDate, formatInr } from '../lib/records/format';
 import { checkDue, salesByDay, salesInPeriod, salesTotals } from '../lib/records/summary';
 import { useRecords } from '../lib/records/useRecords';
 import { formatHours } from '../lib/useLabourReport';
 import { useToday } from '../lib/useToday';
+import { ownerTabs } from '../lib/ownerNav';
+import { useOwnerWaiting } from '../lib/ownerOutbox';
+import { usePhotoFeed } from '../lib/usePhotoFeed';
+import { PhotoStrip } from '../components/Photos';
 import type { TodayWork } from '../lib/todayWork';
 
 /**
- * Owner / Manager home (the Today tab): this month's numbers, what needs
- * attention, the latest sales and one "+ Add" button. Sales, plantings and
+ * Owner / Manager home (the Today tab). What changes every day comes first:
+ * who worked today, today's sales, the latest photos and what needs
+ * attention (trees due go straight to checking them), then this month's
+ * numbers, the 7-day sales bars and the latest sales. One "+ Add" button
+ * offers the daily actions (ownerNav `addActions`). Sales, plantings and
  * trees come from the copy on the phone, so it opens instantly offline;
  * harvest and hours are a saved copy refreshed in the background.
- * Each number only shows to people allowed to see it.
+ * Only Owners, Managers and Viewers have Today (they all see sales and the
+ * field); an Admin is sent to their Workers tab.
  */
 export default function OwnerHomeScreen() {
   const router = useRouter();
   const owner = useOwner();
   const r = useRecords();
   const today = useToday();
+  const ownerWaiting = useOwnerWaiting(owner.token, owner.farm?.id);
+  const photos = usePhotoFeed();
   const { sales, plantings, trees } = r.data;
   const month = useMemo(() => salesTotals(salesInPeriod(sales, 'month')), [sales]);
+  const todaySales = useMemo(() => salesTotals(sales.filter((s) => s.saleDate.slice(0, 10) === todayISO())), [sales]);
   const week = useMemo(() => salesByDay(sales, todayISO()), [sales]);
   const unwell = trees.filter((t) => t.health === 'UNHEALTHY').length;
   const due = trees.filter((t) => checkDue(t)).length;
@@ -41,42 +51,36 @@ export default function OwnerHomeScreen() {
 
   if (!owner.farm) return <Redirect href="/" />;
   const farm = owner.farm;
+  // An Admin (office) has no Today: open their first tab (Workers).
+  const tabs = ownerTabs(farm);
+  if (tabs[0].key !== 'today') return <Redirect href={tabs[0].path as never} />;
   const refused = r.ops.filter((o) => o.stuck).length;
 
-  const stats: { key: string; label: string; value: string; note?: string; icon: IconName; path: string }[] = [];
-  if (canSeeSales(farm)) {
-    stats.push({
-      key: 'sales',
-      label: 'Sales this month',
-      value: formatInr(month.amountInr),
-      note: `${month.count} sale${month.count === 1 ? '' : 's'}`,
-      icon: 'cash-multiple',
-      path: '/sales',
-    });
-  }
-  if (farmCan(farm, 'field:read')) {
-    stats.push({ key: 'harvest', label: 'Harvest this month', value: today ? formatKg(today.harvestKg) : '—', icon: 'basket', path: '/harvests' });
-    stats.push({
-      key: 'hours',
-      label: 'Hours worked',
-      value: today ? formatHours(today.hours) : '—',
-      note: 'this month',
-      icon: 'clock-outline',
-      path: '/reports',
-    });
-  }
-  if (canSeePlantings(farm)) {
-    const growing = plantings.filter((p) => p.status !== 'FINISHED').length;
-    stats.push({ key: 'growing', label: 'Growing', value: String(growing), note: `planting${growing === 1 ? '' : 's'}`, icon: 'sprout', path: '/plantings' });
-  }
+  // Only Owners, Managers and Viewers have Today, and they all see sales and the field.
+  const growing = plantings.filter((p) => p.status !== 'FINISHED').length;
+  const stats: { key: string; label: string; value: string; note?: string; icon: IconName; path: string }[] = [
+    { key: 'sales', label: 'Sales', value: formatInr(month.amountInr), note: `${month.count} sale${month.count === 1 ? '' : 's'}`, icon: 'cash-multiple', path: '/sales' },
+    { key: 'harvest', label: 'Harvest', value: today ? formatKg(today.harvestKg) : '—', icon: 'basket', path: '/harvests' },
+    { key: 'hours', label: 'Hours worked', value: today ? formatHours(today.hours) : '—', note: 'this month', icon: 'clock-outline', path: '/reports' },
+    { key: 'growing', label: 'Growing', value: String(growing), note: `planting${growing === 1 ? '' : 's'}`, icon: 'sprout', path: '/plantings' },
+  ];
 
-  const attention: { key: string; text: string; path?: string }[] = [];
+  const attention: { key: string; text: string; path?: string; onPress?: () => void }[] = [];
   if (refused) attention.push({ key: 'refused', text: `${refused} change${refused === 1 ? ' was' : 's were'} not accepted` });
+  if (ownerWaiting.waiting) attention.push({ key: 'entries', text: `${ownerWaiting.waiting} work or harvest entr${ownerWaiting.waiting === 1 ? 'y' : 'ies'} waiting for signal` });
+  if (ownerWaiting.refused) {
+    const n = ownerWaiting.refused;
+    attention.push({
+      key: 'entries-refused',
+      text: `${n} work or harvest entr${n === 1 ? 'y was' : 'ies were'} not accepted (${ownerWaiting.reason}). Tap to remove and add again.`,
+      onPress: () => void ownerWaiting.dropRefused(),
+    });
+  }
   if (r.waiting) attention.push({ key: 'waiting', text: `${r.waiting} change${r.waiting === 1 ? '' : 's'} waiting for signal` });
-  if (canSeeTrees(farm) && unwell) attention.push({ key: 'unwell', text: `${unwell} tree${unwell === 1 ? '' : 's'} marked unwell`, path: '/trees' });
-  if (canSeeTrees(farm) && due) attention.push({ key: 'due', text: `${due} tree${due === 1 ? '' : 's'} due for a check`, path: '/trees' });
+  if (unwell) attention.push({ key: 'unwell', text: `${unwell} tree${unwell === 1 ? '' : 's'} marked unwell`, path: '/trees' });
+  if (due) attention.push({ key: 'due', text: `${due} tree${due === 1 ? '' : 's'} due for a check`, path: '/trees?due=1' });
 
-  const latest = canSeeSales(farm) ? sales.slice(0, 3) : [];
+  const latest = sales.slice(0, 3);
 
   return (
     <Screen mode="owner" tab="today" fab={<AddMenu />}>
@@ -92,7 +96,55 @@ export default function OwnerHomeScreen() {
 
         {today?.day ? <TodayOnFarm day={today.day} onPress={() => router.push('/reports' as never)} /> : null}
 
-        {stats.length ? (
+        <Surface elevation={1} style={styles.trendCard}>
+          <Tap accessibilityRole="button" accessibilityLabel={`Sales today: ${formatInr(todaySales.amountInr)}`} testID="stat-sales-today" onPress={() => router.push('/sales' as never)} style={styles.trend}>
+            <View style={styles.statHead}>
+              <Icon source="cash-multiple" size={18} color={c.muted} />
+              <Text style={styles.statLabel}>Sales today</Text>
+              <Text style={styles.trendTotal}>{formatInr(todaySales.amountInr)}</Text>
+            </View>
+            <Text style={styles.statNote}>{todaySales.count ? `${todaySales.count} sale${todaySales.count === 1 ? '' : 's'}` : 'No sales yet today'}</Text>
+          </Tap>
+        </Surface>
+
+        {photos.items?.length ? (
+          <View style={styles.section} testID="latest-photos">
+            <View style={styles.photosHead}>
+              <Text style={styles.sectionTitle}>Latest photos</Text>
+              <TextLink label="See all" onPress={() => router.push('/photos' as never)} />
+            </View>
+            <PhotoStrip uris={photos.items.slice(0, 8).map((p) => p.url)} size={64} label="Farm photo" />
+          </View>
+        ) : null}
+
+        {attention.length ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Needs attention</Text>
+            {attention.map((a) => (
+              <Tap
+                key={a.key}
+                accessibilityRole="button"
+                accessibilityLabel={a.text}
+                testID={`attention-${a.key}`}
+                disabled={!a.path && !a.onPress}
+                onPress={() => (a.onPress ? a.onPress() : router.push(a.path as never))}
+                style={styles.warn}
+              >
+                <Icon source="alert-circle-outline" size={20} color={c.warnText} />
+                <Text style={styles.warnText}>{a.text}</Text>
+                {a.path ? <Icon source="chevron-right" size={20} color={c.warnText} /> : null}
+              </Tap>
+            ))}
+          </View>
+        ) : (
+          <View style={styles.ok} testID="all-good">
+            <Icon source="check-circle-outline" size={20} color={c.primary} />
+            <Text style={styles.okText}>Nothing needs attention</Text>
+          </View>
+        )}
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>This month</Text>
           <View style={styles.grid}>
             {stats.map((s) => (
               <Surface key={s.key} elevation={1} style={styles.stat}>
@@ -117,48 +169,31 @@ export default function OwnerHomeScreen() {
               </Surface>
             ))}
           </View>
-        ) : null}
+        </View>
 
-        {canSeeSales(farm) ? <WeekTrend days={week} onPress={() => router.push('/sales' as never)} /> : null}
-
-        {attention.length ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Needs attention</Text>
-            {attention.map((a) => (
-              <Tap
-                key={a.key}
-                accessibilityRole="button"
-                accessibilityLabel={a.text}
-                testID={`attention-${a.key}`}
-                disabled={!a.path}
-                onPress={() => router.push(a.path as never)}
-                style={styles.warn}
-              >
-                <Icon source="alert-circle-outline" size={20} color={c.warnText} />
-                <Text style={styles.warnText}>{a.text}</Text>
-                {a.path ? <Icon source="chevron-right" size={20} color={c.warnText} /> : null}
-              </Tap>
-            ))}
-          </View>
-        ) : (
-          <View style={styles.ok} testID="all-good">
-            <Icon source="check-circle-outline" size={20} color={c.primary} />
-            <Text style={styles.okText}>Nothing needs attention</Text>
-          </View>
-        )}
+        <WeekTrend days={week} onPress={() => router.push('/sales' as never)} />
 
         {latest.length ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Latest sales</Text>
             {latest.map((s) => (
-              <Surface key={s.id} elevation={0} style={styles.row}>
-                <View style={styles.rowMain}>
-                  <Text style={styles.rowTitle} numberOfLines={1}>
-                    {s.crop?.name ?? 'Other goods'} · {s.customer?.name ?? 'Walk-in'}
-                  </Text>
-                  <Text style={styles.rowSub}>{formatDate(s.saleDate)}</Text>
-                </View>
-                <Text style={styles.rowValue}>{formatInr(s.amountInr)}</Text>
+              <Surface key={s.id} elevation={0} style={styles.rowCard}>
+                <Tap
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open sale ${s.crop?.name ?? 'Other goods'} ${formatInr(s.amountInr)}`}
+                  testID={`latest-sale-${s.id}`}
+                  onPress={() => router.push(`/sales?sale=${encodeURIComponent(s.id)}` as never)}
+                  style={styles.row}
+                >
+                  <View style={styles.rowMain}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>
+                      {s.crop?.name ?? 'Other goods'} · {s.customer?.name ?? 'Walk-in'}
+                    </Text>
+                    <Text style={styles.rowSub}>{formatDate(s.saleDate)}</Text>
+                  </View>
+                  <Text style={styles.rowValue}>{formatInr(s.amountInr)}</Text>
+                  <Icon source="chevron-right" size={20} color={c.muted} />
+                </Tap>
               </Surface>
             ))}
           </View>
@@ -236,6 +271,7 @@ function WeekTrend({ days, onPress }: { days: { day: string; amountInr: number }
 }
 
 const styles = StyleSheet.create({
+  photosHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   trendCard: { borderRadius: radius.lg, backgroundColor: c.surface },
   trend: { padding: 14, gap: 10, borderRadius: radius.lg },
   trendTotal: { fontSize: 15, fontWeight: '800', color: c.primary },
@@ -265,16 +301,8 @@ const styles = StyleSheet.create({
   warnText: { flex: 1, fontSize: 15, fontWeight: '600', color: c.warnText },
   ok: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: c.primaryTint },
   okText: { fontSize: 15, fontWeight: '600', color: c.primary },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: radius.md,
-    backgroundColor: c.surface,
-    borderWidth: 1,
-    borderColor: c.border,
-  },
+  rowCard: { borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, minHeight: 48 },
   rowMain: { flex: 1, gap: 2 },
   rowTitle: { fontSize: 15, fontWeight: '700', color: c.text },
   rowSub: { fontSize: 12, color: c.muted },

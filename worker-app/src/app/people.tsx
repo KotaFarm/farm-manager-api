@@ -4,21 +4,20 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text } from 'react-native-paper';
 import { Banner, Button, Header, Heading, Screen, Tap, TextField } from '../components/ui';
 import { OfflineLine } from '../components/records';
-import { AccessGrid } from '../components/AccessGrid';
 import { TOUCH, ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
-import { AREAS, MEMBER_ROLES, PRESETS, ROLE_LABELS, describeAccess, farmCan, normalize, presetOf } from '../lib/permissions';
-import { accessFor, looksLikeEmail, usePeople } from '../lib/usePeople';
+import { MEMBER_ROLES, ROLE_LABELS, farmCan, roleOf } from '../lib/permissions';
+import { looksLikeEmail, usePeople } from '../lib/usePeople';
 import { sinceLabel } from '../lib/records/format';
-import type { AccessInput, FarmInvite, FarmPerson, MemberRole, Permission } from '../lib/types';
+import type { AccessInput, FarmInvite, FarmPerson, MemberRole } from '../lib/types';
 
 type Save = (access: AccessInput) => Promise<string | null>;
 
 /**
- * Team screen: who can sign in with Google, and their role: Owner (changes
- * everything), Manager (changes Field and Sales, views Team) or Viewer
- * (views everything). "Custom" sets None / Read / Write for each area.
+ * People & roles (Owners only): who can sign in with Google, and their one
+ * role: Owner, Manager, Admin (office) or Viewer. Each role's abilities are
+ * fixed in lib/permissions.ts; there is no per-person tick list.
  */
 export default function PeopleScreen() {
   const router = useRouter();
@@ -30,12 +29,11 @@ export default function PeopleScreen() {
   if (!owner.ready) return null;
 
   if (!owner.farm) return <Redirect href="/" />;
-  if (!farmCan(owner.farm, 'team:read')) return <Redirect href="/owner" />;
-  const canChange = farmCan(owner.farm, 'team:write');
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
+  if (!farmCan(owner.farm, 'setup:write')) return <Redirect href="/owner" />;
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/more'));
 
   return (
-    <Screen mode="owner" tab="team">
+    <Screen mode="owner" tab="menu">
       <Header badge={modeBadge(owner.farm.role)} title="People" onBack={leave} />
       <ScrollView contentContainerStyle={styles.body}>
         {data.error ? (
@@ -45,7 +43,7 @@ export default function PeopleScreen() {
           </View>
         ) : null}
         {data.offline ? <OfflineLine saved={!!data.people} onPress={() => void data.refresh()} /> : null}
-        {canChange ? <Invite onInvite={data.invite} /> : null}
+        <Invite onInvite={data.invite} />
         {data.people ? (
           <>
             <View style={styles.gap}>
@@ -54,7 +52,6 @@ export default function PeopleScreen() {
                 <PersonCard
                   key={m.id}
                   person={m}
-                  canChange={canChange}
                   onSave={(a) => data.updatePerson(m.id, a)}
                   onRemove={() => data.removePerson(m.id)}
                 />
@@ -67,8 +64,7 @@ export default function PeopleScreen() {
                   <InviteCard
                     key={i.id}
                     invite={i}
-                    canChange={canChange}
-                    onSave={(a) => data.updateInvite(i.id, a)}
+                      onSave={(a) => data.updateInvite(i.id, a)}
                     onRemove={() => data.removeInvite(i.id)}
                   />
                 ))}
@@ -123,7 +119,6 @@ function Invite({ onInvite }: { onInvite: (email: string, access: AccessInput) =
       <AccessEditor
         key={key}
         role="manager"
-        permissions={PRESETS.manager}
         saveLabel="Send invite"
         busy={busy}
         disabled={!looksLikeEmail(email)}
@@ -133,73 +128,53 @@ function Invite({ onInvite }: { onInvite: (email: string, access: AccessInput) =
   );
 }
 
-type Choice = MemberRole | 'custom';
-const CHOICES: { key: Choice; en: string; hi: string; note: string }[] = [
-  ...MEMBER_ROLES.map((r) => ({ key: r, ...ROLE_LABELS[r] })),
-  { key: 'custom', en: 'Custom', hi: 'अपनी पसंद', note: 'Pick None, Read or Write for each area' },
-];
-
-/** Owner / Manager / Viewer / Custom; Custom opens None / Read / Write per area. */
+/** Pick one role; the line under it says what that role may do. */
 function AccessEditor(props: {
   role: MemberRole;
-  permissions: Permission[];
   saveLabel: string;
   onSave: Save;
   onCancel?: () => void;
   busy?: boolean;
   disabled?: boolean;
 }) {
-  const [choice, setChoice] = useState<Choice>(presetOf(props.permissions) ?? 'custom');
-  const [granted, setGranted] = useState<Permission[]>(normalize(props.permissions));
-  const picked = CHOICES.find((c) => c.key === choice) as (typeof CHOICES)[number];
-
-  function save() {
-    const access = choice === 'custom' ? accessFor(props.role, granted) : { role: choice };
-    void props.onSave(access);
-  }
+  const [role, setRole] = useState<MemberRole>(props.role);
 
   return (
     <View style={styles.gap}>
       <View style={styles.row}>
-        {CHOICES.map((c) => {
-          const on = c.key === choice;
+        {MEMBER_ROLES.map((r) => {
+          const on = r === role;
+          const label = ROLE_LABELS[r];
           return (
             <Tap
-              key={c.key}
+              key={r}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={`Role ${c.en}`}
-              onPress={() => {
-                setChoice(c.key);
-                if (c.key !== 'custom') setGranted(PRESETS[c.key]);
-              }}
+              accessibilityLabel={`Role ${label.en}`}
+              onPress={() => setRole(r)}
               style={[styles.chip, on && styles.chipOn]}
             >
               <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                {c.en} · {c.hi}
+                {label.en} · {label.hi}
               </Text>
             </Tap>
           );
         })}
       </View>
-      <Text style={styles.muted}>{picked.note}</Text>
-      {choice === 'custom' ? <AccessGrid areas={AREAS} value={granted} onChange={setGranted} /> : null}
-      <Button label={props.saveLabel} icon="check" busy={props.busy} disabled={props.disabled} onPress={save} />
+      <Text style={styles.muted}>{ROLE_LABELS[role].note}</Text>
+      <Button label={props.saveLabel} icon="check" busy={props.busy} disabled={props.disabled} onPress={() => void props.onSave({ role })} />
       {props.onCancel ? <Button label="Cancel" variant="secondary" onPress={props.onCancel} /> : null}
     </View>
   );
 }
-
 
 /** A person or an invite: summary, then Change / Remove. */
 function AccessCard(props: {
   title: string;
   subtitle: string;
   testID: string;
-  access: { role: MemberRole; permissions: Permission[] };
+  role: MemberRole;
   removeLabel?: string;
-  /** False for people with Read only on Team: they see the list, no buttons. */
-  canChange: boolean;
   onSave: Save;
   onRemove: () => Promise<string | null>;
 }) {
@@ -224,12 +199,11 @@ function AccessCard(props: {
     <View style={styles.card} testID={props.testID}>
       <Text style={styles.name}>{props.title}</Text>
       <Text style={styles.muted}>{props.subtitle}</Text>
-      <Text style={styles.muted}>{describeAccess(props.access.permissions)}</Text>
+      <Text style={styles.muted}>{ROLE_LABELS[roleOf(props.role)].en}</Text>
       {error ? <Banner tone="error">{error}</Banner> : null}
       {editing ? (
         <AccessEditor
-          role={props.access.role}
-          permissions={props.access.permissions}
+          role={roleOf(props.role)}
           saveLabel="Save"
           busy={busy}
           onSave={(a) => act(() => props.onSave(a))}
@@ -241,7 +215,7 @@ function AccessCard(props: {
           <Button label={`Yes, ${props.removeLabel?.toLowerCase()}`} busy={busy} onPress={() => void act(props.onRemove)} />
           <Button label="Cancel" variant="secondary" onPress={() => setConfirming(false)} />
         </View>
-      ) : !props.canChange ? null : (
+      ) : (
         <View style={styles.row}>
           <View style={styles.flex}>
             <Button
@@ -269,7 +243,7 @@ function AccessCard(props: {
   );
 }
 
-function PersonCard(props: { person: FarmPerson; canChange: boolean; onSave: Save; onRemove: () => Promise<string | null> }) {
+function PersonCard(props: { person: FarmPerson; onSave: Save; onRemove: () => Promise<string | null> }) {
   const m = props.person;
   const title = (m.name ?? m.email ?? 'Someone') + (m.isYou ? ' (you)' : '');
   const login = m.lastLoginAt ? `Last sign-in ${sinceLabel(m.lastLoginAt)}` : 'Never signed in';
@@ -278,25 +252,23 @@ function PersonCard(props: { person: FarmPerson; canChange: boolean; onSave: Sav
       title={title}
       subtitle={[m.name ? m.email : null, login].filter(Boolean).join(' · ')}
       testID={`person-${m.id}`}
-      access={m}
+      role={m.role}
       removeLabel={m.isYou ? undefined : 'Remove access'}
-      canChange={props.canChange}
       onSave={props.onSave}
       onRemove={props.onRemove}
     />
   );
 }
 
-function InviteCard(props: { invite: FarmInvite; canChange: boolean; onSave: Save; onRemove: () => Promise<string | null> }) {
+function InviteCard(props: { invite: FarmInvite; onSave: Save; onRemove: () => Promise<string | null> }) {
   const i = props.invite;
   return (
     <AccessCard
       title={i.email}
       subtitle="Invited, not signed in yet"
       testID={`invite-${i.id}`}
-      access={i}
+      role={i.role}
       removeLabel="Cancel invite"
-      canChange={props.canChange}
       onSave={props.onSave}
       onRemove={props.onRemove}
     />

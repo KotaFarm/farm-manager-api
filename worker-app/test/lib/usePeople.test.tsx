@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { ApiError, api } from '../../src/lib/api';
-import { accessFor, looksLikeEmail, usePeople } from '../../src/lib/usePeople';
+import { looksLikeEmail, usePeople } from '../../src/lib/usePeople';
 import { ownerFarm, ownerState } from '../mocks/owner';
 
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
@@ -63,13 +63,6 @@ test('returns the error message when something fails', async () => {
   expect(result.current.offline).toBe(false);
   mockApi.removePerson.mockRejectedValueOnce(new ApiError("You can't remove yourself.", 403));
   expect(await act(() => result.current.removePerson('1'))).toBe("You can't remove yourself.");
-});
-
-test('accessFor sends only a role when the Custom choices match one', () => {
-  expect(accessFor('manager', ['team:read', 'field:write', 'sales:write'])).toEqual({ role: 'manager' });
-  expect(accessFor('owner', ['field:read', 'sales:read', 'team:read'])).toEqual({ role: 'viewer' });
-  expect(accessFor('manager', ['sales:read', 'field:write'])).toEqual({ role: 'manager', permissions: ['field:write', 'sales:read'] });
-  expect(accessFor('owner', [])).toEqual({ role: 'owner', permissions: [] });
 });
 
 test('looksLikeEmail', () => {

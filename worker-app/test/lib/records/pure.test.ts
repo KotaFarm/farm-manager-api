@@ -149,12 +149,13 @@ describe('labels and roles', () => {
     const viewer = farm('viewer');
     expect(recordsAccess(viewer)).toEqual({ sales: false, plantings: false, fixEntries: false, trees: false });
     expect([canSeeSales(viewer), canSeePlantings(viewer), canSeeTrees(viewer)]).toEqual([true, true, true]);
-    // Custom Field Read only: plantings and trees, no sales.
-    const field = farm('manager', ['field:read']);
-    expect([canSeeSales(field), canSeePlantings(field), canSeeTrees(field)]).toEqual([false, true, true]);
-    expect([canSeeSales(farm('manager', [])), canSeeTrees(farm('manager', []))]).toEqual([false, false]);
+    // Admin (office): none of these; a list saved by an older version changes nothing.
+    const office = farm('office', ['field:write']);
+    expect([canSeeSales(office), canSeePlantings(office), canSeeTrees(office)]).toEqual([false, false, false]);
+    expect(recordsAccess(office)).toEqual({ sales: false, plantings: false, fixEntries: false, trees: false });
     expect(recordsAccess(null).sales).toBe(false);
     expect(modeBadge('admin')).toMatch(/Owner/);
+    expect(modeBadge('office')).toBe('Admin');
     expect(modeBadge('viewer')).toMatch(/Viewer/);
     expect(modeBadge('supervisor')).toMatch(/Manager/);
     expect(modeBadge(undefined)).toMatch(/Manager/);

@@ -1,8 +1,10 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Image, KeyboardAvoidingView, Modal, Platform, RefreshControl, ScrollView, StyleSheet, TextInput as NativeTextInput, View, type KeyboardTypeOptions } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, RefreshControl, ScrollView, StyleSheet, TextInput as NativeTextInput, View, type KeyboardTypeOptions } from 'react-native';
 import { ActivityIndicator, Button, Chip, HelperText, Icon, IconButton, Snackbar, Surface, Text, TextInput, TouchableRipple } from 'react-native-paper';
+import { searchNames } from '../lib/cropSuggest';
 import { todayISO } from '../lib/draft';
 import { auditLine, formatDate, shiftDate, sinceLabel } from '../lib/records/format';
+import { PhotoStrip } from './Photos';
 import { TOUCH, ownerColors as c, radius } from './theme';
 import type { IconName } from './ui';
 
@@ -203,8 +205,11 @@ export function PickChips(props: {
   ranked?: string[];
   allowClear?: boolean;
   label?: string;
+  /** Offer a search box once the whole list is open (default true). */
+  search?: boolean;
 }) {
   const [all, setAll] = useState(false);
+  const [query, setQuery] = useState('');
   const rank = props.ranked ?? [];
   const pos = (v: string) => {
     const i = rank.indexOf(v);
@@ -212,11 +217,16 @@ export function PickChips(props: {
   };
   const sorted = [...props.options].sort((a, b) => pos(a.value) - pos(b.value));
   const many = props.options.length > PICK_LIMIT + 1;
-  let shown = all || !many ? props.options : sorted.slice(0, PICK_LIMIT);
+  // The whole list of a long one can be searched (usual ones still first).
+  const canSearch = all && many && props.search !== false;
+  const searching = canSearch && query.trim() !== '';
+  let shown = searching ? searchNames(sorted, query, (o) => [o.en, o.hi]) : all || !many ? props.options : sorted.slice(0, PICK_LIMIT);
   const chosen = props.options.find((o) => o.value === props.value);
-  if (chosen && !shown.includes(chosen)) shown = [chosen, ...shown];
+  if (chosen && !searching && !shown.includes(chosen)) shown = [chosen, ...shown];
   return (
     <View style={styles.pick}>
+      {canSearch ? <SearchBox value={query} onChangeText={setQuery} placeholder={`Search ${(props.label ?? '').toLowerCase() || 'list'}`} /> : null}
+      {searching && !shown.length ? <Muted>Nothing matches</Muted> : null}
       <Chips label={props.label} options={shown} value={props.value} onChange={props.onChange} allowClear={props.allowClear} />
       {many ? (
         <Button
@@ -225,7 +235,10 @@ export function PickChips(props: {
           accessibilityLabel={all ? 'Fewer' : `More (${props.options.length})`}
           icon={all ? 'chevron-up' : 'chevron-down'}
           textColor={c.primary}
-          onPress={() => setAll(!all)}
+          onPress={() => {
+            setAll(!all);
+            setQuery('');
+          }}
           style={styles.more}
           contentStyle={styles.touch}
           labelStyle={styles.moreText}
@@ -510,16 +523,9 @@ export function EditorActions(props: { onSave: () => void; onCancel: () => void;
   );
 }
 
-/** Small photo thumbnails. */
+/** Small photo thumbnails; tap one to see them full screen. */
 export function Thumbs(props: { urls: string[] }) {
-  if (!props.urls.length) return null;
-  return (
-    <View style={styles.thumbs}>
-      {props.urls.map((u) => (
-        <Image key={u} source={{ uri: u }} style={styles.thumb} accessibilityLabel="Photo" />
-      ))}
-    </View>
-  );
+  return <PhotoStrip uris={props.urls} />;
 }
 
 /** A big "+" button with a label, for adding a record. */
@@ -760,13 +766,6 @@ const styles = StyleSheet.create({
   actionLabel: { fontSize: 15, fontWeight: '800' },
   deleteLink: { alignSelf: 'flex-start' },
   deleteText: { fontSize: 15, fontWeight: '700' },
-  thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  thumb: {
-    width: 72,
-    height: 72,
-    borderRadius: radius.sm,
-    backgroundColor: c.ground,
-  },
   add: { borderRadius: radius.lg },
   addContent: { minHeight: 56 },
   addText: { fontSize: 17, fontWeight: '800' },

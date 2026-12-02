@@ -17,12 +17,20 @@ on:
       app_url: { type: string, required: true }
       backup: { type: boolean, default: false }
       seed: { type: boolean, default: false }
+      sentry_dsn_api: { type: string, default: '' }      # error reporting (public value); empty = leave Vercel as is
+      sentry_dsn_app: { type: string, default: '' }
+      supabase_url: { type: string, default: '' }        # app's Google sign-in (public value); empty = Vercel's
+      supabase_key: { type: string, default: '' }        # Supabase publishable key (public by design)
     secrets:
       vercel_token: { required: true }
       migration_database_url: { required: true }        # Supabase SESSION pooler (IPv4), port 5432
       vercel_bypass_api: { required: false }
       vercel_bypass_app: { required: false }
       backup_passphrase: { required: false }            # encrypts the database backup (repo is public)
+    outputs:
+      app_deployed:
+        description: A new web app version went live in this run
+        value: ${{ jobs.app.outputs.deployed }}
 
 # VERCEL_ORG_ID, VERCEL_PROJECT_ID and VERCEL_BYPASS are looked up from the
 # token by scripts/ci/vercel-project.mjs ("Find the Vercel project" step), so
@@ -91,24 +99,56 @@ jobs:
           VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
           VERCEL_BYPASS_SECRET: ${{ secrets.vercel_bypass_api }}
         run: node scripts/ci/vercel-project.mjs "${{ inputs.api_project }}" "${{ inputs.api_url }}"
+      - name: Error reporting (Sentry)
+        run: node scripts/ci/vercel-env.mjs SENTRY_DSN "${{ inputs.sentry_dsn_api }}"
+      # Hobby allows 100 deployments a day: skip the upload when nothing in
+      # this part (or its settings) changed since the live version. Run by
+      # hand (Actions → Deploy → Run workflow) always deploys.
+      - name: Does it need a deploy?
+        id: need
+        env:
+          SETTINGS: ${{ inputs.sentry_dsn_api }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' }}
+        run: node scripts/ci/needs-deploy.mjs "${{ inputs.api_url }}" api
       - name: Build
+        if: steps.need.outputs.run == 'true'
         run: |
           npx $VERCEL_CLI pull --yes --environment=production --token="$VERCEL_TOKEN"
           npx $VERCEL_CLI build --prod --token="$VERCEL_TOKEN"
       - name: Upload (not live yet)
+        if: steps.need.outputs.run == 'true'
         id: deploy
         run: |
-          url=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --token="$VERCEL_TOKEN")   # a failed upload fails the step
+          # Vercel's Hobby plan allows 100 deployments a day. Past that, warn
+          # instead of failing (nothing goes live; the next push or the daily
+          # run of Deploy catches up). Any other refusal fails the step.
+          set +e
+          out=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --meta gitSha=${{ github.sha }} --meta settings=${{ steps.need.outputs.settings }} --token="$VERCEL_TOKEN" 2>&1); code=$?
+          set -e
+          if [ $code -ne 0 ]; then
+            echo "$out" | tail -5
+            if echo "$out" | grep -q 'api-deployments-free-per-day'; then
+              echo "::warning::Vercel's daily limit of 100 deployments is used up, so nothing new went live. It is deployed by the next push or the daily Deploy run."
+              echo "limited=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit $code
+          fi
+          url=$(echo "$out" | grep -Eo 'https://[^ ]+\.vercel\.app' | tail -1)
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Smoke-test the new version
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         run: node scripts/ci/smoke.mjs api "${{ steps.deploy.outputs.url }}"
       - name: Remember the current live version
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         id: previous
         run: echo "id=$(node scripts/ci/live-deployment.mjs "${{ inputs.api_url }}")" >> "$GITHUB_OUTPUT"
       - name: Go live
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         id: promote
         run: npx $VERCEL_CLI promote "${{ steps.deploy.outputs.url }}" --yes --token="$VERCEL_TOKEN"
       - name: Smoke-test the live address
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         run: node scripts/ci/smoke.mjs api "${{ inputs.api_url }}"
       - name: Roll back to the previous version
         if: failure() && steps.promote.outcome == 'success' && steps.previous.outputs.id != ''
@@ -118,6 +158,8 @@ jobs:
     name: ${{ inputs.environment }} · worker app
     needs: api
     runs-on: ubuntu-latest
+    outputs:
+      deployed: ${{ steps.promote.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -128,27 +170,67 @@ jobs:
           VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
           VERCEL_BYPASS_SECRET: ${{ secrets.vercel_bypass_app }}
         run: node scripts/ci/vercel-project.mjs "${{ inputs.app_project }}" "${{ inputs.app_url }}"
+      - name: Error reporting (Sentry)
+        run: node scripts/ci/vercel-env.mjs EXPO_PUBLIC_SENTRY_DSN "${{ inputs.sentry_dsn_app }}"
+      # Hobby allows 100 deployments a day: skip the upload when nothing in
+      # this part (or its settings) changed since the live version. Run by
+      # hand (Actions → Deploy → Run workflow) always deploys.
+      - name: Does it need a deploy?
+        id: need
+        env:
+          SETTINGS: ${{ inputs.sentry_dsn_app }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' }}
+        run: node scripts/ci/needs-deploy.mjs "${{ inputs.app_url }}" app
       # Run from the repo root: the Vercel project's Root Directory is worker-app.
+      # The app's public settings are "sensitive" on Vercel, and `vercel pull`
+      # never hands those out (they come back empty), so a CLI build would
+      # bake in localhost. Give the build these public values directly.
       - name: Build
+        if: steps.need.outputs.run == 'true'
+        env:
+          PUBLIC_EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          PUBLIC_EXPO_PUBLIC_SUPABASE_URL: ${{ inputs.supabase_url }}
+          PUBLIC_EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ inputs.supabase_key }}
         run: |
           npx $VERCEL_CLI pull --yes --environment=production --token="$VERCEL_TOKEN"
+          node scripts/ci/public-env.mjs .vercel/.env.production.local
           npx $VERCEL_CLI build --prod --token="$VERCEL_TOKEN"
       - name: Upload (not live yet)
+        if: steps.need.outputs.run == 'true'
         id: deploy
         run: |
-          url=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --token="$VERCEL_TOKEN")   # a failed upload fails the step
+          # Vercel's Hobby plan allows 100 deployments a day. Past that, warn
+          # instead of failing (nothing goes live; the next push or the daily
+          # run of Deploy catches up). Any other refusal fails the step.
+          set +e
+          out=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --meta gitSha=${{ github.sha }} --meta settings=${{ steps.need.outputs.settings }} --token="$VERCEL_TOKEN" 2>&1); code=$?
+          set -e
+          if [ $code -ne 0 ]; then
+            echo "$out" | tail -5
+            if echo "$out" | grep -q 'api-deployments-free-per-day'; then
+              echo "::warning::Vercel's daily limit of 100 deployments is used up, so nothing new went live. It is deployed by the next push or the daily Deploy run."
+              echo "limited=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit $code
+          fi
+          url=$(echo "$out" | grep -Eo 'https://[^ ]+\.vercel\.app' | tail -1)
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Smoke-test the new version
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         env:
           APP_ORIGIN: ${{ inputs.app_url }}   # CORS is checked for the live address
         run: node scripts/ci/smoke.mjs app "${{ steps.deploy.outputs.url }}" "${{ inputs.api_url }}"
       - name: Remember the current live version
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         id: previous
         run: echo "id=$(node scripts/ci/live-deployment.mjs "${{ inputs.app_url }}")" >> "$GITHUB_OUTPUT"
       - name: Go live
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         id: promote
         run: npx $VERCEL_CLI promote "${{ steps.deploy.outputs.url }}" --yes --token="$VERCEL_TOKEN"
       - name: Smoke-test the live address
+        if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         run: node scripts/ci/smoke.mjs app "${{ inputs.app_url }}" "${{ inputs.api_url }}"
       - name: Roll back to the previous version
         if: failure() && steps.promote.outcome == 'success' && steps.previous.outputs.id != ''

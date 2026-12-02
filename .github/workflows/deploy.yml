@@ -13,6 +13,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Daily catch-up: deploys whatever a push couldn't because Vercel's daily
+  # limit was used up (needs-deploy.mjs skips projects already up to date).
+  schedule:
+    - cron: '30 2 * * *'
 
 # One deploy at a time, and never cancel one halfway through a migration.
 concurrency:
@@ -39,6 +43,8 @@ jobs:
       app_project: ${{ vars.STAGING_VERCEL_APP_PROJECT_ID || 'kovana-farm-app-staging' }}
       api_url: ${{ vars.STAGING_API_URL }}
       app_url: ${{ vars.STAGING_APP_URL }}
+      supabase_url: ${{ vars.STAGING_SUPABASE_URL }}
+      supabase_key: ${{ vars.STAGING_SUPABASE_PUBLISHABLE_KEY }}
       seed: true
     secrets:
       vercel_token: ${{ secrets.VERCEL_TOKEN }}
@@ -60,10 +66,29 @@ jobs:
       app_project: ${{ vars.PROD_VERCEL_APP_PROJECT_ID || 'prj_E0I3hk4jnssp2oXxuMpHH43Am1nB' }}   # kovana-farm-app
       api_url: ${{ vars.PROD_API_URL || 'https://kovana-farm-api.vercel.app' }}
       app_url: ${{ vars.PROD_APP_URL || 'https://kovana-farm-app.vercel.app' }}
-      backup: true
+      backup: ${{ github.event_name != 'schedule' }}   # backup.yml already dumps nightly
+      # Sentry projects kovana-api / kovana-app (DSNs are public: they only let
+      # someone send errors). Set on Vercel by the deploy; repo variables win.
+      sentry_dsn_api: ${{ vars.SENTRY_DSN_API || 'https://aeb7cb417445e6943e29efb4329a03dc@o4512530121162752.ingest.us.sentry.io/4512530128896000' }}
+      sentry_dsn_app: ${{ vars.SENTRY_DSN_APP || 'https://6ed7ed02cea29f32b124d0cd36d1f791@o4512530121162752.ingest.us.sentry.io/4512530137546752' }}
+      # Same public values as worker-app/eas.json (Google sign-in).
+      supabase_url: ${{ vars.PROD_SUPABASE_URL || 'https://lrwqgicdbyipozuxyako.supabase.co' }}
+      supabase_key: ${{ vars.PROD_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_1m2n64DiasQztqc_ptyXBA_f_Zwf_8U' }}
     secrets:
       vercel_token: ${{ secrets.VERCEL_TOKEN }}
       migration_database_url: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
       vercel_bypass_api: ${{ secrets.PROD_VERCEL_BYPASS_API }}
       vercel_bypass_app: ${{ secrets.PROD_VERCEL_BYPASS_APP }}
       backup_passphrase: ${{ secrets.BACKUP_PASSPHRASE }}
+
+  # Phone updates go out only after this run's production deploy, and only
+  # if the live API already has this commit's API code (checked again in
+  # expo.yml), so phones never get ahead of the API.
+  phone-apps:
+    needs: production
+    if: ${{ !cancelled() && needs.production.result == 'success' }}
+    uses: ./.github/workflows/expo.yml
+    with:
+      from_deploy: true
+      app_deployed: ${{ needs.production.outputs.app_deployed == 'true' }}
+    secrets: inherit

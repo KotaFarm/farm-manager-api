@@ -3,6 +3,7 @@ import { ConflictException, ForbiddenException, NotFoundException } from '@nestj
 import { Reflector } from '@nestjs/core';
 import { Prisma } from '@prisma/client';
 import type { FarmContext } from '../../../src/common/auth/principal';
+import { PRESETS } from '../../../src/common/auth/permissions';
 import { PERMISSIONS_KEY } from '../../../src/common/decorators/can.decorator';
 import { PeopleService } from '../../../src/modules/people/people.service';
 import { PeopleRepository } from '../../../src/modules/people/people.repository';
@@ -15,7 +16,7 @@ import { check } from '../../helpers/validate';
 const admin: FarmContext = {
   farmId: 'f1',
   role: 'owner',
-  permissions: ['team:read', 'team:write'],
+  permissions: ['setup:read', 'setup:write'],
   principal: { kind: 'member', userId: 'u1', email: 'o@x.y' },
 };
 const asWorker: FarmContext = {
@@ -54,30 +55,28 @@ describe('PeopleService', () => {
     svc = new PeopleService(repo as unknown as PeopleRepository);
   });
 
-  it('lists members with their permissions, unused invites, and the presets', async () => {
+  it("lists members and unused invites with their role's abilities (old Custom lists ignored), and the roles", async () => {
     const out = await svc.list(admin);
     expect(out.members).toEqual([
-      expect.objectContaining({ id: 1n, role: 'owner', permissions: ['field:write', 'sales:write', 'team:write'], usesPreset: true, isYou: true, name: 'Gagan' }),
-      expect.objectContaining({ id: 2n, role: 'manager', permissions: ['field:write'], usesPreset: false, isYou: false }),
+      expect.objectContaining({ id: 1n, role: 'owner', permissions: PRESETS.owner, isYou: true, name: 'Gagan' }),
+      expect.objectContaining({ id: 2n, role: 'manager', permissions: PRESETS.manager, isYou: false }),
     ]);
     // The invite for someone who already joined is left out.
-    expect(out.invites).toEqual([
-      { id: 8n, email: 'new@x.y', role: 'manager', permissions: ['sales:read'], usesPreset: false },
-    ]);
-    expect(out.allPermissions).toContain('team:write');
-    expect(out.areas).toEqual(['field', 'sales', 'team']);
-    expect(out.presets.manager).toEqual(['field:write', 'sales:write', 'team:read']);
-    expect(out.presets.viewer).toEqual(['field:read', 'sales:read', 'team:read']);
+    expect(out.invites).toEqual([{ id: 8n, email: 'new@x.y', role: 'manager', permissions: PRESETS.manager }]);
+    expect(out.roles).toEqual(['owner', 'manager', 'office', 'viewer']);
+    expect(out.presets.office).toEqual(['team:write', 'hours:read']);
     expect((await svc.list(asWorker)).members.every((m) => !m.isYou)).toBe(true);
   });
 
-  it('invites an email to this farm, with ticks or the preset', async () => {
+  it('invites an email to this farm with a role', async () => {
     await svc.invite(admin, { email: ' New@X.y ', role: 'manager' });
     expect(repo.upsertInvite).toHaveBeenCalledWith('f1', 'new@x.y', 'manager', Prisma.DbNull);
     repo.findInviteByEmail.mockResolvedValueOnce({ email: 'New@X.y', farmId: 'f1' });
-    // An older app still sends 'admin' and nine-area names: saved as Owner and the three areas.
+    // An older app still sends 'admin' and a Custom list: saved as Owner, the list dropped.
     await svc.invite(admin, { email: 'new@x.y', role: 'admin', permissions: ['setup:write', 'work:read', 'harvests:write'] });
-    expect(repo.upsertInvite).toHaveBeenLastCalledWith('f1', 'New@X.y', 'owner', ['field:write', 'team:write']);
+    expect(repo.upsertInvite).toHaveBeenLastCalledWith('f1', 'New@X.y', 'owner', Prisma.DbNull);
+    await svc.invite(admin, { email: 'office@x.y', role: 'office' });
+    expect(repo.upsertInvite).toHaveBeenLastCalledWith('f1', 'office@x.y', 'office', Prisma.DbNull);
     await svc.invite(admin, { email: 'v@x.y', role: 'viewer' });
     expect(repo.upsertInvite).toHaveBeenLastCalledWith('f1', 'v@x.y', 'viewer', Prisma.DbNull);
   });
@@ -98,9 +97,9 @@ describe('PeopleService', () => {
     await expect(svc.removeInvite(admin, '9')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it("changes another person's role and ticks, or removes them", async () => {
-    expect(await svc.updateMember(admin, '2', { role: 'manager', permissions: ['sales:read'] })).toBe('updated');
-    expect(repo.updateMember).toHaveBeenCalledWith(2n, 'manager', ['sales:read']);
+  it("changes another person's role (clearing any old Custom list), or removes them", async () => {
+    expect(await svc.updateMember(admin, '2', { role: 'office', permissions: ['sales:read'] })).toBe('updated');
+    expect(repo.updateMember).toHaveBeenCalledWith(2n, 'office', Prisma.DbNull);
     await svc.removeMember(admin, '2');
     expect(repo.deleteMember).toHaveBeenCalledWith(2n, admin.farmId, 'P@x.y');
     repo.findMember.mockResolvedValueOnce({ id: 4n, userId: 'u4', user: null });
@@ -110,16 +109,12 @@ describe('PeopleService', () => {
     await expect(svc.updateMember(admin, '3', { role: 'admin' })).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('lets you change your own access, but not drop team:write or remove yourself', async () => {
-    await svc.updateMember(admin, '1', { role: 'owner', permissions: ['team:write', 'field:read'] });
-    expect(repo.updateMember).toHaveBeenCalledWith(1n, 'owner', ['field:read', 'team:write']);
-    await svc.updateMember(admin, '1', { role: 'owner' }); // the Owner preset keeps team:write
-    await svc.updateMember(admin, '1', { role: 'owner', permissions: ['people.manage'] }); // old name
+  it('lets you stay Owner, but not step down or remove yourself', async () => {
+    await svc.updateMember(admin, '1', { role: 'owner' });
+    expect(repo.updateMember).toHaveBeenCalledWith(1n, 'owner', Prisma.DbNull);
+    await svc.updateMember(admin, '1', { role: 'admin' }); // Owner's old name
     await expect(svc.updateMember(admin, '1', { role: 'manager' })).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(svc.updateMember(admin, '1', { role: 'viewer' })).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(
-      svc.updateMember(admin, '1', { role: 'owner', permissions: ['team:read', 'field:write'] }),
-    ).rejects.toThrow('change the team');
+    await expect(svc.updateMember(admin, '1', { role: 'office' })).rejects.toThrow('stop being an Owner');
     await expect(svc.removeMember(admin, '1')).rejects.toThrow("can't remove yourself");
   });
 });
@@ -184,9 +179,9 @@ describe('PeopleRepository', () => {
 });
 
 describe('PeopleController', () => {
-  it('reading needs team:read, changes need team:write; delegates to the service', async () => {
-    expect(new Reflector().get(PERMISSIONS_KEY, PeopleController)).toEqual(['team:write']);
-    expect(new Reflector().get(PERMISSIONS_KEY, PeopleController.prototype.list)).toEqual(['team:read']);
+  it('is for Owners only (setup:write); delegates to the service', async () => {
+    expect(new Reflector().get(PERMISSIONS_KEY, PeopleController)).toEqual(['setup:write']);
+    expect(new Reflector().get(PERMISSIONS_KEY, PeopleController.prototype.list)).toBeUndefined();
     const svc = {
       list: vi.fn(async () => 'list'),
       invite: vi.fn(async () => 'inv'),

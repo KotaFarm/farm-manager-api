@@ -8,24 +8,23 @@ import { FarmAccessGuard } from '../access/farm-access.guard';
 import { PeopleService } from './people.service';
 import { InviteDto, SetAccessDto } from './dto/people.dto';
 
-/** People who sign in with Google: invites, roles and Custom access. Needs team:read to see, team:write to change. */
+/** People who sign in with Google: invites and roles. Owners only (setup:write). */
 @ApiTags('people')
 @ApiBearerAuth()
 @ApiHeader({ name: 'X-Farm-Id', required: false, description: 'Farm this request is for (defaults to your primary farm).' })
 @UseGuards(FarmAccessGuard)
-@Can('team:write')
+@Can('setup:write')
 @Controller('people')
 export class PeopleController {
   constructor(private readonly people: PeopleService) {}
 
-  /** Everyone with Google access, pending invites, and the permission list with role presets. */
-  @Can('team:read')
+  /** Everyone with Google access, pending invites, and what each role may do. */
   @Get()
   list(@CurrentFarm() farm: FarmContext) {
     return this.people.list(farm);
   }
 
-  /** Invite a Google email with a role (or Custom access). */
+  /** Invite a Google email with a role. */
   @Post('invites')
   invite(@CurrentFarm() farm: FarmContext, @Body() dto: InviteDto) {
     return this.people.invite(farm, dto);
@@ -42,7 +41,7 @@ export class PeopleController {
     return this.people.removeInvite(farm, id);
   }
 
-  /** Change a person's role or Custom access (you can't drop your own team:write). */
+  /** Change a person's role (you can't stop being an Owner yourself). */
   @Patch(':id')
   updateMember(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: SetAccessDto) {
     return this.people.updateMember(farm, id, dto);

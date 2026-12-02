@@ -2,21 +2,25 @@ import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
-import { AddFab, SectionTabs, OwnerScroll } from '../components/ownerNav';
-import { Chips, EditSheet, Muted, OfflineLine, RecordCard, Thumbs, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
-import { Banner, Header, Screen, Tap } from '../components/ui';
-import { fieldSections } from '../lib/ownerNav';
+import { AddFab, OwnerScroll } from '../components/ownerNav';
+import { CropPicker } from '../components/CropPicker';
+import { Chips, DateField, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, RecordCard, Thumbs, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
+import { Banner, Header, Screen } from '../components/ui';
 import { modeBadge } from '../lib/records/access';
-import { TOUCH, ownerColors as colors } from '../components/theme';
-import { PERIODS, formatKg, gradeLabel, type Period } from '../lib/harvest';
+import { ownerColors as colors } from '../components/theme';
+import { GRADES, PERIODS, formatKg, gradeLabel, parseKg, type Period } from '../lib/harvest';
 import { formatDate } from '../lib/records/format';
 import { byDay } from '../lib/records/summary';
 import { useOwner } from '../lib/owner';
 import { farmCan } from '../lib/permissions';
 import { useHarvests } from '../lib/useHarvests';
-import type { HarvestView } from '../lib/types';
+import type { Crop, Grade, HarvestFix, HarvestView } from '../lib/types';
 
-/** Owner screen, laid out like Sales: period, a light total card with the top crops, then harvests by day. Tap one for details. */
+/**
+ * Owner screen, laid out like Sales: period, a light total card with the top crops, then harvests by day.
+ * Tap one to fix it (Owners and Managers: kg, day, crop, grade, note, or delete; saved on the phone first,
+ * so it works offline) or, for a Viewer, to see its details.
+ */
 export default function HarvestsScreen() {
   const router = useRouter();
   const owner = useOwner();
@@ -36,18 +40,17 @@ export default function HarvestsScreen() {
   // Wait for the saved sign-in before deciding (a reload lands here directly).
   if (!owner.ready) return null;
   if (!owner.farm) return <Redirect href="/" />;
-  const canDelete = farmCan(owner.farm, 'field:write');
+  const canEdit = farmCan(owner.farm, 'field:write');
   const report = data.report;
 
   return (
     <Screen
       mode="owner"
-      tab="field"
-      fab={canDelete ? <AddFab label="Harvest" onPress={() => router.push('/owner-add-harvest')} testID="add-harvest" /> : null}
+      tab="harvest"
+      fab={canEdit ? <AddFab label="Harvest" onPress={() => router.push('/owner-add-harvest')} testID="add-harvest" /> : null}
     >
       <Header badge={modeBadge(owner.farm.role)} title="Harvests" />
       <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} testID="harvests-scroll">
-        <SectionTabs sections={fieldSections(owner.farm)} current="harvests" />
         {data.error ? <Banner tone="error">{data.error}</Banner> : null}
         {data.offline ? <OfflineLine saved={!!data.recent} onPress={() => void refresh()} /> : null}
 
@@ -95,22 +98,32 @@ export default function HarvestsScreen() {
         ))}
       </OwnerScroll>
       <EditSheet visible={!!open} title={open ? `${open.crop.name} · ${formatKg(open.weightKg)}` : ''} onClose={() => setOpen(null)}>
-        {open ? (
-          <HarvestDetails
+        {open && canEdit ? (
+          <HarvestEditor
+            key={open.id}
             harvest={open}
-            onDelete={
-              canDelete
-                ? async () => {
-                    const error = await data.remove(open.id);
-                    if (!error) {
-                      setOpen(null);
-                      notify('Harvest deleted');
-                    }
-                    return error;
-                  }
-                : undefined
-            }
+            crops={data.crops ?? []}
+            ranked={[...new Set((data.recent as HarvestView[]).map((h) => h.crop.id))]} // a harvest is open, so the list is there
+            onCancel={() => setOpen(null)}
+            onSave={async (fix) => {
+              const error = Object.keys(fix).length ? await data.fix(open.id, fix) : null;
+              if (!error) {
+                setOpen(null);
+                if (Object.keys(fix).length) notify('Harvest saved');
+              }
+              return error;
+            }}
+            onDelete={async () => {
+              const error = await data.remove(open.id);
+              if (!error) {
+                setOpen(null);
+                notify('Harvest deleted');
+              }
+              return error;
+            }}
           />
+        ) : open ? (
+          <HarvestDetails harvest={open} />
         ) : null}
       </EditSheet>
       {notice}
@@ -126,17 +139,9 @@ export function harvestLine(h: HarvestView): string {
     .join(' · ');
 }
 
-/** One harvest in the sheet: day, grade, who, photos, note; Delete (asks first) for people who may fix entries. */
-function HarvestDetails({ harvest: h, onDelete }: { harvest: HarvestView; onDelete?: () => Promise<string | null> }) {
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+/** One harvest in the sheet, read only (Viewers): day, grade, who, photos, note. */
+function HarvestDetails({ harvest: h }: { harvest: HarvestView }) {
   const grade = gradeLabel(h.quality);
-
-  async function remove() {
-    setError(await (onDelete as () => Promise<string | null>)());
-    setConfirming(false);
-  }
-
   return (
     <View style={rs.editor}>
       <Text style={styles.detail}>{formatDate(h.harvestDate)}</Text>
@@ -144,21 +149,78 @@ function HarvestDetails({ harvest: h, onDelete }: { harvest: HarvestView; onDele
       <Text style={styles.muted}>By {h.enteredByLabel}</Text>
       <Thumbs urls={h.photos.map((p) => p.url)} />
       {h.notes ? <Text style={styles.detail}>{h.notes}</Text> : null}
+    </View>
+  );
+}
+
+/** Only what changed, so a fix sent later doesn't overwrite other edits. */
+export function harvestChanges(h: HarvestView, f: { kg: number; date: string; cropId: string; grade: Grade | null; note: string }): HarvestFix {
+  const fix: HarvestFix = {};
+  if (f.kg !== h.weightKg) fix.weightKg = f.kg;
+  if (f.date !== h.harvestDate.slice(0, 10)) fix.harvestDate = f.date;
+  if (f.cropId !== h.crop.id) fix.cropId = f.cropId;
+  if (f.grade !== h.quality) fix.quality = f.grade;
+  const note = f.note.trim() || null;
+  if (note !== h.notes) fix.notes = note;
+  return fix;
+}
+
+/** Fix a harvest: kilograms, day, crop, grade, note; or delete it (asks first). */
+function HarvestEditor(props: {
+  harvest: HarvestView;
+  crops: Crop[];
+  /** Crop ids to offer first (the farm's recent harvests). */
+  ranked: string[];
+  onSave: (fix: HarvestFix) => Promise<string | null>;
+  onCancel: () => void;
+  onDelete: () => Promise<string | null>;
+}) {
+  const h = props.harvest;
+  const [kg, setKg] = useState(String(h.weightKg));
+  const [date, setDate] = useState(h.harvestDate.slice(0, 10));
+  const [cropId, setCropId] = useState(h.crop.id);
+  const [grade, setGrade] = useState<Grade | null>(h.quality);
+  const [note, setNote] = useState(h.notes ?? '');
+  const [hint, setHint] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // The harvest's own crop stays pickable even if it was hidden since.
+  const crops = props.crops.some((c) => c.id === h.crop.id) ? props.crops : [h.crop, ...props.crops];
+
+  async function save() {
+    const weight = parseKg(kg);
+    if (!weight) return setHint('Enter the kilograms');
+    setHint(null);
+    setError(await props.onSave(harvestChanges(h, { kg: weight, date, cropId, grade, note })));
+  }
+
+  return (
+    <View style={rs.editor}>
+      <Field en="Kilograms">
+        <Input label="Kilograms" value={kg} onChangeText={setKg} keyboardType="decimal-pad" suffix="kg" big />
+      </Field>
+      <Field en="Date">
+        <DateField value={date} onChange={setDate} />
+      </Field>
+      <Field en="Crop">
+        <CropPicker crops={crops} ranked={props.ranked} value={cropId} onChange={(v) => setCropId(v as string)} />
+      </Field>
+      <Field en="Grade">
+        <Chips label="Grade" options={GRADES.map((g) => ({ value: g.value, en: g.en }))} value={grade} onChange={(v) => setGrade(v as Grade | null)} allowClear />
+      </Field>
+      <Field en="Note">
+        <Input label="Note" value={note} onChangeText={setNote} placeholder="—" multiline />
+      </Field>
+      <Text style={styles.muted}>By {h.enteredByLabel}</Text>
+      <Thumbs urls={h.photos.map((p) => p.url)} />
+      <Hint text={hint} />
       {error ? <Banner tone="error">{error}</Banner> : null}
-      {!onDelete ? null : confirming ? (
-        <View style={styles.confirm}>
-          <Tap accessibilityRole="button" onPress={remove} style={styles.link}>
-            <Text style={styles.danger}>Yes, delete</Text>
-          </Tap>
-          <Tap accessibilityRole="button" onPress={() => setConfirming(false)} style={styles.link}>
-            <Text style={styles.linkText}>Cancel</Text>
-          </Tap>
-        </View>
-      ) : (
-        <Tap accessibilityRole="button" accessibilityLabel={`Delete ${h.crop.name} ${formatDate(h.harvestDate)}`} onPress={() => setConfirming(true)} style={styles.link}>
-          <Text style={styles.danger}>Delete</Text>
-        </Tap>
-      )}
+      <EditorActions
+        onSave={() => void save()}
+        onCancel={props.onCancel}
+        onDelete={() => {
+          void (async () => setError(await props.onDelete()))();
+        }}
+      />
     </View>
   );
 }
@@ -168,8 +230,4 @@ const styles = StyleSheet.create({
   count: { fontSize: 13, color: colors.muted, fontWeight: '400' },
   detail: { fontSize: 15, color: colors.text },
   muted: { fontSize: 13, color: colors.muted },
-  confirm: { flexDirection: 'row', gap: 16 },
-  link: { minHeight: TOUCH, justifyContent: 'center', alignSelf: 'flex-start' },
-  linkText: { fontSize: 14, fontWeight: '700', color: colors.primary },
-  danger: { fontSize: 14, fontWeight: '700', color: colors.errorText },
 });

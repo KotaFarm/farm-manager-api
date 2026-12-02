@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { customerBody, customerForm, customerProblem, saleBody, saleForm, saleProblem, type CustomerForm, type SaleForm } from '../lib/records/forms';
 import type { Body } from '../lib/records/ops';
 import type { Crop, CustomerView, SaleView } from '../lib/types';
-import { AuditText, Chips, PickChips, DateField, EditorActions, Field, Hint, Input, SearchBox, recordStyles as rs } from './records';
+import { AuditText, Chips, DateField, EditorActions, Field, Hint, Input, SearchBox, recordStyles as rs } from './records';
+import { CropPicker } from './CropPicker';
+import { Button, TextLink } from './ui';
 
 /** How many customers to show as chips before asking to search. */
 export const CUSTOMER_CHIPS = 8;
@@ -44,6 +46,25 @@ export function SaleEditor(props: {
   const chosen = active.find((c) => c.id === f.customerId);
   if (chosen && !shown.includes(chosen)) shown.unshift(chosen);
   const exact = active.some((c) => c.name.toLowerCase() === q);
+  // "+ New buyer": type a name in place; it is saved with the sale (works offline).
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [nameHint, setNameHint] = useState<string | null>(null);
+
+  function addBuyer() {
+    const name = newName.trim().replace(/\s+/g, ' ');
+    if (!name) {
+      setNameHint('Type the buyer’s name');
+      return;
+    }
+    // Same name already on the list (also a turned-off one): pick it instead of a duplicate.
+    const same = props.customers.find((c) => c.name.trim().toLowerCase() === name.toLowerCase());
+    set({ customerId: same ? same.id : props.onNewCustomer(name) });
+    setAdding(false);
+    setNewName('');
+    setNameHint(null);
+    setFind('');
+  }
 
   function save() {
     const problem = saleProblem(f);
@@ -60,7 +81,7 @@ export function SaleEditor(props: {
         <DateField value={f.date} onChange={(date) => set({ date })} />
       </Field>
       <Field en="What was sold" hi="क्या बेचा">
-        <PickChips label="Crop" options={crops.map((c) => ({ value: c.id, en: c.name, hi: c.localName }))} ranked={props.topCrops} value={f.cropId} onChange={(cropId) => set({ cropId })} allowClear />
+        <CropPicker crops={crops} ranked={props.topCrops} value={f.cropId} onChange={(cropId) => set({ cropId })} allowClear />
       </Field>
       <Field en="Kilograms" hi="किलो (optional)">
         <Input label="Kilograms sold" value={f.kg} onChangeText={(kg) => set({ kg })} keyboardType="decimal-pad" suffix="kg" placeholder="—" />
@@ -84,6 +105,36 @@ export function SaleEditor(props: {
             }}
           />
         ) : null}
+        {adding ? (
+          <View style={rs.editor} testID="new-buyer-inline">
+            <Input label="New buyer name" value={newName} onChangeText={setNewName} placeholder="e.g. Sunita" autoFocus />
+            <Hint text={nameHint} />
+            <View style={styles.row}>
+              <View style={styles.grow}>
+                <Button label="Add buyer" icon="plus" onPress={addBuyer} testID="add-buyer-inline" />
+              </View>
+              <View style={styles.grow}>
+                <Button
+                  label="Cancel"
+                  variant="secondary"
+                  onPress={() => {
+                    setAdding(false);
+                    setNameHint(null);
+                  }}
+                />
+              </View>
+            </View>
+          </View>
+        ) : (
+          <TextLink
+            label="New buyer"
+            icon="plus"
+            onPress={() => {
+              setNewName(find.trim());
+              setAdding(true);
+            }}
+          />
+        )}
       </Field>
       <Field en="Note" hi="नोट">
         <Input label="Note" value={f.note} onChangeText={(note) => set({ note })} placeholder="e.g. paid by UPI" multiline />
@@ -142,3 +193,8 @@ export function CustomerEditor(props: {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: 8 },
+  grow: { flex: 1 },
+});

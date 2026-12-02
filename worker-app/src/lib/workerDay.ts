@@ -89,7 +89,7 @@ function fromWork(a: ActivityView, now: number): DayItem {
     clientId: a.clientId ?? '',
     kind: 'work',
     date: a.activityDate.slice(0, 10),
-    title: unique(a.lines.map((l) => l.activityType.name)).join(', ') || 'Note',
+    title: unique(a.lines.map((l) => l.activityType.name)).join(', ') || (a.photos.length ? 'Photo update' : 'Note'),
     details: a.lines.map((l) => `${l.activityType.name}${l.zone ? ` · ${l.zone.name}` : ''} · ${l.workerCount} × ${l.hoursEach} h`),
     amount: `${a.labourHours} h`,
     note: a.description,

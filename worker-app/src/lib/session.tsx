@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { api } from './api';
 import { KEYS, load, remove, save } from './storage';
 import type { Device, Session } from './types';
 
@@ -10,6 +11,13 @@ interface SessionState {
   setDevice: (device: Device | null) => Promise<void>;
   setSession: (session: Session | null) => Promise<void>;
 }
+
+/**
+ * Worker logins last 30 days. One with less than this left is swapped for a
+ * fresh one in the background when the app opens, so a worker who uses the
+ * app stays signed in (like any app) and never types the PIN again.
+ */
+export const RENEW_WHEN_LEFT_MS = 25 * 24 * 60 * 60 * 1000;
 
 const SessionContext = createContext<SessionState | null>(null);
 
@@ -24,8 +32,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const [d, s] = await Promise.all([load<Device>(KEYS.device), load<Session>(KEYS.session)]);
       setDeviceState(d);
       // An expired login is as good as none.
-      setSessionState(s && new Date(s.expiresAt).getTime() > Date.now() ? s : null);
+      const left = s ? new Date(s.expiresAt).getTime() - Date.now() : 0;
+      const current = s && left > 0 ? s : null;
+      setSessionState(current);
       setReady(true);
+      if (!current || left > RENEW_WHEN_LEFT_MS) return;
+      try {
+        const fresh = await api.renewLogin(current.token);
+        // Unless someone switched worker meanwhile.
+        if ((await load<Session>(KEYS.session))?.token !== current.token) return;
+        const next = { ...fresh, google: current.google };
+        await save(KEYS.session, next);
+        setSessionState(next);
+      } catch {
+        // No signal or an older API: try on the next open. A login that
+        // really ended (PIN changed) is caught by the next sync's 401.
+      }
     })();
   }, []);
 

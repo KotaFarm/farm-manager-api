@@ -1,0 +1,94 @@
+name: Backup
+
+# Nightly copy of the live database, and a weekly copy of every photo, kept
+# as encrypted workflow artifacts for 30 days. Deploys also back up first
+# (deploy-env.yml); this covers days with no deploy and the photos.
+#
+# This repo is public and anyone signed in to GitHub can download its
+# artifacts, so nothing is uploaded unless it is encrypted with the
+# BACKUP_PASSPHRASE secret. Logs print sizes and counts only.
+#
+# Restore the database:  gpg --decrypt db-*.dump.gpg > db.dump
+#                        pg_restore --no-owner --clean -d "$DATABASE_URL" db.dump
+# Restore photos:        gpg --decrypt photos-*.tar.gz.gpg | tar xz
+#                        (then upload the folder back to the farm-photos bucket)
+#
+# Needs secrets: PROD_MIGRATION_DATABASE_URL, BACKUP_PASSPHRASE, and for
+# photos PROD_SUPABASE_URL + PROD_SUPABASE_SERVICE_ROLE_KEY. A failed run
+# emails the repo admins (GitHub's default for scheduled workflows).
+
+on:
+  schedule:
+    - cron: '30 21 * * *'   # 03:00 India time, every night
+  workflow_dispatch:
+    inputs:
+      photos:
+        description: Also back up photos now
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dump and encrypt the database
+        env:
+          DATABASE_URL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BACKUP_PASSPHRASE" ] || [ -z "$DATABASE_URL" ]; then
+            echo "::error::Set the BACKUP_PASSPHRASE and PROD_MIGRATION_DATABASE_URL secrets."
+            exit 1
+          fi
+          docker run --rm -e DATABASE_URL postgres:${{ vars.PG_MAJOR || '17' }} \
+            sh -c 'pg_dump "$DATABASE_URL" --schema=public --no-owner --format=custom' \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o "db-$(date -u +%F).dump.gpg" 3<<<"$BACKUP_PASSPHRASE"
+          ls -lh db-*.dump.gpg | awk '{print "Backup size:", $5}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ github.run_id }}
+          path: db-*.dump.gpg
+          retention-days: 30
+          if-no-files-found: error
+
+  photos:
+    # Scheduled runs copy photos on Sundays only (see the first step); a
+    # manual run copies them when "photos" is ticked.
+    if: github.event_name == 'schedule' || inputs.photos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Is it Sunday (India time)?
+        id: day
+        run: echo "run=$([ "${{ github.event_name }}" != schedule ] || [ "$(TZ=Asia/Kolkata date +%u)" = 7 ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - name: Download and encrypt every photo
+        if: steps.day.outputs.run == 'yes'
+        env:
+          SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BACKUP_PASSPHRASE" ]; then echo "::error::Set the BACKUP_PASSPHRASE secret."; exit 1; fi
+          node scripts/ci/backup-photos.mjs photos
+          tar czf - photos | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o "photos-$(date -u +%F).tar.gz.gpg" 3<<<"$BACKUP_PASSPHRASE"
+          rm -rf photos
+          ls -lh photos-*.gpg | awk '{print "Backup size:", $5}'
+      - uses: actions/upload-artifact@v4
+        if: steps.day.outputs.run == 'yes'
+        with:
+          name: photos-backup-${{ github.run_id }}
+          path: photos-*.tar.gz.gpg
+          retention-days: 30
+          if-no-files-found: error

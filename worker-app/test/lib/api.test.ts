@@ -41,19 +41,27 @@ describe('api client', () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     await api.people('gtok', 'f1');
     await api.invitePerson('gtok', 'f1', 'a@b.co', { role: 'manager' });
-    await api.updateInvite('gtok', 'f1', '8', { role: 'owner', permissions: ['sales:read'] });
+    await api.updateInvite('gtok', 'f1', '8', { role: 'office' });
     await api.removeInvite('gtok', 'f1', '8');
     await api.updatePerson('gtok', 'f1', '2', { role: 'manager' });
     await api.removePerson('gtok', 'f1', '2');
     expect(fetchMock.mock.calls.map((c) => [c[0], c[1].method, c[1].body])).toEqual([
       ['http://localhost:3000/v1/people', 'GET', undefined],
       ['http://localhost:3000/v1/people/invites', 'POST', JSON.stringify({ email: 'a@b.co', role: 'manager' })],
-      ['http://localhost:3000/v1/people/invites/8', 'PATCH', JSON.stringify({ role: 'owner', permissions: ['sales:read'] })],
+      ['http://localhost:3000/v1/people/invites/8', 'PATCH', JSON.stringify({ role: 'office' })],
       ['http://localhost:3000/v1/people/invites/8', 'DELETE', undefined],
       ['http://localhost:3000/v1/people/2', 'PATCH', JSON.stringify({ role: 'manager' })],
       ['http://localhost:3000/v1/people/2', 'DELETE', undefined],
     ]);
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
+  });
+
+  test('delete my account: DELETE /auth/me with the Google token, no farm', async () => {
+    fetchMock.mockResolvedValue(reply(204, ''));
+    await api.deleteAccount('gtok');
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3000/v1/auth/me');
+    expect(fetchMock.mock.calls[0][1].method).toBe('DELETE');
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer gtok' });
   });
 
   test('owner record calls: one-trip copy, then create / edit / delete each kind', async () => {
@@ -116,6 +124,33 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[0][1]).toEqual({ method: 'GET', headers: { Authorization: 'Bearer tok' }, body: undefined, signal: expect.any(AbortSignal) });
   });
 
+  test('photo feed: farm, and only the filters given', async () => {
+    fetchMock.mockResolvedValue(reply(200, { items: [] }));
+    await api.photoFeed('gtok', 'f1');
+    await api.photoFeed('gtok', 'f1', { to: '2026-11-01', from: '2026-10-03', kind: 'tree' });
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+      'http://localhost:3000/v1/photo-feed',
+      'http://localhost:3000/v1/photo-feed?to=2026-11-01&from=2026-10-03&kind=tree',
+    ]);
+    expect(fetchMock.mock.calls[0][1].headers['X-Farm-Id']).toBe('f1');
+  });
+
+  test('crop endpoints (owner Crops screen)', async () => {
+    fetchMock.mockResolvedValue(reply(200, {}));
+    await api.allCrops('gtok', 'f1');
+    await api.addCrop('gtok', 'f1', { name: 'Kiwi', localName: 'कीवी' });
+    await api.updateCrop('gtok', 'f1', '5', { active: false });
+    await api.removeCrop('gtok', 'f1', '5');
+    expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
+      'GET http://localhost:3000/v1/crops?all=true',
+      'POST http://localhost:3000/v1/crops',
+      'PATCH http://localhost:3000/v1/crops/5',
+      'DELETE http://localhost:3000/v1/crops/5',
+    ]);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ name: 'Kiwi', localName: 'कीवी' });
+    expect(fetchMock.mock.calls[2][1].headers['X-Farm-Id']).toBe('f1');
+  });
+
   test('harvest endpoints', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     await api.crops('tok');
@@ -163,10 +198,13 @@ describe('api client', () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     await api.workerGoogleLogin('gtok');
     await api.linkGoogle('gtok', 'wtok');
+    await api.renewLogin('wtok');
     expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
       'POST http://localhost:3000/v1/worker-auth/google',
       'POST http://localhost:3000/v1/worker-auth/link-google',
+      'POST http://localhost:3000/v1/worker-auth/renew',
     ]);
+    expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe('Bearer wtok');
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer gtok');
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ workerToken: 'wtok' });
   });

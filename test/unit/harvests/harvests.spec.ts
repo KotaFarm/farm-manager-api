@@ -10,19 +10,15 @@ import {
   HarvestReportsController,
   HarvestsController,
 } from '../../../src/modules/harvests/harvests.controller';
-import { publicHarvestFarms } from '../../../src/modules/harvests/harvests.service';
-import { PublicHarvestsController } from '../../../src/modules/harvests/public-harvests.controller';
 import { enteredByLabel, round2, toHarvestView } from '../../../src/modules/harvests/harvest.view';
 import {
   CreateHarvestDto,
   HarvestQueryDto,
   HarvestReportQueryDto,
-  PublicHarvestQueryDto,
   UpdateHarvestDto,
 } from '../../../src/modules/harvests/dto/harvest.dto';
 import { CropsController } from '../../../src/modules/crops/crops.controller';
 import type { CropsService } from '../../../src/modules/crops/crops.service';
-import type { FarmsService } from '../../../src/modules/farms/farms.service';
 import type { FarmContext } from '../../../src/common/auth/principal';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
 import { mockPrisma } from '../../helpers/mocks';
@@ -78,16 +74,14 @@ function makeService() {
     update: vi.fn(async () => record()),
     delete: vi.fn(async () => ({})),
     list: vi.fn(async (): Promise<HarvestRecord[]> => [record()]),
-    publicListForFarm: vi.fn(async () => ['public']),
+    cropBaselines: vi.fn(async (): Promise<{ id: bigint; name: string; baselineKg: unknown }[]> => []),
   };
   const crops = { resolveOrCreate: vi.fn(async () => ({ id: 99n })) };
-  const farms = { findBySlug: vi.fn() };
   const svc = new HarvestsService(
     repo as unknown as HarvestsRepository,
     crops as unknown as CropsService,
-    farms as unknown as FarmsService,
   );
-  return { svc, repo, crops, farms };
+  return { svc, repo, crops };
 }
 
 const base = { harvestDate: '2026-11-29', cropId: '17', weightKg: 2.5 } as CreateHarvestDto;
@@ -260,7 +254,7 @@ describe('HarvestsService reads, fixes and totals', () => {
       groupBy: 'crop',
       from: null,
       to: null,
-      totals: { weightKg: 6.3, count: 4 },
+      totals: { weightKg: 6.3, count: 4, baselineKg: 0 },
       groups: [
         { key: 'crop:15', label: 'Guava', weightKg: 6, count: 2 },
         { key: 'crop:17', label: 'Okra', weightKg: 0.3, count: 2 },
@@ -283,6 +277,39 @@ describe('HarvestsService reads, fixes and totals', () => {
     ]);
   });
 
+  it('adds pre-tracking baselines to an all-time report for members, like the Harvest Meter', async () => {
+    s.repo.list.mockResolvedValueOnce(rows());
+    s.repo.cropBaselines.mockResolvedValueOnce([
+      { id: 15n, name: 'Guava', baselineKg: '1.5' },
+      { id: 1n, name: 'Tomato', baselineKg: '91.95' },
+    ]);
+    const out = await s.svc.report(memberCtx, { groupBy: 'crop' });
+    expect(s.repo.cropBaselines).toHaveBeenCalledWith('f1');
+    expect(out.totals).toEqual({ weightKg: 99.75, count: 4, baselineKg: 93.45 });
+    expect(out.groups).toEqual([
+      { key: 'crop:1', label: 'Tomato', weightKg: 91.95, count: 0 },
+      { key: 'crop:15', label: 'Guava', weightKg: 7.5, count: 2 },
+      { key: 'crop:17', label: 'Okra', weightKg: 0.3, count: 2 },
+    ]);
+  });
+
+  it('counts baselines in the total only when grouped another way', async () => {
+    s.repo.list.mockResolvedValueOnce(rows());
+    s.repo.cropBaselines.mockResolvedValueOnce([{ id: 1n, name: 'Tomato', baselineKg: '10' }]);
+    const out = await s.svc.report(memberCtx, { groupBy: 'month' });
+    expect(out.totals).toEqual({ weightKg: 16.3, count: 4, baselineKg: 10 });
+    expect(out.groups.map((g) => g.label)).toEqual(['2026-10', '2026-11']);
+  });
+
+  it('leaves baselines out of dated periods and workers\' reports', async () => {
+    s.repo.list.mockResolvedValue(rows());
+    const dated = await s.svc.report(memberCtx, { groupBy: 'crop', from: '2026-10-01' });
+    const worker = await s.svc.report(workerCtx, { groupBy: 'crop' });
+    expect(s.repo.cropBaselines).not.toHaveBeenCalled();
+    expect(dated.totals.baselineKg).toBe(0);
+    expect(worker.totals).toEqual({ weightKg: 6.3, count: 4, baselineKg: 0 });
+  });
+
   it('orders equal totals by name', async () => {
     s.repo.list.mockResolvedValueOnce([record({ crop: okra }), record({ crop: guava, cropId: 15n })]);
     const out = await s.svc.report(memberCtx, { groupBy: 'crop' });
@@ -301,24 +328,6 @@ describe('HarvestsService reads, fixes and totals', () => {
       '2026-11-29,Okra,2.5,,Ramesh,,https://p/1.jpg',
       '',
     ]);
-  });
-
-  it('serves the public feed only for farms that chose one', async () => {
-    await expect(s.svc.publicListBySlug('other-farm')).rejects.toBeInstanceOf(NotFoundException);
-    expect(s.farms.findBySlug).not.toHaveBeenCalledWith('other-farm');
-    vi.stubEnv('PUBLIC_HARVEST_FARMS', ' kovana , other-farm ,');
-    expect(publicHarvestFarms()).toEqual(['kovana', 'other-farm']);
-    s.farms.findBySlug.mockResolvedValueOnce({ id: 'f2' });
-    expect(await s.svc.publicListBySlug('other-farm')).toEqual(['public']);
-    vi.unstubAllEnvs();
-  });
-
-  it('serves the public feed by slug', async () => {
-    s.farms.findBySlug.mockResolvedValueOnce({ id: 'f1' });
-    expect(await s.svc.publicListBySlug('kovana', 5)).toEqual(['public']);
-    expect(s.repo.publicListForFarm).toHaveBeenCalledWith('f1', 5);
-    s.farms.findBySlug.mockResolvedValueOnce(null); // listed, but inactive or gone
-    await expect(s.svc.publicListBySlug('kovana')).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 
@@ -363,6 +372,11 @@ describe('HarvestsRepository', () => {
     expect(prisma.harvest.findFirst).toHaveBeenCalledWith({ where: { id: 2n, farmId: 'f1' }, select: { id: true, workerId: true, createdAt: true } });
     await repo.findCrop('f1', 3n);
     expect(prisma.crop.findFirst).toHaveBeenCalledWith({ where: { id: 3n, farmId: 'f1' }, select: { id: true } });
+    await repo.cropBaselines('f1');
+    expect(prisma.crop.findMany).toHaveBeenCalledWith({
+      where: { farmId: 'f1', baselineKg: { gt: 0 } },
+      select: { id: true, name: true, baselineKg: true },
+    });
   });
 
   it('updates and deletes by id', async () => {
@@ -386,11 +400,6 @@ describe('HarvestsRepository', () => {
       orderBy: [{ harvestDate: 'asc' }, { id: 'asc' }],
     }));
   });
-
-  it('public feed has a default limit', async () => {
-    await repo.publicListForFarm('f1');
-    expect(prisma.harvest.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ take: 200 }));
-  });
 });
 
 describe('controllers', () => {
@@ -401,7 +410,6 @@ describe('controllers', () => {
     update: vi.fn(async () => 'u'),
     remove: vi.fn(async () => 'd'),
     report: vi.fn(async () => 'r'),
-    publicListBySlug: vi.fn(async () => 'p'),
   };
   const svc = s as unknown as HarvestsService;
 
@@ -413,8 +421,6 @@ describe('controllers', () => {
     expect(await ctl.update(memberCtx, '1', {})).toBe('u');
     expect(await ctl.remove(memberCtx, '1')).toBe('d');
     expect(await new HarvestReportsController(svc).harvest(memberCtx, { groupBy: 'crop' })).toBe('r');
-    expect(await new PublicHarvestsController(svc).list('kovana', { limit: 3 })).toBe('p');
-    expect(s.publicListBySlug).toHaveBeenCalledWith('kovana', 3);
   });
 
   it('crops controller lists the farm crops for workers and members', async () => {
@@ -447,6 +453,5 @@ describe('validation', () => {
     expect((await check(HarvestQueryDto, { limit: '20', cropId: '3' })).instance.limit).toBe(20);
     expect((await check(HarvestQueryDto, { limit: '0', cropId: 'x' })).properties.sort()).toEqual(['cropId', 'limit']);
     expect((await check(HarvestReportQueryDto, { groupBy: 'zone' })).properties).toEqual(['groupBy']);
-    expect((await check(PublicHarvestQueryDto, { limit: '5' })).instance.limit).toBe(5);
   });
 });

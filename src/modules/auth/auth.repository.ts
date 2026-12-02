@@ -60,4 +60,36 @@ export class AuthRepository {
       create: { userId, farmId, role, permissions: permissions ?? undefined },
     });
   }
+
+  /**
+   * Farms where this person is an Owner and nobody else is: deleting their
+   * account would leave the farm with no one who can manage it.
+   */
+  soleOwnedFarms(userId: string, ownerRoles: readonly string[]) {
+    return this.prisma.farmMembership.findMany({
+      where: { userId, role: { in: [...ownerRoles] } },
+      select: {
+        farm: {
+          select: {
+            name: true,
+            memberships: { where: { role: { in: [...ownerRoles] }, userId: { not: userId } }, select: { userId: true }, take: 1 },
+          },
+        },
+      },
+    });
+  }
+
+  /**
+   * Remove a person: their invite (or their next sign-in would re-add them),
+   * any worker's Google link to them, and their profile. Memberships and
+   * login history go with the profile; entries they made stay with the farm
+   * with "entered by" cleared. Safe to run twice.
+   */
+  deleteAccount(userId: string, email: string | undefined) {
+    return this.prisma.$transaction([
+      ...(email ? [this.prisma.userInvite.deleteMany({ where: { email: { equals: email, mode: 'insensitive' } } })] : []),
+      this.prisma.worker.updateMany({ where: { authUserId: userId }, data: { authUserId: null } }),
+      this.prisma.profile.deleteMany({ where: { id: userId } }),
+    ]);
+  }
 }

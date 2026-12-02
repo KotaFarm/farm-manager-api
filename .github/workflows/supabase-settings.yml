@@ -8,6 +8,8 @@ name: Supabase settings
 #    Google sign-in). Addresses already allowed are kept.
 #  - After each database migration: the public (publishable) key gets
 #    "no access" from the tables, so it can't read farm data directly.
+#  - Every table has row level security on (no policies: deny by default),
+#    with counts of Supabase's security advisor findings.
 #  - The farm-photos bucket is private (the API hands out signed links).
 #    Only switched once the live API serves those links.
 #
@@ -22,7 +24,7 @@ on:
     branches: [main]
     paths: ['.github/workflows/supabase-settings.yml']
   workflow_run:
-    workflows: ['Database migrate']
+    workflows: ['Database migrate', 'Deploy']
     types: [completed]
 
 permissions:
@@ -135,3 +137,21 @@ jobs:
           echo "Photo through signed link: HTTP $(curl -s -L -o /dev/null -w '%{http_code}' -m 30 "$link")"
           direct="https://$PROJECT_REF.supabase.co/storage/v1/object/public/farm-photos/$(echo "$link" | sed -E 's/.*[?&]p=([^&]+).*/\1/' | python3 -c 'import sys,urllib.parse;print(urllib.parse.unquote(sys.stdin.read().strip()))' | python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.stdin.read().strip()))')"
           echo "Same photo opened directly: HTTP $(curl -s -o /dev/null -w '%{http_code}' -m 30 "$direct")"
+
+      - name: Row level security and Supabase security advisors
+        if: steps.setup.outputs.ready == 'yes'
+        run: |
+          set -euo pipefail
+          api="https://api.supabase.com/v1/projects/$PROJECT_REF"
+          sql() { jq -n --arg q "$1" '{query: $q}' | curl -fsS -X POST -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' --data-binary @- "$api/database/query"; }
+          echo "Public tables: $(sql "select count(*) as n from pg_tables where schemaname='public'" | jq -r '.[0].n')"
+          off=$(sql "select count(*) as n from pg_tables where schemaname='public' and not rowsecurity" | jq -r '.[0].n')
+          echo "Tables with row level security off: $off"
+          echo "Table rights held by anon/authenticated: $(sql "select count(*) as n from information_schema.role_table_grants where table_schema='public' and grantee in ('anon','authenticated')" | jq -r '.[0].n')"
+          echo "Policies on public tables: $(sql "select count(*) as n from pg_policies where schemaname='public'" | jq -r '.[0].n')"
+          echo "Public storage buckets: $(sql "select count(*) as n from storage.buckets where public" | jq -r '.[0].n')"
+          echo "Storage policies open to anon/authenticated/public: $(sql "select count(*) as n from pg_policies where schemaname='storage' and roles && array['anon','authenticated','public']::name[]" | jq -r '.[0].n')"
+          adv=$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$api/advisors/security" || echo '{}')
+          echo "Security advisor findings by kind and level:"
+          echo "$adv" | jq -r '[.lints[]? | "\(.name) (\(.level))"] | group_by(.) | map("  \(.[0]): \(length)") | if length == 0 then ["  none"] else . end | .[]'
+          [ "$off" = "0" ] || { echo "::error::Some tables have row level security off."; exit 1; }
