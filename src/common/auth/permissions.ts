@@ -10,8 +10,10 @@
  * Each Google member has a role: Owner, Manager or Viewer, each with a
  * preset. "Custom" is a role plus a saved list of grants
  * (farm_memberships.permissions; NULL = the role's preset). Workers (PIN
- * login) add field entries and only ever see their own; fixing or deleting
- * entries is for Google members (@MembersOnly).
+ * login) add field entries and only ever see their own; they may fix or
+ * delete their own work and harvest entries for 24 hours after saving
+ * (common/auth/own-entry.ts). Everything else that edits is for Google
+ * members (@MembersOnly).
  *
  * Lists and roles saved by older versions (nine areas, or one-word names
  * like "staff.manage", role "admin") are translated when read.

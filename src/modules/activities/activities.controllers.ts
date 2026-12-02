@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Header, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { IdParamPipe } from '../../common/utils/id-param.pipe';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { Can } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
@@ -46,6 +47,13 @@ export class ActivitiesController {
   @Header('Content-Disposition', 'attachment; filename="work-log.csv"')
   export(@CurrentFarm() farm: FarmContext, @Query() q: ExportQueryDto) {
     return this.activities.exportCsv(farm, q);
+  }
+
+  /** Delete a wrong entry. Members: any; a worker: only their own, for 24 hours after saving. */
+  @Delete(':id')
+  @Can('field:write')
+  remove(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string) {
+    return this.activities.remove(farm, id);
   }
 }
 

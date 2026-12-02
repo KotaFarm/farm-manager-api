@@ -103,7 +103,10 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    API-issued JWT, role `worker`). Three areas: `field`, `sales`, `team`. Restrict with `@Can('<area>:read|write')` (Write includes Read;
    `@MembersOnly()` keeps workers off edit/delete); areas, role presets,
    per-person access and old-name translation live in `src/common/auth/permissions.ts`.
-   Never check a role name in a service. Workers only ever see their own entries.
+   Never check a role name in a service. Workers only ever see their own entries,
+   and may fix or delete only their own work / harvest entries for 24 hours
+   after saving: call `assertMayChange(ctx.principal, row)`
+   (`src/common/auth/own-entry.ts`) in the service instead of `@MembersOnly()`.
 5. **Ids are BigInt** in the database and strings in JSON (`main.ts` patches
    `BigInt.prototype.toJSON`). Accept ids as digit strings (`ID_PATTERN`,
    `IdString()`, `IdParamPipe` in `src/common/utils`).

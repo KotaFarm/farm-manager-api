@@ -1,7 +1,7 @@
 import { totalLabourHours, round2 } from './draft';
 import { formatKg, gradeLabel } from './harvest';
-import type { PendingEntry } from './outbox';
-import type { ActivityView, HarvestView } from './types';
+import { isChange, type PendingChange, type PendingCreate, type PendingEntry } from './outbox';
+import type { ActivityView, Grade, HarvestView } from './types';
 
 /** One entry on the worker's home screen, sent or still on the phone. */
 export interface DayItem {
@@ -20,7 +20,18 @@ export interface DayItem {
   state: 'sent' | 'waiting' | 'refused';
   error?: string;
   clientId: string;
+  /** Server id, for entries already sent. */
+  id?: string;
+  /** The worker may still fix or delete it (sent less than 24 hours ago). */
+  fixable: boolean;
+  /** A harvest's current kg, grade and note, to fill the fix form. */
+  harvest?: { weightKg: number; quality: Grade | null; notes: string | null };
+  /** A fix or delete of this entry is waiting to be sent. */
+  changing?: boolean;
 }
+
+/** How long after saving a worker may fix their own entry (the API allows the same). */
+export const FIX_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export interface WorkerDay {
   /** Waiting entries (any day) first, then what was sent today. */
@@ -36,10 +47,11 @@ export interface WorkerDay {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const unique = (names: string[]) => [...new Set(names)];
 
-function fromPending(p: PendingEntry): DayItem {
+function fromPending(p: PendingCreate): DayItem {
   const base = {
     key: `pending:${p.payload.clientId}`,
     clientId: p.payload.clientId,
+    fixable: false,
     photos: p.photos.map((ph) => ph.uri),
     state: p.stuck ? ('refused' as const) : ('waiting' as const),
     ...(p.stuck ? { error: p.lastError } : {}),
@@ -67,9 +79,13 @@ function fromPending(p: PendingEntry): DayItem {
   };
 }
 
-function fromWork(a: ActivityView): DayItem {
+const recent = (createdAt: string | undefined, now: number) => !!createdAt && now - new Date(createdAt).getTime() <= FIX_WINDOW_MS;
+
+function fromWork(a: ActivityView, now: number): DayItem {
   return {
     key: `work:${a.id}`,
+    id: a.id,
+    fixable: recent(a.createdAt, now),
     clientId: a.clientId ?? '',
     kind: 'work',
     date: a.activityDate.slice(0, 10),
@@ -82,10 +98,13 @@ function fromWork(a: ActivityView): DayItem {
   };
 }
 
-function fromHarvest(h: HarvestView): DayItem {
+function fromHarvest(h: HarvestView, now: number): DayItem {
   const grade = gradeLabel(h.quality);
   return {
     key: `harvest:${h.id}`,
+    id: h.id,
+    fixable: recent(h.createdAt, now),
+    harvest: { weightKg: h.weightKg, quality: h.quality, notes: h.notes },
     clientId: h.clientId ?? '',
     kind: 'harvest',
     date: h.harvestDate.slice(0, 10),
@@ -98,20 +117,69 @@ function fromHarvest(h: HarvestView): DayItem {
   };
 }
 
+/** A fix the server refused: shown so the worker can remove it. */
+function fromRefusedChange(c: PendingChange): DayItem {
+  return {
+    key: `pending:${c.payload.clientId}`,
+    clientId: c.payload.clientId,
+    fixable: false,
+    kind: c.kind === 'delete-work' ? 'work' : 'harvest',
+    date: c.queuedAt.slice(0, 10),
+    title: c.kind === 'fix-harvest' ? 'Harvest fix' : 'Delete',
+    details: [],
+    amount: '',
+    note: null,
+    photos: [],
+    state: 'refused',
+    error: c.lastError,
+  };
+}
+
 /** Sort the worker's entries into today and earlier, and add up today's hours and kg. */
-export function workerDay(args: { pending: PendingEntry[]; work: ActivityView[]; harvests: HarvestView[]; today: string }): WorkerDay {
-  const sent = [...args.work.map(fromWork), ...args.harvests.map(fromHarvest)];
+export function workerDay(args: { pending: PendingEntry[]; work: ActivityView[]; harvests: HarvestView[]; today: string; now?: number }): WorkerDay {
+  const now = args.now ?? Date.now();
+  const creates = args.pending.filter((p): p is PendingCreate => !isChange(p));
+  const changes = args.pending.filter(isChange);
+  const live = changes.filter((c) => !c.stuck);
+  const deleted = new Set(live.filter((c) => c.kind !== 'fix-harvest').map((c) => `${c.kind === 'delete-work' ? 'work' : 'harvest'}:${c.id}`));
+  const fixes = new Map(live.filter((c) => c.kind === 'fix-harvest').map((c) => [c.id, c.payload]));
+
+  // Waiting fixes show at once: deleted entries drop out, fixed harvests show the new numbers.
+  const work = args.work.filter((a) => !deleted.has(`work:${a.id}`));
+  const harvests = args.harvests
+    .filter((h) => !deleted.has(`harvest:${h.id}`))
+    .map((h) => {
+      const fix = fixes.get(h.id);
+      if (!fix) return { view: h, changing: false };
+      return {
+        view: {
+          ...h,
+          weightKg: fix.weightKg ?? h.weightKg,
+          quality: fix.quality === undefined ? h.quality : fix.quality,
+          notes: fix.notes === undefined ? h.notes : fix.notes,
+        },
+        changing: true,
+      };
+    });
+
+  const sent = [
+    ...work.map((a) => fromWork(a, now)),
+    ...harvests.map(({ view, changing }) => ({ ...fromHarvest(view, now), ...(changing ? { changing, state: 'waiting' as const } : {}) })),
+  ];
   // An entry the server already has (its answer got lost) shows once, as sent.
-  const onServer = new Set(sent.map((s) => s.clientId).filter(Boolean));
-  const waiting = args.pending.map(fromPending).filter((p) => !onServer.has(p.clientId));
+  const onServer = new Set([...args.work, ...args.harvests].map((s) => s.clientId).filter(Boolean));
+  const waiting = [
+    ...creates.map(fromPending).filter((p) => !onServer.has(p.clientId)),
+    ...changes.filter((c) => c.stuck).map(fromRefusedChange),
+  ];
   const byDateDesc = (a: DayItem, b: DayItem) => b.date.localeCompare(a.date);
 
   const sentToday = sent.filter((s) => s.date === args.today);
   const earlier = sent.filter((s) => s.date !== args.today).sort(byDateDesc);
 
-  let hours = args.work.filter((a) => a.activityDate.slice(0, 10) === args.today).reduce((n, a) => n + a.labourHours, 0);
-  let kg = args.harvests.filter((h) => h.harvestDate.slice(0, 10) === args.today).reduce((n, h) => n + h.weightKg, 0);
-  for (const p of args.pending) {
+  let hours = work.filter((a) => a.activityDate.slice(0, 10) === args.today).reduce((n, a) => n + a.labourHours, 0);
+  let kg = harvests.filter(({ view }) => view.harvestDate.slice(0, 10) === args.today).reduce((n, { view }) => n + view.weightKg, 0);
+  for (const p of creates) {
     if (onServer.has(p.payload.clientId) || p.stuck) continue;
     if (p.kind === 'harvest') {
       if (p.payload.harvestDate === args.today) kg += p.payload.weightKg;

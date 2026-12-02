@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { assertMayChange } from '../../common/auth/own-entry';
 import type { FarmContext } from '../../common/auth/principal';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { ownFarmPhotos } from '../../common/utils/photos';
@@ -82,6 +83,15 @@ export class ActivitiesService {
   }
 
   /** Recent entries, newest first. Workers only ever see their own. */
+  /** Delete a wrong entry: members with Field write any; workers their own, for 24 hours. */
+  async remove(ctx: FarmContext, id: string) {
+    const activity = await this.repo.findById(ctx.farmId, BigInt(id));
+    if (!activity) throw new NotFoundException('Work entry not found');
+    assertMayChange(ctx.principal, activity);
+    await this.repo.delete(activity.id);
+    return { deleted: true };
+  }
+
   async list(ctx: FarmContext, q: ActivityQueryDto) {
     const rows = await this.repo.list(this.filter(ctx, q), q.limit ?? DEFAULT_LIST_LIMIT);
     return rows.map(toActivityView);

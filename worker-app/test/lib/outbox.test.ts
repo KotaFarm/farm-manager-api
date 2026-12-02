@@ -4,10 +4,13 @@ import { discard, enqueue, listPending, syncOutbox, uploadPhotos, type PendingEn
 
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { createActivity: jest.fn(), createHarvest: jest.fn(), signPhotoUpload: jest.fn() },
+  api: { createActivity: jest.fn(), createHarvest: jest.fn(), signPhotoUpload: jest.fn(), updateHarvest: jest.fn(), deleteHarvest: jest.fn(), deleteActivity: jest.fn() },
   uploadPhoto: jest.fn(),
 }));
-const mockApi = api as unknown as { createActivity: jest.Mock; createHarvest: jest.Mock; signPhotoUpload: jest.Mock };
+const mockApi = api as unknown as {
+  createActivity: jest.Mock; createHarvest: jest.Mock; signPhotoUpload: jest.Mock;
+  updateHarvest: jest.Mock; deleteHarvest: jest.Mock; deleteActivity: jest.Mock;
+};
 const mockUpload = uploadPhoto as jest.Mock;
 
 const entry = (clientId: string, photos: PendingEntry['photos'] = []): PendingEntry => ({
@@ -19,7 +22,7 @@ const entry = (clientId: string, photos: PendingEntry['photos'] = []): PendingEn
 beforeEach(async () => {
   await AsyncStorage.clear();
   // Reset only our mocks (resetAllMocks would also wipe the AsyncStorage mock).
-  [mockApi.createActivity, mockApi.createHarvest, mockApi.signPhotoUpload, mockUpload].forEach((m) => m.mockReset());
+  [mockApi.createActivity, mockApi.createHarvest, mockApi.signPhotoUpload, mockApi.updateHarvest, mockApi.deleteHarvest, mockApi.deleteActivity, mockUpload].forEach((m) => m.mockReset());
 });
 
 test('queue: add, list, discard', async () => {
@@ -174,4 +177,34 @@ test('on a shared phone, each worker sends and sees only their own entries', asy
   // Ramesh's entry waits for Ramesh's own login.
   expect((await listPending()).map((e) => e.payload.clientId)).toEqual(['ramesh']);
   expect(await listPending('w-sita')).toEqual([]);
+});
+
+const change = (kind: 'delete-work' | 'delete-harvest' | 'fix-harvest', id: string, extra = {}): PendingEntry => ({
+  kind, id, payload: { clientId: `fix-${id}`, ...extra }, photos: [], queuedAt: '2026-11-29T10:00:00Z',
+});
+
+test('fixes and deletes of sent entries are sent in order; an entry already gone counts as deleted', async () => {
+  await enqueue(change('fix-harvest', '9', { weightKg: 3, quality: null, notes: 'x' }));
+  await enqueue(change('delete-harvest', '8'));
+  await enqueue(change('delete-work', '4'));
+  mockApi.updateHarvest.mockResolvedValue({});
+  mockApi.deleteHarvest.mockRejectedValue(new ApiError('Harvest not found', 404));
+  mockApi.deleteActivity.mockResolvedValue({});
+  expect(await syncOutbox('tok')).toEqual({ sent: 3, remaining: 0, needsLogin: false, error: undefined });
+  expect(mockApi.updateHarvest).toHaveBeenCalledWith('tok', '9', { weightKg: 3, quality: null, notes: 'x' });
+  expect(mockApi.deleteHarvest).toHaveBeenCalledWith('tok', undefined, '8');
+  expect(mockApi.deleteActivity).toHaveBeenCalledWith('tok', '4');
+  expect(await listPending()).toEqual([]);
+});
+
+test('a refused fix stays, marked stuck; no signal keeps it waiting', async () => {
+  await enqueue(change('fix-harvest', '9', { weightKg: 3 }));
+  await enqueue(change('delete-work', '4'));
+  mockApi.updateHarvest.mockRejectedValue(new ApiError('Harvest not found', 404));
+  mockApi.deleteActivity.mockRejectedValue(new ApiError('No internet connection', 0));
+  const r = await syncOutbox('tok');
+  expect(r.sent).toBe(0);
+  const [fix, del] = await listPending();
+  expect(fix.stuck).toBe(true);
+  expect(del.stuck).toBe(false);
 });

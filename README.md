@@ -62,7 +62,7 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 | GET | `/farms` | member | my farms with my role and permissions (for the farm switcher and hiding screens) |
 | GET | `/crops` | worker, member | crops with Hindi names (harvest crop tiles) |
 | POST, GET | `/harvests` | add: `field:write`; list: `field:read` | add a harvest (offline-safe `clientId`) / list (workers see their own) |
-| PATCH, DELETE | `/harvests/:id` | `field:write` (members only) | fix or delete a harvest |
+| PATCH, DELETE | `/harvests/:id` | `field:write` (workers: own entry, 24 h after saving) | fix or delete a harvest |
 | GET | `/harvests/export.csv` | `field:read` | harvest spreadsheet |
 | GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | `field:read` | kilograms by group |
 | GET | `/public/farms/:slug/harvests` | anyone | public harvest feed (only farms in `PUBLIC_HARVEST_FARMS`, default `kovana`) |
@@ -96,6 +96,7 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 | POST | `/activities` | `field:write` | record work: `description` and/or `lines`; members may set `workerId` (a worker on the farm) |
 | GET | `/activities` | `field:read` | recent entries (workers see only their own) |
 | GET | `/activities/export.csv` | `field:read` | spreadsheet, one row per line |
+| DELETE | `/activities/:id` | `field:write` (workers: own entry, 24 h after saving) | delete a wrong work entry (lines and photos go with it) |
 | GET | `/reports/labour?groupBy=` | `field:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
 | POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |
 | GET | `/photos?p&e&s` | anyone with a signed link | opens one private farm photo (302 to a 10-minute storage link); API answers carry these links |

@@ -123,6 +123,8 @@ describe('api client', () => {
     await api.recentHarvests('gtok', 5, 'f1');
     await api.createHarvest('tok', { harvestDate: '2026-11-29', clientId: 'c', cropId: '17', weightKg: 2 });
     await api.deleteHarvest('gtok', 'f1', '9');
+    await api.updateHarvest('tok', '9', { weightKg: 3 });
+    await api.deleteActivity('tok', '4');
     await api.harvestReport('gtok', 'f1', 'crop');
     await api.harvestReport('gtok', 'f1', 'month', '2026-11-01');
     await api.signPhotoUpload('gtok', 'image/jpeg', 'f1');
@@ -134,6 +136,8 @@ describe('api client', () => {
       'GET http://localhost:3000/v1/harvests?limit=5',
       'POST http://localhost:3000/v1/harvests',
       'DELETE http://localhost:3000/v1/harvests/9',
+      'PATCH http://localhost:3000/v1/harvests/9',
+      'DELETE http://localhost:3000/v1/activities/4',
       'GET http://localhost:3000/v1/reports/harvest?groupBy=crop',
       'GET http://localhost:3000/v1/reports/harvest?groupBy=month&from=2026-11-01',
       'POST http://localhost:3000/v1/uploads/photo',

@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { createContext, useCallback, useContext, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, BottomNavigation, FAB, Icon, TouchableRipple } from 'react-native-paper';
 import { useOwner } from '../lib/owner';
@@ -53,11 +53,39 @@ export function SectionTabs(props: { sections: NavLink[]; current: string }) {
   );
 }
 
+/**
+ * Like most phone apps, the "+ Add" button shows its label at the top of a
+ * list and shrinks to a round "+" once the list is scrolled, so it doesn't
+ * cover the rows (e.g. the last sale's amount). `Screen` provides this;
+ * owner screens scroll with `OwnerScroll`, which reports the position.
+ */
+const FabScroll = createContext<{ compact: boolean; onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void }>({
+  compact: false,
+  onScroll: () => undefined,
+});
+
+/** Scrolled further than this (px), the + button drops its label. */
+export const FAB_COMPACT_AFTER = 24;
+
+export function FabScrollProvider({ children }: { children: ReactNode }) {
+  const [compact, setCompact] = useState(false);
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => setCompact(e.nativeEvent.contentOffset.y > FAB_COMPACT_AFTER), []);
+  const value = useMemo(() => ({ compact, onScroll }), [compact, onScroll]);
+  return <FabScroll.Provider value={value}>{children}</FabScroll.Provider>;
+}
+
+/** A ScrollView that tells the + button when the list has been scrolled. */
+export function OwnerScroll(props: ComponentProps<typeof ScrollView>) {
+  const { onScroll } = useContext(FabScroll);
+  return <ScrollView scrollEventThrottle={32} {...props} onScroll={onScroll} />;
+}
+
 /** "+ Add" on the Today tab: one button that opens a short menu of what this person may add. */
 export function AddMenu() {
   const router = useRouter();
   const { farm } = useOwner();
   const [open, setOpen] = useState(false);
+  const { compact } = useContext(FabScroll);
   const actions = addActions(farm);
   if (!actions.length) return null;
   return (
@@ -65,7 +93,7 @@ export function AddMenu() {
       open={open}
       visible
       icon={open ? 'close' : 'plus'}
-      label={open ? undefined : 'Add'}
+      label={open || compact ? undefined : 'Add'}
       accessibilityLabel={open ? 'Close add menu' : 'Add'}
       testID="add-menu"
       color={c.onPrimary}
@@ -86,10 +114,11 @@ export function AddMenu() {
 
 /** A round "+" for adding on a list tab (New sale, New planting…). */
 export function AddFab(props: { label: string; onPress: () => void; testID?: string }) {
+  const { compact } = useContext(FabScroll);
   return (
     <FAB
       icon="plus"
-      label={props.label}
+      label={compact ? undefined : props.label}
       accessibilityLabel={props.label}
       testID={props.testID}
       color={c.onPrimary}
@@ -107,18 +136,23 @@ export function SyncDot(props: { syncing: boolean; waiting: number; refused: num
   let icon = 'check-circle';
   let color = '#9BE3B0';
   let text = props.syncedAt ? `All saved, updated ${sinceLabel(props.syncedAt)}` : 'Loading';
+  // When something isn't right, a short word sits next to the icon so it can be read at a glance.
+  let label: string | null = null;
   if (props.refused) {
     icon = 'alert-circle';
     color = c.badgeBg;
     text = `${props.refused} not accepted`;
+    label = `${props.refused} not sent`;
   } else if (props.waiting) {
     icon = props.online ? 'cloud-upload-outline' : 'cloud-off-outline';
     color = c.badgeBg;
     text = `${props.waiting} waiting to send`;
+    label = `${props.waiting} waiting`;
   } else if (!props.online) {
     icon = 'cloud-off-outline';
     color = c.badgeBg;
     text = 'Offline, showing saved copy';
+    label = 'Offline';
   }
   return (
     <TouchableRipple
@@ -127,9 +161,16 @@ export function SyncDot(props: { syncing: boolean; waiting: number; refused: num
       testID="sync-dot"
       onPress={props.onPress}
       borderless
-      style={styles.dot}
+      style={[styles.dot, label ? styles.dotWide : null]}
     >
-      <View>{props.syncing ? <ActivityIndicator size={18} color={c.onPrimary} /> : <Icon source={icon} size={20} color={color} />}</View>
+      <View style={styles.dotRow}>
+        {props.syncing ? <ActivityIndicator size={18} color={c.onPrimary} /> : <Icon source={icon} size={20} color={color} />}
+        {label ? (
+          <Text testID="sync-label" style={[styles.dotText, { color }]} numberOfLines={1}>
+            {label}
+          </Text>
+        ) : null}
+      </View>
     </TouchableRipple>
   );
 }
@@ -139,5 +180,8 @@ const styles = StyleSheet.create({
   fab: { backgroundColor: c.primary },
   fabCorner: { position: 'absolute', right: 16, bottom: 16 },
   action: { backgroundColor: c.primaryTint },
-  dot: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: 'center', justifyContent: 'center' },
+  dot: { minWidth: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: 'center', justifyContent: 'center' },
+  dotWide: { paddingHorizontal: 10 },
+  dotRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dotText: { fontSize: 13, fontWeight: '700' },
 });

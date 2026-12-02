@@ -90,7 +90,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   Workers, or linked with "Link Google" on the worker home). Workers keep only
   the worker token, never the Google session. Google stays optional for
   workers: farm code + name + PIN must always work. New PINs are 6 digits
-  (`validPin`); the Workers screen flags old short PINs (`shortPin`).
+  (`validPin`); the Workers list marks old short PINs (`shortPin`) with "old PIN" on the row, and the worker's sheet says to reset it.
 - **Labels are English · Hindi** for workers. Activity-type names come from
   the API (`name`, `localName`); add both when adding new UI text.
   Each phone picks its language (हिन्दी / English / Both, default Both) with
@@ -115,7 +115,17 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - **Worker home** (`home.tsx`, logic in `src/lib/workerDay.ts`) shows today's
   hours and kg (sent + waiting), big Add tiles, and each entry marked
   "Sent ✓" or "Waiting for signal". Pull down to send and reload
-  (`pullToRefresh(onRefresh, colors.primary)`). **Add work** is 3 steps (What → Where →
+  (`pullToRefresh(onRefresh, colors.primary)`).
+  **Workers fix their own entries:** a card saved less than 24 hours ago
+  (`DayItem.fixable`, from the view's `createdAt`) or still waiting on the
+  phone shows a pencil; tapping opens `FixSheet`. A sent harvest: change kg,
+  grade, note, or delete. A work entry: "Delete and add again" (then Add
+  work) or delete. A waiting entry is just discarded. Fixes of sent entries
+  go through the outbox as `PendingChange` (`delete-work`, `delete-harvest`,
+  `fix-harvest`, sent with `api.deleteActivity` / `deleteHarvest` /
+  `updateHarvest`; a delete that gets 404 counts as done), and `workerDay`
+  applies waiting ones at once (deleted entries drop out, fixed harvests
+  show the new kg as waiting). The API allows the same 24-hour window. **Add work** is 3 steps (What → Where →
   How long; a tap moves on, the button stays at the bottom) with "Same as
   yesterday" from the last entry saved on the phone (`reads.lastWork`).
   The wizard is `src/components/WorkForm.tsx`, shared with the owner's
@@ -144,13 +154,25 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   screens in `<Screen mode="owner">` and pass `badge` to `Header`; shared
   components read the colours with `usePalette()`.
 - **Owner app layout:** four bottom tabs (`<Screen tab=…>`, list in
-  `src/lib/ownerNav.ts`): Today (`owner.tsx`: month numbers, needs
-  attention, latest sales, one "+ Add" menu), Field (Harvests · Plantings ·
+  `src/lib/ownerNav.ts`): Today (`owner.tsx`: "Today on the farm" first
+  (each person's hours and kg today, and active workers with no entry yet;
+  `useToday` → `todayWork`, from the worker-grouped labour and harvest
+  reports since today plus `/workers` when the person has `team:read`; a
+  saved copy from another day is not shown), then month numbers, the 7-day
+  sales bars (a day without sales is a flat line), needs attention, latest
+  sales, one "+ Add" menu), Field (Harvests · Plantings ·
   Trees, switched with `SectionTabs`), Sales, Team (`team.tsx`: Workers,
   Hours, People, Sign out). Tabs, sections and "+ Add" items follow
   `farmCan`. List tabs add with a corner `AddFab`; `?add=1` opens the form.
-  The header's `SyncDot` shows saved / sending / offline; `SyncBar` appears
-  only when something waits or was refused. Owner screens are English only
+  Owner screens scroll with `OwnerScroll` (not a bare `ScrollView`): once
+  scrolled, `AddFab` / `AddMenu` drop their label to a round "+" so they
+  don't cover rows (`FabScrollProvider`, set up by `Screen`).
+  The header's `SyncDot` shows saved / sending / offline: just a tick when
+  all is saved, plus a short word ("2 waiting", "1 not sent", "Offline")
+  when not; `SyncBar` appears only when something waits or was refused.
+  **Workers** (`workers.tsx`) is one slim row per worker (name, status, PIN
+  or Google); tapping opens a bottom sheet with Reset PIN, Gmail and Turn
+  off, and "+ Worker" (`AddFab`) opens the add form in a sheet. Owner screens are English only
   (`Heading`, `Field`, `Chips` drop `hi` in owner mode); worker screens stay
   English · Hindi.
 - **Offline web app (PWA):** `web/sw.js` is the service worker;

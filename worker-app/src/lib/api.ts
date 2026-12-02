@@ -27,6 +27,7 @@ import type {
   PlantingView,
   TreeView,
   TreeCheckView,
+  HarvestFix,
 } from './types';
 
 type Body = Record<string, unknown>;
@@ -135,6 +136,14 @@ export const api = {
   createActivity: (token: string, payload: CreateActivityPayload, farmId?: string) =>
     request<ActivityView>('/activities', { method: 'POST', body: payload, token, farmId }),
 
+  /** Delete a work entry (a worker: their own, for 24 hours after saving). */
+  deleteActivity: (token: string, id: string, farmId?: string) =>
+    request<{ deleted: boolean }>(`/activities/${id}`, { method: 'DELETE', token, farmId }),
+
+  /** Fix a harvest (a worker: their own, for 24 hours after saving). */
+  updateHarvest: (token: string, id: string, fix: HarvestFix, farmId?: string) =>
+    request<HarvestView>(`/harvests/${id}`, { method: 'PATCH', body: fix, token, farmId }),
+
   signPhotoUpload: (token: string, contentType: string, farmId?: string) =>
     request<SignedUpload>('/uploads/photo', { method: 'POST', body: { contentType }, token, farmId }),
 
@@ -148,7 +157,7 @@ export const api = {
   createHarvest: (token: string, payload: CreateHarvestPayload, farmId?: string) =>
     request<HarvestView>('/harvests', { method: 'POST', body: payload, token, farmId }),
 
-  deleteHarvest: (token: string, farmId: string, id: string) =>
+  deleteHarvest: (token: string, farmId: string | undefined, id: string) =>
     request<{ deleted: boolean }>(`/harvests/${id}`, { method: 'DELETE', token, farmId }),
 
   harvestReport: (token: string, farmId: string, groupBy: HarvestGroup, from?: string) =>

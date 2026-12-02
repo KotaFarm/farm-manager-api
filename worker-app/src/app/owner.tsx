@@ -1,8 +1,8 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useMemo } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text } from 'react-native-paper';
-import { AddMenu, SyncDot } from '../components/ownerNav';
+import { AddMenu, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { ownerColors as c, radius } from '../components/theme';
 import { Header, Screen, Tap, type IconName } from '../components/ui';
 import { formatKg } from '../lib/harvest';
@@ -15,6 +15,7 @@ import { checkDue, salesByDay, salesInPeriod, salesTotals } from '../lib/records
 import { useRecords } from '../lib/records/useRecords';
 import { formatHours } from '../lib/useLabourReport';
 import { useToday } from '../lib/useToday';
+import type { TodayWork } from '../lib/todayWork';
 
 /**
  * Owner / Manager home (the Today tab): this month's numbers, what needs
@@ -84,10 +85,12 @@ export default function OwnerHomeScreen() {
         title={owner.name ? `Hello, ${firstName(owner.name)}` : 'Today'}
         right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={refused} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />}
       />
-      <ScrollView contentContainerStyle={styles.body}>
+      <OwnerScroll testID="owner-scroll" contentContainerStyle={styles.body}>
         <Text testID="today-line" style={styles.line}>
           {formatDate(todayISO())} · {farm.name}
         </Text>
+
+        {today?.day ? <TodayOnFarm day={today.day} onPress={() => router.push('/reports' as never)} /> : null}
 
         {stats.length ? (
           <View style={styles.grid}>
@@ -160,8 +163,44 @@ export default function OwnerHomeScreen() {
             ))}
           </View>
         ) : null}
-      </ScrollView>
+      </OwnerScroll>
     </Screen>
+  );
+}
+
+/** Who worked today: totals, each person's hours and kg, and active workers with no entry yet. */
+function TodayOnFarm({ day, onPress }: { day: TodayWork; onPress: () => void }) {
+  const shown = day.people.slice(0, 5);
+  const more = day.people.length - shown.length;
+  const amount = (hours: number, kg: number) => [hours ? formatHours(hours) : null, kg ? formatKg(kg) : null].filter(Boolean).join(' · ');
+  return (
+    <Surface elevation={1} style={styles.trendCard}>
+      <Tap accessibilityRole="button" accessibilityLabel={`Today on the farm: ${day.people.length} people, ${amount(day.hours, day.kg) || 'nothing yet'}`} testID="today-work" onPress={onPress} style={styles.trend}>
+        <View style={styles.statHead}>
+          <Icon source="account-group" size={18} color={c.muted} />
+          <Text style={styles.statLabel}>Today on the farm</Text>
+          <Text style={styles.trendTotal}>{amount(day.hours, day.kg)}</Text>
+        </View>
+        {shown.length ? (
+          shown.map((p) => (
+            <View key={p.key} style={styles.personRow}>
+              <Text style={styles.personName} numberOfLines={1}>
+                {p.name}
+              </Text>
+              <Text style={styles.personAmount}>{amount(p.hours, p.kg)}</Text>
+            </View>
+          ))
+        ) : (
+          <Text style={styles.statNote}>No work recorded yet today</Text>
+        )}
+        {more > 0 ? <Text style={styles.statNote}>+{more} more</Text> : null}
+        {day.missing.length ? (
+          <Text testID="today-missing" style={styles.missing}>
+            No entry yet: {day.missing.join(', ')}
+          </Text>
+        ) : null}
+      </Tap>
+    </Surface>
   );
 }
 
@@ -181,7 +220,11 @@ function WeekTrend({ days, onPress }: { days: { day: string; amountInr: number }
           {days.map((d) => (
             <View key={d.day} style={styles.barCol} accessible accessibilityLabel={`${formatDate(d.day)}: ${formatInr(d.amountInr)}`}>
               <View style={styles.barTrack}>
-                <View style={[styles.barFill, { height: `${Math.round((d.amountInr / max) * 100)}%` }]} />
+                {d.amountInr > 0 ? (
+                  <View style={[styles.barFill, { height: `${Math.max(4, Math.round((d.amountInr / max) * 100))}%` }]} />
+                ) : (
+                  <View style={styles.barNone} />
+                )}
               </View>
               <Text style={styles.barDay}>{formatDate(d.day).split(' ')[0]}</Text>
             </View>
@@ -198,9 +241,15 @@ const styles = StyleSheet.create({
   trendTotal: { fontSize: 15, fontWeight: '800', color: c.primary },
   bars: { flexDirection: 'row', gap: 8, height: 72, alignItems: 'flex-end' },
   barCol: { flex: 1, alignItems: 'center', gap: 4, height: '100%' },
-  barTrack: { flex: 1, width: '100%', justifyContent: 'flex-end', borderRadius: 4, backgroundColor: c.ground },
-  barFill: { width: '100%', borderRadius: 4, backgroundColor: c.primary, minHeight: 2 },
+  // No grey box behind the bars: a day without sales is a flat line, not an empty slot.
+  barTrack: { flex: 1, width: '100%', justifyContent: 'flex-end' },
+  barFill: { width: '100%', borderRadius: 4, backgroundColor: c.primary },
+  barNone: { width: '100%', height: 2, borderRadius: 1, backgroundColor: c.border },
   barDay: { fontSize: 11, color: c.muted },
+  personRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  personName: { flex: 1, fontSize: 15, fontWeight: '600', color: c.text },
+  personAmount: { fontSize: 15, fontWeight: '700', color: c.primary },
+  missing: { fontSize: 13, color: c.warnText, fontWeight: '600' },
   body: { padding: 16, gap: 16, paddingBottom: 110 },
   line: { fontSize: 14, color: c.muted },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

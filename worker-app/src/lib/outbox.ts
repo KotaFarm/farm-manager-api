@@ -1,6 +1,6 @@
 import { ApiError, PhotoMissingError, api, uploadPhoto } from './api';
 import { KEYS, load, save } from './storage';
-import type { CreateActivityPayload, CreateHarvestPayload } from './types';
+import type { CreateActivityPayload, CreateHarvestPayload, HarvestFix } from './types';
 
 /**
  * Work entries and harvests are saved on the phone first, then sent when
@@ -45,7 +45,25 @@ export interface PendingHarvest extends PendingBase {
   label: string;
 }
 
-export type PendingEntry = PendingWork | PendingHarvest;
+/**
+ * A worker's fix to an entry already on the server (their own, within 24
+ * hours): delete a work entry or harvest, or change a harvest's kg, grade or
+ * note. Queued like everything else, so it works without signal.
+ */
+export interface PendingChange extends PendingBase {
+  kind: 'delete-work' | 'delete-harvest' | 'fix-harvest';
+  /** The server id of the entry. */
+  id: string;
+  payload: { clientId: string } & HarvestFix;
+}
+
+export type PendingCreate = PendingWork | PendingHarvest;
+export type PendingEntry = PendingCreate | PendingChange;
+
+/** True for a fix or delete of a sent entry (not a new entry). */
+export function isChange(e: PendingEntry): e is PendingChange {
+  return e.kind === 'delete-work' || e.kind === 'delete-harvest' || e.kind === 'fix-harvest';
+}
 
 export interface SyncResult {
   sent: number;
@@ -109,10 +127,13 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
       continue;
     }
     try {
-      const photos = await uploadPhotos(token, entry.photos);
-      const withPhotos = photos.length ? { photos } : {};
-      if (entry.kind === 'harvest') await api.createHarvest(token, { ...entry.payload, ...withPhotos });
-      else await api.createActivity(token, { ...entry.payload, ...withPhotos });
+      if (isChange(entry)) await sendChange(token, entry);
+      else {
+        const photos = await uploadPhotos(token, entry.photos);
+        const withPhotos = photos.length ? { photos } : {};
+        if (entry.kind === 'harvest') await api.createHarvest(token, { ...entry.payload, ...withPhotos });
+        else await api.createActivity(token, { ...entry.payload, ...withPhotos });
+      }
       sent += 1;
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError(String(e), 0);
@@ -132,6 +153,20 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
   await save(KEYS.outbox, [...keep, ...added]);
 
   return { sent, remaining: keep.length - others + added.filter((e) => mine(e, by)).length, needsLogin, error };
+}
+
+/** Send one fix. Deleting something already gone counts as done. */
+async function sendChange(token: string, entry: PendingChange): Promise<void> {
+  try {
+    if (entry.kind === 'fix-harvest') {
+      const { clientId: _clientId, ...fix } = entry.payload;
+      await api.updateHarvest(token, entry.id, fix);
+    } else if (entry.kind === 'delete-harvest') await api.deleteHarvest(token, undefined, entry.id);
+    else await api.deleteActivity(token, entry.id);
+  } catch (e) {
+    if (entry.kind !== 'fix-harvest' && e instanceof ApiError && e.status === 404) return;
+    throw e;
+  }
 }
 
 /**
