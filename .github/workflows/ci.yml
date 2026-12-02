@@ -55,6 +55,14 @@ jobs:
         run: |
           psql "postgresql://postgres:postgres@localhost:5432/postgres" -c 'CREATE DATABASE farm' -c 'CREATE DATABASE shadow'
           npx prisma migrate deploy
+      - name: Every table has row level security on (deny by default)
+        run: |
+          off=$(psql "$DATABASE_URL" -Atc "SELECT string_agg(tablename, ', ') FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity")
+          if [ -n "$off" ]; then
+            echo "::error::Row level security is off on: $off. Add ALTER TABLE \"<table>\" ENABLE ROW LEVEL SECURITY; to the migration that creates it (AGENTS.md, Security rules)."
+            exit 1
+          fi
+          echo "All tables have row level security on."
       - name: Migrations match schema.prisma (no forgotten migration)
         run: |
           npx prisma migrate diff --from-migrations prisma/migrations \
