@@ -15,8 +15,6 @@ import { NewCropLink, withAdded } from './NewCrop';
 import { KEYS } from '../lib/storage';
 import { useSaved } from '../lib/useSaved';
 
-/** Show the crop search box from this many crops on. */
-export const SEARCH_FROM = 10;
 
 /** What the form hands back when the worker taps Save. */
 export interface HarvestDraft {
@@ -111,7 +109,7 @@ export function HarvestForm(props: {
     <>
       <ScrollView contentContainerStyle={s.body}>
         <Heading en="Which crop?" hi="कौन सी फसल?" />
-        {crops.length >= SEARCH_FROM ? (
+        {crops.length ? (
           <TextField
             label={bi('Search crop', 'फसल खोजें')}
             accessibilityLabel="Search crop"
@@ -136,6 +134,7 @@ export function HarvestForm(props: {
           {searching && shown.length === 0 ? <Text style={s.muted}>{bi('No crop matches', 'कोई फसल नहीं मिली')}</Text> : null}
         </View>
         <NewCropLink
+          initialName={searching && shown.length === 0 ? query : undefined}
           onAdded={(crop) => {
             setQuery('');
             setAdded((xs) => [...xs, crop]);

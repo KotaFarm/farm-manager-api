@@ -205,6 +205,8 @@ export function PickChips(props: {
   ranked?: string[];
   allowClear?: boolean;
   label?: string;
+  /** Offer a search box once the whole list is open (default true). */
+  search?: boolean;
 }) {
   const [all, setAll] = useState(false);
   const [query, setQuery] = useState('');
@@ -216,13 +218,14 @@ export function PickChips(props: {
   const sorted = [...props.options].sort((a, b) => pos(a.value) - pos(b.value));
   const many = props.options.length > PICK_LIMIT + 1;
   // The whole list of a long one can be searched (usual ones still first).
-  const searching = all && many && query.trim() !== '';
+  const canSearch = all && many && props.search !== false;
+  const searching = canSearch && query.trim() !== '';
   let shown = searching ? searchNames(sorted, query, (o) => [o.en, o.hi]) : all || !many ? props.options : sorted.slice(0, PICK_LIMIT);
   const chosen = props.options.find((o) => o.value === props.value);
   if (chosen && !searching && !shown.includes(chosen)) shown = [chosen, ...shown];
   return (
     <View style={styles.pick}>
-      {all && many ? <SearchBox value={query} onChangeText={setQuery} placeholder={`Search ${(props.label ?? '').toLowerCase() || 'list'}`} /> : null}
+      {canSearch ? <SearchBox value={query} onChangeText={setQuery} placeholder={`Search ${(props.label ?? '').toLowerCase() || 'list'}`} /> : null}
       {searching && !shown.length ? <Muted>Nothing matches</Muted> : null}
       <Chips label={props.label} options={shown} value={props.value} onChange={props.onChange} allowClear={props.allowClear} />
       {many ? (

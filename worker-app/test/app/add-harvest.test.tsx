@@ -111,13 +111,13 @@ test('says when the farm has no crops', async () => {
   expect(screen.getByText(/No crops yet/)).toBeOnTheScreen();
 });
 
-test('crops picked on this phone come first next time; few crops: no search box', async () => {
+test('crops picked on this phone come first next time; the search box is always there', async () => {
   await AsyncStorage.clear(); // earlier tests saved picks too
   await rememberCropPick('worker.w1', { cropId: '15', date: '2026-11-29' });
   await render(<AddHarvestScreen />);
   expect(await within(await screen.findByTestId('recent-crops')).findByRole('button', { name: 'Guava' })).toBeOnTheScreen();
   expect(screen.getByText(/All crops/)).toBeOnTheScreen();
-  expect(screen.queryByLabelText('Search crop')).not.toBeOnTheScreen();
+  expect(screen.getByLabelText('Search crop')).toBeOnTheScreen();
 });
 
 test('every crop is a recent one: no "All crops" line', async () => {
