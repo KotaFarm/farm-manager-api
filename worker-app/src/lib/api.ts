@@ -23,6 +23,8 @@ import type {
   WorkerPatch,
   Zone,
   RecordsSnapshot,
+  PhotoFeed,
+  PhotoFeedKind,
   SaleView,
   CustomerView,
   PlantingView,
@@ -237,6 +239,12 @@ export const api = {
     request<TreeView>('/trees', { method: 'POST', body, token, farmId }),
   updateTree: (token: string, farmId: string, id: string, body: Body) =>
     request<TreeView>(`/trees/${id}`, { method: 'PATCH', body, token, farmId }),
+  /** Latest photos from every kind of entry (default: the last 30 days). */
+  photoFeed: (token: string, farmId: string, q: { to?: string; from?: string; kind?: PhotoFeedKind } = {}) => {
+    const qs = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString();
+    return request<PhotoFeed>(`/photo-feed${qs ? `?${qs}` : ''}`, { token, farmId });
+  },
+
   createTreeCheck: (token: string, farmId: string, treeId: string, body: Body) =>
     request<TreeCheckView>(`/trees/${treeId}/checks`, { method: 'POST', body, token, farmId }),
 };

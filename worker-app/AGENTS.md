@@ -84,6 +84,15 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   Show any photo with `PhotoImage` / `PhotoStrip` (`src/components/Photos.tsx`,
   they resolve `idb:` addresses); tapping a thumbnail opens the full-screen
   `PhotoViewer`. Never put a local photo address in an `<Image>` directly.
+- **Photo update** (`photo-update.tsx`, a tile on the worker home): photos
+  (at least one), optional field, optional note → outbox work entry with no
+  lines; the field name goes on each photo as `caption`. Shown as "Photo
+  update" in the day list.
+- **Latest photos** for owners: Field → Photos (`photos.tsx`, first Field
+  section, so the Field tab opens on it) and a strip on Today; data from
+  `usePhotoFeed` (`GET /photo-feed`, saved copy first, "Show photos before…"
+  adds 30 days). Tapping a photo opens `PhotoViewer` with title · field ·
+  who · day and the note.
 - **Owner records (Sales, Plantings, Trees) work from a copy on the phone**
   (`src/lib/records/`): `store.ts` keeps the server copy from `GET /records`
   plus a queue of changes applied on top, so edits show at once and are sent

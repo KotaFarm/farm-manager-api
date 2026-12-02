@@ -199,6 +199,8 @@ test('Add work, Add harvest and Switch', async () => {
   await user.press(screen.getByTestId('add-work'));
   expect(router.push).toHaveBeenCalledWith('/add-work');
   await user.press(screen.getByTestId('add-harvest'));
+  await user.press(screen.getByTestId('photo-update'));
+  expect(router.push).toHaveBeenCalledWith('/photo-update');
   expect(router.push).toHaveBeenCalledWith('/add-harvest');
   await user.press(screen.getByRole('button', { name: 'Switch' }));
   expect(state.setSession).toHaveBeenCalledWith(null);

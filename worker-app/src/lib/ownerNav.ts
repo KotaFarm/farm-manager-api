@@ -21,6 +21,7 @@ export interface NavLink {
 /** Screens under the Field tab, in order. */
 export function fieldSections(farm: MemberFarm | null): NavLink[] {
   return [
+    farmCan(farm, 'field:read') ? { key: 'photos', label: 'Photos', icon: 'image', path: '/photos' } : null,
     farmCan(farm, 'field:read') ? { key: 'harvests', label: 'Harvests', icon: 'basket', path: '/harvests' } : null,
     canSeePlantings(farm) ? { key: 'plantings', label: 'Plantings', icon: 'sprout', path: '/plantings' } : null,
     canSeeTrees(farm) ? { key: 'trees', label: 'Trees', icon: 'pine-tree', path: '/trees' } : null,

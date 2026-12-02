@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text } from 'react-native-paper';
 import { AddMenu, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { ownerColors as c, radius } from '../components/theme';
-import { Header, Screen, Tap, type IconName } from '../components/ui';
+import { Header, Screen, Tap, TextLink, type IconName } from '../components/ui';
 import { formatKg } from '../lib/harvest';
 import { firstName, useOwner } from '../lib/owner';
 import { farmCan } from '../lib/permissions';
@@ -16,6 +16,8 @@ import { useRecords } from '../lib/records/useRecords';
 import { formatHours } from '../lib/useLabourReport';
 import { useToday } from '../lib/useToday';
 import { useOwnerWaiting } from '../lib/ownerOutbox';
+import { usePhotoFeed } from '../lib/usePhotoFeed';
+import { PhotoStrip } from '../components/Photos';
 import type { TodayWork } from '../lib/todayWork';
 
 /**
@@ -31,6 +33,7 @@ export default function OwnerHomeScreen() {
   const r = useRecords();
   const today = useToday();
   const ownerWaiting = useOwnerWaiting(owner.token, owner.farm?.id);
+  const photos = usePhotoFeed();
   const { sales, plantings, trees } = r.data;
   const month = useMemo(() => salesTotals(salesInPeriod(sales, 'month')), [sales]);
   const week = useMemo(() => salesByDay(sales, todayISO()), [sales]);
@@ -119,6 +122,16 @@ export default function OwnerHomeScreen() {
                 </Tap>
               </Surface>
             ))}
+          </View>
+        ) : null}
+
+        {photos.items?.length ? (
+          <View style={styles.section} testID="latest-photos">
+            <View style={styles.photosHead}>
+              <Text style={styles.sectionTitle}>Latest photos</Text>
+              <TextLink label="See all" onPress={() => router.push('/photos' as never)} />
+            </View>
+            <PhotoStrip uris={photos.items.slice(0, 8).map((p) => p.url)} size={64} label="Farm photo" />
           </View>
         ) : null}
 
@@ -239,6 +252,7 @@ function WeekTrend({ days, onPress }: { days: { day: string; amountInr: number }
 }
 
 const styles = StyleSheet.create({
+  photosHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   trendCard: { borderRadius: radius.lg, backgroundColor: c.surface },
   trend: { padding: 14, gap: 10, borderRadius: radius.lg },
   trendTotal: { fontSize: 15, fontWeight: '800', color: c.primary },

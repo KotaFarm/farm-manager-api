@@ -151,6 +151,7 @@ export default function HomeScreen() {
           <View style={styles.actions}>
             <Tile en="Add work" hi="काम जोड़ें" icon="sprout" onPress={() => router.push('/add-work')} testID="add-work" />
             <Tile en="Add harvest" hi="तुड़ाई जोड़ें" icon="basket" onPress={() => router.push('/add-harvest')} testID="add-harvest" />
+            <Tile en="Photo update" hi="फोटो भेजें" icon="camera" onPress={() => router.push('/photo-update')} testID="photo-update" />
           </View>
         ) : null}
 

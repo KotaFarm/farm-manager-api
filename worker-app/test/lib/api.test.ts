@@ -116,6 +116,17 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[0][1]).toEqual({ method: 'GET', headers: { Authorization: 'Bearer tok' }, body: undefined, signal: expect.any(AbortSignal) });
   });
 
+  test('photo feed: farm, and only the filters given', async () => {
+    fetchMock.mockResolvedValue(reply(200, { items: [] }));
+    await api.photoFeed('gtok', 'f1');
+    await api.photoFeed('gtok', 'f1', { to: '2026-11-01', from: '2026-10-03', kind: 'tree' });
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+      'http://localhost:3000/v1/photo-feed',
+      'http://localhost:3000/v1/photo-feed?to=2026-11-01&from=2026-10-03&kind=tree',
+    ]);
+    expect(fetchMock.mock.calls[0][1].headers['X-Farm-Id']).toBe('f1');
+  });
+
   test('harvest endpoints', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     await api.crops('tok');

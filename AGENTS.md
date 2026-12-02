@@ -292,6 +292,12 @@ staging copy of each on a staging Supabase project.
   `created_by` / `updated_by` (profiles) and `updated_at`; views carry
   `enteredByLabel` / `editedByLabel`. Set `updatedBy: editor(principal)`
   (`src/common/utils/audit.ts`) on every update.
+- **Photo feed** (`src/modules/photo-feed`): `GET /v1/photo-feed` merges
+  photos from `activity_photos`, `harvest_photos` and `photos` (plantings,
+  tree checks) in one `Promise.all`, newest day first, 30 days by default.
+  A **photo update** is a work entry with photos and no lines (the create
+  accepts description, lines or photos); its field travels as each photo's
+  caption, shown as "where" in the feed.
 - `GET /v1/records` gives the owner phone one copy of sales, customers,
   plantings, trees, checks, crops and zones; each section follows the same
   permission as its own list endpoint and is empty otherwise.

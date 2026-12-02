@@ -99,6 +99,7 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 | DELETE | `/activities/:id` | `field:write` (workers: own entry, 24 h after saving) | delete a wrong work entry (lines and photos go with it) |
 | GET | `/reports/labour?groupBy=` | `field:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
 | POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |
+| GET | `/photo-feed?from&to&kind&zoneId` | field:read (workers: own photos) | latest photos from work entries (incl. photo updates), harvests, plantings and tree checks, newest day first; default the last 30 days, at most 200 (`more` when there are older ones in the range) |
 | GET | `/photos?p&e&s` | anyone with a signed link | opens one private farm photo (302 to a 10-minute storage link); API answers carry these links |
 | **People (Google sign-in)** | | | |
 | GET | `/people` | `team:read` | Owners, Managers and Viewers with their access, unused invites, the areas and role presets |
