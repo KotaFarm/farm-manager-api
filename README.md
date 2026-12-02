@@ -51,7 +51,7 @@ tests and CI workflow, and only talks to this API over HTTP.
 
 ## Endpoints
 
-All paths are under `/v1`. Swagger docs at `/docs` when running.
+All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden on the live API unless `API_DOCS=on`).
 
 | Method | Path | Who | Purpose |
 |--------|------|-----|---------|

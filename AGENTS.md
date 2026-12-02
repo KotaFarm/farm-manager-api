@@ -27,14 +27,14 @@ npm run worker:add -- --name <n> --pin <pin>   # add a worker / print the farm c
 
 Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`,
 `npm run prisma:deploy && npm run prisma:seed`, `npm run start:dev`. Docs at
-`http://localhost:3000/docs`. A test token: `node scripts/dev-token.mjs <uuid> <email>`.
+`http://localhost:3000/docs` (local only; hidden on the live API). A test token: `node scripts/dev-token.mjs <uuid> <email>`.
 
 ## Live system
 
 | What | Where |
 |------|-------|
 | Worker app (web) | https://kovana-farm-app.vercel.app (Vercel project `kovana-farm-app`, root `worker-app/`) |
-| API | https://kovana-farm-api.vercel.app (Vercel project `kovana-farm-api`), docs at `/docs` |
+| API | https://kovana-farm-api.vercel.app (Vercel project `kovana-farm-api`); `/docs` is local-only |
 | Database + photos | Supabase project `lrwqgicdbyipozuxyako`, region **Mumbai** (ap-south-1), bucket `farm-photos` |
 | API function region | **`bom1` (Mumbai)**, set in `vercel.json` and in Vercel → Settings → Functions |
 
@@ -144,6 +144,18 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 - The phone outbox marks each entry with the worker who saved it (`by`);
   on a shared phone it is sent only with that worker's login.
 - CSV output goes through `csvCell` (defuses spreadsheet formulas).
+- **Rate limit** (`src/common/http/rate-limit.ts`): per device (IP from
+  Vercel's `x-real-ip`), 300 calls a minute, 30 on sign-in endpoints
+  (`worker-auth/device|login|google|link-google`, `auth/login-event`).
+  Each serverless copy counts on its own, so it slows a flood rather than
+  capping it exactly.
+- **CORS** (`src/common/http/cors.ts`): `CORS_ORIGIN` if set; otherwise
+  production allows only `https://kovana-farm-app*.vercel.app`, local dev
+  allows any page. Phone apps send no Origin and are never affected.
+- **/docs is hidden in production** (`VERCEL_ENV`/`NODE_ENV` = production)
+  unless `API_DOCS=on`; it is served locally. The smoke test expects 404.
+- **Dependabot** (`.github/dependabot.yml`) opens weekly PRs: minor + patch
+  grouped per package, majors skipped (plan those), security fixes any time.
 - The public harvest feed (`/v1/public/farms/:slug/harvests`) answers only
   for farms listed in `PUBLIC_HARVEST_FARMS` (default `kovana`); other
   farms' harvests are never public.
@@ -190,6 +202,11 @@ staging copy of each on a staging Supabase project.
   id and deployment-protection bypass from `VERCEL_TOKEN` (projects
   `kovana-farm-api` / `kovana-farm-app` by default; repo variables
   override), so `VERCEL_TOKEN` is the only Vercel value GitHub needs.
+- Phone apps (iOS / Android): GitHub Actions "Phone apps" (`expo.yml`,
+  secret `EXPO_TOKEN`, Expo account `gaganmani90`) sends every `worker-app/`
+  change on main to installed apps as an over-the-air update and starts a
+  new Android build on Expo when native parts change. See
+  `worker-app/AGENTS.md` → Phone apps. Nothing in the pipeline needs a Mac.
 - `scripts/ci/check-migrations.mjs` fails CI on non-additive SQL or edits to
   old migrations. Keep `/v1/health/ready` and the smoke checks passing.
 
