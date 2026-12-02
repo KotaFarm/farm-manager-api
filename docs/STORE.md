@@ -73,6 +73,44 @@ purchases, advertising data, audio.
   closed test with **12 testers for 14 days** before it can publish to
   production. Start it as soon as the first Play build is uploaded.
 
+## Google Play setup (once the developer account is approved)
+
+About 30 minutes in Play Console, in this order. Answers for every form are
+in the sections above.
+
+1. **Create app:** name "Kovana Farm", default language English (India),
+   App, Free. Accept the declarations.
+2. **Release file:** GitHub → Actions → "Phone apps" → Run workflow → tick
+   "Also build the Google Play file". About 15 minutes later the build's page
+   on expo.dev (Expo account `gaganmani90`, project farm-activity-app) has a
+   download for the `.aab`. Package name is `com.kotafarm.farmwork`; Play App
+   Signing (the default) keeps the release key, and Expo keeps the upload key.
+3. **Testing → Closed testing → Create track** ("Alpha" is fine). Testers:
+   make an email list of at least **12 Gmail addresses** (farm staff, family,
+   friends). Upload the `.aab` as the first release (release name e.g.
+   "1.0.0 (1)", notes "First test"). Send the opt-in link to every tester;
+   each must open it, tap "Become a tester" and install from Play.
+4. **App content** (left menu → Policy → App content), answers above:
+   privacy policy URL; ads: no; app access: "All or some functionality is
+   restricted", with the review notes and the demo farm code; content rating
+   questionnaire: category "Utility, productivity, communication or other",
+   every question No; target audience: 18 and over; news app: no; COVID
+   apps: no; data safety: the table above; government app: no; financial
+   features: none; health: none.
+5. **Store listing** (Grow → Store presence → Main store listing): short and
+   full description from "Listing"; app icon `play-icon-512.png`; feature
+   graphic `play-feature-graphic-1024x500.png`; phone screenshots
+   `screenshot-*.png` (all in the project's Library under `launch/play/`;
+   made from the app with sample data, no real names). Category Business,
+   contact email (to do), website https://kovana-farm-app.vercel.app.
+6. **Wait 14 days** with at least 12 testers opted in the whole time, then
+   Dashboard → "Apply for production". Google asks a few questions about the
+   test; answer from what testers said.
+
+Later releases: every change on main reaches installed apps over the air
+(both channels), so a new `.aab` is needed only when native parts change
+(the "Phone apps" run says so).
+
 ## Review notes (paste into App Review / Play "App access")
 
 The app needs a farm to sign in to. Reviewers must never see the real farm's
