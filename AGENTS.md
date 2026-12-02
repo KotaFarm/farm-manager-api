@@ -245,13 +245,24 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 staging copy of each on a staging Supabase project.
 
 - Pull requests: `.github/workflows/ci.yml` (API + migration checks) and
-  `worker-app.yml`, plus `preview.yml` (Vercel previews of both projects,
-  their Preview env vars, no migrations; skipped for forks and Dependabot).
+  `worker-app.yml`, plus `preview.yml` (Vercel previews, their Preview env
+  vars, no migrations; skipped for forks and Dependabot). Previews only the
+  part a PR changes (`worker-app/` → app, anything else → API): Vercel's
+  Hobby plan allows **100 deployments a day** across both projects. An
+  upload refused for that limit is a warning, not a failure (nothing goes
+  live); any other refused upload fails the step.
 - Push to `main`: `deploy.yml` runs both CI workflows, then `deploy-env.yml`
   for staging (only when the variable `STAGING_API_URL` is set), then
   production (backup → `prisma migrate deploy` → upload →
   `scripts/ci/smoke.mjs` → promote → smoke → auto-rollback). Deploy jobs run
-  only when the repo variable `DEPLOY_PIPELINE` is `on`. `migrate.yml`
+  only when the repo variable `DEPLOY_PIPELINE` is `on`. Each project is
+  uploaded only if `scripts/ci/needs-deploy.mjs` finds changes in its part
+  (`worker-app/` → app; anything else but `*.md` → API) or its settings
+  (Sentry DSN) since the commit its live address serves (`--meta gitSha` /
+  `settings` on every upload); when unsure it deploys, and Actions → Deploy
+  → Run workflow always deploys both. When Vercel's daily limit refuses an
+  upload, the step warns instead of failing (nothing goes live) and the
+  daily 02:30 UTC Deploy run catches up. `migrate.yml`
   shares the `deploy` concurrency group and skips pushes while the pipeline
   is on, so migrations always run before the new API goes live.
 - `scripts/ci/vercel-project.mjs` finds each project's account id, project
