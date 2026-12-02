@@ -16,12 +16,12 @@ import { Banner, Button, TextField, TextLink } from './ui';
  * "already on the list"); the phone's records copy is then refreshed so
  * every list knows the new crop. `onAdded` gets the new crop to select it.
  */
-export function NewCropLink(props: { onAdded: (crop: Crop) => void }) {
+export function NewCropLink(props: { onAdded: (crop: Crop) => void; /** Prefills the name (e.g. what was searched). */ initialName?: string }) {
   // Worker screens have no owner sign-in (and may sit outside OwnerProvider).
   return useMode() === 'owner' ? <OwnerNewCrop {...props} /> : null;
 }
 
-function OwnerNewCrop(props: { onAdded: (crop: Crop) => void }) {
+function OwnerNewCrop(props: { onAdded: (crop: Crop) => void; initialName?: string }) {
   const { farm, token } = useOwner();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -30,7 +30,19 @@ function OwnerNewCrop(props: { onAdded: (crop: Crop) => void }) {
   if (!farm || !farmCan(farm, 'field:write')) return null;
   const farmId = farm.id;
 
-  if (!open) return <TextLink label="New crop" icon="plus" onPress={() => setOpen(true)} />;
+  if (!open) {
+    const typed = props.initialName?.trim();
+    return (
+      <TextLink
+        label={typed ? `New crop “${typed}”` : 'New crop'}
+        icon="plus"
+        onPress={() => {
+          setName(typed ?? '');
+          setOpen(true);
+        }}
+      />
+    );
+  }
 
   async function add() {
     const n = name.trim();
