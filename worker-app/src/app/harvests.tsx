@@ -3,7 +3,8 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { AddFab, OwnerScroll } from '../components/ownerNav';
-import { Chips, DateField, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, PickChips, RecordCard, Thumbs, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
+import { CropPicker } from '../components/CropPicker';
+import { Chips, DateField, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, RecordCard, Thumbs, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
 import { Banner, Header, Screen } from '../components/ui';
 import { modeBadge } from '../lib/records/access';
 import { ownerColors as colors } from '../components/theme';
@@ -102,6 +103,7 @@ export default function HarvestsScreen() {
             key={open.id}
             harvest={open}
             crops={data.crops ?? []}
+            ranked={[...new Set((data.recent as HarvestView[]).map((h) => h.crop.id))]} // a harvest is open, so the list is there
             onCancel={() => setOpen(null)}
             onSave={async (fix) => {
               const error = Object.keys(fix).length ? await data.fix(open.id, fix) : null;
@@ -167,6 +169,8 @@ export function harvestChanges(h: HarvestView, f: { kg: number; date: string; cr
 function HarvestEditor(props: {
   harvest: HarvestView;
   crops: Crop[];
+  /** Crop ids to offer first (the farm's recent harvests). */
+  ranked: string[];
   onSave: (fix: HarvestFix) => Promise<string | null>;
   onCancel: () => void;
   onDelete: () => Promise<string | null>;
@@ -198,7 +202,7 @@ function HarvestEditor(props: {
         <DateField value={date} onChange={setDate} />
       </Field>
       <Field en="Crop">
-        <PickChips label="Crop" options={crops.map((c) => ({ value: c.id, en: c.name, hi: c.localName ?? undefined }))} value={cropId} onChange={(v) => setCropId(v as string)} />
+        <CropPicker crops={crops} ranked={props.ranked} value={cropId} onChange={(v) => setCropId(v as string)} />
       </Field>
       <Field en="Grade">
         <Chips label="Grade" options={GRADES.map((g) => ({ value: g.value, en: g.en }))} value={grade} onChange={(v) => setGrade(v as Grade | null)} allowClear />
