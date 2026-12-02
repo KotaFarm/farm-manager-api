@@ -10,7 +10,7 @@ Workers record daily work on phones; owners analyse labour and harvests.
 
 | Part | Where | Stack |
 |------|-------|-------|
-| API (this package, repo root) | `src/`, `prisma/`, `test/` | NestJS 10 + Fastify, Prisma 5, PostgreSQL (Supabase), TypeScript |
+| API (this package, repo root) | `src/`, `prisma/`, `test/` | NestJS 11 + Fastify 5, Prisma 5, PostgreSQL (Supabase), TypeScript |
 | Worker app | `worker-app/` | Expo SDK 58 (React Native), separate package — see `worker-app/AGENTS.md` |
 
 The two only talk over HTTP (`/v1/...`). Never import across them.
