@@ -197,7 +197,9 @@ project(s) with their Vercel **Preview** environment variables and uploads
 them as previews (no migrations). Vercel's Hobby plan allows 100
 deployments a day; past that, uploads fail with "Resource is limited" and
 the Deploy run goes red without changing the live site. Run Deploy again
-the next day (Actions → Deploy → Run workflow). Not run for forks or Dependabot, which get no
+the next day (Actions → Deploy → Run workflow, which always deploys both).
+To save deployments, a push only re-deploys the project(s) whose files
+changed since what is live (`scripts/ci/needs-deploy.mjs`). Not run for forks or Dependabot, which get no
 secrets.
 
 ## A. Staging database (Supabase, 10 min, optional)

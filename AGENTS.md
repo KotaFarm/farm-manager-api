@@ -255,7 +255,12 @@ staging copy of each on a staging Supabase project.
   for staging (only when the variable `STAGING_API_URL` is set), then
   production (backup → `prisma migrate deploy` → upload →
   `scripts/ci/smoke.mjs` → promote → smoke → auto-rollback). Deploy jobs run
-  only when the repo variable `DEPLOY_PIPELINE` is `on`. `migrate.yml`
+  only when the repo variable `DEPLOY_PIPELINE` is `on`. Each project is
+  uploaded only if `scripts/ci/needs-deploy.mjs` finds changes in its part
+  (`worker-app/` → app; anything else but `*.md` → API) or its settings
+  (Sentry DSN) since the commit its live address serves (`--meta gitSha` /
+  `settings` on every upload); when unsure it deploys, and Actions → Deploy
+  → Run workflow always deploys both. `migrate.yml`
   shares the `deploy` concurrency group and skips pushes while the pipeline
   is on, so migrations always run before the new API goes live.
 - `scripts/ci/vercel-project.mjs` finds each project's account id, project
