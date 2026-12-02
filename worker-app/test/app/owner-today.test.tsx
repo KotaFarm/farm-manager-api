@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native';
 import OwnerHomeScreen from '../../src/app/owner';
 import TeamScreen from '../../src/app/team';
+import { api, ApiError } from '../../src/lib/api';
 import { todayISO } from '../../src/lib/draft';
 import { router } from '../mocks/expo-router';
 import { managerFarm, ownerFarm, ownerState } from '../mocks/owner';
@@ -12,6 +13,10 @@ jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));
 const mockToday: { value: { harvestKg: number; hours: number; day?: unknown } | null } = { value: null };
 jest.mock('../../src/lib/useToday', () => ({ useToday: () => mockToday.value }));
+const mockOwnerWaiting = { value: 0 };
+jest.mock('../../src/lib/ownerOutbox', () => ({ useOwnerWaiting: () => mockOwnerWaiting.value }));
+const mockPhotos: { items: { id: string; url: string }[] | null } = { items: null };
+jest.mock('../../src/lib/usePhotoFeed', () => ({ usePhotoFeed: () => mockPhotos }));
 
 const today = `${todayISO()}T00:00:00.000Z`;
 
@@ -25,6 +30,8 @@ beforeEach(() => {
   ownerState.farm = ownerFarm;
   ownerState.name = 'Gagan Mani';
   mockToday.value = null;
+  mockOwnerWaiting.value = 0;
+  mockPhotos.items = null;
   Object.assign(recordsState, {
     ready: true,
     ops: [],
@@ -37,6 +44,21 @@ beforeEach(() => {
 });
 
 describe('Today tab', () => {
+  test('latest photos show at the top, with See all', async () => {
+    mockPhotos.items = Array.from({ length: 10 }, (_, k) => ({ id: `work:${k}`, url: `https://p/${k}.jpg` }));
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByTestId('latest-photos')).toBeOnTheScreen();
+    expect(screen.getAllByLabelText(/^Farm photo \d+ of 8, open$/)).toHaveLength(8);
+    await userEvent.press(screen.getByText('See all'));
+    expect(router.push).toHaveBeenLastCalledWith('/photos');
+  });
+
+  test('one owner entry waiting for signal', async () => {
+    mockOwnerWaiting.value = 1;
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByText('1 work or harvest entry waiting for signal')).toBeOnTheScreen();
+  });
+
   const day = (over = {}) => ({
     date: todayISO(),
     hours: 14,
@@ -135,7 +157,9 @@ describe('Today tab', () => {
       trees: [tree({ health: 'UNHEALTHY', lastCheckDate: null }), tree({ id: '8', health: 'UNHEALTHY', lastCheckDate: null })],
     });
     Object.assign(recordsState, { waiting: 1, ops: [{ stuck: true }, { stuck: true }] });
+    mockOwnerWaiting.value = 2;
     await render(<OwnerHomeScreen />);
+    expect(screen.getByText('2 work or harvest entries waiting for signal')).toBeOnTheScreen();
     expect(screen.getByText('2 sales')).toBeOnTheScreen();
     expect(screen.getByText('plantings')).toBeOnTheScreen();
     expect(screen.getByText('Other goods · Walk-in')).toBeOnTheScreen();
@@ -196,7 +220,7 @@ describe('Today tab', () => {
     await user.press(screen.getByTestId('tab-today'));
     expect(router.replace).not.toHaveBeenCalled();
     await user.press(screen.getByTestId('tab-field'));
-    expect(router.replace).toHaveBeenLastCalledWith('/harvests');
+    expect(router.replace).toHaveBeenLastCalledWith('/photos');
     await user.press(screen.getByTestId('tab-sales'));
     expect(router.replace).toHaveBeenLastCalledWith('/sales');
     await user.press(screen.getByTestId('tab-team'));
@@ -225,6 +249,39 @@ describe('Team tab', () => {
     await user.press(screen.getByRole('button', { name: 'Sign out' }));
     expect(ownerState.signOut).toHaveBeenCalled();
     expect(router.replace).toHaveBeenCalledWith('/');
+  });
+
+  test('Delete my account: asks first, can cancel, then deletes and signs out', async () => {
+    const user = userEvent.setup();
+    const del = jest.spyOn(api, 'deleteAccount').mockResolvedValue(undefined);
+    await render(<TeamScreen />);
+    await user.press(screen.getByRole('button', { name: 'Delete my account' }));
+    expect(screen.getByText(/This deletes your sign-in and your access to Kovana Natural Farm/)).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText(/This deletes your sign-in/)).toBeNull();
+    expect(del).not.toHaveBeenCalled();
+    await user.press(screen.getByRole('button', { name: 'Delete my account' }));
+    await user.press(screen.getByRole('button', { name: 'Yes, delete my account' }));
+    expect(del).toHaveBeenCalledWith('gtok');
+    expect(ownerState.signOut).toHaveBeenCalled();
+    expect(router.replace).toHaveBeenCalledWith('/');
+    del.mockRestore();
+  });
+
+  test('Delete my account refused (only Owner): shows why and stays signed in', async () => {
+    const user = userEvent.setup();
+    const del = jest
+      .spyOn(api, 'deleteAccount')
+      .mockRejectedValueOnce(new ApiError('You are the only Owner of Kovana Natural Farm.', 409))
+      .mockRejectedValueOnce('odd');
+    await render(<TeamScreen />);
+    await user.press(screen.getByRole('button', { name: 'Delete my account' }));
+    await user.press(screen.getByRole('button', { name: 'Yes, delete my account' }));
+    expect(await screen.findByText('You are the only Owner of Kovana Natural Farm.')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Yes, delete my account' }));
+    expect(await screen.findByText('Something went wrong')).toBeOnTheScreen();
+    expect(ownerState.signOut).not.toHaveBeenCalled();
+    del.mockRestore();
   });
 
   test('nothing ticked: just the person and Sign out', async () => {

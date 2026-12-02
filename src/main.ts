@@ -9,6 +9,7 @@ import { securityHeadersHook } from './common/http/security-headers';
 import { createRateLimitHook } from './common/http/rate-limit';
 import { createPhotoBodyHook, createPhotoLinksHook } from './common/http/photo-links';
 import { corsOrigin, isProduction } from './common/http/cors';
+import { startErrorReporting } from './common/monitoring/errors';
 
 // BigInt ids (login_events, harvests) aren't valid JSON by default.
 // Serialize them as strings so responses don't crash.
@@ -17,6 +18,8 @@ import { corsOrigin, isProduction } from './common/http/cors';
 };
 
 async function bootstrap() {
+  // Server errors go to Sentry when SENTRY_DSN is set.
+  startErrorReporting();
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter(),

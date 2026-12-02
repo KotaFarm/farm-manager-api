@@ -7,7 +7,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.kotafarm.farmwork",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -45,14 +45,15 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Take photos of farm work as proof.",
-          "photosPermission": "Attach photos of farm work."
+          "cameraPermission": "Take photos of harvests, soil and farm work to add to your farm's records.",
+          "photosPermission": "Choose photos of harvests, soil and farm work to add to your farm's records.",
+          "microphonePermission": false
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Tag work entries with where on the farm they were recorded."
+          "locationWhenInUsePermission": "Note where on the farm a work entry was saved, so the farm knows which field it was."
         }
       ],
       "expo-status-bar",

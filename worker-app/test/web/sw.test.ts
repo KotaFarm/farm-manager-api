@@ -90,6 +90,12 @@ test('opening the app is answered from the saved page, with no network', async (
   expect(sw.network).not.toHaveBeenCalled();
 });
 
+test('plain pages beside the app (privacy policy) are left to the browser', async () => {
+  const sw = load('v1');
+  await sw.lifecycle('install');
+  expect(await sw.request('/privacy.html', { mode: 'navigate' })).toBeUndefined();
+});
+
 test('opening the app before anything is saved goes to the network', async () => {
   const sw = load('v1');
   expect((await sw.request('/sales', { mode: 'navigate' }))!.body).toBe('net:/sales');

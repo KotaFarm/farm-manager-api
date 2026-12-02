@@ -7,11 +7,15 @@
  *   npm run worker:add -- --name Ramesh --pin 135790
  *   npm run worker:add -- --name Sita --pin 246813 --farm kovana
  *   npm run worker:add -- --new-code            # replace the farm code
+ *   npm run worker:add -- --farm demo --create-farm "Demo Farm" --name Reviewer --pin 246810
+ *       # makes a separate farm (crops, work types and fields copied from kovana)
+ *       # for app-store reviewers; see docs/STORE.md
  *
  * Uses DATABASE_URL (use the direct connection string, port 5432).
  */
 import { PrismaClient } from '@prisma/client';
 import { generateJoinCode, hashJoinCode, hashPin } from '../src/common/auth/secrets';
+import { createFarm } from './demo/farm';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -23,6 +27,7 @@ async function main() {
   const name = arg('name')?.trim();
   const pin = arg('pin');
   const newCode = process.argv.includes('--new-code');
+  const createAs = arg('create-farm')?.trim();
 
   if (!name && !newCode) {
     throw new Error('Usage: npm run worker:add -- --name <name> --pin <4-6 digits> [--farm <slug>] [--new-code]');
@@ -31,8 +36,8 @@ async function main() {
 
   const prisma = new PrismaClient();
   try {
-    const farm = await prisma.farm.findUnique({ where: { slug } });
-    if (!farm) throw new Error(`No farm with slug "${slug}". Run the seed first.`);
+    const farm = (await prisma.farm.findUnique({ where: { slug } })) ?? (createAs ? await createFarm(prisma, slug, createAs) : null);
+    if (!farm) throw new Error(`No farm with slug "${slug}". Run the seed first, or add --create-farm "<name>".`);
 
     const existing = await prisma.workerJoinCode.findUnique({ where: { farmId: farm.id } });
     if (!existing || newCode) {

@@ -71,7 +71,7 @@ export interface CreateActivityPayload {
   latitude?: number;
   longitude?: number;
   lines: LineInput[];
-  photos?: { url: string; source: 'SUPABASE' }[];
+  photos?: { url: string; source: 'SUPABASE'; caption?: string }[];
   /** Owners only: the worker who did it. */
   workerId?: string;
 }
@@ -367,4 +367,31 @@ export interface RecordsSnapshot {
   checks: TreeCheckView[];
   crops: Crop[];
   zones: Zone[];
+}
+
+// ── Latest photos (GET /photo-feed) ─────────────────────────
+
+export type PhotoFeedKind = 'work' | 'harvest' | 'planting' | 'tree';
+
+export interface PhotoFeedItem {
+  id: string;
+  kind: PhotoFeedKind;
+  url: string;
+  caption: string | null;
+  /** The entry's day (ISO date). */
+  date: string;
+  takenAt: string;
+  by: string;
+  title: string;
+  where: string | null;
+  note: string | null;
+  entryId: string;
+}
+
+export interface PhotoFeed {
+  from: string;
+  to: string;
+  items: PhotoFeedItem[];
+  /** More photos in this range than one answer holds. */
+  more: boolean;
 }

@@ -1,6 +1,7 @@
+import { PhotoImage } from './Photos';
 import { bi, biParts } from '../lib/lang';
 import { useState, type ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text, TouchableRipple } from 'react-native-paper';
 import { pickPhoto } from '../lib/device';
 import { labourHours, lineFrom, sameAsLabel, stepHours, stepWorkers, todayISO, usableLines, workLabel, type LastWork } from '../lib/draft';
@@ -227,7 +228,7 @@ export function WorkForm(props: {
             <Heading en="Photo" hi="फोटो" />
             <View style={styles.photos}>
               {photos.map((ph) => (
-                <Image key={ph.uri} source={{ uri: ph.uri }} style={styles.thumb} accessibilityLabel="Work photo" />
+                <PhotoImage key={ph.uri} uri={ph.uri} style={styles.thumb} label="Work photo" />
               ))}
               <Tap accessibilityRole="button" onPress={addPhoto} style={[styles.photoButton, { borderColor: p.border, backgroundColor: p.surface }]}>
                 <Icon source="camera" size={24} color={p.primary} />

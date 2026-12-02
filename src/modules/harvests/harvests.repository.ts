@@ -114,7 +114,7 @@ export class HarvestsRepository {
     });
   }
 
-  /** Public projection: only display fields, no created_by / internal ids. */
+  /** Public projection: only display fields. No notes (they can hold private remarks), no created_by / internal ids. */
   publicListForFarm(farmId: string, limit = 200) {
     return this.prisma.harvest.findMany({
       where: { farmId },
@@ -124,7 +124,6 @@ export class HarvestsRepository {
         harvestDate: true,
         weightKg: true,
         quality: true,
-        notes: true,
         crop: { select: { name: true, category: true } },
         photos: {
           select: { url: true, caption: true },

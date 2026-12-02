@@ -4,7 +4,7 @@ import { ApiError, api } from './api';
 import { newClientId } from './device';
 import { readFailure, useRetryWhileOffline } from './offline';
 import { buildHarvestPayload, periodStart, type Period } from './harvest';
-import { uploadPhotos } from './outbox';
+import { saveOwnerEntry } from './ownerOutbox';
 import { useOwner } from './owner';
 import { farmCan } from './permissions';
 import { KEYS } from './storage';
@@ -69,16 +69,15 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
     })();
   }, [farm, autoLoad, refresh]);
 
+  /** Saved on the phone first and sent when there is signal (`ownerOutbox.ts`). */
   const add = useCallback(
-    (d: HarvestDraft) =>
-      run(async (t) => {
-        const photos = await uploadPhotos(t, d.photos, farmId);
-        const payload = buildHarvestPayload({
-          clientId: newClientId(), date: d.date, cropId: d.cropId, kg: d.kg, grade: d.grade, note: d.note,
-        });
-        await api.createHarvest(t, { ...payload, ...(photos.length ? { photos } : {}) }, farmId);
-      }),
-    [run, farmId],
+    (d: HarvestDraft) => {
+      const payload = buildHarvestPayload({
+        clientId: newClientId(), date: d.date, cropId: d.cropId, kg: d.kg, grade: d.grade, note: d.note,
+      });
+      return saveOwnerEntry(token, farmId, { kind: 'harvest', payload, photos: d.photos, label: `${d.kg} kg` });
+    },
+    [token, farmId],
   );
 
   const remove = useCallback(

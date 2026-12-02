@@ -25,10 +25,10 @@ describe('AllExceptionsFilter', () => {
     });
   });
 
-  it('hides unexpected errors behind a 500 and logs them', () => {
+  it('hides unexpected errors behind a 500 and logs them', async () => {
     const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     const res = reply();
-    new AllExceptionsFilter().catch(new Error('db down'), httpContext({}, res) as never);
+    await new AllExceptionsFilter().catch(new Error('db down'), httpContext({}, res) as never);
     expect(res.status).toHaveBeenCalledWith(500);
     expect(res.send).toHaveBeenCalledWith({ statusCode: 500, error: 'Internal server error' });
     expect(log).toHaveBeenCalled();

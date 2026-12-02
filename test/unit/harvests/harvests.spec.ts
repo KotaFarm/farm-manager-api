@@ -391,6 +391,13 @@ describe('HarvestsRepository', () => {
     await repo.publicListForFarm('f1');
     expect(prisma.harvest.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ take: 200 }));
   });
+
+  it('public feed never sends notes', async () => {
+    await repo.publicListForFarm('f1');
+    const arg = vi.mocked(prisma.harvest.findMany).mock.lastCall![0] as { select: Record<string, unknown> };
+    expect(arg.select).not.toHaveProperty('notes');
+    expect(arg.select).toHaveProperty('photos');
+  });
 });
 
 describe('controllers', () => {

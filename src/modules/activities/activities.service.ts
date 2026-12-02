@@ -36,8 +36,9 @@ export class ActivitiesService {
   async create(ctx: FarmContext, dto: CreateActivityDto) {
     const description = dto.description?.trim() || undefined;
     const lines = dto.lines ?? [];
-    if (!description && lines.length === 0) {
-      throw new BadRequestException('Add a description or at least one line of work');
+    // A photo update (photos only) is fine too.
+    if (!description && lines.length === 0 && !dto.photos?.length) {
+      throw new BadRequestException('Add a description, a photo or at least one line of work');
     }
 
     // The retry lookup and the zone/type checks run together: one database

@@ -63,13 +63,36 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   phone first, send when online, each entry with a `clientId`. Never drop
   an entry on a network error; only "stuck" (server-rejected) entries may be removed.
   Exception: owner screens (`/workers`) write straight to the API, because
-  they need an immediate answer (e.g. "name already taken").
+  they need an immediate answer (e.g. "name already taken"). Work and
+  harvests an owner or manager adds also go through the outbox
+  (`src/lib/ownerOutbox.ts`: `saveOwnerEntry`, marked `by: owner:<farmId>`
+  with `farmId`, sent with their Google sign-in); a refusal comes back to the
+  form, no signal just waits, and Today shows "N entries waiting for signal"
+  (`useOwnerWaiting`, retries every 20 s). A worker's sync never sends them.
 - **Network calls have time limits** (`REQUEST_TIMEOUT_MS` 20 s,
   `UPLOAD_TIMEOUT_MS` 90 s in `api.ts`); a timeout counts as no signal, so
   one stuck call on weak signal never holds up the outbox. A waiting photo
   the phone no longer has (e.g. the web app's tab was closed, which drops
   the browser's `blob:` copy) throws `PhotoMissingError`; `uploadPhotos`
   leaves it out and sends the entry, so it never blocks the entries behind it.
+- **Photos** (`pickPhoto` in `device.ts`): shrunk to 1600 px on the long
+  side, JPEG 0.7 (`expo-image-manipulator`; re-saving also drops GPS/EXIF),
+  then kept somewhere the phone won't clear until sent (`src/lib/photoFiles.ts`:
+  the app's documents folder via `expo-file-system`; `photoFiles.web.ts`:
+  IndexedDB, address `idb:<id>`). `readPhoto` reads them for upload,
+  `forgetPhoto` deletes them once sent (outbox, records store) or discarded.
+  Show any photo with `PhotoImage` / `PhotoStrip` (`src/components/Photos.tsx`,
+  they resolve `idb:` addresses); tapping a thumbnail opens the full-screen
+  `PhotoViewer`. Never put a local photo address in an `<Image>` directly.
+- **Photo update** (`photo-update.tsx`, a tile on the worker home): photos
+  (at least one), optional field, optional note → outbox work entry with no
+  lines; the field name goes on each photo as `caption`. Shown as "Photo
+  update" in the day list.
+- **Latest photos** for owners: Field → Photos (`photos.tsx`, first Field
+  section, so the Field tab opens on it) and a strip on Today; data from
+  `usePhotoFeed` (`GET /photo-feed`, saved copy first, "Show photos before…"
+  adds 30 days). Tapping a photo opens `PhotoViewer` with title · field ·
+  who · day and the note.
 - **Owner records (Sales, Plantings, Trees) work from a copy on the phone**
   (`src/lib/records/`): `store.ts` keeps the server copy from `GET /records`
   plus a queue of changes applied on top, so edits show at once and are sent
@@ -162,7 +185,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   sales bars (a day without sales is a flat line), needs attention, latest
   sales, one "+ Add" menu), Field (Harvests · Plantings ·
   Trees, switched with `SectionTabs`), Sales, Team (`team.tsx`: Workers,
-  Hours, People, Sign out). Tabs, sections and "+ Add" items follow
+  Hours, People, Sign out, Delete my account (asks once, `api.deleteAccount`,
+  then signs out; a farm's only Owner sees why it was refused)). Tabs, sections and "+ Add" items follow
   `farmCan`. List tabs add with a corner `AddFab`; `?add=1` opens the form.
   Owner screens scroll with `OwnerScroll` (not a bare `ScrollView`): once
   scrolled, `AddFab` / `AddMenu` drop their label to a round "+" so they
@@ -182,7 +206,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   files (`/_expo/static`, `/assets`) from any saved copy; API calls are not
   touched. The script at the end of `public/index.html` registers it and,
   when a new deploy has been saved, reloads (if untouched) or shows an
-  "Update" button. Hashed files are served `immutable` for a year
+  "Update" button. Plain pages in `public/` (`privacy.html`, the privacy
+  policy the stores link to) open as themselves: the service worker leaves
+  navigations to `*.html` alone. Hashed files are served `immutable` for a year
   (`vercel.json`); never give a non-hashed file that header. Tests:
   `test/web/sw.test.ts`.
 - **Small bundle:** icons come from `FarmIcons` (`src/components/FarmIcons.tsx`),
@@ -199,6 +225,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   arrow sits before it on screens below a tab or home. `public/index.html` is the web
   page template (viewport-fit=cover, 100dvh). Text inputs use font size 16+
   so phone browsers don't zoom in.
+
+- **Crashes:** `_layout.tsx` exports `ErrorBoundary` (`CrashScreen`): a
+  crashed screen shows "Something went wrong · कुछ गड़बड़ हो गई" with Try
+  again instead of a blank page. `src/lib/errors.ts` sends errors to Sentry
+  when `EXPO_PUBLIC_SENTRY_DSN` is set; Sentry is loaded with `import()`
+  after start-up (it is not in the startup bundle) and gets no personal data
+  (`sendDefaultPii: false`, no screenshots). The DSN (Sentry project
+  `kovana-app`) is in `eas.json` (phone builds), `expo.yml` (updates) and is
+  set on Vercel by the deploy (web). Use `reportError(e)` for errors
+  caught elsewhere that should never happen.
 
 ### Tests
 
@@ -230,15 +266,22 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   change it also starts `eas build -p android --profile preview`; the build
   page on expo.dev has the install link. An update reaches only builds with
   the same native fingerprint, so native changes need a new build.
-- **iPhone / TestFlight:** the `ios` job in `expo.yml` builds with profile
-  `production` and runs `eas submit` to TestFlight, using the App Store
-  Connect API key from secrets `ASC_API_KEY_P8`, `ASC_KEY_ID`,
-  `ASC_ISSUER_ID`, `APPLE_TEAM_ID` (team type from repo variable
-  `APPLE_TEAM_TYPE`, default `INDIVIDUAL`) and `submit.production.ios.ascAppId`
-  in `eas.json`. It runs when native parts change (once the key is set) or
-  from "Run workflow" with "Also build for iPhone". Over-the-air updates go
-  to both channels, `preview` and `production`. Testers are added in App
-  Store Connect → TestFlight (each build lasts 90 days).
+- **iPhone / TestFlight:** the `ios` job in `expo.yml` runs
+  `eas build -p ios --profile production --auto-submit` with `EXPO_TOKEN`
+  only: the certificate, profile and App Store Connect API key live on Expo
+  (made once on a computer with that same command and an Apple sign-in;
+  Gagan chose not to keep Apple keys in GitHub). App Store Connect app
+  6841772529 is `submit.production.ios.ascAppId` in `eas.json`. It runs from
+  "Run workflow" with "Also build for iPhone", and on every native change
+  (`IOS_AUTO` in the workflow; credentials made 2026-12-02, App Store
+  Connect key role App Manager). Over-the-air updates go to both
+  channels, `preview` and `production`. Testers are added in App Store
+  Connect → TestFlight (each build lasts 90 days).
+- Store settings: iPhone only (`supportsTablet: false`), no microphone
+  permission (`microphonePermission: false` on `expo-image-picker`), each
+  permission says why. Store forms, privacy answers and review notes:
+  `../docs/STORE.md`. Changing `app.json` changes the native fingerprint, so
+  it needs a new build.
 - Owner Google sign-in on phones opens a browser sheet and returns to
   `farmwork://auth-callback`. That address must be in Supabase → Auth → URL
   Configuration → Redirect URLs, or Google sign-in fails on phones.

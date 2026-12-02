@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import type { AuthUser } from '../../common/guards/jwt-auth.guard';
@@ -27,5 +27,16 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: AuthUser) {
     return this.auth.getMe(user);
+  }
+
+  /**
+   * Delete my account: memberships, invite, login history and Google
+   * sign-in. Farm records I entered stay with the farm. 409 while I am a
+   * farm's only Owner.
+   */
+  @Delete('me')
+  @HttpCode(204)
+  async deleteMe(@CurrentUser() user: AuthUser): Promise<void> {
+    await this.auth.deleteAccount(user);
   }
 }

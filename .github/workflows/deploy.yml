@@ -61,6 +61,10 @@ jobs:
       api_url: ${{ vars.PROD_API_URL || 'https://kovana-farm-api.vercel.app' }}
       app_url: ${{ vars.PROD_APP_URL || 'https://kovana-farm-app.vercel.app' }}
       backup: true
+      # Sentry projects kovana-api / kovana-app (DSNs are public: they only let
+      # someone send errors). Set on Vercel by the deploy; repo variables win.
+      sentry_dsn_api: ${{ vars.SENTRY_DSN_API || 'https://aeb7cb417445e6943e29efb4329a03dc@o4512530121162752.ingest.us.sentry.io/4512530128896000' }}
+      sentry_dsn_app: ${{ vars.SENTRY_DSN_APP || 'https://6ed7ed02cea29f32b124d0cd36d1f791@o4512530121162752.ingest.us.sentry.io/4512530137546752' }}
     secrets:
       vercel_token: ${{ secrets.VERCEL_TOKEN }}
       migration_database_url: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}

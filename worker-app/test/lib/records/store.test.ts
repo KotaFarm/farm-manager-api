@@ -4,7 +4,7 @@ import { uploadPhotos } from '../../../src/lib/outbox';
 import { RecordsStore, recordsKey, recordsStore, resetStores, STALE_MS } from '../../../src/lib/records/store';
 import { base, check, customer, planting, sale, tree } from './fixtures';
 
-jest.mock('../../../src/lib/outbox', () => ({ uploadPhotos: jest.fn() }));
+jest.mock('../../../src/lib/outbox', () => ({ uploadPhotos: jest.fn(), forgetPhotos: jest.fn(async () => undefined) }));
 jest.mock('../../../src/lib/api', () => {
   const actual = jest.requireActual('../../../src/lib/api');
   const names = ['records', 'createSale', 'updateSale', 'deleteSale', 'createCustomer', 'updateCustomer', 'createPlanting', 'updatePlanting', 'deletePlanting', 'createTree', 'updateTree', 'createTreeCheck'];

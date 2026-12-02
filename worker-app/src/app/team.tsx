@@ -1,8 +1,10 @@
 import { Redirect, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar, List, Surface, Text } from 'react-native-paper';
 import { ownerColors as c, radius } from '../components/theme';
-import { Button, Header, Screen } from '../components/ui';
+import { Banner, Button, Header, Screen } from '../components/ui';
+import { api } from '../lib/api';
 import { useOwner } from '../lib/owner';
 import { teamSections } from '../lib/ownerNav';
 import { ROLE_LABELS, roleOf } from '../lib/permissions';
@@ -15,7 +17,7 @@ const NOTES: Record<string, string> = {
   people: 'Invite Owners, Managers and Viewers, choose their role',
 };
 
-/** Team tab: who is signed in, the people screens they may use, and Sign out. */
+/** Team tab: who is signed in, the people screens they may use, Sign out and Delete my account. */
 export default function TeamScreen() {
   const router = useRouter();
   const owner = useOwner();
@@ -70,8 +72,46 @@ export default function TeamScreen() {
         ) : null}
 
         <Button label="Sign out" icon="logout" variant="secondary" onPress={signOut} />
+        <DeleteAccount farmName={owner.farm.name} token={owner.token} onDeleted={signOut} />
       </ScrollView>
     </Screen>
+  );
+}
+
+/**
+ * Delete my account (the app stores require it): asks once, then removes the
+ * person's Google sign-in, profile and farm access on the server and signs out.
+ * The farm's records stay. A farm's only Owner is told to hand over first.
+ */
+function DeleteAccount(props: { farmName: string; token: () => Promise<string>; onDeleted: () => Promise<void> }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteAccount(await props.token());
+      await props.onDeleted();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Something went wrong');
+      setBusy(false);
+    }
+  }
+
+  if (!asking) {
+    return <Button label="Delete my account" icon="account-remove" variant="secondary" onPress={() => setAsking(true)} />;
+  }
+  return (
+    <View style={styles.confirm}>
+      <Banner tone="warn">
+        {`This deletes your sign-in and your access to ${props.farmName}. Work, harvests and sales you entered stay with the farm. This can't be undone.`}
+      </Banner>
+      {error ? <Banner tone="error">{error}</Banner> : null}
+      <Button label="Yes, delete my account" busy={busy} onPress={() => void remove()} />
+      <Button label="Cancel" variant="secondary" onPress={() => setAsking(false)} />
+    </View>
   );
 }
 
@@ -85,4 +125,5 @@ const styles = StyleSheet.create({
   item: { minHeight: 64, justifyContent: 'center' },
   divider: { borderTopWidth: 1, borderTopColor: c.border },
   itemTitle: { fontWeight: '700', color: c.text },
+  confirm: { gap: 8 },
 });

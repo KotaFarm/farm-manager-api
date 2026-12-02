@@ -56,6 +56,14 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
   });
 
+  test('delete my account: DELETE /auth/me with the Google token, no farm', async () => {
+    fetchMock.mockResolvedValue(reply(204, ''));
+    await api.deleteAccount('gtok');
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3000/v1/auth/me');
+    expect(fetchMock.mock.calls[0][1].method).toBe('DELETE');
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer gtok' });
+  });
+
   test('owner record calls: one-trip copy, then create / edit / delete each kind', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     const b = { x: 1 };
@@ -114,6 +122,17 @@ describe('api client', () => {
       'http://localhost:3000/v1/activities?limit=5',
     ]);
     expect(fetchMock.mock.calls[0][1]).toEqual({ method: 'GET', headers: { Authorization: 'Bearer tok' }, body: undefined, signal: expect.any(AbortSignal) });
+  });
+
+  test('photo feed: farm, and only the filters given', async () => {
+    fetchMock.mockResolvedValue(reply(200, { items: [] }));
+    await api.photoFeed('gtok', 'f1');
+    await api.photoFeed('gtok', 'f1', { to: '2026-11-01', from: '2026-10-03', kind: 'tree' });
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+      'http://localhost:3000/v1/photo-feed',
+      'http://localhost:3000/v1/photo-feed?to=2026-11-01&from=2026-10-03&kind=tree',
+    ]);
+    expect(fetchMock.mock.calls[0][1].headers['X-Farm-Id']).toBe('f1');
   });
 
   test('harvest endpoints', async () => {

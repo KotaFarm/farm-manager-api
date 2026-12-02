@@ -1,4 +1,5 @@
 import { API_URL } from './config';
+import { readPhoto } from './photoFiles';
 import type {
   AccessInput,
   ActivityType,
@@ -22,6 +23,8 @@ import type {
   WorkerPatch,
   Zone,
   RecordsSnapshot,
+  PhotoFeed,
+  PhotoFeedKind,
   SaleView,
   CustomerView,
   PlantingView,
@@ -173,6 +176,9 @@ export const api = {
   recordLogin: (token: string) =>
     request<void>('/auth/login-event', { method: 'POST', body: {}, token }),
 
+  /** Deletes the signed-in person's account: their Google sign-in, profile and farm access (409 if they are a farm's only Owner). */
+  deleteAccount: (token: string) => request<void>('/auth/me', { method: 'DELETE', token }),
+
   /** Farms the signed-in owner belongs to, with their role on each. */
   myFarms: (token: string) => request<MemberFarm[]>('/farms', { token }),
 
@@ -236,6 +242,12 @@ export const api = {
     request<TreeView>('/trees', { method: 'POST', body, token, farmId }),
   updateTree: (token: string, farmId: string, id: string, body: Body) =>
     request<TreeView>(`/trees/${id}`, { method: 'PATCH', body, token, farmId }),
+  /** Latest photos from every kind of entry (default: the last 30 days). */
+  photoFeed: (token: string, farmId: string, q: { to?: string; from?: string; kind?: PhotoFeedKind } = {}) => {
+    const qs = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString();
+    return request<PhotoFeed>(`/photo-feed${qs ? `?${qs}` : ''}`, { token, farmId });
+  },
+
   createTreeCheck: (token: string, farmId: string, treeId: string, body: Body) =>
     request<TreeCheckView>(`/trees/${treeId}/checks`, { method: 'POST', body, token, farmId }),
 };
@@ -256,7 +268,7 @@ export async function uploadPhoto(signed: SignedUpload, localUri: string): Promi
   let file: Blob;
   try {
     // Reading a local photo needs no signal: if it fails, the photo is gone.
-    file = await (await fetch(localUri)).blob();
+    file = await readPhoto(localUri);
   } catch {
     throw new PhotoMissingError();
   }

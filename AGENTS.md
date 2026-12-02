@@ -182,7 +182,39 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   grouped per package, majors skipped (plan those), security fixes any time.
 - The public harvest feed (`/v1/public/farms/:slug/harvests`) answers only
   for farms listed in `PUBLIC_HARVEST_FARMS` (default `kovana`); other
-  farms' harvests are never public.
+  farms' harvests are never public. It sends crop, kg, grade and photos only,
+  never notes (they can hold private remarks) or who entered them.
+- **Account deletion** (stores require it): `DELETE /v1/auth/me` deletes the
+  person's invite, unlinks workers' Google, deletes the profile (memberships
+  cascade; `created_by` on records becomes null) and their Supabase sign-in
+  (admin API, service-role key). A farm's only Owner gets 409 and must hand
+  over first. The app's Team tab has "Delete my account".
+- **Privacy policy** is `worker-app/public/privacy.html`
+  (https://kovana-farm-app.vercel.app/privacy.html). When the app starts
+  keeping new kinds of data, update it and `docs/STORE.md` (store privacy
+  answers, listing, review notes, reviewer demo farm) in the same change.
+
+## Monitoring and backups
+
+- **Errors:** server errors (5xx) go to Sentry when `SENTRY_DSN` is set on
+  the API (`src/common/monitoring/errors.ts`, called from
+  `AllExceptionsFilter`). Request bodies, headers, cookies and query strings
+  are stripped (`scrub`): bodies hold PINs and Google tokens. The app
+  reports crashes the same way with `EXPO_PUBLIC_SENTRY_DSN`
+  (`worker-app/AGENTS.md`). Unset = off. Live: Sentry projects
+  `kovana-api` and `kovana-app`; their DSNs (public values) are in
+  `deploy.yml`, which sets `SENTRY_DSN` / `EXPO_PUBLIC_SENTRY_DSN` on the
+  Vercel projects at each production deploy (`scripts/ci/vercel-env.mjs`;
+  repo variables `SENTRY_DSN_API` / `SENTRY_DSN_APP` win), and the app DSN
+  is in `worker-app/eas.json` and `expo.yml` for phone builds and updates.
+  "Sentry check" (`sentry-check.yml`) sends a test message to both.
+- **Uptime:** `.github/workflows/uptime.yml` checks `/v1/health/ready` and
+  the web app every 15 minutes; a failed run emails the repo admins.
+- **Backups:** `.github/workflows/backup.yml` dumps the live database every
+  night (03:00 India time) and copies every photo on Sundays
+  (`scripts/ci/backup-photos.mjs`), encrypted with `BACKUP_PASSPHRASE`, kept
+  30 days as workflow artifacts. Restore steps are at the top of the
+  workflow. Deploys still back up first too.
 
 ## Adding an endpoint (checklist)
 
@@ -267,6 +299,12 @@ staging copy of each on a staging Supabase project.
 - **Demo data:** `npm run demo -- add|remove` adds or removes ~30 days of
   made-up entries (clientId `demo:…`, workers named "… (demo)", PIN 123456)
   so screens have something to show; real rows are never touched.
+  The separate "Demo Farm" (slug `demo`) for store reviewers is kept by
+  GitHub Actions "Reviewer demo farm" (`reviewer-farm.yml`: makes the farm
+  with `scripts/reviewer-farm.ts`, copying Kovana's crops, work types and
+  fields via `scripts/demo/farm.ts`, sets its farm code from a committed
+  sha256 hash, then `npm run demo -- add --farm demo`; weekly). Never commit
+  the readable code (the repo is public).
 
 ## Known gaps (good next tasks)
 
@@ -280,6 +318,12 @@ staging copy of each on a staging Supabase project.
   `created_by` / `updated_by` (profiles) and `updated_at`; views carry
   `enteredByLabel` / `editedByLabel`. Set `updatedBy: editor(principal)`
   (`src/common/utils/audit.ts`) on every update.
+- **Photo feed** (`src/modules/photo-feed`): `GET /v1/photo-feed` merges
+  photos from `activity_photos`, `harvest_photos` and `photos` (plantings,
+  tree checks) in one `Promise.all`, newest day first, 30 days by default.
+  A **photo update** is a work entry with photos and no lines (the create
+  accepts description, lines or photos); its field travels as each photo's
+  caption, shown as "where" in the feed.
 - `GET /v1/records` gives the owner phone one copy of sales, customers,
   plantings, trees, checks, crops and zones; each section follows the same
   permission as its own list endpoint and is empty otherwise.
