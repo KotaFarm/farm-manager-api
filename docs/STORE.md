@@ -63,7 +63,7 @@ purchases, advertising data, audio.
 ## Google Play: Data safety
 
 - Data is **encrypted in transit:** Yes (HTTPS only).
-- Users can **request deletion:** Yes (in the app: Team → Delete my account; link above).
+- Users can **request deletion:** Yes (in the app: More → Delete my account; link above).
 - **Shared with third parties:** No (Supabase, Vercel, Expo, Sentry are service providers, which Play does not count as sharing).
 - Collected: Personal info (name, email, user IDs, phone number), Photos,
   Location (precise, optional), App activity (other user-generated content),
@@ -128,7 +128,7 @@ workers or records, so give them a separate demo farm:
    > `123456`. Workers can add daily work, harvests and photo updates.
    >
    > Owner and manager accounts are Google accounts that a farm owner invites
-   > by email; there is no public sign-up. Account deletion: Team → Delete my
+   > by email; there is no public sign-up. Account deletion: More → Delete my
    > account (owners and managers). Worker accounts are created and removed by
    > the farm owner.
 
@@ -147,7 +147,7 @@ and `expo-apple-authentication`, which needs a new phone build).
 
 ## Things already done in the app for review
 
-- Delete my account (Team tab) removes the Google sign-in, profile and farm access (`DELETE /v1/auth/me`).
+- Delete my account (More tab) removes the Google sign-in, profile and farm access (`DELETE /v1/auth/me`).
 - No microphone permission (`microphonePermission: false`); camera, photos and location each say why they are asked.
 - Photos are re-saved without GPS/EXIF before upload, and stored privately.
 - iPhone only (`supportsTablet: false`), portrait.

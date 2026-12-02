@@ -188,7 +188,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   person's invite, unlinks workers' Google, deletes the profile (memberships
   cascade; `created_by` on records becomes null) and their Supabase sign-in
   (admin API, service-role key). A farm's only Owner gets 409 and must hand
-  over first. The app's Team tab has "Delete my account".
+  over first. The app's More tab has "Delete my account".
 - **Privacy policy** is `worker-app/public/privacy.html`
   (https://kovana-farm-app.vercel.app/privacy.html). When the app starts
   keeping new kinds of data, update it and `docs/STORE.md` (store privacy
@@ -322,9 +322,12 @@ staging copy of each on a staging Supabase project.
 - Owner screens in the app: a new phone opens on a Worker / Owner choice
   (`start.tsx`); owners sign in on `owner-login.tsx` (also linked from the
   worker setup and name screens) and land on the Today tab (`owner.tsx`)
-  of a four-tab owner app (Today · Field · Sales · Team, see
+  of a five-tab owner app (Today · Harvest · Sales · Field · More, see
   `worker-app/AGENTS.md`), each part shown only to people with that
-  permission. CSV download screens are still to come.
+  permission. Layout rule (agreed with the owner): data that changes daily
+  (work, harvests, sales, photo updates, tree checks) is up front and one
+  tap to add; rarely changed setup data (crops, plantings, customers,
+  workers, people) sits under More → Farm setup / Team. CSV download screens are still to come.
 - Audit: sales, customers, plantings, trees, tree checks and harvests keep
   `created_by` / `updated_by` (profiles) and `updated_at`; views carry
   `enteredByLabel` / `editedByLabel`. Set `updatedBy: editor(principal)`
@@ -345,7 +348,8 @@ staging copy of each on a staging Supabase project.
   an unused crop; one with records is hidden (`active: false`: left out of
   pickers, old records keep it) and can be shown again. An unused crop that
   is deleted while still in AppSheet comes back on the next daily sync.
-  The app screen is Team → Crops (`worker-app/src/app/crops.tsx`).
+  The app screen is More → Farm setup → Crops (`worker-app/src/app/crops.tsx`);
+  every owner crop picker also has an inline "+ New crop".
 - **Pre-tracking baseline:** `crops.baseline_kg` holds kilograms each crop
   gave before harvests were logged one by one (Kovana: 365.9 kg over 18
   crops, from `prisma/seed.ts`; the same numbers as `Harvest.BASELINE` in the

@@ -12,6 +12,7 @@ import type { Crop, TreeHealth, TreeView, Zone } from '../lib/types';
 import { AuditText, Chips, PickChips, DateField, EditorActions, Field, Hint, Input, recordStyles as rs } from './records';
 import { TOUCH, ownerColors as c, radius } from './theme';
 import { Tap } from './ui';
+import { NewCropLink, withAdded } from './NewCrop';
 
 /** Tree editor: tag, species, field, tagged date, health, note. */
 export function TreeEditor(props: {
@@ -27,7 +28,9 @@ export function TreeEditor(props: {
   const [hint, setHint] = useState<string | null>(null);
   const set = (patch: Partial<TreeForm>) => setF((x) => ({ ...x, ...patch }));
   // Tree species first (Neem, Sheesham…), then everything else.
-  const treeIds = props.crops.filter((x) => x.category === 'TREE').map((x) => x.id);
+  const [added, setAdded] = useState<Crop[]>([]);
+  const crops = withAdded(props.crops, added);
+  const treeIds = [...crops.filter((x) => x.category === 'TREE').map((x) => x.id), ...added.map((x) => x.id)];
 
   function save() {
     const problem = treeProblem(f, props.trees, props.tree?.id);
@@ -41,7 +44,13 @@ export function TreeEditor(props: {
         <Input label="Tree tag" value={f.tag} onChangeText={(tag) => set({ tag })} placeholder="S-048" big />
       </Field>
       <Field en="Species" hi="किस्म">
-        <PickChips label="Species" options={props.crops.map((x) => ({ value: x.id, en: x.name, hi: x.localName }))} ranked={treeIds} value={f.cropId} onChange={(cropId) => set({ cropId })} />
+        <PickChips label="Species" options={crops.map((x) => ({ value: x.id, en: x.name, hi: x.localName }))} ranked={treeIds} value={f.cropId} onChange={(cropId) => set({ cropId })} />
+        <NewCropLink
+          onAdded={(crop) => {
+            setAdded((xs) => [...xs, crop]);
+            set({ cropId: crop.id });
+          }}
+        />
       </Field>
       <Field en="Field" hi="खेत">
         <PickChips label="Field" options={props.zones.map((z) => ({ value: z.id, en: z.name }))} value={f.zoneId} onChange={(zoneId) => set({ zoneId })} allowClear />

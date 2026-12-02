@@ -2,7 +2,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { pullToRefresh, Badge, Chips, EditSheet, Muted, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { TreeEditor } from '../components/TreeEditors';
-import { AddFab, SectionTabs, SyncDot, OwnerScroll } from '../components/ownerNav';
+import { AddMenu, SectionTabs, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { Header, Screen } from '../components/ui';
 import { fieldSections } from '../lib/ownerNav';
 import { useOwner } from '../lib/owner';
@@ -16,14 +16,14 @@ export { CHECK_DUE_DAYS, checkDue } from '../lib/records/summary';
 
 type Filter = 'ALL' | 'HEALTHY' | 'UNHEALTHY' | 'DEAD' | 'DUE';
 
-/** Owner screen: every tagged tree with its health; tap one for its checks. */
+/** Owner Field → Trees: every tagged tree with its health; tap one to check it. */
 export default function TreesScreen() {
   const router = useRouter();
   const owner = useOwner();
   const r = useRecords();
-  // From the Today tab's "+ Add": open the tag-a-tree form at once.
-  const { add } = useLocalSearchParams<{ add?: string }>();
-  const [filter, setFilter] = useState<Filter>('ALL');
+  // "+ Add" → Tree check opens with ?due=1 (trees due for a check); More → Tag a new tree with ?add=1.
+  const { add, due } = useLocalSearchParams<{ add?: string; due?: string }>();
+  const [filter, setFilter] = useState<Filter>(due ? 'DUE' : 'ALL');
   const [find, setFind] = useState('');
   const [adding, setAdding] = useState(!!add && r.can.trees);
   const { notify, notice } = useSavedNotice();
@@ -52,7 +52,7 @@ export default function TreesScreen() {
   if (!canSeeTrees(owner.farm)) return <Redirect href="/owner" />;
 
   return (
-    <Screen mode="owner" tab="field" fab={r.can.trees && !adding ? <AddFab label="Tree" onPress={() => setAdding(true)} testID="new-tree" /> : null}>
+    <Screen mode="owner" tab="field" fab={adding ? null : <AddMenu />}>
       <Header badge={modeBadge(owner.farm.role)} title="Trees" subtitle={`${trees.length} tagged`} right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
       <OwnerScroll testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
         <SectionTabs sections={fieldSections(owner.farm)} current="trees" />

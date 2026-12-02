@@ -2,10 +2,9 @@ import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
-import { AddFab, SectionTabs, OwnerScroll } from '../components/ownerNav';
+import { AddFab, OwnerScroll } from '../components/ownerNav';
 import { Chips, EditSheet, Muted, OfflineLine, RecordCard, Thumbs, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
 import { Banner, Header, Screen, Tap } from '../components/ui';
-import { fieldSections } from '../lib/ownerNav';
 import { modeBadge } from '../lib/records/access';
 import { TOUCH, ownerColors as colors } from '../components/theme';
 import { PERIODS, formatKg, gradeLabel, type Period } from '../lib/harvest';
@@ -42,12 +41,11 @@ export default function HarvestsScreen() {
   return (
     <Screen
       mode="owner"
-      tab="field"
+      tab="harvest"
       fab={canDelete ? <AddFab label="Harvest" onPress={() => router.push('/owner-add-harvest')} testID="add-harvest" /> : null}
     >
       <Header badge={modeBadge(owner.farm.role)} title="Harvests" />
       <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} testID="harvests-scroll">
-        <SectionTabs sections={fieldSections(owner.farm)} current="harvests" />
         {data.error ? <Banner tone="error">{data.error}</Banner> : null}
         {data.offline ? <OfflineLine saved={!!data.recent} onPress={() => void refresh()} /> : null}
 

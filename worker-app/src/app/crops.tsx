@@ -40,7 +40,7 @@ export default function CropsScreen() {
   if (!owner.ready) return null;
   if (!owner.farm) return <Redirect href="/" />;
   const canChange = farmCan(owner.farm, 'field:write');
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/more'));
 
   const all = data.crops ?? [];
   const q = find.trim().toLowerCase();
@@ -49,7 +49,7 @@ export default function CropsScreen() {
   const hidden = shown.filter((c) => !c.active);
 
   return (
-    <Screen mode="owner" tab="team" fab={canChange && !adding ? <AddFab label="Crop" onPress={() => setAdding(true)} testID="new-crop" /> : null}>
+    <Screen mode="owner" tab="menu" fab={canChange && !adding ? <AddFab label="Crop" onPress={() => setAdding(true)} testID="new-crop" /> : null}>
       <Header badge={modeBadge(owner.farm.role)} title="Crops" onBack={leave} />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {data.error ? (

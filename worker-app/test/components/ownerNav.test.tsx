@@ -1,7 +1,7 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { act, fireEvent } from '@testing-library/react-native';
 import { AddFab, FabScrollProvider, OwnerScroll, SectionTabs, SyncDot } from '../../src/components/ownerNav';
-import { addActions, fieldSections, ownerTabs, teamSections } from '../../src/lib/ownerNav';
+import { addActions, fieldSections, ownerTabs, reportSections, setupSections, teamSections } from '../../src/lib/ownerNav';
 import { managerFarm, ownerFarm } from '../mocks/owner';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
@@ -62,12 +62,28 @@ test('section tabs hide when there is only one screen', async () => {
 });
 
 test('tabs, sections and + Add follow permissions', () => {
-  expect(ownerTabs(ownerFarm).map((t) => t.key)).toEqual(['today', 'field', 'sales', 'team']);
-  expect(ownerTabs(null).map((t) => t.key)).toEqual(['today', 'team']);
-  // A Viewer: every tab, opening on Photos.
+  expect(ownerTabs(ownerFarm).map((t) => t.key)).toEqual(['today', 'harvest', 'sales', 'field', 'menu']);
+  expect(ownerTabs(null).map((t) => t.key)).toEqual(['today', 'menu']);
+  // A Viewer: every tab, Field opening on Photos.
   expect(ownerTabs({ ...managerFarm, role: 'viewer' }).find((t) => t.key === 'field')?.path).toBe('/photos');
-  expect(ownerTabs({ ...managerFarm, permissions: ['sales:read'] }).map((t) => t.key)).toEqual(['today', 'sales', 'team']);
-  expect(teamSections(ownerFarm).map((s) => s.key)).toEqual(['workers', 'reports', 'people', 'crops']);
-  expect(addActions(ownerFarm).map((a) => a.key)).toEqual(['sale', 'work', 'harvest', 'planting', 'tree']);
+  expect(ownerTabs({ ...managerFarm, permissions: ['sales:read'] }).map((t) => t.key)).toEqual(['today', 'sales', 'menu']);
+  expect(fieldSections(ownerFarm).map((s) => s.key)).toEqual(['photos', 'trees']);
+  // Rarely changed data lives under More.
+  expect(setupSections(ownerFarm).map((s) => s.key)).toEqual(['crops', 'plantings', 'customers', 'tag-tree']);
+  expect(teamSections(ownerFarm).map((s) => s.key)).toEqual(['workers', 'people']);
+  expect(reportSections(ownerFarm).map((s) => s.key)).toEqual(['reports']);
+  expect(setupSections({ ...managerFarm, role: 'viewer' }).map((s) => s.key)).toEqual(['crops', 'plantings', 'customers']);
+  // "+ Add" offers only the daily things.
+  expect(addActions(ownerFarm).map((a) => a.key)).toEqual(['work', 'harvest', 'sale', 'photo', 'check']);
   expect(addActions({ ...managerFarm, role: 'viewer' })).toEqual([]);
+});
+
+test('section tabs: tapping the current screen stays put, another switches', async () => {
+  const { router } = require('../mocks/expo-router');
+  router.replace.mockClear();
+  await render(<SectionTabs sections={fieldSections(ownerFarm)} current="photos" />);
+  await userEvent.setup().press(screen.getByRole('tab', { name: 'Photos' }));
+  expect(router.replace).not.toHaveBeenCalled();
+  await userEvent.setup().press(screen.getByRole('tab', { name: 'Trees' }));
+  expect(router.replace).toHaveBeenCalledWith('/trees');
 });

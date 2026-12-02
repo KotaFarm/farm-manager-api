@@ -24,11 +24,11 @@ export default function ReportsScreen() {
   if (!owner.ready) return null;
 
   if (!owner.farm) return <Redirect href="/" />;
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/more'));
   const max = Math.max(1, ...(data.report?.groups.map((g) => g.labourHours) ?? []));
 
   return (
-    <Screen mode="owner" tab="team">
+    <Screen mode="owner" tab="menu">
       <Header badge={modeBadge(owner.farm.role)} title="Hours worked" onBack={leave} />
       <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.card}>

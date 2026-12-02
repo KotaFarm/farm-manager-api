@@ -4,6 +4,7 @@ import { METHODS, STATUSES } from '../lib/records/labels';
 import { plantingBody, plantingForm, plantingProblem, type PlantingForm } from '../lib/records/forms';
 import type { Body } from '../lib/records/ops';
 import type { Crop, PlantingView, Zone } from '../lib/types';
+import { NewCropLink, withAdded } from './NewCrop';
 import { AuditText, Chips, PickChips, DateField, EditorActions, Field, Hint, Input, Thumbs, recordStyles as rs } from './records';
 
 /** Planting editor, opened in place: crop, field, date, how, how many. */
@@ -20,6 +21,8 @@ export function PlantingEditor(props: {
   const [f, setF] = useState<PlantingForm>(() => plantingForm(props.planting));
   const [hint, setHint] = useState<string | null>(null);
   const set = (patch: Partial<PlantingForm>) => setF((x) => ({ ...x, ...patch }));
+  const [added, setAdded] = useState<Crop[]>([]);
+  const crops = withAdded(props.crops, added);
 
   function save() {
     const problem = plantingProblem(f);
@@ -30,7 +33,13 @@ export function PlantingEditor(props: {
   return (
     <View style={rs.editor}>
       <Field en="Crop" hi="फसल">
-        <PickChips label="Crop" options={props.crops.map((c) => ({ value: c.id, en: c.name, hi: c.localName }))} ranked={props.topCrops} value={f.cropId} onChange={(cropId) => set({ cropId })} />
+        <PickChips label="Crop" options={crops.map((c) => ({ value: c.id, en: c.name, hi: c.localName }))} ranked={props.topCrops} value={f.cropId} onChange={(cropId) => set({ cropId })} />
+        <NewCropLink
+          onAdded={(crop) => {
+            setAdded((xs) => [...xs, crop]);
+            set({ cropId: crop.id });
+          }}
+        />
       </Field>
       <Field en="Field" hi="खेत">
         <PickChips label="Field" options={props.zones.map((z) => ({ value: z.id, en: z.name }))} value={f.zoneId} onChange={(zoneId) => set({ zoneId })} allowClear />

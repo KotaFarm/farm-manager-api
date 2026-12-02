@@ -1,7 +1,8 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
+import CustomersScreen from '../../src/app/customers';
 import SalesScreen, { PAGE } from '../../src/app/sales';
 import { todayISO } from '../../src/lib/draft';
-import { params } from '../mocks/expo-router';
+import { params, router } from '../mocks/expo-router';
 import { ownerFarm, ownerState } from '../mocks/owner';
 import { recordsState } from '../mocks/records';
 import { base, customer, sale } from '../lib/records/fixtures';
@@ -182,7 +183,7 @@ test('read only for admins: totals and who added, no editing', async () => {
   await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
   expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();
   expect(screen.queryByLabelText('Amount in rupees')).toBeNull();
-  await user.press(screen.getByRole('tab', { name: 'Customers' }));
+  await render(<CustomersScreen />);
   expect(screen.queryByTestId('new-customer')).toBeNull();
   await user.press(screen.getByRole('button', { name: 'Ravi' }));
   expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();
@@ -195,8 +196,9 @@ describe('customers tab', () => {
       sales: [sale({ saleDate: today }), sale({ id: '6', saleDate: today, customer: { id: '20', name: 'Big' } }), sale({ id: '7', saleDate: today, customer: { id: '20', name: 'Big' } })],
       customers: [customer(), customer({ id: '8', name: 'Asha', phone: null, location: null, active: false }), customer({ id: '20', name: 'Big', phone: null, location: null })],
     });
-    await render(<SalesScreen />);
-    await user.press(screen.getByRole('tab', { name: 'Customers' }));
+    await render(<CustomersScreen />);
+    expect(screen.getByText('2 active')).toBeOnTheScreen();
+    expect(screen.queryByTestId('sales-summary')).toBeNull();
     expect(screen.getByText('9876500011 · Kota · 1 sale')).toBeOnTheScreen();
     expect(screen.getByText('Asha (off)')).toBeOnTheScreen();
     expect(screen.getByText('No sales yet')).toBeOnTheScreen();
@@ -233,15 +235,19 @@ describe('customers tab', () => {
     expect(screen.queryByLabelText('Customer name')).toBeNull();
     await user.press(screen.getByTestId('new-customer'));
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
-    await user.press(screen.getByRole('tab', { name: 'Sales' }));
-    expect(screen.getByTestId('sales-summary')).toBeOnTheScreen();
+    // Back goes to More (Farm setup).
+    router.canGoBack.mockReturnValueOnce(false);
+    await user.press(screen.getByRole('button', { name: 'Back' }));
+    expect(router.replace).toHaveBeenCalledWith('/more');
+    router.canGoBack.mockReturnValueOnce(true);
+    await user.press(screen.getByRole('button', { name: 'Back' }));
+    expect(router.back).toHaveBeenCalled();
   });
 
   test('no customers yet', async () => {
     const user = userEvent.setup();
     recordsState.data = base({ customers: [] });
-    await render(<SalesScreen />);
-    await user.press(screen.getByRole('tab', { name: 'Customers' }));
+    await render(<CustomersScreen />);
     expect(screen.getByText('No customers yet.')).toBeOnTheScreen();
   });
 });

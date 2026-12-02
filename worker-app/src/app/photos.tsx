@@ -2,7 +2,7 @@ import { Redirect, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
-import { OwnerScroll, SectionTabs } from '../components/ownerNav';
+import { AddMenu, OwnerScroll, SectionTabs } from '../components/ownerNav';
 import { PhotoImage, PhotoViewer } from '../components/Photos';
 import { Chips, Muted, OfflineLine, pullToRefresh, recordStyles as rs } from '../components/records';
 import { radius } from '../components/theme';
@@ -29,7 +29,7 @@ export function photoCaption(p: PhotoFeedItem): string {
 }
 
 /**
- * Owner Field → Photos: every photo workers and managers sent (work and
+ * Owner Field → Photos (the Field tab opens here): every photo workers and managers sent (work and
  * photo updates, harvests, plantings, tree checks), newest day first. Tap
  * one to see it full screen with who, what and where.
  */
@@ -52,7 +52,7 @@ export default function PhotosScreen() {
   const index = new Map(items.map((p, i) => [p.id, i]));
 
   return (
-    <Screen mode="owner" tab="field">
+    <Screen mode="owner" tab="field" fab={<AddMenu />}>
       <Header badge={modeBadge(owner.farm.role)} title="Photos" />
       <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} testID="photos-scroll">
         <SectionTabs sections={fieldSections(owner.farm)} current="photos" />

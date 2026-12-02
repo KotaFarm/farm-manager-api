@@ -94,9 +94,8 @@ describe('Harvests screen', () => {
     expect(mockUseHarvests).toHaveBeenLastCalledWith('all', false);
     await user.press(screen.getByTestId('add-harvest'));
     expect(router.push).toHaveBeenCalledWith('/owner-add-harvest');
-    // Field tab: Harvests · Plantings · Trees.
-    await user.press(screen.getByRole('tab', { name: 'Plantings' }));
-    expect(router.replace).toHaveBeenCalledWith('/plantings');
+    // Harvest is its own tab now: no section switcher.
+    expect(screen.queryByRole('tab', { name: 'Plantings' })).toBeNull();
   });
 
   test('hides add, delete and totals from people without those permissions', async () => {

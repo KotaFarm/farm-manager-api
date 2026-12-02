@@ -4,7 +4,7 @@ import OwnerAddWorkScreen from '../../src/app/owner-add-work';
 import OwnerHomeScreen from '../../src/app/owner';
 import PeopleScreen from '../../src/app/people';
 import ReportsScreen from '../../src/app/reports';
-import TeamScreen from '../../src/app/team';
+import MoreScreen from '../../src/app/more';
 import WorkersScreen from '../../src/app/workers';
 import { ownerFarm, ownerState } from '../mocks/owner';
 
@@ -29,7 +29,7 @@ test.each([
   ['Add work', OwnerAddWorkScreen],
   ['People', PeopleScreen],
   ['Hours', ReportsScreen],
-  ['Team', TeamScreen],
+  ['More', MoreScreen],
   ['Workers', WorkersScreen],
 ])('%s waits for the saved sign-in', async (_name, Screen) => {
   ownerState.ready = false;
