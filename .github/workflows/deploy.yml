@@ -24,6 +24,21 @@ permissions:
   contents: read
 
 jobs:
+  # Which parts changed. Vercel's free plan allows 100 uploads a day across
+  # both projects (previews included), so a push that only touches the app
+  # doesn't upload the API again, and the other way round. Run by hand
+  # (Run workflow) to deploy both.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.diff.outputs.api }}
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: node scripts/ci/changed-parts.mjs "${{ github.event_name == 'push' && github.event.before || '' }}" "${{ github.sha }}"
   api-ci:
     uses: ./.github/workflows/ci.yml
   app-ci:
@@ -47,7 +62,7 @@ jobs:
       vercel_bypass_app: ${{ secrets.STAGING_VERCEL_BYPASS_APP }}
 
   production:
-    needs: [api-ci, app-ci, staging]
+    needs: [changes, api-ci, app-ci, staging]
     # Staging is skipped until it is set up; production still needs the tests.
     if: >-
       !cancelled() && vars.DEPLOY_PIPELINE == 'on'
@@ -61,6 +76,8 @@ jobs:
       api_url: ${{ vars.PROD_API_URL || 'https://kovana-farm-api.vercel.app' }}
       app_url: ${{ vars.PROD_APP_URL || 'https://kovana-farm-app.vercel.app' }}
       backup: true
+      deploy_api: ${{ needs.changes.outputs.api == 'true' }}
+      deploy_app: ${{ needs.changes.outputs.app == 'true' }}
       # Sentry projects kovana-api / kovana-app (DSNs are public: they only let
       # someone send errors). Set on Vercel by the deploy; repo variables win.
       sentry_dsn_api: ${{ vars.SENTRY_DSN_API || 'https://aeb7cb417445e6943e29efb4329a03dc@o4512530121162752.ingest.us.sentry.io/4512530128896000' }}

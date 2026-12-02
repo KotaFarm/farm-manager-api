@@ -9,7 +9,8 @@ name: Preview
 # same as Vercel's Git previews did. No migrations run for a preview.
 # Needs the VERCEL_TOKEN secret and DEPLOY_PIPELINE = on (DEPLOY.md).
 # Skipped for pull requests from forks and Dependabot: GitHub gives them no
-# secrets.
+# secrets. Each part is previewed only when the pull request changes it
+# (scripts/ci/changed-parts.mjs): Vercel's free plan allows 100 uploads a day.
 
 on:
   pull_request:
@@ -46,21 +47,33 @@ jobs:
             live: ${{ vars.PROD_APP_URL || 'https://kovana-farm-app.vercel.app' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Did this pull request change it?
+        id: changed
+        run: |
+          node scripts/ci/changed-parts.mjs "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
+          key=$([ "${{ matrix.label }}" = "API" ] && echo api || echo app)
+          echo "yes=$(grep "^$key=" "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2)" >> "$GITHUB_OUTPUT"
       - name: Find the Vercel project
+        if: steps.changed.outputs.yes == 'true'
         env:
           VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
         run: node scripts/ci/vercel-project.mjs "${{ matrix.project }}" "${{ matrix.live }}"
       # Run from the repo root: the app's Vercel project has Root Directory worker-app.
       - name: Build
+        if: steps.changed.outputs.yes == 'true'
         run: |
           npx $VERCEL_CLI pull --yes --environment=preview --token="$VERCEL_TOKEN"
           npx $VERCEL_CLI build --token="$VERCEL_TOKEN"
       - name: Upload
+        if: steps.changed.outputs.yes == 'true'
         id: deploy
         run: echo "url=$(npx $VERCEL_CLI deploy --prebuilt --token="$VERCEL_TOKEN")" >> "$GITHUB_OUTPUT"
       - name: Summary
+        if: steps.changed.outputs.yes == 'true'
         run: |
           echo "### ${{ matrix.label }} preview: ${{ steps.deploy.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"

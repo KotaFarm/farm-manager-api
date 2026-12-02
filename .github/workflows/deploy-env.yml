@@ -17,6 +17,8 @@ on:
       app_url: { type: string, required: true }
       backup: { type: boolean, default: false }
       seed: { type: boolean, default: false }
+      deploy_api: { type: boolean, default: true }      # false: this push didn't change the API
+      deploy_app: { type: boolean, default: true }
       sentry_dsn_api: { type: string, default: '' }      # error reporting (public value); empty = leave Vercel as is
       sentry_dsn_app: { type: string, default: '' }
     secrets:
@@ -82,6 +84,7 @@ jobs:
   api:
     name: ${{ inputs.environment }} · API
     needs: database
+    if: inputs.deploy_api
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -119,6 +122,8 @@ jobs:
   app:
     name: ${{ inputs.environment }} · worker app
     needs: api
+    # Runs after the API when both changed; on its own when only the app did.
+    if: ${{ !cancelled() && inputs.deploy_app && (needs.api.result == 'success' || needs.api.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
