@@ -95,6 +95,14 @@ test('shows owner mode, and Back goes to the More tab', async () => {
   expect(router.replace).toHaveBeenCalledWith('/more');
 });
 
+test("an Admin's Workers is a bottom tab: no Back, and they can add workers", async () => {
+  ownerState.farm = { ...ownerFarm, role: 'office' };
+  await render(<WorkersScreen />);
+  expect(screen.queryByRole('button', { name: 'Back' })).not.toBeOnTheScreen();
+  expect(screen.getByTestId('mode-badge')).toHaveTextContent('Admin');
+  expect(screen.getByTestId('new-worker')).toBeOnTheScreen();
+});
+
 test('while loading', async () => {
   Object.assign(mockData, { workers: null, joinCode: null });
   await render(<WorkersScreen />);

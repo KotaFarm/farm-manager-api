@@ -6,23 +6,21 @@ import { buildPayload, type LastWork } from './draft';
 import { readFailure, useRetryWhileOffline } from './offline';
 import { saveOwnerEntry } from './ownerOutbox';
 import { useOwner } from './owner';
-import { farmCan } from './permissions';
 import { KEYS } from './storage';
 import { useSaved } from './useSaved';
 import type { ActivityType, ManagedWorker, Zone } from './types';
 
 /**
  * Data for the owner's Add work screen: the farm's work types and fields,
- * its workers (for "who did it", when this person may see the team), and
+ * its workers (for "who did it"; everyone who adds work sees workers), and
  * the last entry for "Same as yesterday". Saved copies show at once. The
  * entry is saved on the phone first (`ownerOutbox.ts`), so it works offline.
  */
 export function useOwnerWork() {
   const { farm, token } = useOwner();
   const farmId = farm?.id as string;
-  const seesTeam = farmCan(farm, 'team:read');
   const [catalog, setCatalog] = useSaved<{ activityTypes: ActivityType[]; zones: Zone[] } | null>(farmId ? `${KEYS.reads}.workCatalog.${farmId}` : null, null);
-  const [workers, setWorkers] = useSaved<ManagedWorker[]>(farmId && seesTeam ? `${KEYS.reads}.workers.${farmId}` : null, []);
+  const [workers, setWorkers] = useSaved<ManagedWorker[]>(farmId ? `${KEYS.reads}.workers.${farmId}` : null, []);
   const [last, setLast] = useSaved<LastWork | null>(farmId ? `${KEYS.reads}.lastWork.owner.${farmId}` : null, null);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
@@ -30,9 +28,9 @@ export function useOwnerWork() {
   const refresh = useCallback(async () => {
     try {
       const t = await token();
-      const [activityTypes, zones, team] = await Promise.all([api.activityTypes(t, farmId), api.zones(t, farmId), seesTeam ? api.workers(t, farmId) : null]);
+      const [activityTypes, zones, team] = await Promise.all([api.activityTypes(t, farmId), api.zones(t, farmId), api.workers(t, farmId)]);
       setCatalog({ activityTypes, zones });
-      if (team) setWorkers(team);
+      setWorkers(team);
       setError(null);
       setOffline(false);
     } catch (e) {
@@ -40,7 +38,7 @@ export function useOwnerWork() {
       setError(failed.error);
       setOffline(failed.offline);
     }
-  }, [token, farmId, seesTeam, setCatalog, setWorkers]);
+  }, [token, farmId, setCatalog, setWorkers]);
   useRetryWhileOffline(offline, refresh);
 
   useEffect(() => {

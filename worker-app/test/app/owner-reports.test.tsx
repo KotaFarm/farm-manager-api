@@ -87,6 +87,13 @@ describe('reports', () => {
     await user.press(screen.getByRole('button', { name: 'Back' }));
     expect(router.replace).toHaveBeenCalledWith('/more');
   });
+  test("an Admin's Hours is a bottom tab: lit, and no Back", async () => {
+    ownerState.farm = { ...ownerFarm, role: 'office' };
+    await render(<ReportsScreen />);
+    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeOnTheScreen();
+    expect(screen.getByTestId('tab-hours')).toBeOnTheScreen();
+  });
+
 });
 
 test('offline: a grey line, no endless Loading; tap to try now', async () => {

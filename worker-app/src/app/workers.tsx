@@ -7,6 +7,7 @@ import { EditSheet, OfflineLine } from '../components/records';
 import { Banner, Button, Header, Heading, Screen, Tap, TextField } from '../components/ui';
 import { ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
+import { tabFor } from '../lib/ownerNav';
 import { modeBadge } from '../lib/records/access';
 import { farmCan, levelOf } from '../lib/permissions';
 import { copyText, joinMessage, shareOnWhatsApp } from '../lib/share';
@@ -33,10 +34,12 @@ export default function WorkersScreen() {
   if (!owner.farm) return <Redirect href="/" />;
   const canChange = farmCan(owner.farm, 'team:write');
 
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/more'));
+  const tab = tabFor(owner.farm, 'workers');
+  // A bottom tab (an Admin's Workers / Hours) has no back arrow; opened from More it does.
+  const leave = tab === 'menu' ? () => (router.canGoBack() ? router.back() : router.replace('/more')) : undefined;
 
   return (
-    <Screen mode="owner" tab="menu" fab={canChange && !adding ? <AddFab label="Worker" onPress={() => setAdding(true)} testID="new-worker" /> : null}>
+    <Screen mode="owner" tab={tab} fab={canChange && !adding ? <AddFab label="Worker" onPress={() => setAdding(true)} testID="new-worker" /> : null}>
       <Header badge={modeBadge(owner.farm.role)} title="Workers" onBack={leave} />
       <ScrollView contentContainerStyle={styles.body}>
         {data.error ? (

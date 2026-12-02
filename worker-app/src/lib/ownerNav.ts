@@ -4,18 +4,19 @@ import { canSeePlantings, canSeeSales, canSeeTrees, recordsAccess } from './reco
 import type { MemberFarm } from './types';
 
 /**
- * Where an Owner, Manager or Viewer can go. The layout follows one rule:
- * what changes every day (work, harvests, sales, photos, tree checks) is up
- * front and one tap away; setup data that rarely changes (crops, plantings,
- * customers, workers, people) is tucked under More.
+ * Where an Owner, Manager, Admin or Viewer can go. The layout follows one
+ * rule: what changes every day (work, harvests, sales, photos, tree checks)
+ * is up front and one tap away; setup data that rarely changes (crops,
+ * plantings, customers, workers, people) is tucked under More.
  *
- * Bottom tabs: Today · Harvest · Sales · Field · More. Everything here
- * follows the person's farm permissions (farmCan); the API checks them again
+ * Bottom tabs: Today · Harvest · Sales · Field · More. An Admin (office:
+ * workers and hours only) gets Workers · Hours · More instead. Everything
+ * here follows the person's abilities (farmCan); the API checks them again
  * on every request.
  */
 
 /** Tab keys. The More tab's key is 'menu' (its icon), so no new icon name is added to the font. */
-export type OwnerTab = 'today' | 'harvest' | 'sales' | 'field' | 'menu';
+export type OwnerTab = 'today' | 'harvest' | 'sales' | 'field' | 'workers' | 'hours' | 'menu';
 
 export interface NavLink {
   key: string;
@@ -53,27 +54,55 @@ export function setupSections(farm: MemberFarm | null): NavLink[] {
 export function teamSections(farm: MemberFarm | null): NavLink[] {
   return links([
     farmCan(farm, 'team:read') ? { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers', note: 'Farm code, add workers, reset PINs' } : null,
-    farmCan(farm, 'team:read') ? { key: 'people', label: 'People & roles', icon: 'account-key', path: '/people', note: 'Invite Owners, Managers and Viewers' } : null,
+    farmCan(farm, 'setup:write') ? { key: 'people', label: 'People & roles', icon: 'account-key', path: '/people', note: 'Invite Managers, Admins and Viewers' } : null,
   ]);
 }
 
 /** More → Reports. */
 export function reportSections(farm: MemberFarm | null): NavLink[] {
   return links([
-    farmCan(farm, 'field:read') ? { key: 'reports', label: 'Hours', icon: 'clock-outline', path: '/reports', note: 'Labour hours by worker, work and field' } : null,
+    farmCan(farm, 'hours:read') ? { key: 'reports', label: 'Hours', icon: 'clock-outline', path: '/reports', note: 'Labour hours by worker, work and field' } : null,
   ]);
 }
 
+type Tab = NavLink & { key: OwnerTab };
+const MORE: Tab = { key: 'menu', label: 'More', icon: 'menu', path: '/more' };
+
 /** The bottom tabs this person gets. */
-export function ownerTabs(farm: MemberFarm | null): (NavLink & { key: OwnerTab })[] {
+export function ownerTabs(farm: MemberFarm | null): Tab[] {
   const field = fieldSections(farm);
+  // An office Admin sees no field or sales: their daily screens are Workers and Hours.
+  if (farm && !farmCan(farm, 'field:read') && !canSeeSales(farm)) {
+    return [
+      { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers' },
+      { key: 'hours', label: 'Hours', icon: 'clock-outline', path: '/reports' },
+      MORE,
+    ];
+  }
+  return links([
+    { key: 'today', label: 'Today', icon: 'home-variant', path: '/owner' },
+    farmCan(farm, 'field:read') ? { key: 'harvest', label: 'Harvest', icon: 'basket', path: '/harvests' } : null,
+    canSeeSales(farm) ? { key: 'sales', label: 'Sales', icon: 'cash-multiple', path: '/sales' } : null,
+    field.length ? { key: 'field', label: 'Field', icon: 'image', path: field[0].path } : null,
+    MORE,
+  ]) as Tab[];
+}
+
+/** A screen that is a bottom tab for this person (Workers, Hours for an Admin) lights that tab; otherwise it sits under More. */
+export function tabFor(farm: MemberFarm | null, key: OwnerTab): OwnerTab {
+  return ownerTabs(farm).some((t) => t.key === key) ? key : 'menu';
+}
+
+/** More's groups, leaving out what is already a bottom tab. */
+export function moreGroups(farm: MemberFarm | null): { key: string; title: string; links: NavLink[] }[] {
+  const tabPaths = new Set(ownerTabs(farm).map((t) => t.path));
   return [
-    { key: 'today' as const, label: 'Today', icon: 'home-variant' as IconName, path: '/owner' },
-    farmCan(farm, 'field:read') ? { key: 'harvest' as const, label: 'Harvest', icon: 'basket' as IconName, path: '/harvests' } : null,
-    canSeeSales(farm) ? { key: 'sales' as const, label: 'Sales', icon: 'cash-multiple' as IconName, path: '/sales' } : null,
-    field.length ? { key: 'field' as const, label: 'Field', icon: 'image' as IconName, path: field[0].path } : null,
-    { key: 'menu' as const, label: 'More', icon: 'menu' as IconName, path: '/more' },
-  ].filter((x): x is NavLink & { key: OwnerTab } => x !== null);
+    { key: 'reports', title: 'Reports', links: reportSections(farm) },
+    { key: 'setup', title: 'Farm setup', links: setupSections(farm) },
+    { key: 'team', title: 'Team', links: teamSections(farm) },
+  ]
+    .map((g) => ({ ...g, links: g.links.filter((l) => !tabPaths.has(l.path)) }))
+    .filter((g) => g.links.length);
 }
 
 /** What the "+ Add" button offers: only the daily things, and only what this person may add. */

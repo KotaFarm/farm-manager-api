@@ -23,7 +23,7 @@ export class FarmsController {
       slug: m.farm.slug,
       role: memberRole(m.role),
       /** What this person may do here, so the app can hide the rest. */
-      permissions: memberPermissions(m.role, m.permissions),
+      permissions: memberPermissions(m.role),
     }));
   }
 }

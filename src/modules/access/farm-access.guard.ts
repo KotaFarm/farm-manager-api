@@ -27,8 +27,8 @@ import { AccessRepository } from './access.repository';
  *  2. Resolve the farm: a worker's farm is fixed by their login; a member's
  *     comes from X-Farm-Id (must be a member) or their primary farm.
  *  3. Enforce @Can(...): the caller needs one of the listed permissions
- *     (their saved Read/Write list or their role's preset; Write includes
- *     Read), and @MembersOnly() keeps workers out.
+ *     (their role's list; Write includes Read), and @MembersOnly() keeps
+ *     workers out.
  * FarmContext.permissions is the expanded list (every Read a Write gives).
  * Puts the result on req.farmContext (read it with @CurrentFarm()).
  */
@@ -100,7 +100,7 @@ export class FarmAccessGuard implements CanActivate {
     return {
       farmId: membership.farmId,
       role: memberRole(membership.role),
-      permissions: expandPermissions(memberPermissions(membership.role, membership.permissions)),
+      permissions: expandPermissions(memberPermissions(membership.role)),
       principal: { kind: 'member', userId: user.id, email: user.email },
     };
   }

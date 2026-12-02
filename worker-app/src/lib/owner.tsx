@@ -12,7 +12,7 @@ import {
 import type { MemberFarm, Session } from './types';
 
 /** Roles that may use the owner screens (and the old names: 'admin' is Owner, 'supervisor' is Manager). */
-export const OWNER_ROLES = ['owner', 'manager', 'viewer', 'admin', 'supervisor'];
+export const OWNER_ROLES = ['owner', 'manager', 'office', 'viewer', 'admin', 'supervisor'];
 
 export const NOT_AN_OWNER =
   "This Google account isn't linked to a farm yet. Workers: ask the owner to add your Gmail, or use your farm code and PIN. Owners and managers: ask to be invited.";

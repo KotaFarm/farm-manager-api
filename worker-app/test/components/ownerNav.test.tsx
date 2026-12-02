@@ -1,7 +1,7 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { act, fireEvent } from '@testing-library/react-native';
 import { AddFab, FabScrollProvider, OwnerScroll, SectionTabs, SyncDot } from '../../src/components/ownerNav';
-import { addActions, fieldSections, ownerTabs, reportSections, setupSections, teamSections } from '../../src/lib/ownerNav';
+import { addActions, fieldSections, moreGroups, ownerTabs, reportSections, setupSections, tabFor, teamSections } from '../../src/lib/ownerNav';
 import { managerFarm, ownerFarm } from '../mocks/owner';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
@@ -57,7 +57,7 @@ describe('+ button and scrolling', () => {
 });
 
 test('section tabs hide when there is only one screen', async () => {
-  await render(<SectionTabs sections={fieldSections({ ...managerFarm, permissions: ['sales:write'] })} current="sales" />);
+  await render(<SectionTabs sections={fieldSections({ ...managerFarm, role: 'office' })} current="sales" />);
   expect(screen.queryByRole('tab')).toBeNull();
 });
 
@@ -66,7 +66,17 @@ test('tabs, sections and + Add follow permissions', () => {
   expect(ownerTabs(null).map((t) => t.key)).toEqual(['today', 'menu']);
   // A Viewer: every tab, Field opening on Photos.
   expect(ownerTabs({ ...managerFarm, role: 'viewer' }).find((t) => t.key === 'field')?.path).toBe('/photos');
-  expect(ownerTabs({ ...managerFarm, permissions: ['sales:read'] }).map((t) => t.key)).toEqual(['today', 'sales', 'menu']);
+  // An Admin (office): Workers · Hours · More, and More doesn't repeat them.
+  const office = { ...managerFarm, role: 'office' };
+  expect(ownerTabs(office).map((t) => t.key)).toEqual(['workers', 'hours', 'menu']);
+  expect(tabFor(office, 'workers')).toBe('workers');
+  expect(tabFor(ownerFarm, 'workers')).toBe('menu');
+  expect(moreGroups(office)).toEqual([]);
+  expect(addActions(office)).toEqual([]);
+  expect(moreGroups(ownerFarm).map((g) => g.key)).toEqual(['reports', 'setup', 'team']);
+  // People & roles is for Owners only.
+  expect(teamSections(managerFarm).map((s) => s.key)).toEqual(['workers']);
+  expect([...teamSections(null), ...reportSections(null)]).toEqual([]);
   expect(fieldSections(ownerFarm).map((s) => s.key)).toEqual(['photos', 'trees']);
   // Rarely changed data lives under More.
   expect(setupSections(ownerFarm).map((s) => s.key)).toEqual(['crops', 'plantings', 'customers', 'tag-tree']);

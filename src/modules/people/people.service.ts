@@ -1,30 +1,22 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { FarmContext } from '../../common/auth/principal';
-import {
-  AREAS,
-  PERMISSIONS,
-  PRESETS,
-  expandPermissions,
-  memberPermissions,
-  memberRole,
-  normalizePermissions,
-} from '../../common/auth/permissions';
-import { PeopleRepository, type JsonList } from './people.repository';
+import { MEMBER_ROLES, OWNER, PRESETS, memberPermissions, memberRole } from '../../common/auth/permissions';
+import { PeopleRepository } from './people.repository';
 import type { InviteDto, SetAccessDto } from './dto/people.dto';
 
 /**
- * Who can sign in to a farm with Google, and what each person may do.
- * People with team:write invite people and pick a role (Owner, Manager,
- * Viewer) or Custom (None / Read / Write per area). You may change your
- * own access, but not drop your own team:write or remove yourself, so a
- * farm can't lock itself out.
+ * Who can sign in to a farm with Google, and their role. Owners
+ * (setup:write) invite people and pick one fixed role: Owner, Manager,
+ * Admin (office) or Viewer (common/auth/permissions.ts). You can't change
+ * your own role away from Owner or remove yourself, so a farm can't lock
+ * itself out.
  */
 @Injectable()
 export class PeopleService {
   constructor(private readonly repo: PeopleRepository) {}
 
-  /** Members, invites not yet used, and the areas with each role's preset. */
+  /** Members, invites not yet used, and the roles with what each may do. */
   async list(ctx: FarmContext) {
     const [members, invites] = await Promise.all([
       this.repo.listMembers(ctx.farmId),
@@ -38,8 +30,7 @@ export class PeopleService {
         name: m.user.fullName,
         lastLoginAt: m.user.lastLoginAt,
         role: memberRole(m.role),
-        permissions: memberPermissions(m.role, m.permissions),
-        usesPreset: m.permissions === null,
+        permissions: memberPermissions(m.role),
         isYou: isYou(ctx, m.userId),
       })),
       invites: invites
@@ -48,11 +39,9 @@ export class PeopleService {
           id: i.id,
           email: i.email,
           role: memberRole(i.role),
-          permissions: memberPermissions(i.role, i.permissions),
-          usesPreset: i.permissions === null,
+          permissions: memberPermissions(i.role),
         })),
-      allPermissions: PERMISSIONS,
-      areas: AREAS,
+      roles: MEMBER_ROLES,
       presets: PRESETS,
     };
   }
@@ -64,13 +53,13 @@ export class PeopleService {
     if (existing && existing.farmId !== ctx.farmId) {
       throw new ConflictException('This email is already invited to another farm');
     }
-    return this.repo.upsertInvite(ctx.farmId, existing?.email ?? email, memberRole(dto.role), stored(dto));
+    return this.repo.upsertInvite(ctx.farmId, existing?.email ?? email, memberRole(dto.role), Prisma.DbNull);
   }
 
   async updateInvite(ctx: FarmContext, id: string, dto: SetAccessDto) {
     const invite = await this.repo.findInvite(ctx.farmId, BigInt(id));
     if (!invite) throw new NotFoundException('Invite not found');
-    return this.repo.updateInvite(invite.id, memberRole(dto.role), stored(dto));
+    return this.repo.updateInvite(invite.id, memberRole(dto.role), Prisma.DbNull);
   }
 
   async removeInvite(ctx: FarmContext, id: string): Promise<void> {
@@ -81,12 +70,10 @@ export class PeopleService {
 
   async updateMember(ctx: FarmContext, id: string, dto: SetAccessDto) {
     const member = await this.findMember(ctx, id);
-    const permissions = stored(dto);
-    const after = expandPermissions(memberPermissions(dto.role, dto.permissions));
-    if (isYou(ctx, member.userId) && !after.includes('team:write')) {
-      throw new ForbiddenException("You can't take away your own right to change the team. Ask another Owner.");
+    if (isYou(ctx, member.userId) && memberRole(dto.role) !== OWNER) {
+      throw new ForbiddenException("You can't stop being an Owner yourself. Ask another Owner.");
     }
-    return this.repo.updateMember(member.id, memberRole(dto.role), permissions);
+    return this.repo.updateMember(member.id, memberRole(dto.role), Prisma.DbNull);
   }
 
   /**
@@ -108,9 +95,4 @@ export class PeopleService {
 
 function isYou(ctx: FarmContext, userId: string): boolean {
   return ctx.principal.kind === 'member' && ctx.principal.userId === userId;
-}
-
-/** Custom list to save, or NULL to follow the role's preset. */
-function stored(dto: SetAccessDto): JsonList {
-  return dto.permissions ? normalizePermissions(dto.permissions) : Prisma.DbNull;
 }

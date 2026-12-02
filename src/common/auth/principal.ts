@@ -13,7 +13,7 @@ export type Principal =
 /** The farm a request is for, the caller's role and permissions there, and who they are. */
 export interface FarmContext {
   farmId: string;
-  /** 'owner' | 'manager' | 'viewer' for members, 'worker' for PIN logins. */
+  /** 'owner' | 'manager' | 'office' | 'viewer' for members, 'worker' for PIN logins. */
   role: string;
   /** What the caller may do here (see common/auth/permissions.ts). */
   permissions: Permission[];

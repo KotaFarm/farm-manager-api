@@ -41,7 +41,7 @@ test('loads the totals, recent harvests and crops for the owner farm', async () 
 });
 
 test('skips the totals for people who may not see the Field', async () => {
-  ownerState.farm = { ...ownerFarm, permissions: ['sales:write'] };
+  ownerState.farm = { ...ownerFarm, role: 'office' };
   const { result } = await renderHook(() => useHarvests());
   await waitFor(() => expect(result.current.crops).toEqual(crops));
   expect(result.current.report).toBeNull();
