@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { api } from '../../src/lib/api';
-import { discard, listPending, syncOutbox } from '../../src/lib/outbox';
+import { discard, enqueue, listPending, syncOutbox } from '../../src/lib/outbox';
 import { router } from '../mocks/expo-router';
 import { session, state } from '../mocks/session';
 import HomeScreen from '../../src/app/home';
@@ -14,15 +14,19 @@ jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
   api: { recentActivities: jest.fn(), recentHarvests: jest.fn() },
 }));
+jest.mock('../../src/lib/device', () => ({ newClientId: () => 'fix-1' }));
 jest.mock('../../src/lib/outbox', () => ({
   syncOutbox: jest.fn(),
   listPending: jest.fn(),
   discard: jest.fn(),
+  enqueue: jest.fn(),
+  isChange: jest.requireActual('../../src/lib/outbox').isChange,
 }));
 const mockApi = api as unknown as { recentActivities: jest.Mock; recentHarvests: jest.Mock };
 const mockSync = syncOutbox as jest.Mock;
 const mockPending = listPending as jest.Mock;
 const mockDiscard = discard as jest.Mock;
+const mockEnqueue = enqueue as jest.Mock;
 
 const done = { sent: 0, remaining: 0, needsLogin: false };
 const pendingEntry = (clientId: string, extra = {}) => ({
@@ -271,4 +275,94 @@ test('pull down to refresh syncs and reloads', async () => {
 test('the language chooser is at the bottom of the home screen', async () => {
   await render(<HomeScreen />);
   expect(await screen.findByRole('button', { name: 'English' })).toBeOnTheScreen();
+});
+
+describe('fixing my own entries', () => {
+  const justNow = '2026-11-29T09:30:00';
+  const okra = { id: '1', harvestDate: '2026-11-29T00:00:00.000Z', crop: { id: '17', name: 'Okra', localName: null }, weightKg: 3, quality: 'HIGH', notes: 'Tender', clientId: 'h1', enteredByLabel: 'Ramesh', photos: [], createdAt: new Date(justNow).toISOString() };
+  const weeding = { ...recent[0], id: '3', clientId: 'c3', createdAt: new Date(justNow).toISOString() };
+
+  test('a sent harvest: change kg and grade, queued for sending', async () => {
+    mockApi.recentActivities.mockResolvedValue([]);
+    mockApi.recentHarvests.mockResolvedValue([okra]);
+    const user = userEvent.setup();
+    await render(<HomeScreen />);
+    await user.press(await screen.findByRole('button', { name: /^Okra\. Tap to fix/ }));
+    expect(screen.getByTestId('edit-sheet')).toBeOnTheScreen();
+    await user.clear(screen.getByLabelText('Weight in kg'));
+    await user.press(screen.getByTestId('fix-save'));
+    expect(screen.getByText(/^Enter the weight/)).toBeOnTheScreen();
+    await user.type(screen.getByLabelText('Weight in kg'), '2.5');
+    await user.press(screen.getByRole('button', { name: 'Grade High' })); // tap again: no grade
+    await user.press(screen.getByRole('button', { name: 'Grade Low' }));
+    await user.clear(screen.getByLabelText('Note'));
+    await user.press(screen.getByTestId('fix-save'));
+    expect(mockEnqueue).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'fix-harvest', id: '1', by: 'w1', photos: [], payload: { clientId: 'fix-1', weightKg: 2.5, quality: 'LOW', notes: null },
+    }));
+    await waitFor(() => expect(screen.queryByTestId('edit-sheet')).not.toBeOnTheScreen());
+  });
+
+  test('a sent harvest: delete asks first; Keep it backs out', async () => {
+    mockApi.recentActivities.mockResolvedValue([]);
+    mockApi.recentHarvests.mockResolvedValue([{ ...okra, quality: null, notes: null }]);
+    const user = userEvent.setup();
+    await render(<HomeScreen />);
+    await user.press(await screen.findByRole('button', { name: /^Okra\. Tap to fix/ }));
+    await user.press(screen.getByTestId('fix-delete'));
+    await user.press(screen.getByRole('button', { name: /^Keep it/ }));
+    await user.press(screen.getByTestId('fix-delete'));
+    await user.press(screen.getByTestId('fix-delete-yes'));
+    expect(mockEnqueue).toHaveBeenCalledWith(expect.objectContaining({ kind: 'delete-harvest', id: '1', payload: { clientId: 'fix-1' } }));
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  test('a sent work entry: delete and add again', async () => {
+    mockApi.recentActivities.mockResolvedValue([weeding]);
+    const user = userEvent.setup();
+    await render(<HomeScreen />);
+    await user.press(await screen.findByRole('button', { name: /^Weeding, Irrigation\. Tap to fix/ }));
+    expect(screen.getByText('7.5 h · Weeding · Okra Field · 2 × 3 h · Irrigation · 1 × 1.5 h')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('fix-readd'));
+    expect(mockEnqueue).toHaveBeenCalledWith(expect.objectContaining({ kind: 'delete-work', id: '3' }));
+    expect(router.push).toHaveBeenCalledWith('/add-work');
+  });
+
+  test('an entry still on the phone is just dropped; close the sheet with ✕', async () => {
+    mockPending.mockResolvedValue([pendingEntry('a', { label: 'Weeding · Okra Field' })]);
+    mockApi.recentActivities.mockResolvedValue([]);
+    const user = userEvent.setup();
+    await render(<HomeScreen />);
+    await user.press(await screen.findByRole('button', { name: /^Weeding · Okra Field\. Tap to fix/ }));
+    await user.press(screen.getByRole('button', { name: 'Close form' }));
+    await waitFor(() => expect(screen.queryByTestId('edit-sheet')).not.toBeOnTheScreen());
+    await user.press(screen.getByRole('button', { name: /^Weeding · Okra Field\. Tap to fix/ }));
+    await user.press(screen.getByTestId('fix-delete'));
+    await user.press(screen.getByTestId('fix-delete-yes'));
+    expect(mockDiscard).toHaveBeenCalledWith('a');
+    expect(mockEnqueue).not.toHaveBeenCalled();
+  });
+
+  test('yesterday evening\'s entry under Earlier can still be fixed; a waiting harvest can only be deleted', async () => {
+    mockApi.recentActivities.mockResolvedValue([]);
+    mockApi.recentHarvests.mockResolvedValue([{ ...okra, harvestDate: '2026-11-28T00:00:00.000Z', createdAt: new Date('2026-11-28T18:00:00').toISOString() }]);
+    mockPending.mockResolvedValue([{ kind: 'harvest', label: 'Guava · 2 kg', payload: { harvestDate: '2026-11-29', clientId: 'g', cropId: '15', weightKg: 2 }, photos: [], queuedAt: 'x' }]);
+    const user = userEvent.setup();
+    await render(<HomeScreen />);
+    await user.press(await screen.findByRole('button', { name: /^Okra\. Tap to fix/ }));
+    expect(screen.getByTestId('fix-save')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Close form' }));
+    await user.press(screen.getByRole('button', { name: /^Guava · 2 kg\. Tap to fix/ }));
+    expect(screen.queryByTestId('fix-save')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('fix-readd')).not.toBeOnTheScreen();
+    expect(screen.getByTestId('fix-delete')).toBeOnTheScreen();
+  });
+
+  test('old entries and ones with a fix waiting are not tappable', async () => {
+    mockApi.recentHarvests.mockResolvedValue([okra]);
+    mockPending.mockResolvedValue([{ kind: 'fix-harvest', id: '1', payload: { clientId: 'f', weightKg: 1 }, photos: [], queuedAt: 'x' }]);
+    await render(<HomeScreen />);
+    expect(await screen.findByText('1 kg')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Tap to fix/ })).not.toBeOnTheScreen();
+  });
 });

@@ -11,14 +11,16 @@ import { pullToRefresh } from '../components/records';
 import { todayISO } from '../lib/draft';
 import { formatKg } from '../lib/harvest';
 import { formatDate } from '../lib/records/format';
-import { discard, listPending, syncOutbox, type PendingEntry } from '../lib/outbox';
+import { discard, enqueue, listPending, syncOutbox, type PendingEntry } from '../lib/outbox';
+import { newClientId } from '../lib/device';
+import { FixSheet } from '../components/FixSheet';
 import { useOwner } from '../lib/owner';
 import { useSession } from '../lib/session';
 import { useAfterSignIn } from '../lib/useSignIn';
 import { KEYS } from '../lib/storage';
 import { useSaved } from '../lib/useSaved';
 import { workerCan } from '../lib/permissions';
-import type { ActivityView, HarvestView } from '../lib/types';
+import type { ActivityView, HarvestFix, HarvestView } from '../lib/types';
 import { workerDay, type DayItem } from '../lib/workerDay';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -36,6 +38,7 @@ export default function HomeScreen() {
   const [status, setStatus] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [fixing, setFixing] = useState<DayItem | null>(null);
   const owner = useOwner();
   const afterSignIn = useAfterSignIn();
 
@@ -78,6 +81,25 @@ export default function HomeScreen() {
   async function remove(clientId: string) {
     await discard(clientId);
     setPending(await listPending(worker.worker.id));
+  }
+
+  /** Queue a fix of a sent entry (works without signal), then try to send it. */
+  async function queueChange(kind: 'delete-work' | 'delete-harvest' | 'fix-harvest', id: string, fix: HarvestFix = {}) {
+    await enqueue({ kind, id, payload: { clientId: newClientId(), ...fix }, photos: [], queuedAt: new Date().toISOString(), by: worker.worker.id });
+  }
+
+  async function fixHarvest(item: DayItem, fix: HarvestFix) {
+    setFixing(null);
+    await queueChange('fix-harvest', item.id as string, fix);
+    await refresh();
+  }
+
+  async function deleteEntry(item: DayItem, addAgain: boolean) {
+    setFixing(null);
+    if (item.id) await queueChange(item.kind === 'work' ? 'delete-work' : 'delete-harvest', item.id);
+    else await discard(item.clientId); // still on this phone: just drop it
+    if (addAgain) router.push('/add-work');
+    await refresh();
   }
 
   async function switchWorker() {
@@ -137,7 +159,13 @@ export default function HomeScreen() {
           <Heading en="Today's entries" hi="आज की एंट्री" />
           {day.today.length === 0 ? <Text style={styles.empty}>{canAdd ? bi('Nothing yet today. Tap “Add work”.', 'आज अभी कुछ नहीं। “काम जोड़ें” दबाएँ।') : bi('Nothing yet today.', 'आज अभी कुछ नहीं।')}</Text> : null}
           {day.today.map((item) => (
-            <EntryCard key={item.key} item={item} showDate={item.date !== todayISO()} onRemove={() => remove(item.clientId)} />
+            <EntryCard
+              key={item.key}
+              item={item}
+              showDate={item.date !== todayISO()}
+              onRemove={() => remove(item.clientId)}
+              onFix={canFix(item) ? () => setFixing(item) : undefined}
+            />
           ))}
           {pending.length > 0 ? <Button label={bi('Send now', 'अभी भेजें')} variant="secondary" icon="sync" onPress={refresh} busy={syncing} /> : null}
         </View>
@@ -146,7 +174,7 @@ export default function HomeScreen() {
           <View style={styles.section}>
             <Heading en="Earlier" hi="पहले" />
             {day.earlier.map((item) => (
-              <EntryCard key={item.key} item={item} showDate />
+              <EntryCard key={item.key} item={item} showDate onFix={canFix(item) ? () => setFixing(item) : undefined} />
             ))}
           </View>
         ) : null}
@@ -162,14 +190,21 @@ export default function HomeScreen() {
           <LangChooser />
         </View>
       </ScrollView>
+      <FixSheet item={fixing} onClose={() => setFixing(null)} onFixHarvest={(i, f) => void fixHarvest(i, f)} onDelete={(i, again) => void deleteEntry(i, again)} />
     </Screen>
   );
 }
 
+/** Sent less than 24 hours ago (and no fix waiting), or still waiting on this phone. */
+function canFix(item: DayItem): boolean {
+  if (item.state === 'refused' || item.changing) return false;
+  return item.fixable || (item.state === 'waiting' && !item.id);
+}
+
 /** One entry: what, how much, and whether it has reached the farm yet. */
-function EntryCard({ item, showDate, onRemove }: { item: DayItem; showDate: boolean; onRemove?: () => void }) {
-  return (
-    <View style={[styles.card, item.state !== 'sent' && styles.cardPending]}>
+function EntryCard({ item, showDate, onRemove, onFix }: { item: DayItem; showDate: boolean; onRemove?: () => void; onFix?: () => void }) {
+  const card = (
+    <>
       <View style={styles.cardTop}>
         <Icon source={item.kind === 'harvest' ? 'basket' : 'sprout'} size={20} color={colors.primary} />
         <Text style={styles.cardTitle}>
@@ -177,6 +212,7 @@ function EntryCard({ item, showDate, onRemove }: { item: DayItem; showDate: bool
           {item.title}
         </Text>
         <Text style={styles.cardHours}>{item.amount}</Text>
+        {onFix ? <Icon source="pencil" size={18} color={colors.muted} /> : null}
       </View>
       {item.details.map((d) => (
         <Text key={d} style={styles.cardText}>
@@ -211,7 +247,14 @@ function EntryCard({ item, showDate, onRemove }: { item: DayItem; showDate: bool
           </Tap>
         </>
       ) : null}
-    </View>
+    </>
+  );
+  const style = [styles.card, item.state !== 'sent' && styles.cardPending];
+  if (!onFix) return <View style={style}>{card}</View>;
+  return (
+    <Tap accessibilityRole="button" accessibilityLabel={`${item.title}. ${bi('Tap to fix', 'ठीक करने के लिए दबाएँ')}`} onPress={onFix} style={style}>
+      {card}
+    </Tap>
   );
 }
 

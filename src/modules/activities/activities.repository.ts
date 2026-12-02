@@ -78,6 +78,15 @@ export class ActivitiesRepository {
     });
   }
 
+  findById(farmId: string, id: bigint) {
+    return this.prisma.activity.findFirst({ where: { id, farmId }, select: { id: true, workerId: true, createdAt: true } });
+  }
+
+  /** Lines and photos go with it (cascade). */
+  delete(id: bigint) {
+    return this.prisma.activity.delete({ where: { id } });
+  }
+
   findByClientId(farmId: string, clientId: string) {
     return this.prisma.activity.findUnique({
       where: { farmId_clientId: { farmId, clientId } },

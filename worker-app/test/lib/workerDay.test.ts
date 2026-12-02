@@ -1,0 +1,64 @@
+import { workerDay, FIX_WINDOW_MS } from '../../src/lib/workerDay';
+import type { PendingEntry } from '../../src/lib/outbox';
+import type { ActivityView, HarvestView } from '../../src/lib/types';
+
+const now = new Date('2026-11-29T10:00:00Z').getTime();
+const fresh = new Date(now - 60_000).toISOString();
+const old = new Date(now - FIX_WINDOW_MS - 1).toISOString();
+
+const work = (id: string, createdAt?: string): ActivityView => ({
+  id, activityDate: '2026-11-29T00:00:00.000Z', description: null, clientId: `c${id}`, enteredByLabel: 'Ramesh', photos: [],
+  lines: [{ id: `l${id}`, activityType: { id: '2', name: 'Weeding', localName: null }, zone: null, workerCount: 1, hoursEach: 2, labourHours: 2 }],
+  labourHours: 2, createdAt,
+});
+const harvest = (id: string, createdAt?: string): HarvestView => ({
+  id, harvestDate: '2026-11-29T00:00:00.000Z', crop: { id: '17', name: 'Okra', localName: null }, weightKg: 4, quality: 'HIGH', notes: 'tender',
+  clientId: `h${id}`, enteredByLabel: 'Ramesh', photos: [], createdAt,
+});
+const change = (kind: 'delete-work' | 'delete-harvest' | 'fix-harvest', id: string, extra = {}, stuck = false): PendingEntry => ({
+  kind, id, payload: { clientId: `x${id}`, ...extra }, photos: [], queuedAt: '2026-11-29T09:00:00Z', stuck, lastError: stuck ? 'Not yours' : undefined,
+});
+const day = (pending: PendingEntry[], w = [work('1', fresh), work('2', old)], h = [harvest('5', fresh), harvest('6')]) =>
+  workerDay({ pending, work: w, harvests: h, today: '2026-11-29', now });
+
+test('entries saved less than 24 hours ago can be fixed; older ones and old saved copies cannot', () => {
+  const d = day([]);
+  const fixable = Object.fromEntries(d.today.map((i) => [i.key, i.fixable]));
+  expect(fixable).toEqual({ 'work:1': true, 'work:2': false, 'harvest:5': true, 'harvest:6': false });
+  expect(d.today.find((i) => i.key === 'harvest:5')?.harvest).toEqual({ weightKg: 4, quality: 'HIGH', notes: 'tender' });
+  expect(d.hours).toBe(4);
+  expect(d.kg).toBe(8);
+});
+
+test('without `now`, the clock decides', () => {
+  const d = workerDay({ pending: [], work: [work('1', new Date().toISOString())], harvests: [], today: '2026-11-29' });
+  expect(d.today[0].fixable).toBe(true);
+});
+
+test('a waiting delete hides the entry and its hours/kg at once', () => {
+  const d = day([change('delete-work', '1'), change('delete-harvest', '6')]);
+  expect(d.today.map((i) => i.key)).toEqual(['work:2', 'harvest:5']);
+  expect(d.hours).toBe(2);
+  expect(d.kg).toBe(4);
+});
+
+test('a waiting harvest fix shows the new numbers, marked waiting, and can\'t be fixed again until sent', () => {
+  const d = day([change('fix-harvest', '5', { weightKg: 2.5, quality: null, notes: null }), change('fix-harvest', '6', {})]);
+  const five = d.today.find((i) => i.key === 'harvest:5');
+  expect(five).toEqual(expect.objectContaining({ amount: '2.5 kg', state: 'waiting', changing: true, note: null, details: [] }));
+  const six = d.today.find((i) => i.key === 'harvest:6');
+  expect(six).toEqual(expect.objectContaining({ amount: '4 kg', note: 'tender', details: ['Grade: High'] }));
+  expect(d.kg).toBe(6.5);
+});
+
+test('a refused fix shows as its own card so it can be removed; it changes nothing', () => {
+  const d = day([change('delete-work', '1', {}, true), change('fix-harvest', '5', { weightKg: 1 }, true), change('delete-harvest', '6', {}, true)]);
+  const refused = d.today.filter((i) => i.state === 'refused');
+  expect(refused.map((i) => [i.title, i.kind, i.error, i.date])).toEqual([
+    ['Delete', 'work', 'Not yours', '2026-11-29'],
+    ['Harvest fix', 'harvest', 'Not yours', '2026-11-29'],
+    ['Delete', 'harvest', 'Not yours', '2026-11-29'],
+  ]);
+  expect(d.hours).toBe(4);
+  expect(d.kg).toBe(8);
+});
