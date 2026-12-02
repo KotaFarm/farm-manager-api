@@ -1,5 +1,6 @@
+import { PhotoImage } from './Photos';
 import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
 import { pickPhoto } from '../lib/device';
 import { todayISO } from '../lib/draft';
@@ -89,7 +90,7 @@ export function CheckEditor(props: { health: TreeHealth | null; onSave: (d: Chec
       <Field en="Photos" hi="फ़ोटो">
         <View style={styles.photos}>
           {d.photos.map((p) => (
-            <Image key={p.uri} source={{ uri: p.uri }} style={styles.photo} accessibilityLabel="New photo" />
+            <PhotoImage key={p.uri} uri={p.uri} style={styles.photo} label="New photo" />
           ))}
           <Tap accessibilityRole="button" accessibilityLabel="Add photo" onPress={addPhoto} style={styles.addPhoto}>
             <Icon source="camera-plus" size={26} color={c.primary} />

@@ -1,8 +1,9 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Image, KeyboardAvoidingView, Modal, Platform, RefreshControl, ScrollView, StyleSheet, TextInput as NativeTextInput, View, type KeyboardTypeOptions } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, RefreshControl, ScrollView, StyleSheet, TextInput as NativeTextInput, View, type KeyboardTypeOptions } from 'react-native';
 import { ActivityIndicator, Button, Chip, HelperText, Icon, IconButton, Snackbar, Surface, Text, TextInput, TouchableRipple } from 'react-native-paper';
 import { todayISO } from '../lib/draft';
 import { auditLine, formatDate, shiftDate, sinceLabel } from '../lib/records/format';
+import { PhotoStrip } from './Photos';
 import { TOUCH, ownerColors as c, radius } from './theme';
 import type { IconName } from './ui';
 
@@ -510,16 +511,9 @@ export function EditorActions(props: { onSave: () => void; onCancel: () => void;
   );
 }
 
-/** Small photo thumbnails. */
+/** Small photo thumbnails; tap one to see them full screen. */
 export function Thumbs(props: { urls: string[] }) {
-  if (!props.urls.length) return null;
-  return (
-    <View style={styles.thumbs}>
-      {props.urls.map((u) => (
-        <Image key={u} source={{ uri: u }} style={styles.thumb} accessibilityLabel="Photo" />
-      ))}
-    </View>
-  );
+  return <PhotoStrip uris={props.urls} />;
 }
 
 /** A big "+" button with a label, for adding a record. */
@@ -760,13 +754,6 @@ const styles = StyleSheet.create({
   actionLabel: { fontSize: 15, fontWeight: '800' },
   deleteLink: { alignSelf: 'flex-start' },
   deleteText: { fontSize: 15, fontWeight: '700' },
-  thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  thumb: {
-    width: 72,
-    height: 72,
-    borderRadius: radius.sm,
-    backgroundColor: c.ground,
-  },
   add: { borderRadius: radius.lg },
   addContent: { minHeight: 56 },
   addText: { fontSize: 17, fontWeight: '800' },

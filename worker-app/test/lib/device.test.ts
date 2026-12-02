@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { LAST_KNOWN_MAX_AGE_MS, currentLocation, newClientId, pickPhoto } from '../../src/lib/device';
+import { LAST_KNOWN_MAX_AGE_MS, PHOTO_MAX_SIDE, PHOTO_QUALITY, currentLocation, newClientId, pickPhoto, shrinkPhoto } from '../../src/lib/device';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }));
 jest.mock('expo-image-picker', () => ({
@@ -8,6 +8,14 @@ jest.mock('expo-image-picker', () => ({
   launchCameraAsync: jest.fn(),
   launchImageLibraryAsync: jest.fn(),
 }));
+const mockManip = { resize: jest.fn(), renderAsync: jest.fn() };
+const mockSave = jest.fn();
+jest.mock('expo-image-manipulator', () => ({
+  ImageManipulator: { manipulate: jest.fn(() => mockManip) },
+  SaveFormat: { JPEG: 'jpeg' },
+}));
+const mockKeep = jest.fn(async (uri: string, name: string) => `kept:${name}:${uri}`);
+jest.mock('../../src/lib/photoFiles', () => ({ keepPhoto: (uri: string, name: string) => mockKeep(uri, name) }));
 jest.mock('expo-location', () => ({
   requestForegroundPermissionsAsync: jest.fn(),
   getCurrentPositionAsync: jest.fn(),
@@ -23,17 +31,42 @@ test('client ids come from expo-crypto', () => {
 });
 
 describe('pickPhoto', () => {
-  test('uses the camera when allowed', async () => {
+  beforeEach(() => {
+    mockManip.resize.mockReset();
+    mockManip.renderAsync.mockReset().mockResolvedValue({ saveAsync: mockSave });
+    mockSave.mockReset().mockResolvedValue({ uri: 'file:///cache/small.jpg' });
+    mockKeep.mockClear();
+  });
+
+  test('uses the camera when allowed, shrinks a big photo to a JPEG and keeps it safe', async () => {
     picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true } as never);
-    picker.launchCameraAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///a.jpg', mimeType: 'image/png' }] } as never);
-    expect(await pickPhoto()).toEqual({ uri: 'file:///a.jpg', mimeType: 'image/png' });
-    expect(picker.launchCameraAsync).toHaveBeenCalledWith({ mediaTypes: ['images'], quality: 0.5 });
+    picker.launchCameraAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///a.png', mimeType: 'image/png', width: 4000, height: 3000 }] } as never);
+    expect(await pickPhoto()).toEqual({ uri: 'kept:uuid-1:file:///cache/small.jpg', mimeType: 'image/jpeg' });
+    expect(picker.launchCameraAsync).toHaveBeenCalledWith({ mediaTypes: ['images'], quality: 1 });
+    expect(mockManip.resize).toHaveBeenCalledWith({ width: PHOTO_MAX_SIDE });
+    expect(mockSave).toHaveBeenCalledWith({ compress: PHOTO_QUALITY, format: 'jpeg' });
+  });
+
+  test('tall photos are shrunk by height; small ones are only re-saved', async () => {
+    expect(await shrinkPhoto('file:///t.jpg', 3000, 4000)).toBe('file:///cache/small.jpg');
+    expect(mockManip.resize).toHaveBeenCalledWith({ height: PHOTO_MAX_SIDE });
+    mockManip.resize.mockClear();
+    expect(await shrinkPhoto('file:///s.jpg', 800, 600)).toBe('file:///cache/small.jpg');
+    expect(mockManip.resize).not.toHaveBeenCalled();
+  });
+
+  test('if shrinking fails, the original is kept and sent', async () => {
+    mockManip.renderAsync.mockRejectedValue(new Error('no memory'));
+    picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true } as never);
+    picker.launchCameraAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///a.png', mimeType: 'image/png', width: 10, height: 10 }] } as never);
+    expect(await pickPhoto()).toEqual({ uri: 'kept:uuid-1:file:///a.png', mimeType: 'image/png' });
   });
 
   test('falls back to the library, defaults to JPEG, handles cancel', async () => {
+    mockManip.renderAsync.mockRejectedValue(new Error('x'));
     picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: false } as never);
-    picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: false, assets: [{ uri: 'file:///b' }] } as never);
-    expect(await pickPhoto()).toEqual({ uri: 'file:///b', mimeType: 'image/jpeg' });
+    picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: false, assets: [{ uri: 'file:///b', width: 1, height: 1 }] } as never);
+    expect(await pickPhoto()).toEqual({ uri: 'kept:uuid-1:file:///b', mimeType: 'image/jpeg' });
     picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: true, assets: null } as never);
     expect(await pickPhoto()).toBeNull();
   });

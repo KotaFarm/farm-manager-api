@@ -63,13 +63,27 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   phone first, send when online, each entry with a `clientId`. Never drop
   an entry on a network error; only "stuck" (server-rejected) entries may be removed.
   Exception: owner screens (`/workers`) write straight to the API, because
-  they need an immediate answer (e.g. "name already taken").
+  they need an immediate answer (e.g. "name already taken"). Work and
+  harvests an owner or manager adds also go through the outbox
+  (`src/lib/ownerOutbox.ts`: `saveOwnerEntry`, marked `by: owner:<farmId>`
+  with `farmId`, sent with their Google sign-in); a refusal comes back to the
+  form, no signal just waits, and Today shows "N entries waiting for signal"
+  (`useOwnerWaiting`, retries every 20 s). A worker's sync never sends them.
 - **Network calls have time limits** (`REQUEST_TIMEOUT_MS` 20 s,
   `UPLOAD_TIMEOUT_MS` 90 s in `api.ts`); a timeout counts as no signal, so
   one stuck call on weak signal never holds up the outbox. A waiting photo
   the phone no longer has (e.g. the web app's tab was closed, which drops
   the browser's `blob:` copy) throws `PhotoMissingError`; `uploadPhotos`
   leaves it out and sends the entry, so it never blocks the entries behind it.
+- **Photos** (`pickPhoto` in `device.ts`): shrunk to 1600 px on the long
+  side, JPEG 0.7 (`expo-image-manipulator`; re-saving also drops GPS/EXIF),
+  then kept somewhere the phone won't clear until sent (`src/lib/photoFiles.ts`:
+  the app's documents folder via `expo-file-system`; `photoFiles.web.ts`:
+  IndexedDB, address `idb:<id>`). `readPhoto` reads them for upload,
+  `forgetPhoto` deletes them once sent (outbox, records store) or discarded.
+  Show any photo with `PhotoImage` / `PhotoStrip` (`src/components/Photos.tsx`,
+  they resolve `idb:` addresses); tapping a thumbnail opens the full-screen
+  `PhotoViewer`. Never put a local photo address in an `<Image>` directly.
 - **Owner records (Sales, Plantings, Trees) work from a copy on the phone**
   (`src/lib/records/`): `store.ts` keeps the server copy from `GET /records`
   plus a queue of changes applied on top, so edits show at once and are sent
