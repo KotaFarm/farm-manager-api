@@ -104,14 +104,6 @@ jobs:
           fi
           url=$(echo "$out" | grep -Eo 'https://[^ ]+\.vercel\.app' | tail -1)
           echo "url=$url" >> "$GITHUB_OUTPUT"
-      # Hit a few API routes on the preview (with the project's automation
-      # bypass) so a build that crashes on Vercel shows up here, and its
-      # errors land in Vercel's runtime logs, before anything reaches main.
-      - name: Smoke test the API preview
-        if: matrix.label == 'API' && steps.deploy.outputs.url != ''
-        run: |
-          echo "API preview: ${{ steps.deploy.outputs.url }}"
-          node scripts/ci/smoke.mjs api "${{ steps.deploy.outputs.url }}"
       - name: Summary
         if: steps.changed.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
         run: |

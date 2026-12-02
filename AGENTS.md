@@ -291,8 +291,9 @@ staging copy of each on a staging Supabase project.
 
 - Pull requests: `.github/workflows/ci.yml` (API + migration checks) and
   `worker-app.yml`, plus `preview.yml` (Vercel previews, their Preview env
-  vars, no migrations; the API preview is smoke-tested with
-  `scripts/ci/smoke.mjs`; skipped for forks and Dependabot). Previews only the
+  vars, no migrations; skipped for forks and Dependabot). API previews have
+  no `DATABASE_URL`, so they crash at startup: the production deploy's
+  smoke test (before promote) is what catches a broken API. Previews only the
   part a PR changes (`worker-app/` → app, anything else → API): Vercel's
   Hobby plan allows **100 deployments a day** across both projects. An
   upload refused for that limit is a warning, not a failure (nothing goes

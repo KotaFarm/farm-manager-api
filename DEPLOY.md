@@ -194,7 +194,7 @@ automatically. A failure at any step stops everything after it.
 
 Pull requests: `.github/workflows/preview.yml` builds the changed
 project(s) with their Vercel **Preview** environment variables and uploads
-them as previews (no migrations), then smoke-tests the API preview. Vercel's Hobby plan allows 100
+them as previews (no migrations). Vercel's Hobby plan allows 100
 deployments a day; past that, Vercel refuses uploads ("Resource is
 limited"). The run then shows a yellow warning instead of failing, and
 nothing changes on the live site. Deploy also runs every day at 02:30 UTC
