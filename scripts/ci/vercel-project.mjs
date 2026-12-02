@@ -38,15 +38,16 @@ const api = async (path, init = {}) => {
 const q = (teamId) => (teamId ? `?teamId=${encodeURIComponent(teamId)}` : '');
 
 // Which scopes to look in: the one given, else the token's own account and
-// every team it can see.
+// every team it can see. A token limited to one team may not be allowed to
+// list teams or read the user, so each lookup is best-effort.
+const why = (r) => `HTTP ${r.status}${r.body?.error?.code ? ` ${r.body.error.code}` : ''}`;
 let scopes = [process.env.VERCEL_ORG_ID_OVERRIDE?.trim()].filter(Boolean);
+const tried = [];
 if (!scopes.length) {
-  const teams = await api('/v2/teams?limit=100');
-  if (teams.status === 401 || teams.status === 403) {
-    console.error(`::error::Vercel refused the VERCEL_TOKEN secret (HTTP ${teams.status}). Make a new token and save it again (DEPLOY.md).`);
-    process.exit(1);
-  }
-  scopes = ['', ...(teams.body.teams ?? []).map((t) => t.id)];
+  const [user, teams] = await Promise.all([api('/v2/user'), api('/v2/teams?limit=100')]);
+  tried.push(`user: ${why(user)}`, `teams: ${why(teams)}`);
+  const u = user.body.user ?? {};
+  scopes = [...new Set(['', u.defaultTeamId, ...(teams.body.teams ?? []).map((t) => t.id)].filter((s) => s !== undefined && s !== null))];
 }
 
 let found;
@@ -56,9 +57,12 @@ for (const scope of scopes) {
     found = { ...res.body, scope };
     break;
   }
+  tried.push(`project in ${scope ? 'a team' : 'own account'}: ${why(res)}`);
 }
 if (!found) {
-  console.error(`::error::No Vercel project "${project}" that this token can reach. Check the token's scope (it must include the account that owns the project).`);
+  // Error codes only: no ids or names of other accounts.
+  console.error(`Vercel answered: ${tried.join('; ')}`);
+  console.error(`::error::No Vercel project "${project}" that this token can reach. If Vercel says invalidToken/forbidden everywhere, make a new token (scope: the account that owns the project) and save it again as VERCEL_TOKEN (DEPLOY.md).`);
   process.exit(1);
 }
 
