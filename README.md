@@ -61,7 +61,9 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 | GET | `/auth/me` | member | current profile + recent logins |
 | DELETE | `/auth/me` | member | delete my account: Google sign-in, profile, invite and farm access (409 if I'm a farm's only Owner); records stay with the farm |
 | GET | `/farms` | member | my farms with my role and permissions (for the farm switcher and hiding screens) |
-| GET | `/crops` | worker, member | crops with Hindi names (harvest crop tiles) |
+| GET | `/crops` | worker, member | crops with Hindi names (harvest crop tiles); `?all=true` (members): hidden ones too, with `active` and `uses` |
+| POST, PATCH | `/crops`, `/crops/:id` | `field:write`, members | add a crop; rename (old name kept as alias; records link by id), Hindi name, category, hide/show (`active`) |
+| DELETE | `/crops/:id` | `field:write`, members | deletes an unused crop, hides one with records: `{ removed: 'deleted' \| 'hidden' }` |
 | POST, GET | `/harvests` | add: `field:write`; list: `field:read` | add a harvest (offline-safe `clientId`) / list (workers see their own) |
 | PATCH, DELETE | `/harvests/:id` | `field:write` (workers: own entry, 24 h after saving) | fix or delete a harvest |
 | GET | `/harvests/export.csv` | `field:read` | harvest spreadsheet |

@@ -34,6 +34,7 @@ export function teamSections(farm: MemberFarm | null): NavLink[] {
     farmCan(farm, 'team:read') ? { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers' } : null,
     farmCan(farm, 'field:read') ? { key: 'reports', label: 'Hours', icon: 'clock-outline', path: '/reports' } : null,
     farmCan(farm, 'team:read') ? { key: 'people', label: 'People', icon: 'account-key', path: '/people' } : null,
+    farmCan(farm, 'field:read') ? { key: 'crops', label: 'Crops', icon: 'sprout', path: '/crops' } : null,
   ].filter((x): x is NavLink => x !== null);
 }
 

@@ -135,6 +135,22 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[0][1].headers['X-Farm-Id']).toBe('f1');
   });
 
+  test('crop endpoints (owner Crops screen)', async () => {
+    fetchMock.mockResolvedValue(reply(200, {}));
+    await api.allCrops('gtok', 'f1');
+    await api.addCrop('gtok', 'f1', { name: 'Kiwi', localName: 'कीवी' });
+    await api.updateCrop('gtok', 'f1', '5', { active: false });
+    await api.removeCrop('gtok', 'f1', '5');
+    expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
+      'GET http://localhost:3000/v1/crops?all=true',
+      'POST http://localhost:3000/v1/crops',
+      'PATCH http://localhost:3000/v1/crops/5',
+      'DELETE http://localhost:3000/v1/crops/5',
+    ]);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ name: 'Kiwi', localName: 'कीवी' });
+    expect(fetchMock.mock.calls[2][1].headers['X-Farm-Id']).toBe('f1');
+  });
+
   test('harvest endpoints', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     await api.crops('tok');
