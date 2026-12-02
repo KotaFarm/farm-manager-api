@@ -1,0 +1,81 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
+import { PERSON } from '../../common/utils/audit';
+
+export interface FeedFilter {
+  farmId: string;
+  from: Date;
+  to: Date;
+  zoneId?: bigint;
+  /** Workers only see photos from their own entries. */
+  workerId?: string;
+}
+
+const WHO = { worker: { select: { name: true } }, enteredBy: PERSON } as const;
+
+/** Photos from every kind of entry, newest day first. Prisma calls only. */
+@Injectable()
+export class PhotoFeedRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  workPhotos(f: FeedFilter, take: number) {
+    return this.prisma.activityPhoto.findMany({
+      where: {
+        activity: {
+          farmId: f.farmId,
+          activityDate: { gte: f.from, lte: f.to },
+          ...(f.workerId ? { workerId: f.workerId } : {}),
+          ...(f.zoneId ? { lines: { some: { zoneId: f.zoneId } } } : {}),
+        },
+      },
+      orderBy: [{ activity: { activityDate: 'desc' } }, { id: 'desc' }],
+      take,
+      select: {
+        id: true, url: true, caption: true, createdAt: true,
+        activity: {
+          select: {
+            id: true, activityDate: true, description: true, ...WHO,
+            lines: { orderBy: { sortOrder: 'asc' }, select: { zone: { select: { name: true } }, activityType: { select: { name: true } } } },
+          },
+        },
+      },
+    });
+  }
+
+  harvestPhotos(f: FeedFilter, take: number) {
+    return this.prisma.harvestPhoto.findMany({
+      where: {
+        harvest: {
+          farmId: f.farmId,
+          harvestDate: { gte: f.from, lte: f.to },
+          ...(f.workerId ? { workerId: f.workerId } : {}),
+        },
+      },
+      orderBy: [{ harvest: { harvestDate: 'desc' } }, { id: 'desc' }],
+      take,
+      select: {
+        id: true, url: true, caption: true, createdAt: true,
+        harvest: { select: { id: true, harvestDate: true, notes: true, weightKg: true, crop: { select: { name: true } }, ...WHO } },
+      },
+    });
+  }
+
+  /** Planting and tree-check photos (the shared photos table). */
+  recordPhotos(f: FeedFilter, take: number, kinds: { planting: boolean; tree: boolean }) {
+    const mine = f.workerId ? { workerId: f.workerId } : {};
+    const or = [
+      ...(kinds.planting ? [{ planting: { sowDate: { gte: f.from, lte: f.to }, ...mine, ...(f.zoneId ? { zoneId: f.zoneId } : {}) } }] : []),
+      ...(kinds.tree ? [{ treeCheck: { checkDate: { gte: f.from, lte: f.to }, ...mine, ...(f.zoneId ? { tree: { zoneId: f.zoneId } } : {}) } }] : []),
+    ];
+    return this.prisma.photo.findMany({
+      where: { farmId: f.farmId, OR: or },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
+      select: {
+        id: true, url: true, caption: true, createdAt: true,
+        planting: { select: { id: true, sowDate: true, notes: true, crop: { select: { name: true } }, zone: { select: { name: true } }, ...WHO } },
+        treeCheck: { select: { id: true, checkDate: true, notes: true, tree: { select: { tag: true, crop: { select: { name: true } } } }, ...WHO } },
+      },
+    });
+  }
+}

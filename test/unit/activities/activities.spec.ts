@@ -119,8 +119,15 @@ describe('ActivitiesService.create', () => {
       BadRequestException,
     );
     await expect(svc.create(workerCtx, { activityDate: '2026-11-29', lines: [] })).rejects.toThrow(
-      'Add a description or at least one line of work',
+      'Add a description, a photo or at least one line of work',
     );
+  });
+
+  it('a photo update (photos only) is accepted', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://s.co');
+    const url = 'https://s.co/storage/v1/object/public/farm-photos/f1/activities/2026-12/a.jpg';
+    await svc.create(workerCtx, { activityDate: '2026-11-29', photos: [{ url, caption: 'Okra Field' }] });
+    expect(repo.create.mock.calls[0][0]).toMatchObject({ description: undefined, lines: [], photos: [{ url, caption: 'Okra Field', source: 'SUPABASE' }] });
   });
 
   it('records a worker entry as that worker, with lines and photos', async () => {

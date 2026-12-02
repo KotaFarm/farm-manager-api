@@ -234,3 +234,11 @@ test('discarding an entry deletes its waiting photos too', async () => {
   expect(mockForget).toHaveBeenCalledWith('file:///waiting-photos/x.jpg');
   await discard('not-there');
 });
+
+test('a photo caption (e.g. the field of a photo update) goes with the photo', async () => {
+  mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+  mockUpload.mockResolvedValue('https://s/c.jpg');
+  expect(await uploadPhotos('tok', [{ uri: 'file:///c.jpg', mimeType: 'image/jpeg', caption: 'Okra Field' }])).toEqual([
+    { url: 'https://s/c.jpg', source: 'SUPABASE', caption: 'Okra Field' },
+  ]);
+});

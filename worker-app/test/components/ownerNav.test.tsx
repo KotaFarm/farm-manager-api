@@ -64,8 +64,8 @@ test('section tabs hide when there is only one screen', async () => {
 test('tabs, sections and + Add follow permissions', () => {
   expect(ownerTabs(ownerFarm).map((t) => t.key)).toEqual(['today', 'field', 'sales', 'team']);
   expect(ownerTabs(null).map((t) => t.key)).toEqual(['today', 'team']);
-  // A Viewer: every tab, opening on Harvests.
-  expect(ownerTabs({ ...managerFarm, role: 'viewer' }).find((t) => t.key === 'field')?.path).toBe('/harvests');
+  // A Viewer: every tab, opening on Photos.
+  expect(ownerTabs({ ...managerFarm, role: 'viewer' }).find((t) => t.key === 'field')?.path).toBe('/photos');
   expect(ownerTabs({ ...managerFarm, permissions: ['sales:read'] }).map((t) => t.key)).toEqual(['today', 'sales', 'team']);
   expect(teamSections(ownerFarm).map((s) => s.key)).toEqual(['workers', 'reports', 'people']);
   expect(addActions(ownerFarm).map((a) => a.key)).toEqual(['sale', 'work', 'harvest', 'planting', 'tree']);

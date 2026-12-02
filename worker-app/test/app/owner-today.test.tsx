@@ -14,6 +14,8 @@ const mockToday: { value: { harvestKg: number; hours: number; day?: unknown } | 
 jest.mock('../../src/lib/useToday', () => ({ useToday: () => mockToday.value }));
 const mockOwnerWaiting = { value: 0 };
 jest.mock('../../src/lib/ownerOutbox', () => ({ useOwnerWaiting: () => mockOwnerWaiting.value }));
+const mockPhotos: { items: { id: string; url: string }[] | null } = { items: null };
+jest.mock('../../src/lib/usePhotoFeed', () => ({ usePhotoFeed: () => mockPhotos }));
 
 const today = `${todayISO()}T00:00:00.000Z`;
 
@@ -28,6 +30,7 @@ beforeEach(() => {
   ownerState.name = 'Gagan Mani';
   mockToday.value = null;
   mockOwnerWaiting.value = 0;
+  mockPhotos.items = null;
   Object.assign(recordsState, {
     ready: true,
     ops: [],
@@ -40,6 +43,15 @@ beforeEach(() => {
 });
 
 describe('Today tab', () => {
+  test('latest photos show at the top, with See all', async () => {
+    mockPhotos.items = Array.from({ length: 10 }, (_, k) => ({ id: `work:${k}`, url: `https://p/${k}.jpg` }));
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByTestId('latest-photos')).toBeOnTheScreen();
+    expect(screen.getAllByLabelText(/^Farm photo \d+ of 8, open$/)).toHaveLength(8);
+    await userEvent.press(screen.getByText('See all'));
+    expect(router.push).toHaveBeenLastCalledWith('/photos');
+  });
+
   test('one owner entry waiting for signal', async () => {
     mockOwnerWaiting.value = 1;
     await render(<OwnerHomeScreen />);
@@ -207,7 +219,7 @@ describe('Today tab', () => {
     await user.press(screen.getByTestId('tab-today'));
     expect(router.replace).not.toHaveBeenCalled();
     await user.press(screen.getByTestId('tab-field'));
-    expect(router.replace).toHaveBeenLastCalledWith('/harvests');
+    expect(router.replace).toHaveBeenLastCalledWith('/photos');
     await user.press(screen.getByTestId('tab-sales'));
     expect(router.replace).toHaveBeenLastCalledWith('/sales');
     await user.press(screen.getByTestId('tab-team'));

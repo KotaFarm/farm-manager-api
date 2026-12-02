@@ -62,3 +62,10 @@ test('a refused fix shows as its own card so it can be removed; it changes nothi
   expect(d.hours).toBe(4);
   expect(d.kg).toBe(8);
 });
+
+test('a sent entry with photos and no lines is a "Photo update"; without photos a "Note"', () => {
+  const photoOnly = { ...work('p'), lines: [], labourHours: 0, photos: [{ url: 'https://p/1.jpg', caption: 'Okra Field' }] };
+  const noteOnly = { ...work('n'), lines: [], labourHours: 0, description: 'Rain' };
+  const day = workerDay({ pending: [], work: [photoOnly, noteOnly], harvests: [], today: '2026-11-29' });
+  expect(day.today.map((d) => d.title)).toEqual(expect.arrayContaining(['Photo update', 'Note']));
+});

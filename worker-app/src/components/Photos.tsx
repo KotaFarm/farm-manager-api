@@ -30,13 +30,14 @@ export function PhotoStrip(props: { uris: string[]; size?: number; label?: strin
 }
 
 /** Full-screen photos with previous / next. */
-export function PhotoViewer(props: { uris: string[]; start: number; onClose: () => void }) {
+export function PhotoViewer(props: { uris: string[]; start: number; onClose: () => void; captions?: string[] }) {
   const [i, setI] = useState(props.start);
   const many = props.uris.length > 1;
   return (
     <Modal visible transparent={false} animationType="fade" onRequestClose={props.onClose}>
       <View style={styles.viewer} testID="photo-viewer">
         <PhotoImage uri={props.uris[i]} label={`Photo ${i + 1} of ${props.uris.length}`} style={styles.full} contain />
+        {props.captions?.[i] ? <Text style={styles.caption}>{props.captions[i]}</Text> : null}
         <View style={styles.bar}>
           {many ? <IconButton icon="chevron-left" iconColor="#fff" size={32} accessibilityLabel="Previous photo" disabled={i === 0} onPress={() => setI(i - 1)} /> : <View />}
           {many ? <Text style={styles.count}>{`${i + 1} / ${props.uris.length}`}</Text> : null}
@@ -56,5 +57,6 @@ const styles = StyleSheet.create({
   full: { width: '100%', height: '80%' },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12 },
   count: { color: '#fff', fontSize: 16 },
+  caption: { color: '#fff', fontSize: 15, paddingHorizontal: 16, paddingTop: 8, textAlign: 'center' },
   close: { position: 'absolute', top: 40, right: 8 },
 });

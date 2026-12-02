@@ -14,6 +14,8 @@ export interface PendingPhoto {
   mimeType: string;
   /** Set once uploaded, so a retry doesn't upload it again. */
   uploadedUrl?: string;
+  /** Shown with the photo, e.g. the field of a photo update. */
+  caption?: string;
 }
 
 interface PendingBase {
@@ -191,7 +193,7 @@ async function sendChange(token: string, entry: PendingChange): Promise<void> {
  * out, so the entry (and every entry waiting behind it) still gets sent.
  */
 export async function uploadPhotos(token: string, photos: PendingPhoto[], farmId?: string) {
-  const out: { url: string; source: 'SUPABASE' }[] = [];
+  const out: { url: string; source: 'SUPABASE'; caption?: string }[] = [];
   for (const photo of photos) {
     if (!photo.uploadedUrl) {
       try {
@@ -204,7 +206,7 @@ export async function uploadPhotos(token: string, photos: PendingPhoto[], farmId
         throw e;
       }
     }
-    out.push({ url: photo.uploadedUrl, source: 'SUPABASE' });
+    out.push({ url: photo.uploadedUrl, source: 'SUPABASE', ...(photo.caption ? { caption: photo.caption } : {}) });
   }
   return out;
 }
