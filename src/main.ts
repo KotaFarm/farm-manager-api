@@ -7,6 +7,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { etagHook } from './common/http/etag';
 import { securityHeadersHook } from './common/http/security-headers';
 import { createRateLimitHook } from './common/http/rate-limit';
+import { createPhotoBodyHook, createPhotoLinksHook } from './common/http/photo-links';
 import { corsOrigin, isProduction } from './common/http/cors';
 
 // BigInt ids (login_events, harvests) aren't valid JSON by default.
@@ -21,6 +22,11 @@ async function bootstrap() {
     new FastifyAdapter(),
   );
 
+  // Photos are private: answers carry signed /v1/photos links instead of
+  // storage addresses (before the ETag, so it fingerprints what is sent), and
+  // links sent back in a body are stored as the plain address again.
+  app.getHttpAdapter().getInstance().addHook('onSend', createPhotoLinksHook());
+  app.getHttpAdapter().getInstance().addHook('preHandler', createPhotoBodyHook());
   // Unchanged GET answers cost a tiny 304 instead of the whole body.
   app.getHttpAdapter().getInstance().addHook('onSend', etagHook);
   app.getHttpAdapter().getInstance().addHook('onSend', securityHeadersHook);

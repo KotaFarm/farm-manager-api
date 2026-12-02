@@ -52,6 +52,10 @@ describe('main.ts bootstrap', () => {
     expect(nest.app.addHook).toHaveBeenCalledWith('onSend', expect.objectContaining({ name: etagHook.name }));
     expect(nest.app.addHook).toHaveBeenCalledWith('onSend', expect.objectContaining({ name: securityHeadersHook.name }));
     expect(nest.app.addHook).toHaveBeenCalledWith('onRequest', expect.objectContaining({ name: 'rateLimitHook' }));
+    expect(nest.app.addHook).toHaveBeenCalledWith('preHandler', expect.objectContaining({ name: 'photoBodyHook' }));
+    // Photo links are signed before the ETag fingerprints the answer.
+    const onSend = nest.app.addHook.mock.calls.filter((c) => c[0] === 'onSend').map((c) => (c[1] as { name: string }).name);
+    expect(onSend.indexOf('photoLinksHook')).toBeLessThan(onSend.indexOf(etagHook.name));
     expect(nest.app.listen).toHaveBeenCalledWith(4321, '0.0.0.0');
   });
 

@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   Injectable,
+  NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -12,6 +13,9 @@ export const PHOTO_TYPES = {
   'image/heic': 'heic',
 } as const;
 export type PhotoContentType = keyof typeof PHOTO_TYPES;
+
+/** How long the storage link behind a /v1/photos redirect works. */
+export const VIEW_SECONDS = 600;
 
 /**
  * Photo uploads go straight from the phone to Supabase Storage. The API
@@ -54,5 +58,32 @@ export class UploadsService {
       publicUrl: `${base}/storage/v1/object/public/${bucket}/${path}`,
       path,
     };
+  }
+
+  /**
+   * A 10-minute link to view one photo in the private bucket (the target of
+   * the signed /v1/photos links). The caller has already checked the
+   * link's signature, so `path` is one the API handed out.
+   */
+  async viewUrl(path: string): Promise<string> {
+    const base = (process.env.SUPABASE_URL ?? '').replace(/\/+$/, '');
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
+    const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'farm-photos';
+    if (!base || !key) throw new ServiceUnavailableException('Photo storage is not set up on the server yet');
+    let res: Response;
+    try {
+      res = await fetch(`${base}/storage/v1/object/sign/${bucket}/${encodeURI(path)}`, {
+        method: 'POST',
+        headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expiresIn: VIEW_SECONDS }),
+      });
+    } catch {
+      throw new BadGatewayException('Could not reach photo storage');
+    }
+    if (res.status === 400 || res.status === 404) throw new NotFoundException('Photo not found');
+    if (!res.ok) throw new BadGatewayException('Photo storage refused the link');
+    const data = (await res.json()) as { signedURL?: string };
+    if (!data.signedURL) throw new BadGatewayException('Photo storage gave no link');
+    return `${base}/storage/v1${data.signedURL}`;
   }
 }

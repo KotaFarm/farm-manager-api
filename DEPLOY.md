@@ -24,7 +24,9 @@ In your Supabase project:
      `?pgbouncer=true&connection_limit=1` to the end.
 2. **Project Settings → API**: note the **Project URL** and the
    **service_role** key (secret).
-3. **Storage → New bucket**: name `farm-photos`, tick **Public bucket**.
+3. **Storage → New bucket**: name `farm-photos`, leave **Public bucket** unticked
+   (photos are private; the API hands out signed links. The "Supabase settings"
+   workflow also keeps it private).
 4. **Project Settings → API**: also note the **publishable** (or `anon`)
    key. It's public by design; the app uses it for owner Google sign-in.
 5. **Authentication → Sign In / Providers → Google**: make sure it's on
@@ -121,7 +123,7 @@ Then, as a worker (sign out first, or use another phone):
 - **"Unknown farm code"**: run step 3 again with `--new-code`.
 - **API 500 errors**: Vercel → project 1 → **Logs**. A database error usually
   means `DATABASE_URL` is the direct string instead of the pooler one.
-- **Photos don't upload**: check the bucket is **public** and named
+- **Photos don't upload**: check the bucket is named
   `farm-photos`, and `SUPABASE_SERVICE_ROLE_KEY` is set. Work still saves
   without the photo.
 
@@ -158,7 +160,7 @@ automatically. A failure at any step stops everything after it.
 
 1. Supabase → **New project** `kovana-staging`, region Mumbai. (Free plan
    allows two free projects.)
-2. Repeat Part 1, step 1 for it: bucket `farm-photos` (public), Google
+2. Repeat Part 1, step 1 for it: bucket `farm-photos` (private), Google
    provider on (same Google client; add this project's callback URL in
    Google Cloud → Credentials), and redirect URLs for the staging app.
 3. For **both** projects, copy the **Session pooler** string: Supabase →

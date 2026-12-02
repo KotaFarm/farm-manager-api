@@ -97,7 +97,8 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 | GET | `/activities` | `field:read` | recent entries (workers see only their own) |
 | GET | `/activities/export.csv` | `field:read` | spreadsheet, one row per line |
 | GET | `/reports/labour?groupBy=` | `field:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
-| POST | `/uploads/photo` | worker, member | signed URL to upload a photo to Supabase Storage |
+| POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |
+| GET | `/photos?p&e&s` | anyone with a signed link | opens one private farm photo (302 to a 10-minute storage link); API answers carry these links |
 | **People (Google sign-in)** | | | |
 | GET | `/people` | `team:read` | Owners, Managers and Viewers with their access, unused invites, the areas and role presets |
 | POST | `/people/invites` | `team:write` | invite a Google email to this farm with a role (or Custom access) |

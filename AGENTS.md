@@ -130,6 +130,17 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   token's email, and only Google has verified it. Keep Supabase's Email
   provider off too.
 - The service-role key stays on the server; phones get signed upload URLs.
+- **Farm photos are private** (bucket `farm-photos`, not public). The database
+  keeps each photo's canonical address (`…/storage/v1/object/public/farm-photos/<farmId>/…`,
+  what `POST /v1/uploads/photo` returns as `publicUrl`), but nobody can open it.
+  `src/common/http/photo-links.ts`: an onSend hook (before the ETag) swaps
+  those addresses in JSON/CSV answers for signed links
+  `/v1/photos?p=<path>&e=<expiry>&s=<hmac>` (key derived from
+  `WORKER_JWT_SECRET`; valid until midnight UTC + 7 days, same all day so
+  ETags hold); `PhotosController` checks the signature and redirects to a
+  10-minute Supabase link. A preHandler hook turns signed links sent back in
+  a body into the canonical address, so nothing expiring is ever stored.
+  Never return or store raw storage addresses some other way.
 - **Supabase's automatic web API is closed**: migration `close_data_api`
   revokes the `anon` / `authenticated` roles from every table, so the
   publishable key in the web app can't read or change data. All data goes
