@@ -1,4 +1,5 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { BadGatewayException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { OWNER } from '../../common/auth/permissions';
 import { AuthRepository } from './auth.repository';
 import type { AuthUser } from '../../common/guards/jwt-auth.guard';
 
@@ -56,4 +57,39 @@ export class AuthService {
     ]);
     return { profile, recentLogins };
   }
+
+  /**
+   * Delete the signed-in person's account (app stores require this in the
+   * app). Refused while they are the only Owner of a farm. Their sign-in
+   * (Supabase user) is deleted last, so a failure there can be retried.
+   */
+  async deleteAccount(user: AuthUser): Promise<void> {
+    const owned = await this.repo.soleOwnedFarms(user.id, [OWNER, 'admin']);
+    const alone = owned.filter((m) => m.farm.memberships.length === 0).map((m) => m.farm.name);
+    if (alone.length) {
+      throw new ConflictException(
+        `You are the only Owner of ${alone.join(', ')}. Make someone else an Owner first (Team → People), or write to us to close the farm.`,
+      );
+    }
+    await this.repo.deleteAccount(user.id, user.email);
+    await deleteSignIn(user.id);
+  }
+}
+
+/** Delete the Supabase sign-in user (service-role key, server only). */
+async function deleteSignIn(userId: string): Promise<void> {
+  const base = (process.env.SUPABASE_URL ?? '').replace(/\/+$/, '');
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
+  if (!base || !key) return; // local dev without Supabase: nothing to delete
+  let res: Response;
+  try {
+    res = await fetch(`${base}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+    });
+  } catch {
+    throw new BadGatewayException('Could not reach the sign-in service. Try again.');
+  }
+  // 404: already gone.
+  if (!res.ok && res.status !== 404) throw new BadGatewayException('The sign-in service refused. Try again.');
 }

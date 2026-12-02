@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native';
 import OwnerHomeScreen from '../../src/app/owner';
 import TeamScreen from '../../src/app/team';
+import { api, ApiError } from '../../src/lib/api';
 import { todayISO } from '../../src/lib/draft';
 import { router } from '../mocks/expo-router';
 import { managerFarm, ownerFarm, ownerState } from '../mocks/owner';
@@ -248,6 +249,39 @@ describe('Team tab', () => {
     await user.press(screen.getByRole('button', { name: 'Sign out' }));
     expect(ownerState.signOut).toHaveBeenCalled();
     expect(router.replace).toHaveBeenCalledWith('/');
+  });
+
+  test('Delete my account: asks first, can cancel, then deletes and signs out', async () => {
+    const user = userEvent.setup();
+    const del = jest.spyOn(api, 'deleteAccount').mockResolvedValue(undefined);
+    await render(<TeamScreen />);
+    await user.press(screen.getByRole('button', { name: 'Delete my account' }));
+    expect(screen.getByText(/This deletes your sign-in and your access to Kovana Natural Farm/)).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText(/This deletes your sign-in/)).toBeNull();
+    expect(del).not.toHaveBeenCalled();
+    await user.press(screen.getByRole('button', { name: 'Delete my account' }));
+    await user.press(screen.getByRole('button', { name: 'Yes, delete my account' }));
+    expect(del).toHaveBeenCalledWith('gtok');
+    expect(ownerState.signOut).toHaveBeenCalled();
+    expect(router.replace).toHaveBeenCalledWith('/');
+    del.mockRestore();
+  });
+
+  test('Delete my account refused (only Owner): shows why and stays signed in', async () => {
+    const user = userEvent.setup();
+    const del = jest
+      .spyOn(api, 'deleteAccount')
+      .mockRejectedValueOnce(new ApiError('You are the only Owner of Kovana Natural Farm.', 409))
+      .mockRejectedValueOnce('odd');
+    await render(<TeamScreen />);
+    await user.press(screen.getByRole('button', { name: 'Delete my account' }));
+    await user.press(screen.getByRole('button', { name: 'Yes, delete my account' }));
+    expect(await screen.findByText('You are the only Owner of Kovana Natural Farm.')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Yes, delete my account' }));
+    expect(await screen.findByText('Something went wrong')).toBeOnTheScreen();
+    expect(ownerState.signOut).not.toHaveBeenCalled();
+    del.mockRestore();
   });
 
   test('nothing ticked: just the person and Sign out', async () => {

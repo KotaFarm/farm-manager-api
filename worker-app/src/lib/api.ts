@@ -176,6 +176,9 @@ export const api = {
   recordLogin: (token: string) =>
     request<void>('/auth/login-event', { method: 'POST', body: {}, token }),
 
+  /** Deletes the signed-in person's account: their Google sign-in, profile and farm access (409 if they are a farm's only Owner). */
+  deleteAccount: (token: string) => request<void>('/auth/me', { method: 'DELETE', token }),
+
   /** Farms the signed-in owner belongs to, with their role on each. */
   myFarms: (token: string) => request<MemberFarm[]>('/farms', { token }),
 
