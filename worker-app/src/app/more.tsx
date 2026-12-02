@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar, List, Surface, Text } from 'react-native-paper';
 import { ownerColors as c, radius } from '../components/theme';
+import { AppVersion } from '../components/AppUpdate';
 import { AddMenu } from '../components/ownerNav';
 import { Banner, Button, Header, Screen } from '../components/ui';
 import { api } from '../lib/api';
@@ -15,7 +16,7 @@ import { modeBadge } from '../lib/records/access';
  * More tab: everything that rarely changes, kept out of the way of daily
  * work. Who is signed in, Reports (Hours), Farm setup (crops, plantings,
  * customers, tagging trees), Team (workers, people), Sign out and Delete my
- * account. Each group shows only what this person may open, and leaves
+ * account, and which app version this is. Each group shows only what this person may open, and leaves
  * out what is already a bottom tab (Workers and Hours for an Admin).
  */
 export default function MoreScreen() {
@@ -57,6 +58,7 @@ export default function MoreScreen() {
 
         <Button label="Sign out" icon="logout" variant="secondary" onPress={signOut} />
         <DeleteAccount farmName={owner.farm.name} token={owner.token} onDeleted={signOut} />
+        <AppVersion />
       </ScrollView>
     </Screen>
   );
