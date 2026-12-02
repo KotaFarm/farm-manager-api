@@ -74,6 +74,8 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/auth/login-event` | member | record the current user's login |
 | GET | `/auth/me` | member | current profile + recent logins |
 | DELETE | `/auth/me` | member | delete my account: Google sign-in, profile, invite and farm access (409 if I'm a farm's only Owner); records stay with the farm |
+| PUT | `/push-devices` | member | register this phone for notifications (`{ token, platform, harvests?, sales? }`, Expo push token) or change its switches; returns `{ token, harvests, sales }` |
+| DELETE | `/push-devices/:token` | member | stop notifications to this phone (sign-out) |
 | GET | `/farms` | member | my farms with my role and permissions (for the farm switcher and hiding screens) |
 | GET | `/crops` | worker, member | crops with Hindi names (harvest crop tiles); `?all=true` (members): hidden ones too, with `active` and `uses` |
 | POST, PATCH | `/crops`, `/crops/:id` | `field:write`, members | add a crop; rename (old name kept as alias; records link by id), Hindi name, category, hide/show (`active`) |

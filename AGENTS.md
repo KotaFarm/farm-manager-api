@@ -436,6 +436,27 @@ staging copy of each on a staging Supabase project.
   periods, other groupings' groups and workers never include it. This is
   why the app's All Time total matches the website's Harvest Meter while
   the AppSheet Harvest tab alone is ~366 kg less.
+- **Push notifications** (`src/modules/notifications`): Owners and Managers
+  get "New harvest" / "New sale" on their phones when someone else's entry
+  reaches the server (so an entry saved offline notifies once it syncs).
+  `HarvestsService.create` / `SalesService.create` call
+  `NotificationsService.newHarvest` / `newSale` only for a newly saved row
+  (an offline retry that returns the existing row is not news; AppSheet
+  imports and demo data write with Prisma directly and never notify).
+  Who: members whose role has `field:write` (harvests) or `sales:write`
+  (sales), found with `rolesWith()` in `permissions.ts` (never a role name),
+  minus the person who added it, and only phones with that switch on. One
+  query (`NotificationsRepository.tokensFor`), then Expo's push service
+  (`expo-push.ts`, 100 per call; `EXPO_ACCESS_TOKEN` sent if set) and
+  phones Expo reports `DeviceNotRegistered` are deleted. Sending runs after
+  the answer (`runLater` in `background.ts`: `waitUntil` from
+  `@vercel/functions`) and never fails or slows a save; errors go to Sentry.
+  Phones register with `PUT /v1/push-devices` (table `push_devices`: one
+  row per Expo token, per-phone `harvests` / `sales` switches, moves to
+  whoever signs in on that phone, deleted with the profile) and
+  `DELETE /v1/push-devices/:token` on sign-out. Not farm-scoped: a person
+  in two farms hears about both. Phones need push credentials on Expo:
+  an APNs key (iOS) and FCM V1 (Android), see `worker-app/AGENTS.md`.
 - `GET /v1/records` gives the owner phone one copy of sales, customers,
   plantings, trees, checks, crops and zones; each section follows the same
   permission as its own list endpoint and is empty otherwise.

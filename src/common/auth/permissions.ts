@@ -142,3 +142,12 @@ export function workerPermissions(stored: unknown): Permission[] {
   if (!Array.isArray(stored)) return [...PRESETS.worker];
   return normalizePermissions(stored).filter((p) => EMPLOYEE_AREAS.includes(p.split(':')[0] as Area));
 }
+
+/**
+ * Stored member role names (today's and old ones) whose role has this
+ * ability, e.g. who gets told about a new harvest (`field:write`: Owners
+ * and Managers). Lets a service find people by ability, never by role name.
+ */
+export function rolesWith(p: Permission): string[] {
+  return ACCEPTED_ROLES.filter((r) => memberPermissions(r).includes(p));
+}

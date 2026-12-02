@@ -64,6 +64,17 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer gtok' });
   });
 
+  test('push devices: PUT to register or switch, DELETE by phone address, Google token only', async () => {
+    fetchMock.mockResolvedValue(reply(200, {}));
+    await api.savePushDevice('gtok', { token: 'ExponentPushToken[a]', platform: 'ios', sales: false });
+    await api.removePushDevice('gtok', 'ExponentPushToken[a]');
+    expect(fetchMock.mock.calls.map((c) => [c[0], c[1].method, c[1].body])).toEqual([
+      ['http://localhost:3000/v1/push-devices', 'PUT', JSON.stringify({ token: 'ExponentPushToken[a]', platform: 'ios', sales: false })],
+      ['http://localhost:3000/v1/push-devices/ExponentPushToken%5Ba%5D', 'DELETE', undefined],
+    ]);
+    expect(fetchMock.mock.calls[1][1].headers).toEqual({ Authorization: 'Bearer gtok' });
+  });
+
   test('owner record calls: one-trip copy, then create / edit / delete each kind', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     const b = { x: 1 };

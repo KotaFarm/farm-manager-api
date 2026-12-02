@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { ApiError, api } from './api';
+import { forgetPush } from './push';
 import { KEYS, load, remove, removeAll, save } from './storage';
 import {
   autoRefresh,
@@ -54,6 +55,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
   const clear = useCallback(async () => {
     await remove(KEYS.ownerFarm);
     await remove(KEYS.ownerName);
+    await remove(KEYS.push);
     // Farm data stays on the phone only while someone is signed in.
     await removeAll(KEYS.reads);
     await removeAll(KEYS.today);
@@ -173,6 +175,8 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    // Stop notifications to this phone while the Google sign-in still works.
+    await forgetPush(await ownerAccessToken().catch(() => null));
     await signOutOwner();
     await clear();
   }, [clear]);

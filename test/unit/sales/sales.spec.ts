@@ -1,3 +1,4 @@
+import type { NotificationsService } from '../../../src/modules/notifications/notifications.service';
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { SalesService, toSaleView } from '../../../src/modules/sales/sales.service';
@@ -72,20 +73,22 @@ function makeService() {
     createCustomer: vi.fn(async () => customer),
     updateCustomer: vi.fn(async () => customer),
   };
-  return { repo, svc: new SalesService(repo as unknown as SalesRepository) };
+  const notifications = { newSale: vi.fn() };
+  return { repo, notifications, svc: new SalesService(repo as unknown as SalesRepository, notifications as unknown as NotificationsService) };
 }
 
 const base = { saleDate: '2026-08-03', cropId: '9', quantityKg: 3, amountInr: 120, customerId: '5' };
 
 describe('SalesService.create', () => {
   it('saves a sale for the farm, crediting the member', async () => {
-    const { svc, repo } = makeService();
+    const { svc, repo, notifications } = makeService();
     const v = await svc.create(ownerCtx, { ...base, notes: '  paid cash ', clientId: 'client-123' });
     expect(repo.create).toHaveBeenCalledWith({
       farmId: 'f1', saleDate: new Date('2026-08-03'), cropId: 9n, quantityKg: 3, amountInr: 120,
       customerId: 5n, notes: 'paid cash', clientId: 'client-123', createdBy: 'u1',
     });
     expect(v).toMatchObject({ amountInr: 120, quantityKg: 3, crop: cowpea, customer: ravi });
+    expect(notifications.newSale).toHaveBeenCalledWith(ownerCtx, v);
   });
 
   it('allows a walk-in sale of other goods, and no member credit for other callers', async () => {
@@ -97,10 +100,12 @@ describe('SalesService.create', () => {
   });
 
   it('returns the saved sale on a retry', async () => {
-    const { svc, repo } = makeService();
+    const { svc, repo, notifications } = makeService();
     repo.findByClientId.mockResolvedValueOnce(sale({ id: 7n }));
     expect((await svc.create(ownerCtx, { ...base, clientId: 'client-123' })).id).toBe(7n);
     expect(repo.create).not.toHaveBeenCalled();
+    // A retry is not news.
+    expect(notifications.newSale).not.toHaveBeenCalled();
   });
 
   it("rejects another farm's crop or customer", async () => {

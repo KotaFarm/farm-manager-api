@@ -19,6 +19,8 @@ export const KEYS = {
   lang: 'farmwork.lang',
   /** PIN length per worker id, so the number pad logs in on the last digit. */
   pinLengths: 'farmwork.pinLengths',
+  /** This phone's notification address and switches (`PushPrefs`), while an owner is signed in. */
+  push: 'farmwork.push',
 } as const;
 
 export async function load<T>(key: string): Promise<T | null> {

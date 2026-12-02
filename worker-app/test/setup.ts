@@ -8,3 +8,6 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 
 // Over-the-air updates: off unless a test switches them on (`test/mocks/expo-updates.ts`).
 jest.mock('expo-updates', () => require('./mocks/expo-updates'));
+
+// Notifications: not asked yet unless a test says otherwise (`test/mocks/expo-notifications.ts`).
+jest.mock('expo-notifications', () => require('./mocks/expo-notifications'));

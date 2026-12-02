@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import type { FarmContext } from '../../common/auth/principal';
 import { editor, personLabel } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { NotificationsService } from '../notifications/notifications.service';
 import { SalesRepository, type CustomerRecord, type SaleFilter, type SaleRecord } from './sales.repository';
 import type {
   CreateCustomerDto,
@@ -58,7 +59,10 @@ export function toCustomerView(c: CustomerRecord) {
 /** Rules for sales and customers: recording, fixing mistakes, totals. */
 @Injectable()
 export class SalesService {
-  constructor(private readonly repo: SalesRepository) {}
+  constructor(
+    private readonly repo: SalesRepository,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /** Record a sale. Safe to retry: a known clientId returns the saved sale. */
   async create(ctx: FarmContext, dto: CreateSaleDto) {
@@ -83,7 +87,10 @@ export class SalesService {
         clientId: dto.clientId,
         createdBy: ctx.principal.kind === 'member' ? ctx.principal.userId : undefined,
       });
-      return toSaleView(created);
+      const view = toSaleView(created);
+      // Only a new sale: a retry of one already saved returned above.
+      this.notifications.newSale(ctx, view);
+      return view;
     } catch (e) {
       // Two copies of the same offline sale arrived at once: keep the first.
       if (dto.clientId && isUniqueViolation(e)) {
