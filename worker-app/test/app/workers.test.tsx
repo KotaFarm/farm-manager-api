@@ -59,6 +59,12 @@ beforeEach(() => {
   mockData.newJoinCode.mockResolvedValue(null);
 });
 
+type User = ReturnType<typeof userEvent.setup>;
+/** Open a worker's sheet by tapping their row. */
+const open = async (user: User, name: string) => user.press(screen.getByRole('button', { name: new RegExp(`^${name}, `) }));
+const close = async (user: User) => user.press(screen.getByRole('button', { name: 'Close form' }));
+const openAdd = async (user: User) => user.press(screen.getByTestId('new-worker'));
+
 test('signed out: back to the start screen', async () => {
   ownerState.farm = null;
   await render(<WorkersScreen />);
@@ -69,10 +75,12 @@ test('shows the farm code and each worker with their status', async () => {
   await render(<WorkersScreen />);
   expect(screen.getByTestId('farm-code')).toHaveTextContent('QWVW-P8YN');
   expect(screen.getByText(/^Workers \(4\)/)).toBeOnTheScreen();
-  expect(screen.getByText(/^Last login /)).toBeOnTheScreen();
-  expect(screen.getByText('Locked for a while (wrong PINs)')).toBeOnTheScreen();
-  expect(screen.getByText('Turned off')).toBeOnTheScreen();
-  expect(screen.getByText('Never logged in')).toBeOnTheScreen();
+  // One slim row each: name, status, how they sign in; no buttons until tapped.
+  expect(screen.getByText(/^Last login .* · PIN · limited$/)).toBeOnTheScreen();
+  expect(screen.getByText('Locked for a while (wrong PINs) · PIN · limited')).toBeOnTheScreen();
+  expect(screen.getByText('Turned off · PIN')).toBeOnTheScreen();
+  expect(screen.getByText('Never logged in · PIN')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Reset PIN for Ramesh' })).not.toBeOnTheScreen();
 });
 
 test('shows owner mode, and Back goes to the Team tab', async () => {
@@ -98,7 +106,7 @@ test('no workers yet, no readable code yet: the admin can make one straight away
   Object.assign(mockData, { workers: [], joinCode: { code: null, createdAt: null } });
   const user = userEvent.setup();
   await render(<WorkersScreen />);
-  expect(screen.getByText('No workers yet.')).toBeOnTheScreen();
+  expect(screen.getByText('No workers yet. Tap “+ Worker”.')).toBeOnTheScreen();
   expect(screen.getByText('No farm code to show yet.')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Make farm code' }));
   expect(mockData.newJoinCode).toHaveBeenCalled();
@@ -134,13 +142,18 @@ test('Read on Team: sees the code and the list, but no buttons to change anythin
   expect(screen.getByTestId('farm-code')).toBeOnTheScreen();
   expect(screen.getByText('Ramesh')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Make a new code' })).not.toBeOnTheScreen();
-  expect(screen.queryByRole('button', { name: 'Add worker' })).not.toBeOnTheScreen();
+  expect(screen.queryByTestId('new-worker')).not.toBeOnTheScreen();
+  await open(userEvent.setup(), 'Ramesh');
+  expect(screen.getByTestId('worker-detail-w1')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Reset PIN for Ramesh' })).not.toBeOnTheScreen();
 });
 
 test('adds a worker with a name and a 4–6 digit PIN', async () => {
   const user = userEvent.setup();
   await render(<WorkersScreen />);
+  await openAdd(user);
+  expect(screen.getByTestId('edit-sheet')).toBeOnTheScreen();
+  expect(screen.queryByTestId('new-worker')).not.toBeOnTheScreen();
   const add = screen.getByRole('button', { name: 'Add worker' });
   expect(add).toBeDisabled();
   await user.type(screen.getByLabelText('Worker name'), 'Geeta');
@@ -157,6 +170,7 @@ test('shows why a worker could not be added', async () => {
   mockData.addWorker.mockResolvedValue('A worker with this name already exists on this farm');
   const user = userEvent.setup();
   await render(<WorkersScreen />);
+  await openAdd(user);
   await user.type(screen.getByLabelText('Worker name'), 'Ramesh');
   await user.type(screen.getByLabelText('New worker PIN'), '1234');
   await user.press(screen.getByRole('button', { name: 'Add worker' }));
@@ -167,6 +181,7 @@ test('shows why a worker could not be added', async () => {
 test('resets a PIN', async () => {
   const user = userEvent.setup();
   await render(<WorkersScreen />);
+  await open(user, 'Ramesh');
   await user.press(screen.getByRole('button', { name: 'Reset PIN for Ramesh' }));
   const save = screen.getByRole('button', { name: 'Save PIN' });
   expect(save).toBeDisabled();
@@ -179,12 +194,15 @@ test('resets a PIN', async () => {
 test('adds a worker with a Gmail for Google sign-in', async () => {
   const user = userEvent.setup();
   await render(<WorkersScreen />);
+  await openAdd(user);
   await user.type(screen.getByLabelText('Worker name'), 'Geeta');
   await user.type(screen.getByLabelText('New worker PIN'), '1234');
   await user.type(screen.getByLabelText('New worker Gmail'), 'geeta@gmail.com');
   await user.press(screen.getByRole('button', { name: 'Add worker' }));
   expect(mockData.addWorker).toHaveBeenCalledWith('Geeta', '1234', undefined, 'geeta@gmail.com');
   expect(screen.getByLabelText('New worker Gmail')).toHaveDisplayValue('');
+  await close(user);
+  expect(screen.getByTestId('new-worker')).toBeOnTheScreen();
 });
 
 test('shows who can sign in with Google', async () => {
@@ -194,23 +212,35 @@ test('shows who can sign in with Google', async () => {
     { ...mohan, googleLinked: true },
     babu,
   ];
+  const user = userEvent.setup();
   await render(<WorkersScreen />);
-  expect(screen.getByTestId('google-w1')).toHaveTextContent('Google sign-in: r@gmail.com');
-  expect(screen.getByTestId('google-w2')).toHaveTextContent('Google sign-in: s@gmail.com (not used yet)');
-  expect(screen.getByTestId('google-w3')).toHaveTextContent('Google sign-in linked');
-  expect(screen.getByTestId('google-w4')).toHaveTextContent('PIN only');
+  expect(screen.getByText(/^Last login .* · Google · limited$/)).toBeOnTheScreen();
+  const cases: [string, string, string][] = [
+    ['Ramesh', 'w1', 'Google sign-in: r@gmail.com'],
+    ['Sita', 'w2', 'Google sign-in: s@gmail.com (not used yet)'],
+    ['Mohan', 'w3', 'Google sign-in linked'],
+    ['Babu', 'w4', 'PIN only'],
+  ];
+  for (const [name, id, text] of cases) {
+    await open(user, name);
+    expect(screen.getByTestId(`google-${id}`)).toHaveTextContent(text);
+    await close(user);
+  }
 });
 
 test('adds, changes and removes a worker\'s Gmail', async () => {
   mockData.workers = [{ ...ramesh, email: 'r@gmail.com' }, babu];
   const user = userEvent.setup();
   await render(<WorkersScreen />);
+  await open(user, 'Babu');
   await user.press(screen.getByRole('button', { name: 'Add Gmail for Babu' }));
   await user.type(screen.getByLabelText('Gmail for Babu'), ' babu@gmail.com ');
   await user.press(screen.getByRole('button', { name: 'Save Gmail' }));
   expect(mockData.updateWorker).toHaveBeenCalledWith('w4', { email: 'babu@gmail.com' });
   expect(screen.queryByLabelText('Gmail for Babu')).not.toBeOnTheScreen();
+  await close(user);
 
+  await open(user, 'Ramesh');
   await user.press(screen.getByRole('button', { name: 'Change Gmail for Ramesh' }));
   expect(screen.getByLabelText('Gmail for Ramesh')).toHaveDisplayValue('r@gmail.com');
   await user.clear(screen.getByLabelText('Gmail for Ramesh'));
@@ -226,6 +256,7 @@ test('a failed PIN reset keeps the form open with the error; cancel closes it', 
   mockData.updateWorker.mockResolvedValue('Worker not found');
   const user = userEvent.setup();
   await render(<WorkersScreen />);
+  await open(user, 'Ramesh');
   await user.press(screen.getByRole('button', { name: 'Reset PIN for Ramesh' }));
   await user.type(screen.getByLabelText('New PIN for Ramesh'), '9876');
   await user.press(screen.getByRole('button', { name: 'Save PIN' }));
@@ -237,8 +268,11 @@ test('a failed PIN reset keeps the form open with the error; cancel closes it', 
 test('turns workers off and on', async () => {
   const user = userEvent.setup();
   await render(<WorkersScreen />);
+  await open(user, 'Ramesh');
   await user.press(screen.getByRole('button', { name: 'Turn off Ramesh' }));
   expect(mockData.updateWorker).toHaveBeenCalledWith('w1', { active: false });
+  await close(user);
+  await open(user, 'Mohan');
   await user.press(screen.getByRole('button', { name: 'Turn on Mohan' }));
   expect(mockData.updateWorker).toHaveBeenCalledWith('w3', { active: true });
 });
@@ -256,12 +290,17 @@ test('every worker adds field entries; one limited by an older version can be pu
   mockData.updateWorker.mockResolvedValueOnce('No internet connection').mockResolvedValueOnce(null);
   const user = userEvent.setup();
   await render(<WorkersScreen />);
-  const r = within(screen.getByTestId('worker-w1'));
-  expect(r.getByText('Can only look at their entries')).toBeOnTheScreen();
-  expect(within(screen.getByTestId('worker-w2')).getByText('Can’t use the farm phone')).toBeOnTheScreen();
+  await open(user, 'Sita');
+  expect(within(screen.getByTestId('worker-detail-w2')).getByText('Can’t use the farm phone')).toBeOnTheScreen();
+  await close(user);
   // Usual access: no note and no button.
-  expect(within(screen.getByTestId('worker-w4')).queryByText(/Can/)).not.toBeOnTheScreen();
+  await open(user, 'Babu');
+  expect(within(screen.getByTestId('worker-detail-w4')).queryByText(/Can/)).not.toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Let Babu add entries' })).not.toBeOnTheScreen();
+  await close(user);
+  await open(user, 'Ramesh');
+  const r = within(screen.getByTestId('worker-detail-w1'));
+  expect(r.getByText('Can only look at their entries')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Let Ramesh add entries' }));
   expect(mockData.updateWorker).toHaveBeenCalledWith('w1', { permissions: ['field:write'] });
   expect(await r.findByText('No internet connection')).toBeOnTheScreen();

@@ -1,9 +1,10 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { ActivityIndicator, Text } from 'react-native-paper';
-import { OfflineLine } from '../components/records';
-import { Banner, Button, Header, Heading, Screen, TextField } from '../components/ui';
+import { ActivityIndicator, Icon, Text } from 'react-native-paper';
+import { AddFab } from '../components/ownerNav';
+import { EditSheet, OfflineLine } from '../components/records';
+import { Banner, Button, Header, Heading, Screen, Tap, TextField } from '../components/ui';
 import { ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
@@ -13,11 +14,17 @@ import { sinceLabel } from '../lib/records/format';
 import { useWorkers, validPin } from '../lib/useWorkers';
 import type { ManagedWorker, Permission, WorkerPatch } from '../lib/types';
 
-/** Team screen: the workers first, then adding one, then the farm code (Copy, Share on WhatsApp). Read on Team to look; Write to change. */
+/**
+ * Team screen: one slim row per worker (tap for Reset PIN, Gmail, Turn off
+ * in a bottom sheet), "+ Worker" in the corner like the other lists, and the
+ * farm code (Copy, Share on WhatsApp). Read on Team to look; Write to change.
+ */
 export default function WorkersScreen() {
   const router = useRouter();
   const owner = useOwner();
   const data = useWorkers();
+  const [adding, setAdding] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   // Wait for the saved sign-in before deciding (a reload lands here directly).
 
@@ -29,7 +36,7 @@ export default function WorkersScreen() {
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/team'));
 
   return (
-    <Screen mode="owner" tab="team">
+    <Screen mode="owner" tab="team" fab={canChange && !adding ? <AddFab label="Worker" onPress={() => setAdding(true)} testID="new-worker" /> : null}>
       <Header badge={modeBadge(owner.farm.role)} title="Workers" onBack={leave} />
       <ScrollView contentContainerStyle={styles.body}>
         {data.error ? (
@@ -39,8 +46,7 @@ export default function WorkersScreen() {
           </View>
         ) : null}
         {data.offline ? <OfflineLine saved={!!data.workers} onPress={() => void data.refresh()} /> : null}
-        <WorkerList workers={data.workers} offline={data.offline} canChange={canChange} onUpdate={data.updateWorker} />
-        {canChange ? <AddWorker onAdd={data.addWorker} /> : null}
+        <WorkerList workers={data.workers} offline={data.offline} onOpen={setOpenId} />
         <FarmCode
           code={data.joinCode?.code ?? null}
           farmName={owner.farm.name}
@@ -50,6 +56,10 @@ export default function WorkersScreen() {
           onNew={data.newJoinCode}
         />
       </ScrollView>
+      <EditSheet visible={adding} title="Add a worker" onClose={() => setAdding(false)}>
+        <AddWorker onAdd={data.addWorker} />
+      </EditSheet>
+      <WorkerSheet worker={data.workers?.find((w) => w.id === openId) ?? null} canChange={canChange} onUpdate={data.updateWorker} onClose={() => setOpenId(null)} />
     </Screen>
   );
 }
@@ -166,8 +176,7 @@ function AddWorker({
   }
 
   return (
-    <View style={styles.card} testID="add-worker-card">
-      <Heading en="Add a worker" hi="मज़दूर जोड़ें" />
+    <View style={styles.gap} testID="add-worker-card">
       <TextField
         label="Name"
         accessibilityLabel="Worker name"
@@ -210,21 +219,46 @@ function AddWorker({
   );
 }
 
-function WorkerList(props: {
-  workers: ManagedWorker[] | null;
-  offline: boolean;
-  canChange: boolean;
-  onUpdate: (id: string, patch: WorkerPatch) => Promise<string | null>;
-}) {
+function WorkerList(props: { workers: ManagedWorker[] | null; offline: boolean; onOpen: (id: string) => void }) {
   if (!props.workers) return props.offline ? null : <ActivityIndicator color={colors.primary} />;
   return (
-    <View style={styles.gap}>
+    <View style={styles.list}>
       <Heading en={`Workers (${props.workers.length})`} hi="मज़दूर" />
-      {props.workers.length === 0 ? <Text style={styles.muted}>No workers yet.</Text> : null}
+      {props.workers.length === 0 ? <Text style={styles.muted}>No workers yet. Tap “+ Worker”.</Text> : null}
       {props.workers.map((w) => (
-        <WorkerRow key={w.id} worker={w} canChange={props.canChange} onUpdate={props.onUpdate} />
+        <Tap
+          key={w.id}
+          accessibilityRole="button"
+          accessibilityLabel={`${w.name}, ${status(w)}`}
+          testID={`worker-${w.id}`}
+          onPress={() => props.onOpen(w.id)}
+          style={[styles.slim, !w.active && styles.off]}
+        >
+          <View style={styles.slimText}>
+            <Text style={styles.name}>{w.name}</Text>
+            <Text style={styles.muted} numberOfLines={1}>
+              {status(w)} · {w.googleLinked || w.email ? 'Google' : 'PIN'}
+              {limited(w.permissions) ? ' · limited' : ''}
+            </Text>
+          </View>
+          <Icon source="chevron-right" size={22} color={colors.muted} />
+        </Tap>
       ))}
     </View>
+  );
+}
+
+/** One worker's details and actions, in a bottom sheet. */
+function WorkerSheet(props: {
+  worker: ManagedWorker | null;
+  canChange: boolean;
+  onUpdate: (id: string, patch: WorkerPatch) => Promise<string | null>;
+  onClose: () => void;
+}) {
+  return (
+    <EditSheet visible={!!props.worker} title={props.worker?.name ?? ''} onClose={props.onClose}>
+      {props.worker ? <WorkerRow key={props.worker.id} worker={props.worker} canChange={props.canChange} onUpdate={props.onUpdate} /> : null}
+    </EditSheet>
   );
 }
 
@@ -268,8 +302,7 @@ function WorkerRow(props: {
   }
 
   return (
-    <View style={[styles.card, !w.active && styles.off]} testID={`worker-${w.id}`}>
-      <Text style={styles.name}>{w.name}</Text>
+    <View style={styles.gap} testID={`worker-detail-${w.id}`}>
       <Text style={styles.muted}>{status(w)}</Text>
       {note ? <Text style={styles.muted}>{note}</Text> : null}
       <Text style={styles.muted} testID={`google-${w.id}`}>{googleNote(w)}</Text>
@@ -356,7 +389,7 @@ function WorkerRow(props: {
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 16, gap: 16, paddingBottom: 32 },
+  body: { padding: 16, gap: 16, paddingBottom: 96 }, // room for the + button
   gap: { gap: 10 },
   // Side by side when there is room, stacked on narrow phones.
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -370,6 +403,20 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   off: { opacity: 0.7 },
+  list: { gap: 8 },
+  slim: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 60,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  slimText: { flex: 1, gap: 2 },
   code: { fontSize: 32, fontWeight: '800', letterSpacing: 4, color: colors.primaryDark },
   muted: { fontSize: 14, color: colors.muted },
   name: { fontSize: 18, fontWeight: '700', color: colors.text },

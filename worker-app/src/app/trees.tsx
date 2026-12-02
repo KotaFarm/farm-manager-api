@@ -1,9 +1,8 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ScrollView } from 'react-native';
 import { pullToRefresh, Badge, Chips, EditSheet, Muted, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { TreeEditor } from '../components/TreeEditors';
-import { AddFab, SectionTabs, SyncDot } from '../components/ownerNav';
+import { AddFab, SectionTabs, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { Header, Screen } from '../components/ui';
 import { fieldSections } from '../lib/ownerNav';
 import { useOwner } from '../lib/owner';
@@ -55,7 +54,7 @@ export default function TreesScreen() {
   return (
     <Screen mode="owner" tab="field" fab={r.can.trees && !adding ? <AddFab label="Tree" onPress={() => setAdding(true)} testID="new-tree" /> : null}>
       <Header badge={modeBadge(owner.farm.role)} title="Trees" subtitle={`${trees.length} tagged`} right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
-      <ScrollView testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
+      <OwnerScroll testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
         <SectionTabs sections={fieldSections(owner.farm)} current="trees" />
         <SyncBar syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
         <Chips
@@ -83,7 +82,7 @@ export default function TreesScreen() {
             onPress={() => router.push(`/tree/${encodeURIComponent(t.id)}`)}
           />
         ))}
-      </ScrollView>
+      </OwnerScroll>
       <EditSheet visible={adding} title="Tag a tree" onClose={() => setAdding(false)}>
         <TreeEditor
           trees={trees}
