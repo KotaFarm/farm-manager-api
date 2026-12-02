@@ -274,7 +274,11 @@ staging copy of each on a staging Supabase project.
 - Phone apps (iOS / Android): GitHub Actions "Phone apps" (`expo.yml`,
   secret `EXPO_TOKEN`, Expo account `gaganmani90`) sends every `worker-app/`
   change on main to installed apps as an over-the-air update and starts a
-  new Android build on Expo when native parts change. See
+  new Android build on Expo when native parts change. With the pipeline on,
+  `deploy.yml` calls it after production, and it sends nothing (warning)
+  unless the live API already serves that commit's API code: **phones must
+  never get ahead of the API**. Don't add another trigger that publishes
+  updates around this gate. See
   `worker-app/AGENTS.md` → Phone apps. Nothing in the pipeline needs a Mac.
 - `scripts/ci/check-migrations.mjs` fails CI on non-additive SQL or edits to
   old migrations. Keep `/v1/health/ready` and the smoke checks passing.
