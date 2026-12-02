@@ -52,6 +52,19 @@ export class WorkerAuthController {
     return this.workers.linkGoogle(user, dto.workerToken);
   }
 
+  /**
+   * Swap a worker's login for a fresh one (same farm, same permissions as
+   * now), so a phone that is used stays signed in. The app calls this in
+   * the background; a PIN change or a turned-off worker still ends it (401).
+   */
+  @Post('renew')
+  @HttpCode(200)
+  @ApiBearerAuth()
+  @UseGuards(FarmAccessGuard)
+  renew(@CurrentFarm() farm: FarmContext) {
+    return this.workers.renew(farm);
+  }
+
   /** Who this token belongs to (workers and members alike). */
   @Get('me')
   @ApiBearerAuth()

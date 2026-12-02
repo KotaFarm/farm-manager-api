@@ -126,6 +126,9 @@ export const api = {
   workerGoogleLogin: (googleToken: string) =>
     request<Session>('/worker-auth/google', { method: 'POST', body: {}, token: googleToken }),
 
+  /** A fresh worker login for one that still works, so a phone in use stays signed in. */
+  renewLogin: (token: string) => request<Session>('/worker-auth/renew', { method: 'POST', body: {}, token }),
+
   /** "Link Google" after a PIN login. */
   linkGoogle: (googleToken: string, workerToken: string) =>
     request<ManagedWorker>('/worker-auth/link-google', { method: 'POST', body: { workerToken }, token: googleToken }),

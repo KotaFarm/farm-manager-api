@@ -22,6 +22,11 @@ export class WorkersRepository {
     return this.prisma.worker.findUnique({ where: { id } });
   }
 
+  /** The worker with their farm, for renewing a login. */
+  findWithFarm(id: string) {
+    return this.prisma.worker.findUnique({ where: { id }, include: { farm: true } });
+  }
+
   findInFarm(farmId: string, id: string) {
     return this.prisma.worker.findFirst({ where: { id, farmId } });
   }

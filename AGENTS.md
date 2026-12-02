@@ -64,6 +64,16 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (`workers.auth_user_id`, set by `POST /v1/worker-auth/link-google` after a
   PIN login) and returns the same worker token. Both start on one sign-in
   screen; the app tries owner membership first.
+- **Staying signed in (like any app):** sign in once. Owners: the app opens
+  at once with the saved farm and name (`KEYS.ownerFarm`, `KEYS.ownerName`)
+  and checks Google behind it; `ownerAccessToken()` throws an offline
+  `ApiError` (status 0) when there is no signal to refresh the 1-hour Google
+  token, and only a session Supabase really ended signs the owner out. Never
+  treat "couldn't refresh" as "signed out". Workers: tokens last 30 days
+  (`WORKER_TOKEN_TTL_DAYS`); when less than 25 days are left the app swaps
+  it in the background for a fresh one (`POST /v1/worker-auth/renew`,
+  `SessionProvider`), so a phone in use never asks for the PIN again. A PIN
+  change, turning the worker off or `tokenVersion` still ends it (401).
 - **Farm code:** stored hashed for lookup **and** readable (owner's choice)
   so the Workers screen can show it. People with `team:read` can read it;
   `team:write` manages workers and replaces the code.

@@ -8,9 +8,9 @@ import { useCatalog } from '../../src/lib/useCatalog';
 
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { zones: jest.fn(), activityTypes: jest.fn(), crops: jest.fn() },
+  api: { zones: jest.fn(), activityTypes: jest.fn(), crops: jest.fn(), renewLogin: jest.fn() },
 }));
-const mockApi = api as unknown as { zones: jest.Mock; activityTypes: jest.Mock; crops: jest.Mock };
+const mockApi = api as unknown as { zones: jest.Mock; activityTypes: jest.Mock; crops: jest.Mock; renewLogin: jest.Mock };
 
 const farm = { id: 'f1', name: 'Kovana', slug: 'kovana' };
 const device = { joinCode: 'ABCD', farm, workers: [] };
@@ -21,6 +21,7 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   mockApi.zones.mockReset();
   mockApi.activityTypes.mockReset();
+  mockApi.renewLogin.mockReset();
 });
 
 describe('SessionProvider', () => {
@@ -56,6 +57,46 @@ describe('SessionProvider', () => {
     await AsyncStorage.setItem(KEYS.session, JSON.stringify(s));
     const { result } = await renderHook(() => useSession(), { wrapper });
     await waitFor(() => expect(result.current.session).toEqual(s));
+  });
+
+  test('a login used for a while is renewed in the background, so the worker stays signed in', async () => {
+    const old = { ...session(new Date(Date.now() + 5 * 86_400_000).toISOString()), google: true };
+    await AsyncStorage.setItem(KEYS.session, JSON.stringify(old));
+    const fresh = { ...session('2999-01-01T00:00:00Z'), token: 't2', permissions: ['field:read'] };
+    mockApi.renewLogin.mockResolvedValue(fresh);
+    const { result } = await renderHook(() => useSession(), { wrapper });
+    await waitFor(() => expect(result.current.session?.token).toBe('t2'));
+    expect(mockApi.renewLogin).toHaveBeenCalledWith('t');
+    expect(result.current.session).toEqual({ ...fresh, google: true });
+    expect(await load(KEYS.session)).toEqual({ ...fresh, google: true });
+  });
+
+  test('a fresh login is not renewed; with no signal the old one is kept', async () => {
+    await AsyncStorage.setItem(KEYS.session, JSON.stringify(session('2999-01-01T00:00:00Z')));
+    const first = await renderHook(() => useSession(), { wrapper });
+    await waitFor(() => expect(first.result.current.ready).toBe(true));
+    expect(mockApi.renewLogin).not.toHaveBeenCalled();
+    await first.unmount();
+
+    const old = session(new Date(Date.now() + 86_400_000).toISOString());
+    await AsyncStorage.setItem(KEYS.session, JSON.stringify(old));
+    mockApi.renewLogin.mockRejectedValue(new Error('offline'));
+    const { result } = await renderHook(() => useSession(), { wrapper });
+    await waitFor(() => expect(mockApi.renewLogin).toHaveBeenCalled());
+    expect(result.current.session).toEqual(old);
+  });
+
+  test('a renewal that lands after someone switched worker is dropped', async () => {
+    await AsyncStorage.setItem(KEYS.session, JSON.stringify(session(new Date(Date.now() + 86_400_000).toISOString())));
+    let answer: (v: unknown) => void = () => undefined;
+    mockApi.renewLogin.mockReturnValue(new Promise((r) => (answer = r)));
+    const { result } = await renderHook(() => useSession(), { wrapper });
+    await waitFor(() => expect(mockApi.renewLogin).toHaveBeenCalled());
+    const other = { ...session('2999-01-01T00:00:00Z'), token: 'other' };
+    await act(() => result.current.setSession(other));
+    await act(async () => answer({ ...session('2999-01-01T00:00:00Z'), token: 't2' }));
+    expect(result.current.session).toEqual(other);
+    expect(await load(KEYS.session)).toEqual(other);
   });
 
   test('useSession outside the provider is a programming error', async () => {

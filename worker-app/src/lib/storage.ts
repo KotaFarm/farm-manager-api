@@ -7,6 +7,8 @@ export const KEYS = {
   catalog: 'farmwork.catalog',
   outbox: 'farmwork.outbox',
   ownerFarm: 'farmwork.ownerFarm',
+  /** The signed-in owner's name, so the app opens with it even offline. */
+  ownerName: 'farmwork.ownerName',
   /** Set while a worker's "Link Google" trip to Google is under way: their worker token. */
   linkGoogle: 'farmwork.linkGoogle',
   /** The owner's Today numbers (harvest kg, hours), per farm: `${today}.${farmId}`. */

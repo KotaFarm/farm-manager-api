@@ -133,7 +133,14 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   phone keyboard). ✓ logs in from 4 digits; after the first good login the
   phone remembers that worker's PIN length (never the PIN, `src/lib/pinLength.ts`)
   so the last digit logs in by itself. Workers each have their own phone,
-  so they stay signed in until they tap Switch.
+  so they stay signed in until they tap Switch: `SessionProvider` renews a
+  login with less than `RENEW_WHEN_LEFT_MS` (25 days) left through
+  `api.renewLogin` in the background (errors ignored, tried on the next open).
+- **Owners stay signed in too:** `OwnerProvider` opens on the saved farm and
+  name at once and checks Google behind it. No signal (or a slow refresh)
+  must never sign anyone out: `ownerAccessToken()` throws `ApiError` status 0
+  then, which screens treat as offline; only a session Supabase ended clears
+  the owner's data.
 - **Fast on a slow phone.** Never make the worker wait on the network or
   GPS: save to the outbox and leave the screen, show saved copies first and
   refresh behind them, and send independent requests together (`Promise.all`).

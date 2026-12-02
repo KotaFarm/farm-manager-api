@@ -46,6 +46,7 @@ function repoMock() {
       id: WORKER_ID, name, active: true, permissions: null as unknown, email: null as string | null, authUserId: null as string | null,
     })),
     findForGoogle: vi.fn(),
+    findWithFarm: vi.fn(),
     linkGoogle: vi.fn(async () => ({ id: WORKER_ID, name: 'Ramesh', active: true, permissions: null, email: 'r@gmail.com', authUserId: 'u1' })),
     update: vi.fn(async () => ({ id: WORKER_ID, name: 'Ramesh', active: true })),
     reservePinTry: vi.fn(async () => true),
@@ -374,6 +375,40 @@ describe('WorkersService — Google sign-in for workers', () => {
   });
 });
 
+describe('WorkersService — renewing a worker login', () => {
+  const worker = { id: WORKER_ID, name: 'Ramesh', active: true, farmId: 'f1', tokenVersion: 2, permissions: ['field:read'], farm: { ...farm, isActive: true } };
+  const ctx = { farmId: 'f1', role: 'worker', permissions: [], principal: { kind: 'worker', workerId: WORKER_ID, name: 'Ramesh' } } as unknown as FarmContext;
+  let repo: ReturnType<typeof repoMock>;
+  let tokens: { sign: ReturnType<typeof vi.fn> };
+  let svc: WorkersService;
+
+  beforeEach(() => {
+    repo = repoMock();
+    tokens = { sign: vi.fn(async () => ({ token: 'fresh', expiresAt: new Date(1) })) };
+    svc = new WorkersService(repo as unknown as WorkersRepository, tokens as unknown as WorkerTokenService);
+  });
+
+  it('gives a working login a fresh token with today’s permissions', async () => {
+    repo.findWithFarm.mockResolvedValue(worker);
+    expect(await svc.renew(ctx)).toEqual({
+      token: 'fresh', expiresAt: new Date(1), worker: { id: WORKER_ID, name: 'Ramesh' },
+      farm: { id: 'f1', name: 'Kovana', slug: 'kovana' }, permissions: ['field:read'],
+    });
+    expect(repo.findWithFarm).toHaveBeenCalledWith(WORKER_ID);
+    expect(tokens.sign).toHaveBeenCalledWith(worker);
+  });
+
+  it('refuses members, and workers removed, turned off or on a closed farm', async () => {
+    const member = { ...ctx, principal: { kind: 'member', userId: 'u1' } } as FarmContext;
+    await expect(svc.renew(member)).rejects.toThrow(/Only a worker login/);
+    for (const w of [null, { ...worker, active: false }, { ...worker, farm: { ...worker.farm, isActive: false } }]) {
+      repo.findWithFarm.mockResolvedValueOnce(w);
+      await expect(svc.renew(ctx)).rejects.toBeInstanceOf(UnauthorizedException);
+    }
+    expect(tokens.sign).not.toHaveBeenCalled();
+  });
+});
+
 describe('WorkersRepository', () => {
   let prisma: PrismaMock;
   let repo: WorkersRepository;
@@ -393,6 +428,8 @@ describe('WorkersRepository', () => {
     expect(prisma.worker.findFirst).toHaveBeenCalledWith({ where: { id: 'w1', farmId: 'f1' } });
     await repo.findById('w1');
     expect(prisma.worker.findUnique).toHaveBeenCalledWith({ where: { id: 'w1' } });
+    await repo.findWithFarm('w1');
+    expect(prisma.worker.findUnique).toHaveBeenLastCalledWith({ where: { id: 'w1' }, include: { farm: true } });
   });
 
   it('writes workers', async () => {
@@ -498,6 +535,7 @@ describe('worker controllers', () => {
     login: vi.fn(async () => 'login'),
     googleLogin: vi.fn(async () => 'google'),
     linkGoogle: vi.fn(async () => 'linked'),
+    renew: vi.fn(async () => 'renewed'),
   };
 
   it('owner endpoints use the guarded farm', async () => {
@@ -533,6 +571,8 @@ describe('worker controllers', () => {
     expect(await ctl.google(user)).toBe('google');
     expect(await ctl.linkGoogle(user, { workerToken: 'jwt' })).toBe('linked');
     expect(svc.linkGoogle).toHaveBeenCalledWith(user, 'jwt');
+    expect(await ctl.renew(ctx)).toBe('renewed');
+    expect(svc.renew).toHaveBeenCalledWith(ctx);
   });
 });
 
