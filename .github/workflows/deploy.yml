@@ -15,6 +15,7 @@ on:
   workflow_dispatch:
   # Daily catch-up: deploys whatever a push couldn't because Vercel's daily
   # limit was used up (needs-deploy.mjs skips projects already up to date).
+  # Schedules need a commit by a person to start (AGENTS.md → Scheduled jobs).
   schedule:
     - cron: '30 2 * * *'
 

@@ -18,6 +18,7 @@ name: Backup
 # emails the repo admins (GitHub's default for scheduled workflows).
 
 on:
+  # Schedules need a commit by a person to start (AGENTS.md → Scheduled jobs).
   schedule:
     - cron: '30 21 * * *'   # 03:00 India time, every night
   workflow_dispatch:

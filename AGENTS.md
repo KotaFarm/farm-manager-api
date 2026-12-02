@@ -329,9 +329,12 @@ staging copy of each on a staging Supabase project.
 
 ## Planned (agreed with the owner)
 
-- **Move all AppSheet data into this system** (app `KotaFarmActivities2025`:
-  Daily Work, Harvest, Invoice, Sales, Plantings, Tree Progress, Crops…),
-  then retire AppSheet. Import scripts read the owner's local copy of the
+- **The Google Sheet stays the source of truth.** The owner keeps entering
+  data in AppSheet (sheet "Kota Farm Activities (2026)"); this system copies it
+  in every day and must never write to the sheet. Don't plan to retire
+  AppSheet or tell people to stop using it. Data covered (app
+  `KotaFarmActivities2025`): Daily Work, Harvest, Sales, Plantings, Tree
+  Progress, Crops… Import scripts read the owner's local copy of the
   workbook (never commit it; this repo is public) with the helpers in
   `scripts/import/` (`appsheet.ts` parsing, `files.ts` photo upload). Done:
   Harvest (`npm run import:harvests`, `clientId = appsheet:harvest:<ID>`) and
@@ -345,12 +348,20 @@ staging copy of each on a staging Supabase project.
   GitHub Actions → "AppSheet import" (`.github/workflows/appsheet-import.yml`)
   downloads the sheet and photos from Google Drive with a service account
   (`npm run import:fetch`, `scripts/import/drive.ts`) and runs them, daily
-  at 16:00 UTC as a sync while the farm still uses AppSheet: new rows are
+  at 16:07 UTC as a sync: new rows are
   added, rows changed in AppSheet are updated (`scripts/import/sync.ts`),
   rows edited in the new app (`updatedBy` set) are left alone, and photos
   missing one day are added on a later run. This
   repo is public, so import scripts print counts only, never names, phones
-  or notes. Remaining: finish the imports on production, then retire AppSheet.
+  or notes. The sync only reads the sheet (Viewer access); never give the
+  service account edit rights or add code that writes back.
+- **Scheduled jobs** (AppSheet sync, Uptime, Backup, daily Deploy catch-up,
+  Reviewer demo farm) had never run on their own by Dec 2 2026. Most likely
+  cause: GitHub ties a `schedule:` to whoever last changed that workflow
+  file, and every one had last been pushed by the Claude app. A commit the
+  owner merges on github.com should re-arm them. After an agent
+  changes a scheduled workflow, check its `event=schedule` runs the next
+  day; if none appear, the owner must merge a change to that file again.
 - **Demo data:** `npm run demo -- add|remove` adds or removes ~30 days of
   made-up entries (clientId `demo:…`, workers named "… (demo)", PIN 123456)
   so screens have something to show; real rows are never touched.

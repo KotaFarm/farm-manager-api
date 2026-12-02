@@ -20,12 +20,13 @@ name: AppSheet import
 # counts only, never names, phone numbers or notes.
 
 on:
-  # Daily sync while the farm still uses AppSheet: 16:00 UTC = 9:30 PM in
+  # Daily sync from the Google Sheet (the source of truth): 16:07 UTC = 9:37 PM in
   # India, after the day's entries (8 AM Pacific in winter, 9 AM in summer).
   # Adds new rows, brings over edits made in AppSheet, keeps edits made in
   # the new app, and adds photos that weren't in Drive yet on a later day.
+  # Schedules need a commit by a person to start (AGENTS.md → Scheduled jobs).
   schedule:
-    - cron: '0 16 * * *'
+    - cron: '7 16 * * *'   # 16:07 UTC: GitHub drops more runs on the hour
   workflow_dispatch:
     inputs:
       what:
