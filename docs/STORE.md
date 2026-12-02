@@ -78,16 +78,16 @@ purchases, advertising data, audio.
 The app needs a farm to sign in to. Reviewers must never see the real farm's
 workers or records, so give them a separate demo farm:
 
-1. **To do (Gagan, once):** with the production `DATABASE_URL` (direct, port 5432), run
-   `npm run worker:add -- --farm demo --create-farm "Demo Farm" --name Reviewer --pin <6 digits>`
-   (makes the farm with Kovana's crops, work types and fields, a worker and a farm
-   code, which it prints), then `npm run demo -- add --farm demo` for 30 days of
-   made-up entries.
+1. Done automatically: GitHub Actions "Reviewer demo farm"
+   (`.github/workflows/reviewer-farm.yml`, `scripts/reviewer-farm.ts`) keeps a
+   separate "Demo Farm" on the live database with made-up entries, refreshed
+   every Monday. Its farm code was given to Gagan privately (only its hash is
+   in this public repo). Demo workers end in "(demo)" and use PIN 123456.
 2. Paste:
 
    > Sign in as a farm worker: on the first screen tap "Use farm code and PIN",
-   > enter farm code `<code>`, tap the name "Reviewer", then enter PIN
-   > `<pin>`. Workers can add daily work, harvests and photo updates.
+   > enter farm code `<code>`, tap any name ending in "(demo)", then enter PIN
+   > `123456`. Workers can add daily work, harvests and photo updates.
    >
    > Owner and manager accounts are Google accounts that a farm owner invites
    > by email; there is no public sign-up. Account deletion: Team → Delete my

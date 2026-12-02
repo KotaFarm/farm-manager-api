@@ -1,0 +1,55 @@
+name: Reviewer demo farm
+
+# Keeps "Demo Farm" (slug demo) ready for App Store / Google Play reviewers:
+# makes it if missing (crops, work types and fields copied from kovana),
+# sets its farm code, and adds made-up entries up to yesterday. Reviewers
+# sign in with that farm code, tap a "(demo)" worker and PIN 123456, so they
+# never see Kovana's real workers or records.
+#
+# Runs when this file changes on main, every Monday (so the entries stay
+# recent), or by hand: Actions → "Reviewer demo farm" → Run workflow.
+# Only the farm code's sha256 hash is here (this repo is public); the code
+# itself was given to the owner privately. To change it, put a new hash in
+# REVIEWER_CODE_HASH. Logs print counts only.
+#
+# Uses the secret PROD_MIGRATION_DATABASE_URL (port 5432), like "Database migrate".
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 1 * * 1'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/reviewer-farm.yml', 'scripts/reviewer-farm.ts', 'scripts/demo/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  demo-farm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+      REVIEWER_CODE_HASH: ec0186cdafcdd5763b6d666d1036b626173ac1a2bc0441ffb03ddffd045bb658
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Check setup
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "::error::PROD_MIGRATION_DATABASE_URL is not set (repository → Settings → Secrets → Actions)"; exit 1; fi
+
+      - name: Demo Farm and its farm code
+        run: npx ts-node scripts/reviewer-farm.ts
+
+      - name: Made-up entries up to yesterday
+        run: npm run demo -- add --farm demo
