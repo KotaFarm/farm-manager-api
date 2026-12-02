@@ -122,13 +122,25 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   screens in `<Screen mode="owner">` and pass `badge` to `Header`; shared
   components read the colours with `usePalette()`.
 - **Owner app layout:** four bottom tabs (`<Screen tab=…>`, list in
-  `src/lib/ownerNav.ts`): Today (`owner.tsx`: month numbers, needs
-  attention, latest sales, one "+ Add" menu), Field (Harvests · Plantings ·
+  `src/lib/ownerNav.ts`): Today (`owner.tsx`: "Today on the farm" first
+  (each person's hours and kg today, and active workers with no entry yet;
+  `useToday` → `todayWork`, from the worker-grouped labour and harvest
+  reports since today plus `/workers` when the person has `team:read`; a
+  saved copy from another day is not shown), then month numbers, the 7-day
+  sales bars (a day without sales is a flat line), needs attention, latest
+  sales, one "+ Add" menu), Field (Harvests · Plantings ·
   Trees, switched with `SectionTabs`), Sales, Team (`team.tsx`: Workers,
   Hours, People, Sign out). Tabs, sections and "+ Add" items follow
   `farmCan`. List tabs add with a corner `AddFab`; `?add=1` opens the form.
-  The header's `SyncDot` shows saved / sending / offline; `SyncBar` appears
-  only when something waits or was refused. Owner screens are English only
+  Owner screens scroll with `OwnerScroll` (not a bare `ScrollView`): once
+  scrolled, `AddFab` / `AddMenu` drop their label to a round "+" so they
+  don't cover rows (`FabScrollProvider`, set up by `Screen`).
+  The header's `SyncDot` shows saved / sending / offline: just a tick when
+  all is saved, plus a short word ("2 waiting", "1 not sent", "Offline")
+  when not; `SyncBar` appears only when something waits or was refused.
+  **Workers** (`workers.tsx`) is one slim row per worker (name, status, PIN
+  or Google); tapping opens a bottom sheet with Reset PIN, Gmail and Turn
+  off, and "+ Worker" (`AddFab`) opens the add form in a sheet. Owner screens are English only
   (`Heading`, `Field`, `Chips` drop `hi` in owner mode); worker screens stay
   English · Hindi.
 - **Offline web app (PWA):** `web/sw.js` is the service worker;
