@@ -99,3 +99,37 @@ test('every crop picker offers it and picks the new crop', async () => {
   await addPapaya();
   expect(screen.getByRole('button', { name: 'Papaya' })).toBeSelected();
 });
+
+test('sale, planting and tree crop pickers: search always on top (English or Hindi), pick clears it; no match offers the typed name as a new crop', async () => {
+  const user = userEvent.setup();
+  const crops = [okra, { id: '2', name: 'Bottle Gourd', localName: 'लौकी' }, { id: '3', name: 'Guava', localName: null }];
+  const onSale = jest.fn();
+  await render(owner(<SaleEditor crops={crops} customers={[]} regulars={[]} onSave={onSale} onCancel={jest.fn()} onNewCustomer={jest.fn()} />));
+  await user.type(screen.getByLabelText('Search crop'), 'लौ');
+  expect(screen.queryByRole('button', { name: 'Guava' })).toBeNull();
+  await user.press(screen.getByRole('button', { name: 'Bottle Gourd' }));
+  expect(screen.getByLabelText('Search crop').props.value).toBe('');
+  expect(screen.getByRole('button', { name: 'Bottle Gourd' })).toBeSelected();
+  await user.type(screen.getByLabelText('Search crop'), 'papaya');
+  expect(screen.getByText('No crop matches “papaya”')).toBeOnTheScreen();
+  await user.press(screen.getByRole('link', { name: 'New crop “papaya”' }));
+  expect(screen.getByLabelText('New crop name').props.value).toBe('papaya');
+  await user.press(screen.getByTestId('add-crop-inline'));
+  expect(mockAdd).toHaveBeenCalledWith(expect.anything(), ownerFarm.id, { name: 'papaya' });
+  expect(screen.getByRole('button', { name: 'Papaya' })).toBeSelected();
+  expect(screen.getByLabelText('Search crop').props.value).toBe('');
+});
+
+test('a tree picker searches "species"', async () => {
+  await render(owner(<TreeEditor trees={[]} crops={[okra]} zones={[]} onSave={jest.fn()} onCancel={jest.fn()} />));
+  await userEvent.setup().type(screen.getByLabelText('Search species'), 'zz');
+  expect(screen.getByText('No species matches “zz”')).toBeOnTheScreen();
+});
+
+test('harvest: no match offers the typed name as a new crop', async () => {
+  const user = userEvent.setup();
+  await render(owner(<HarvestForm crops={[okra]} onSave={jest.fn()} />));
+  await user.type(screen.getByLabelText('Search crop'), 'Papaya');
+  await user.press(screen.getByRole('link', { name: 'New crop “Papaya”' }));
+  expect(screen.getByLabelText('New crop name').props.value).toBe('Papaya');
+});

@@ -114,10 +114,15 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   "Recent" row first (`suggestCrops` in `src/lib/cropSuggest.ts`: each use
   counts, a week-old one half; from crops picked on this phone, saved under
   `reads.cropPicks.<farm.id | worker.id>` after a save, plus the owner's
-  saved recent-harvests list), then the other crops; from `SEARCH_FROM` (10)
-  crops a search box (`searchCrops`: English or local name, starts-with
-  first). All offline, no extra request. `PickChips` (sale, planting, tree
-  pickers) also shows a search box once "All N" is opened.
+  saved recent-harvests list), then the other crops; a search box is
+  always on top (`searchCrops`: English or local name, starts-with
+  first). All offline, no extra request.
+- **Crop picker on owner forms** (`CropPicker` in `src/components/CropPicker.tsx`,
+  used by sale, planting and tree): search box always on top, the usual
+  crops first (`ranked`) with the rest behind "All N", and "+ New crop"
+  prefilled with the search when nothing matches. Use it for any new crop
+  field. `PickChips` (other long lists) shows a search box once "All N" is
+  opened (`search={false}` turns that off).
 - **Owner records (Sales, Plantings, Trees) work from a copy on the phone**
   (`src/lib/records/`): `store.ts` keeps the server copy from `GET /records`
   plus a queue of changes applied on top, so edits show at once and are sent
