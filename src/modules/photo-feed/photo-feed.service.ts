@@ -1,0 +1,105 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import type { FarmContext } from '../../common/auth/principal';
+import { personLabel, type Person } from '../../common/utils/audit';
+import type { FeedKind, PhotoFeedQueryDto } from './dto/photo-feed.dto';
+import { PhotoFeedRepository, type FeedFilter } from './photo-feed.repository';
+
+/** Most photos in one answer; `more` says there are older ones in the range. */
+export const FEED_LIMIT = 200;
+/** Days shown when no range is given. */
+export const FEED_DAYS = 30;
+
+const day = (d: Date) => d.toISOString().slice(0, 10);
+const who = (r: { worker: { name: string } | null; enteredBy: Person }) => r.worker?.name ?? personLabel(r.enteredBy) ?? 'Unknown';
+const unique = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
+
+export interface FeedItem {
+  /** `<kind>:<photo id>`, unique in the feed. */
+  id: string;
+  kind: FeedKind;
+  url: string;
+  caption: string | null;
+  /** The entry's day (ISO date). */
+  date: string;
+  /** When the photo was saved. */
+  takenAt: Date;
+  /** Who added it. */
+  by: string;
+  /** e.g. "Weeding", "Okra · 2.5 kg", "Tree S-001 · Guava". */
+  title: string;
+  /** Field, when known. */
+  where: string | null;
+  note: string | null;
+  /** The entry's id (activity, harvest, planting or tree check). */
+  entryId: string;
+}
+
+/**
+ * The owner's "Latest photos": every photo from work entries, harvests,
+ * plantings and tree checks, newest day first. Workers see only their own.
+ */
+@Injectable()
+export class PhotoFeedService {
+  constructor(private readonly repo: PhotoFeedRepository) {}
+
+  async feed(ctx: FarmContext, q: PhotoFeedQueryDto) {
+    const to = q.to ? new Date(q.to) : new Date(`${day(new Date())}T00:00:00Z`);
+    const from = q.from ? new Date(q.from) : new Date(to.getTime() - (FEED_DAYS - 1) * 86_400_000);
+    if (from > to) throw new BadRequestException('from must be on or before to');
+    const f: FeedFilter = {
+      farmId: ctx.farmId,
+      from,
+      to,
+      zoneId: q.zoneId ? BigInt(q.zoneId) : undefined,
+      workerId: ctx.principal.kind === 'worker' ? ctx.principal.workerId : undefined,
+    };
+    const wants = (k: FeedKind) => !q.kind || q.kind === k;
+    const take = FEED_LIMIT + 1;
+    const [work, harvests, records] = await Promise.all([
+      wants('work') ? this.repo.workPhotos(f, take) : [],
+      // Harvests aren't tied to a field.
+      wants('harvest') && !f.zoneId ? this.repo.harvestPhotos(f, take) : [],
+      wants('planting') || wants('tree') ? this.repo.recordPhotos(f, take, { planting: wants('planting'), tree: wants('tree') }) : [],
+    ]);
+
+    const items: FeedItem[] = [
+      ...work.map((p) => {
+        const a = p.activity;
+        const types = unique(a.lines.map((l) => l.activityType.name));
+        return {
+          id: `work:${p.id}`, kind: 'work' as const, url: p.url, caption: p.caption, date: day(a.activityDate), takenAt: p.createdAt,
+          by: who(a), title: types.length ? types.join(', ') : 'Photo update',
+          where: p.caption ?? (unique(a.lines.map((l) => l.zone?.name)).join(', ') || null),
+          note: a.description, entryId: String(a.id),
+        };
+      }),
+      ...harvests.map((p) => {
+        const h = p.harvest;
+        return {
+          id: `harvest:${p.id}`, kind: 'harvest' as const, url: p.url, caption: p.caption, date: day(h.harvestDate), takenAt: p.createdAt,
+          by: who(h), title: `${h.crop.name} · ${Number(h.weightKg)} kg`, where: null, note: h.notes, entryId: String(h.id),
+        };
+      }),
+      ...records.flatMap((p): FeedItem[] => {
+        if (p.planting) {
+          const pl = p.planting;
+          return [{
+            id: `planting:${p.id}`, kind: 'planting', url: p.url, caption: p.caption, date: day(pl.sowDate), takenAt: p.createdAt,
+            by: who(pl), title: `${pl.crop.name} planting`, where: pl.zone?.name ?? null, note: pl.notes, entryId: String(pl.id),
+          }];
+        }
+        if (p.treeCheck) {
+          const c = p.treeCheck;
+          return [{
+            id: `tree:${p.id}`, kind: 'tree', url: p.url, caption: p.caption, date: day(c.checkDate), takenAt: p.createdAt,
+            by: who(c), title: `Tree ${c.tree.tag} · ${c.tree.crop.name}`, where: null, note: c.notes, entryId: String(c.id),
+          }];
+        }
+        return [];
+      }),
+    ];
+
+    items.sort((a, b) => b.date.localeCompare(a.date) || b.takenAt.getTime() - a.takenAt.getTime());
+    return { from: day(from), to: day(to), items: items.slice(0, FEED_LIMIT), more: items.length > FEED_LIMIT };
+  }
+}

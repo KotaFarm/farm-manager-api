@@ -14,6 +14,7 @@ import { SalesModule } from './modules/sales/sales.module';
 import { PlantingsModule } from './modules/plantings/plantings.module';
 import { PeopleModule } from './modules/people/people.module';
 import { RecordsModule } from './modules/records/records.module';
+import { PhotoFeedModule } from './modules/photo-feed/photo-feed.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { RecordsModule } from './modules/records/records.module';
     PlantingsModule,
     PeopleModule,
     RecordsModule,
+    PhotoFeedModule,
     HealthModule,
   ],
 })
