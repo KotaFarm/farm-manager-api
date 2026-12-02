@@ -1,4 +1,4 @@
-import { ApiError, api, errorMessage, uploadPhoto } from '../../src/lib/api';
+import { ApiError, PhotoMissingError, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, api, errorMessage, uploadPhoto } from '../../src/lib/api';
 
 function reply(status: number, body?: unknown, raw?: string) {
   return {
@@ -97,6 +97,7 @@ describe('api client', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok' },
       body: JSON.stringify(payload),
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -112,7 +113,7 @@ describe('api client', () => {
       'http://localhost:3000/v1/activities?limit=20',
       'http://localhost:3000/v1/activities?limit=5',
     ]);
-    expect(fetchMock.mock.calls[0][1]).toEqual({ method: 'GET', headers: { Authorization: 'Bearer tok' }, body: undefined });
+    expect(fetchMock.mock.calls[0][1]).toEqual({ method: 'GET', headers: { Authorization: 'Bearer tok' }, body: undefined, signal: expect.any(AbortSignal) });
   });
 
   test('harvest endpoints', async () => {
@@ -206,7 +207,7 @@ describe('uploadPhoto', () => {
       .mockResolvedValueOnce({ blob: async () => blob })
       .mockResolvedValueOnce({ ok: true });
     expect(await uploadPhoto(signed, 'file:///p.jpg')).toBe('https://s/public/p.jpg');
-    expect(fetchMock).toHaveBeenLastCalledWith('https://s/upload?token=t', { method: 'PUT', headers: signed.headers, body: blob });
+    expect(fetchMock).toHaveBeenLastCalledWith('https://s/upload?token=t', { method: 'PUT', headers: signed.headers, body: blob, signal: expect.any(AbortSignal) });
   });
 
   test('storage refusing the file is an ApiError with its status', async () => {
@@ -215,7 +216,40 @@ describe('uploadPhoto', () => {
   });
 
   test('network trouble is status 0', async () => {
-    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    fetchMock.mockResolvedValueOnce({ blob: async () => ({}) }).mockRejectedValueOnce(new Error('offline'));
     await expect(uploadPhoto(signed, 'file:///p.jpg')).rejects.toMatchObject({ status: 0 });
+  });
+
+  test('a photo the phone no longer has is PhotoMissingError, not "no signal"', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(uploadPhoto(signed, 'blob:https://app/gone')).rejects.toBeInstanceOf(PhotoMissingError);
+  });
+
+  test('an upload that never finishes gives up and counts as no signal', async () => {
+    jest.useFakeTimers();
+    fetchMock.mockResolvedValueOnce({ blob: async () => ({}) }).mockImplementationOnce(
+      (_url: string, init: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))),
+    );
+    const done = uploadPhoto(signed, 'file:///p.jpg');
+    const check = expect(done).rejects.toMatchObject({ status: 0 });
+    await jest.advanceTimersByTimeAsync(UPLOAD_TIMEOUT_MS);
+    await check;
+    jest.useRealTimers();
+  });
+});
+
+describe('time limit', () => {
+  test('an API call that never answers gives up and counts as no signal', async () => {
+    jest.useFakeTimers();
+    fetchMock.mockImplementationOnce(
+      (_url: string, init: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))),
+    );
+    const done = api.zones('tok');
+    const check = expect(done).rejects.toMatchObject({ status: 0, retryable: true });
+    await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    await check;
+    jest.useRealTimers();
   });
 });

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ApiError, api, uploadPhoto } from '../../src/lib/api';
+import { ApiError, PhotoMissingError, api, uploadPhoto } from '../../src/lib/api';
 import { discard, enqueue, listPending, syncOutbox, uploadPhotos, type PendingEntry } from '../../src/lib/outbox';
 
 jest.mock('../../src/lib/api', () => ({
@@ -110,6 +110,16 @@ test('photo upload hiccups keep the entry for later', async () => {
   mockUpload.mockRejectedValue(new ApiError('No internet connection', 0));
   expect((await syncOutbox('tok')).remaining).toBe(1);
   expect(mockApi.createActivity).not.toHaveBeenCalled();
+});
+
+test('a photo the phone lost is left out, and the entry and those behind it still go', async () => {
+  await enqueue(entry('a', [{ uri: 'blob:https://app/gone', mimeType: 'image/jpeg' }]));
+  await enqueue(entry('b'));
+  mockApi.signPhotoUpload.mockResolvedValue({});
+  mockUpload.mockRejectedValue(new PhotoMissingError());
+  mockApi.createActivity.mockResolvedValue({});
+  expect(await syncOutbox('tok')).toMatchObject({ sent: 2, remaining: 0 });
+  expect(mockApi.createActivity.mock.calls[0][1]).not.toHaveProperty('photos');
 });
 
 test('expired login: stops and asks for login', async () => {

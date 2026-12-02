@@ -31,6 +31,22 @@ import type {
 
 type Body = Record<string, unknown>;
 
+/** Give up on an API call after this long: a stuck call on weak signal must not hold up everything behind it. */
+export const REQUEST_TIMEOUT_MS = 20_000;
+/** A photo is bigger, so it gets longer. */
+export const UPLOAD_TIMEOUT_MS = 90_000;
+
+/** fetch that gives up after `ms` (the caller sees it like no signal). */
+async function fetchWithin(url: string, init: RequestInit, ms: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** An API failure. status 0 means the phone couldn't reach the server. */
 export class ApiError extends Error {
   constructor(
@@ -66,11 +82,15 @@ async function request<T>(
 
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/v1${path}`, {
-      method: options.method ?? 'GET',
-      headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    });
+    res = await fetchWithin(
+      `${API_URL}/v1${path}`,
+      {
+        method: options.method ?? 'GET',
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      },
+      REQUEST_TIMEOUT_MS,
+    );
   } catch {
     throw new ApiError('No internet connection', 0);
   }
@@ -211,11 +231,28 @@ export const api = {
     request<TreeCheckView>(`/trees/${treeId}/checks`, { method: 'POST', body, token, farmId }),
 };
 
+/**
+ * The photo is no longer on the phone (e.g. the web app was closed before it
+ * was sent, so the browser dropped it). Retrying can't help.
+ */
+export class PhotoMissingError extends Error {
+  constructor() {
+    super('Photo was no longer on the phone');
+    this.name = 'PhotoMissingError';
+  }
+}
+
 /** Send a local photo (file:// or blob: URI) to a signed storage URL. */
 export async function uploadPhoto(signed: SignedUpload, localUri: string): Promise<string> {
+  let file: Blob;
   try {
-    const file = await (await fetch(localUri)).blob();
-    const res = await fetch(signed.uploadUrl, { method: signed.method, headers: signed.headers, body: file });
+    // Reading a local photo needs no signal: if it fails, the photo is gone.
+    file = await (await fetch(localUri)).blob();
+  } catch {
+    throw new PhotoMissingError();
+  }
+  try {
+    const res = await fetchWithin(signed.uploadUrl, { method: signed.method, headers: signed.headers, body: file }, UPLOAD_TIMEOUT_MS);
     if (!res.ok) throw new ApiError('Photo upload failed', res.status);
   } catch (e) {
     if (e instanceof ApiError) throw e;

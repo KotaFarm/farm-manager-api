@@ -64,6 +64,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   an entry on a network error; only "stuck" (server-rejected) entries may be removed.
   Exception: owner screens (`/workers`) write straight to the API, because
   they need an immediate answer (e.g. "name already taken").
+- **Network calls have time limits** (`REQUEST_TIMEOUT_MS` 20 s,
+  `UPLOAD_TIMEOUT_MS` 90 s in `api.ts`); a timeout counts as no signal, so
+  one stuck call on weak signal never holds up the outbox. A waiting photo
+  the phone no longer has (e.g. the web app's tab was closed, which drops
+  the browser's `blob:` copy) throws `PhotoMissingError`; `uploadPhotos`
+  leaves it out and sends the entry, so it never blocks the entries behind it.
 - **Owner records (Sales, Plantings, Trees) work from a copy on the phone**
   (`src/lib/records/`): `store.ts` keeps the server copy from `GET /records`
   plus a queue of changes applied on top, so edits show at once and are sent

@@ -147,6 +147,10 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   Never return or store raw storage addresses some other way. The
   "Supabase settings" workflow keeps the bucket private (only once the live
   API serves signed links).
+- **Photos must be ours:** every create that takes `photos` passes them
+  through `ownFarmPhotos(ctx.farmId, dto.photos)` (`src/common/utils/photos.ts`):
+  only files in our storage under that farm's folder are accepted (400
+  otherwise), so nobody can attach a link to another site.
 - **Supabase's automatic web API is closed**: migration `close_data_api`
   revokes the `anon` / `authenticated` roles from every table, so the
   publishable key in the web app can't read or change data. All data goes

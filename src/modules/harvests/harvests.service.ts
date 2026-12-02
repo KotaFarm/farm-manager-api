@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import type { FarmContext } from '../../common/auth/principal';
 import { editor } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { ownFarmPhotos } from '../../common/utils/photos';
 import { toCsv } from '../activities/csv';
 import { CropsService } from '../crops/crops.service';
 import { FarmsService } from '../farms/farms.service';
@@ -63,7 +64,7 @@ export class HarvestsService {
         clientId: dto.clientId,
         workerId: p.kind === 'worker' ? p.workerId : undefined,
         createdBy: p.kind === 'member' ? p.userId : undefined,
-        photos: dto.photos ?? [],
+        photos: ownFarmPhotos(ctx.farmId, dto.photos),
       });
       return toHarvestView(created);
     } catch (e) {

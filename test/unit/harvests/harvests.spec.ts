@@ -99,12 +99,13 @@ describe('HarvestsService.create', () => {
   });
 
   it('records a worker as the worker, with photos and a trimmed note', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://s.co');
     const out = await s.svc.create(workerCtx, {
       ...base,
       quality: HarvestQuality.HIGH,
       notes: '  Tender pods ',
       clientId: 'client-123',
-      photos: [{ url: 'https://p/1.jpg', source: PhotoSource.SUPABASE }],
+      photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', source: PhotoSource.SUPABASE }],
     });
     expect(s.repo.findCrop).toHaveBeenCalledWith('f1', 17n);
     expect(s.repo.create).toHaveBeenCalledWith({
@@ -117,7 +118,7 @@ describe('HarvestsService.create', () => {
       clientId: 'client-123',
       workerId: 'w1',
       createdBy: undefined,
-      photos: [{ url: 'https://p/1.jpg', source: PhotoSource.SUPABASE }],
+      photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', source: PhotoSource.SUPABASE }],
     });
     expect(out.weightKg).toBe(2.5);
     expect(out.enteredByLabel).toBe('Ramesh');
