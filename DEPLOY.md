@@ -125,15 +125,51 @@ Then, as a worker (sign out first, or use another phone):
   `farm-photos`, and `SUPABASE_SERVICE_ROLE_KEY` is set. Work still saves
   without the photo.
 
-Every later push to `main` redeploys both projects automatically. To make
-that safe (tests, staging and automatic rollback first), do Part 2 below.
+Later pushes to `main` reach Vercel only through GitHub Actions: Vercel's
+own Git deploys are switched off in `vercel.json` (`"git"`), so they also
+work with a private repo on Vercel's free Hobby plan. Turn them on with
+Part 2 below (the phone setup at its top takes 5 minutes).
 
 ---
 
-# Part 2: Automatic, safe deploys (one-time setup, about 40 minutes)
+# Part 2: Automatic, safe deploys from GitHub
 
-Do this after Part 1 works. Until you finish it, Vercel keeps deploying
-every push on its own and GitHub only runs the tests.
+Do this after Part 1 works. Until you finish the phone setup below,
+nothing deploys: GitHub only runs the tests.
+
+## Phone setup (5 minutes, no laptop needed)
+
+1. **Make a Vercel token.** Open
+   <https://vercel.com/account/settings/tokens> → **Create Token**. Name
+   `github-deploy`, **Scope**: the account or team that owns the
+   `kovana-farm-api` and `kovana-farm-app` projects, **Expiration**: No
+   expiration (or a year, and set a reminder). Tap **Create** and copy it:
+   Vercel shows it only once.
+2. **Save it in GitHub.** Open
+   <https://github.com/KotaFarm/farm-manager-api/settings/secrets/actions/new>
+   (on a phone, use the browser's "Desktop site" if the page doesn't load).
+   Name `VERCEL_TOKEN`, Secret: paste the token → **Add secret**.
+3. **Switch the pipeline on.** Open
+   <https://github.com/KotaFarm/farm-manager-api/settings/variables/actions/new>.
+   Name `DEPLOY_PIPELINE`, Value `on` → **Add variable**.
+4. **Try it.** Open
+   <https://github.com/KotaFarm/farm-manager-api/actions/workflows/deploy.yml>
+   → **Run workflow** → **Run workflow**. Tap the run and wait for green
+   (about 10 minutes). It finds both projects by name from the token: no
+   ids to copy.
+
+That's all for production and previews: every push to `main` deploys the
+API and the app (tests → backup → migrate → API → app, each smoke-tested
+and rolled back if the live address fails), and every pull request gets a
+preview of both (PR → **Checks** → **Preview** → **Summary** has the links).
+
+The repo can be made private once a run of step 4 is green: GitHub
+Actions deploys don't depend on Vercel's Git connection.
+
+Already set from the AppSheet import and kept: `PROD_MIGRATION_DATABASE_URL`.
+Optional: `BACKUP_PASSPHRASE` (D below); without it the pre-deploy
+database backup is skipped with a warning. The steps A–E below add a
+staging copy that production waits for; skip them until you want it.
 
 ## What the pipeline does
 
@@ -143,9 +179,9 @@ On every push to `main`, GitHub Actions (`.github/workflows/deploy.yml`):
    throwaway Postgres: every migration applies, matches `schema.prisma`, only
    adds things (no drops, renames or type changes), and old migrations were
    not edited.
-2. **Staging**: migrates and seeds the staging database, then deploys the
-   staging API and app.
-3. **Production**, only if staging passed: backs up the database (kept 7
+2. **Staging** (only once `STAGING_API_URL` is set): migrates and seeds
+   the staging database, then deploys the staging API and app.
+3. **Production**, only if the tests (and staging, when there is one) passed: backs up the database (kept 7
    days under the run's **Artifacts**), migrates, then deploys the API and app.
 
 Each deploy is uploaded without taking the live address, smoke-tested
@@ -154,7 +190,12 @@ has the right API address, CORS), and only then made live. If the live
 address fails its smoke test afterwards, the previous version is put back
 automatically. A failure at any step stops everything after it.
 
-## A. Staging database (Supabase, 10 min)
+Pull requests: `.github/workflows/preview.yml` builds both projects with
+their Vercel **Preview** environment variables and uploads them as
+previews (no migrations). Not run for forks or Dependabot, which get no
+secrets.
+
+## A. Staging database (Supabase, 10 min, optional)
 
 1. Supabase → **New project** `kovana-staging`, region Mumbai. (Free plan
    allows two free projects.)
@@ -168,20 +209,19 @@ automatically. A failure at any step stops everything after it.
 ## B. Staging Vercel projects (10 min)
 
 1. Make two more Vercel projects exactly like Part 1, steps 4 and 5, named
-   e.g. `kovana-api-staging` and `kovana-app-staging`, using the **staging**
-   Supabase values and a **different** `WORKER_JWT_SECRET`.
+   `kovana-farm-api-staging` and `kovana-farm-app-staging` (other names
+   need the project-id variables in D), using the **staging** Supabase
+   values and a **different** `WORKER_JWT_SECRET`.
 2. In each staging project: **Settings → Git → Disconnect**. Only the
    pipeline deploys staging.
 
-## C. Collect IDs and keys from Vercel (5 min)
+## C. Ids and keys from Vercel (usually nothing to do)
 
-- **Team ID**: Vercel → Team **Settings → General** (starts `team_`).
-- **Project ID** of all four projects: project **Settings → General**.
-- **Token**: Vercel → **Account Settings → Tokens → Create**, name
-  `github-deploy`, scope your team.
-- **Bypass secrets** (only if Deployment Protection is on): in each project,
-  **Settings → Deployment Protection → Protection Bypass for Automation →
-  Add**. It lets the smoke tests open a new version before it goes live.
+The workflows find the account and project ids from `VERCEL_TOKEN`
+(`scripts/ci/vercel-project.mjs`), and use (or make) each project's
+**Protection Bypass for Automation** so smoke tests can open a new version
+before it goes live. Set the ids or bypass secrets in D only to override
+that, e.g. when the token sees two projects with the same name.
 
 ## D. Put them in GitHub (10 min)
 
@@ -191,32 +231,30 @@ GitHub → repo → **Settings → Secrets and variables → Actions**.
 
 | Name | Value |
 |------|-------|
-| `VERCEL_TOKEN` | the token from C |
+| `VERCEL_TOKEN` | the token from the phone setup |
 | `STAGING_MIGRATION_DATABASE_URL` | staging Session pooler string |
 | `PROD_MIGRATION_DATABASE_URL` | production Session pooler string |
-| `STAGING_VERCEL_BYPASS_API`, `STAGING_VERCEL_BYPASS_APP` | bypass secrets (optional) |
-| `PROD_VERCEL_BYPASS_API`, `PROD_VERCEL_BYPASS_APP` | bypass secrets (optional) |
+| `STAGING_VERCEL_BYPASS_API`, `STAGING_VERCEL_BYPASS_APP` | bypass secrets (optional, found by default) |
+| `PROD_VERCEL_BYPASS_API`, `PROD_VERCEL_BYPASS_APP` | bypass secrets (optional, found by default) |
 | `BACKUP_PASSPHRASE` | a long random passphrase (`openssl rand -base64 32`), kept in your password manager too. Encrypts the production backup: this repo is public and anyone signed in to GitHub can download its run artifacts. Without it no backup is kept. |
 
 **Variables** tab (not secret):
 
 | Name | Value |
 |------|-------|
-| `VERCEL_ORG_ID` | the Team ID |
-| `STAGING_VERCEL_API_PROJECT_ID`, `STAGING_VERCEL_APP_PROJECT_ID` | staging project IDs |
-| `PROD_VERCEL_API_PROJECT_ID`, `PROD_VERCEL_APP_PROJECT_ID` | production project IDs |
-| `STAGING_API_URL`, `STAGING_APP_URL` | staging addresses, `https://…`, no trailing slash |
-| `PROD_API_URL`, `PROD_APP_URL` | production addresses, same format |
+| `STAGING_API_URL`, `STAGING_APP_URL` | staging addresses, `https://…`, no trailing slash. Setting `STAGING_API_URL` turns staging on |
+| `VERCEL_ORG_ID` | optional: Team / account id (found from the token) |
+| `STAGING_VERCEL_API_PROJECT_ID`, `STAGING_VERCEL_APP_PROJECT_ID` | optional: staging project names or ids (default `kovana-farm-api-staging`, `kovana-farm-app-staging`) |
+| `PROD_VERCEL_API_PROJECT_ID`, `PROD_VERCEL_APP_PROJECT_ID` | optional: production project names or ids (default `kovana-farm-api`, `kovana-farm-app`) |
+| `PROD_API_URL`, `PROD_APP_URL` | optional: production addresses (default `https://kovana-farm-api.vercel.app`, `https://kovana-farm-app.vercel.app`) |
 | `PG_MAJOR` | optional; Postgres major version for backups (default `17`; Supabase shows it under **Settings → Infrastructure**) |
 
-## E. Switch it on (2 min)
+## E. Switch it on
 
-1. Add the variable `DEPLOY_PIPELINE` = `on`.
-2. Stop Vercel's own automatic deploys of `main`, so only the tested
-   pipeline deploys production: add `"git": { "deploymentEnabled": { "main": false } }`
-   to both `vercel.json` and `worker-app/vercel.json` (Claude can do this
-   for you) and push.
-3. GitHub → **Actions → Deploy → Run workflow** and watch it go green.
+Same as the phone setup: `DEPLOY_PIPELINE` = `on`, then **Actions →
+Deploy → Run workflow**. Vercel's own Git deploys are already off
+(`"git": { "deploymentEnabled": false }` in both `vercel.json` files), so
+only the pipeline deploys.
 
 ## When something goes wrong
 

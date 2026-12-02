@@ -1,9 +1,13 @@
 name: Deploy
 
-# Every push to main: tests → staging → production.
-# Production only changes if staging passed its smoke tests.
+# Every push to main: tests → staging (if set up) → production.
+# Production only changes if the tests, and staging when there is one,
+# passed. Vercel's own Git deploys are off (vercel.json "git"), so this is
+# the only way main reaches Vercel; that also works with a private repo on
+# Vercel's Hobby plan. Pull requests get previews from preview.yml.
 # Deploy steps stay off until the repo variable DEPLOY_PIPELINE is "on"
 # (one-time setup in DEPLOY.md); until then this only runs the tests.
+# Staging runs only once the repo variable STAGING_API_URL is set.
 
 on:
   push:
@@ -27,12 +31,12 @@ jobs:
 
   staging:
     needs: [api-ci, app-ci]
-    if: vars.DEPLOY_PIPELINE == 'on'
+    if: vars.DEPLOY_PIPELINE == 'on' && vars.STAGING_API_URL != ''
     uses: ./.github/workflows/deploy-env.yml
     with:
       environment: staging
-      api_project_id: ${{ vars.STAGING_VERCEL_API_PROJECT_ID }}
-      app_project_id: ${{ vars.STAGING_VERCEL_APP_PROJECT_ID }}
+      api_project: ${{ vars.STAGING_VERCEL_API_PROJECT_ID || 'kovana-farm-api-staging' }}
+      app_project: ${{ vars.STAGING_VERCEL_APP_PROJECT_ID || 'kovana-farm-app-staging' }}
       api_url: ${{ vars.STAGING_API_URL }}
       app_url: ${{ vars.STAGING_APP_URL }}
       seed: true
@@ -43,14 +47,19 @@ jobs:
       vercel_bypass_app: ${{ secrets.STAGING_VERCEL_BYPASS_APP }}
 
   production:
-    needs: staging
+    needs: [api-ci, app-ci, staging]
+    # Staging is skipped until it is set up; production still needs the tests.
+    if: >-
+      !cancelled() && vars.DEPLOY_PIPELINE == 'on'
+      && needs.api-ci.result == 'success' && needs.app-ci.result == 'success'
+      && (needs.staging.result == 'success' || needs.staging.result == 'skipped')
     uses: ./.github/workflows/deploy-env.yml
     with:
       environment: production
-      api_project_id: ${{ vars.PROD_VERCEL_API_PROJECT_ID }}
-      app_project_id: ${{ vars.PROD_VERCEL_APP_PROJECT_ID }}
-      api_url: ${{ vars.PROD_API_URL }}
-      app_url: ${{ vars.PROD_APP_URL }}
+      api_project: ${{ vars.PROD_VERCEL_API_PROJECT_ID || 'kovana-farm-api' }}
+      app_project: ${{ vars.PROD_VERCEL_APP_PROJECT_ID || 'kovana-farm-app' }}
+      api_url: ${{ vars.PROD_API_URL || 'https://kovana-farm-api.vercel.app' }}
+      app_url: ${{ vars.PROD_APP_URL || 'https://kovana-farm-app.vercel.app' }}
       backup: true
     secrets:
       vercel_token: ${{ secrets.VERCEL_TOKEN }}
