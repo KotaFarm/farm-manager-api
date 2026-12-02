@@ -7,18 +7,32 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      SCOPE: gagan-manis-projects
+      P: https://kovana-farm-api-git-upgrade-nest11-gagan-manis-projects.vercel.app
     steps:
       - name: Probe
-        env:
-          BYPASS: ${{ secrets.PROD_VERCEL_BYPASS_API }}
         run: |
+          [ -n "$VERCEL_TOKEN" ] && echo "token: yes" || { echo "token: no"; exit 0; }
           sleep 150
-          P=https://kovana-farm-api-git-upgrade-nest11-gagan-manis-projects.vercel.app
-          H=(); [ -n "$BYPASS" ] && H=(-H "x-vercel-protection-bypass: $BYPASS") && echo "bypass: yes"
-          for u in /v1/health /v1/health/ready /docs; do
-            echo "== preview $u"; curl -s -m 30 "${H[@]}" -D - "$P$u" -o body.txt | grep -iE '^HTTP|x-vercel-error|x-frame' ; head -c 300 body.txt; echo
+          for u in /v1/health /v1/health/ready; do
+            echo "== preview $u"
+            npx -y vercel@latest curl "$P$u" --token "$VERCEL_TOKEN" --scope "$SCOPE" -- -s -i -m 30 2>&1 | head -c 600; echo
           done
           echo "== prod CORS, evil origin"
           curl -s -m 30 -D - -o /dev/null -X OPTIONS -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST' https://kovana-farm-api.vercel.app/v1/activities | grep -iE '^HTTP|allow-origin'
-          echo "== prod CORS, app origin"
-          curl -s -m 30 -D - -o /dev/null -X OPTIONS -H 'Origin: https://kovana-farm-app.vercel.app' -H 'Access-Control-Request-Method: POST' https://kovana-farm-api.vercel.app/v1/activities | grep -iE '^HTTP|allow-origin'
+          echo "== prod docs: $(curl -s -o /dev/null -w '%{http_code}' https://kovana-farm-api.vercel.app/docs)"
+      - name: Runtime errors on the preview
+        if: env.VERCEL_TOKEN != ''
+        run: |
+          set +e
+          dep=$(curl -s -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v6/deployments?app=kovana-farm-api&slug=$SCOPE&limit=5&target=preview" \
+            | jq -r '[.deployments[] | select(.meta.githubCommitRef=="upgrade-nest11")][0] | "\(.uid) \(.projectId // "")"')
+          echo "deployment: ${dep:0:12}..."
+          set -- $dep
+          [ -z "$2" ] && proj=$(curl -s -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v9/projects/kovana-farm-api?slug=$SCOPE" | jq -r .id) || proj=$2
+          timeout 25 curl -s -N -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v1/projects/$proj/deployments/$1/runtime-logs?slug=$SCOPE" \
+            | jq -r 'select(.level=="error" or (.message|test("rror"))) | .message' 2>/dev/null | cut -c1-400 | head -40
+          echo "== build logs (errors)"
+          curl -s -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v3/deployments/$1/events?slug=$SCOPE&limit=-1" | jq -r '.[]?.payload.text // empty' | grep -iE "error|warn|nest|fastify" | cut -c1-300 | head -30
