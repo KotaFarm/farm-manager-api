@@ -10,7 +10,7 @@ Workers record daily work on phones; owners analyse labour and harvests.
 
 | Part | Where | Stack |
 |------|-------|-------|
-| API (this package, repo root) | `src/`, `prisma/`, `test/` | NestJS 10 + Fastify, Prisma 5, PostgreSQL (Supabase), TypeScript |
+| API (this package, repo root) | `src/`, `prisma/`, `test/` | NestJS 11 + Fastify 5, Prisma 5, PostgreSQL (Supabase), TypeScript |
 | Worker app | `worker-app/` | Expo SDK 58 (React Native), separate package — see `worker-app/AGENTS.md` |
 
 The two only talk over HTTP (`/v1/...`). Never import across them.
@@ -291,7 +291,9 @@ staging copy of each on a staging Supabase project.
 
 - Pull requests: `.github/workflows/ci.yml` (API + migration checks) and
   `worker-app.yml`, plus `preview.yml` (Vercel previews, their Preview env
-  vars, no migrations; skipped for forks and Dependabot). Previews only the
+  vars, no migrations; skipped for forks and Dependabot). API previews have
+  no `DATABASE_URL`, so they crash at startup: the production deploy's
+  smoke test (before promote) is what catches a broken API. Previews only the
   part a PR changes (`worker-app/` → app, anything else → API): Vercel's
   Hobby plan allows **100 deployments a day** across both projects. An
   upload refused for that limit is a warning, not a failure (nothing goes
@@ -335,6 +337,13 @@ staging copy of each on a staging Supabase project.
   `preview.yml` does the same for previews (production API and Supabase).
 - `scripts/ci/check-migrations.mjs` fails CI on non-additive SQL or edits to
   old migrations. Keep `/v1/health/ready` and the smoke checks passing.
+- **No ES-module-only packages at runtime.** Vercel's function loader can't
+  `require()` an ES module (local Node 22+ can, so it works on your machine
+  and crashes every request on Vercel). `overrides` in `package.json` pin
+  CommonJS versions for Nest 11's ones (`path-to-regexp` under
+  `@fastify/middie`, `content-disposition` under `@fastify/static`), and CI
+  loads the built app with `node --no-experimental-require-module`. If that
+  step fails after an update, pin the offending package the same way.
 
 ## Planned (agreed with the owner)
 

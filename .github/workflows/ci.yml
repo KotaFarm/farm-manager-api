@@ -23,6 +23,11 @@ jobs:
       - run: npm ci              # also runs `prisma generate` (postinstall)
       - run: npm run typecheck
       - run: npm run build
+      # Vercel's function loader can't require() an ES module, though local
+      # Node 22+ can: a package that turned ESM-only crashes every request
+      # there (FUNCTION_INVOCATION_FAILED). Load the built app the same way.
+      - name: Built app loads without require(esm)
+        run: node --no-experimental-require-module -e "require('./dist/app.module'); require('@nestjs/platform-fastify'); require('@fastify/middie'); require('@fastify/static'); require('@nestjs/swagger')"
       - run: npm run test:cov    # fails below 100% line/branch/function coverage
 
   # Proves every migration applies cleanly to a real, empty Postgres, matches
