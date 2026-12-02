@@ -10,7 +10,8 @@
  *
  * Env: VERCEL_TOKEN, VERCEL_ORG_ID (from vercel-project.mjs), SETTINGS
  * (values baked into the build, e.g. the Sentry DSN), FORCE=true to always
- * deploy. Writes run=true|false and settings=<fingerprint> to
+ * deploy, CODE_ONLY=true to compare files only (the phone-update gate
+ * uses this to ask "is the live API up to date?"). Writes run=true|false and settings=<fingerprint> to
  * $GITHUB_OUTPUT. When in doubt (no live deployment, unknown commit, any
  * error) it says deploy.
  *
@@ -48,7 +49,7 @@ try {
   const meta = (await res.json()).meta ?? {};
   const liveSha = meta.gitSha || meta.githubCommitSha;
   if (!liveSha || !/^[0-9a-f]{7,40}$/.test(liveSha)) done(true, 'live version has no commit');
-  if (meta.gitSha && meta.settings !== settings) done(true, 'settings changed');
+  if (meta.gitSha && process.env.CODE_ONLY !== 'true' && meta.settings !== settings) done(true, 'settings changed');
   try {
     git('cat-file', '-e', `${liveSha}^{commit}`);
   } catch {

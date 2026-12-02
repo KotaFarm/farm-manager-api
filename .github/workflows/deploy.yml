@@ -75,3 +75,15 @@ jobs:
       vercel_bypass_api: ${{ secrets.PROD_VERCEL_BYPASS_API }}
       vercel_bypass_app: ${{ secrets.PROD_VERCEL_BYPASS_APP }}
       backup_passphrase: ${{ secrets.BACKUP_PASSPHRASE }}
+
+  # Phone updates go out only after this run's production deploy, and only
+  # if the live API already has this commit's API code (checked again in
+  # expo.yml), so phones never get ahead of the API.
+  phone-apps:
+    needs: production
+    if: ${{ !cancelled() && needs.production.result == 'success' }}
+    uses: ./.github/workflows/expo.yml
+    with:
+      from_deploy: true
+      app_deployed: ${{ needs.production.outputs.app_deployed == 'true' }}
+    secrets: inherit

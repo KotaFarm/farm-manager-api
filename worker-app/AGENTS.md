@@ -266,8 +266,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   and publishable key are in `eas.json` and `.github/workflows/expo.yml`.
 - **Over-the-air updates** (`expo-updates`, `runtimeVersion` policy
   `fingerprint`): GitHub Actions "Phone apps" (`expo.yml`) runs
-  `npm run check`, then `eas update --channel preview` on every push to main
-  that touches `worker-app/`. Phones fetch it when the app opens and use it
+  `npm run check`, then `eas update` (channels `preview` and `production`)
+  for every change to `worker-app/` on main. With the deploy pipeline on, it
+  runs from `deploy.yml` after the production deploy and only if the live
+  API already has that commit's API code, so phones never get ahead of the
+  API (`scripts/ci/needs-deploy.mjs`, `CODE_ONLY`); otherwise it waits for
+  the next Deploy that puts the API live. Phones fetch it when the app opens and use it
   from the next open. When `app.json`, `eas.json`, `package.json` or `assets/`
   change it also starts `eas build -p android --profile preview`; the build
   page on expo.dev has the install link. An update reaches only builds with
