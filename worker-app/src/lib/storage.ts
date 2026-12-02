@@ -13,6 +13,10 @@ export const KEYS = {
   today: 'farmwork.today',
   /** Saved copies of screen reads (useSaved): `${reads}.<what>.<farm or worker>...`. */
   reads: 'farmwork.read',
+  /** Worker screens' language: 'hi' | 'en' | 'both'. */
+  lang: 'farmwork.lang',
+  /** PIN length per worker id, so the number pad logs in on the last digit. */
+  pinLengths: 'farmwork.pinLengths',
 } as const;
 
 export async function load<T>(key: string): Promise<T | null> {

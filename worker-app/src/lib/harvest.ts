@@ -1,3 +1,4 @@
+import { bi } from './lang';
 import { todayISO } from './draft';
 import type { CreateHarvestPayload, Grade } from './types';
 
@@ -53,8 +54,8 @@ export function yesterdayISO(now: Date = new Date()): string {
 
 /** Why the form can't be saved yet (English · Hindi), or null. */
 export function harvestProblem(args: { cropId: string | null; kg: number | null }): string | null {
-  if (!args.cropId) return 'Pick the crop first · पहले फसल चुनें';
-  if (!args.kg) return 'Enter the weight · वज़न डालें';
+  if (!args.cropId) return bi('Pick the crop first', 'पहले फसल चुनें');
+  if (!args.kg) return bi('Enter the weight', 'वज़न डालें');
   return null;
 }
 

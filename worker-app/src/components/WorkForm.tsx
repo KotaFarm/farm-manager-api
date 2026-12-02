@@ -1,3 +1,4 @@
+import { bi, biParts } from '../lib/lang';
 import { useState, type ReactNode } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text, TouchableRipple } from 'react-native-paper';
@@ -46,7 +47,7 @@ export function WorkForm(props: {
   const p = usePalette();
   const owner = useMode() === 'owner';
   // Workers read English · Hindi; owner screens are English only.
-  const t = (en: string, hi: string) => (owner ? en : `${en} · ${hi}`);
+  const t = (en: string, hi: string) => (owner ? en : bi(en, hi));
   const pickFirst = t('Pick the work first', 'पहले काम चुनें');
   const { catalog } = props;
   const [step, setStep] = useState(0);
@@ -132,7 +133,7 @@ export function WorkForm(props: {
         {STEPS.map((s, i) => (
           <View key={s.en} style={[styles.stepPill, { backgroundColor: i <= step ? p.primary : p.border }]}>
             <Text style={[styles.stepText, { color: i <= step ? p.onPrimary : p.muted }]}>
-              {i + 1}. {s.en}
+              {i + 1}. {owner ? s.en : biParts(s.en, s.hi).main}
             </Text>
           </View>
         ))}

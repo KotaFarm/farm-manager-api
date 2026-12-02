@@ -15,6 +15,7 @@ import {
 } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import type { OwnerTab } from '../lib/ownerNav';
+import { biParts, bi, useLang } from '../lib/lang';
 import { OwnerNav } from './ownerNav';
 import { MAX_WIDTH, ModeProvider, TOUCH, paperThemes, palettes, radius, useMode, usePalette, type Mode } from './theme';
 
@@ -187,11 +188,13 @@ export function Banner(props: { tone: 'info' | 'warn' | 'error'; children: React
 /** Section heading in English · Hindi. */
 export function Heading(props: { en: string; hi?: string }) {
   const p = usePalette();
-  const hi = useMode() === 'owner' ? undefined : props.hi; // owner screens are English only
+  useLang();
+  // Owner screens are English only; worker screens follow the phone's language.
+  const { main, second } = useMode() === 'owner' ? { main: props.en, second: undefined } : biParts(props.en, props.hi);
   return (
     <Text variant="titleSmall" style={[styles.heading, { color: p.text }]}>
-      {props.en}
-      {hi ? <Text style={[styles.headingHi, { color: p.muted }]}> · {hi}</Text> : null}
+      {main}
+      {second ? <Text style={[styles.headingHi, { color: p.muted }]}> · {second}</Text> : null}
     </Text>
   );
 }
@@ -202,6 +205,8 @@ export function Heading(props: { en: string; hi?: string }) {
  */
 export function Tile(props: { en: string; hi?: string; note?: string; icon: IconName; onPress: () => void; testID?: string }) {
   const p = usePalette();
+  useLang();
+  const { main, second } = biParts(props.en, props.hi);
   return (
     <Surface elevation={1} style={[styles.tileCard, { backgroundColor: p.surface, borderColor: p.primary }]}>
       <TouchableRipple
@@ -218,9 +223,9 @@ export function Tile(props: { en: string; hi?: string; note?: string; icon: Icon
           </View>
           <View style={styles.tileText}>
             <Text variant="titleLarge" style={[styles.tileLabel, { color: p.primary }]}>
-              {props.en}
+              {main}
             </Text>
-            {props.hi ? <Text style={[styles.tileHi, { color: p.text }]}>{props.hi}</Text> : null}
+            {second ? <Text style={[styles.tileHi, { color: p.text }]}>{second}</Text> : null}
             {props.note ? (
               <Text variant="bodySmall" style={{ color: p.muted }}>
                 {props.note}
@@ -260,7 +265,7 @@ export function CheckBox(props: { en: string; hi: string; checked: boolean; onPr
     <Checkbox.Item
       mode="android"
       position="leading"
-      label={useMode() === 'owner' ? props.en : `${props.en} · ${props.hi}`}
+      label={useMode() === 'owner' ? props.en : bi(props.en, props.hi)}
       accessibilityLabel={props.en}
       status={props.checked ? 'checked' : 'unchecked'}
       color={p.primary}

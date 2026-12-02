@@ -1,3 +1,4 @@
+import { biParts } from '../lib/lang';
 import { StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
 import type { ActivityType, Zone } from '../lib/types';
@@ -39,6 +40,7 @@ export function ActivityGrid(props: {
       {props.types.map((t) => {
         const on = t.id === props.selectedId;
         const fg = on ? colors.primary : colors.text;
+        const { main, second } = biParts(t.name, t.localName ?? undefined);
         return (
           <Tap
             key={t.id}
@@ -50,11 +52,11 @@ export function ActivityGrid(props: {
           >
             <Icon source={iconFor(t.icon)} size={26} color={fg} />
             <Text numberOfLines={1} style={[styles.tileEn, { color: fg }]}>
-              {t.name}
+              {main}
             </Text>
-            {t.localName ? (
+            {second ? (
               <Text numberOfLines={1} style={styles.tileHi}>
-                {t.localName}
+                {second}
               </Text>
             ) : null}
           </Tap>

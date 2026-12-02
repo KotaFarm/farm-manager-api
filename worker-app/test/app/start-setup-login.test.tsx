@@ -1,4 +1,5 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, api } from '../../src/lib/api';
 import { router } from '../mocks/expo-router';
 import { device, session, state } from '../mocks/session';
@@ -237,20 +238,49 @@ describe('login screen', () => {
     expect(screen.getByText('redirect:/setup')).toBeOnTheScreen();
   });
 
-  test('pick your name, type your PIN, log in', async () => {
-    state.device = device;
+  const tapPin = async (user: ReturnType<typeof userEvent.setup>, digits: string) => {
+    for (const d of digits) await user.press(screen.getByRole('button', { name: d }));
+  };
+
+  test('pick your name, type your PIN on the pad, log in', async () => {
+    state.device = { ...device, workers: [...device.workers, { id: 'w3', name: 'Mohan Lal (demo)' }] };
     mockApi.login.mockResolvedValue(session);
     const user = userEvent.setup();
     await render(<LoginScreen />);
-    expect(screen.queryByLabelText('PIN')).not.toBeOnTheScreen();
+    expect(screen.getByText('R')).toBeOnTheScreen(); // Ramesh's initial
+    expect(screen.getByText('ML')).toBeOnTheScreen(); // "(demo)" is not an initial
+    expect(screen.queryByTestId('pin-dots')).not.toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Ramesh' }));
-    expect(screen.getByRole('button', { name: 'Ramesh' })).toBeSelected();
-    await user.type(screen.getByLabelText('PIN'), '56a78');
-    expect(screen.getByLabelText('PIN')).toHaveDisplayValue('5678');
-    await user.press(screen.getByRole('button', { name: /Log in/ }));
+    expect(screen.getByText('Hello, Ramesh · नमस्ते, Ramesh')).toBeOnTheScreen();
+    // ✓ stays off until 4 digits
+    expect(screen.getByRole('button', { name: 'Log in' })).toBeDisabled();
+    await tapPin(user, '569');
+    await user.press(screen.getByRole('button', { name: 'Delete' }));
+    await user.press(screen.getByRole('button', { name: 'Log in' })); // ignored: 2 digits
+    expect(mockApi.login).not.toHaveBeenCalled();
+    await tapPin(user, '78');
+    expect(screen.getByLabelText('PIN, 4 digits entered')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Log in' }));
     expect(mockApi.login).toHaveBeenCalledWith('QWVW-P8YN', 'w1', '5678');
     expect(state.setSession).toHaveBeenCalledWith(session);
     expect(router.replace).toHaveBeenCalledWith('/home');
+  });
+
+  test('next time, the last digit logs in by itself; at most 6 digits', async () => {
+    state.device = device;
+    await AsyncStorage.setItem('farmwork.pinLengths', JSON.stringify({ w1: 4 }));
+    mockApi.login.mockResolvedValue(session);
+    const user = userEvent.setup();
+    await render(<LoginScreen />);
+    await user.press(screen.getByRole('button', { name: 'Ramesh' }));
+    await tapPin(user, '1234');
+    expect(mockApi.login).toHaveBeenCalledWith('QWVW-P8YN', 'w1', '1234');
+    // Sita has no saved length: 6 digits max, then ✓
+    await user.press(screen.getByRole('link', { name: 'Not you? · आप नहीं?' }));
+    await user.press(screen.getByRole('button', { name: 'Sita' }));
+    await tapPin(user, '1234567');
+    expect(screen.getByLabelText('PIN, 6 digits entered')).toBeOnTheScreen();
+    expect(mockApi.login).toHaveBeenCalledTimes(1);
   });
 
   test('a wrong PIN shows the message and clears the PIN', async () => {
@@ -259,13 +289,28 @@ describe('login screen', () => {
     const user = userEvent.setup();
     await render(<LoginScreen />);
     await user.press(screen.getByRole('button', { name: 'Sita' }));
-    await user.type(screen.getByLabelText('PIN'), '1111');
-    await user.press(screen.getByRole('button', { name: /Log in/ }));
+    await tapPin(user, '1111');
+    await user.press(screen.getByRole('button', { name: 'Log in' }));
     expect(await screen.findByText('Wrong PIN — 4 tries left')).toBeOnTheScreen();
-    expect(screen.getByLabelText('PIN')).toHaveDisplayValue('');
-    // choosing a name again clears the message
-    await user.press(screen.getByRole('button', { name: 'Ramesh' }));
+    expect(screen.getByLabelText('PIN, 0 digits entered')).toBeOnTheScreen();
+    // going back to the names clears the message
+    await user.press(screen.getByRole('link', { name: 'Not you? · आप नहीं?' }));
     expect(screen.queryByText('Wrong PIN — 4 tries left')).not.toBeOnTheScreen();
+  });
+
+  test('keys do nothing while logging in', async () => {
+    state.device = device;
+    let finish: (v: unknown) => void = () => undefined;
+    mockApi.login.mockReturnValue(new Promise((r) => (finish = r)));
+    const user = userEvent.setup();
+    await render(<LoginScreen />);
+    await user.press(screen.getByRole('button', { name: 'Ramesh' }));
+    await tapPin(user, '1234');
+    await user.press(screen.getByRole('button', { name: 'Log in' }));
+    await user.press(screen.getByRole('button', { name: '5' }));
+    expect(screen.getByLabelText('PIN, 4 digits entered')).toBeOnTheScreen();
+    finish(session);
+    await screen.findByLabelText('PIN, 0 digits entered');
   });
 
   test('refresh names, and handle refresh errors', async () => {
@@ -274,17 +319,17 @@ describe('login screen', () => {
     await render(<LoginScreen />);
     expect(screen.getByText(/No workers yet/)).toBeOnTheScreen();
     mockApi.deviceSetup.mockResolvedValueOnce({ farm: device.farm, workers: device.workers });
-    await user.press(screen.getByRole('button', { name: 'Refresh names' }));
+    await user.press(screen.getByRole('link', { name: 'Refresh names' }));
     expect(state.setDevice).toHaveBeenCalledWith({ joinCode: 'QWVW-P8YN', farm: device.farm, workers: device.workers });
     mockApi.deviceSetup.mockRejectedValueOnce(new ApiError('No internet connection', 0));
-    await user.press(screen.getByRole('button', { name: 'Refresh names' }));
+    await user.press(screen.getByRole('link', { name: 'Refresh names' }));
     expect(await screen.findByText('No internet connection')).toBeOnTheScreen();
   });
 
   test('use another farm code', async () => {
     state.device = device;
     await render(<LoginScreen />);
-    await userEvent.setup().press(screen.getByRole('button', { name: 'Use another farm code' }));
+    await userEvent.setup().press(screen.getByRole('link', { name: 'Use another farm code' }));
     expect(state.setDevice).toHaveBeenCalledWith(null);
     expect(router.replace).toHaveBeenCalledWith('/setup');
   });
