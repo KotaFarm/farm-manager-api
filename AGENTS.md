@@ -236,6 +236,13 @@ staging copy of each on a staging Supabase project.
   `worker-app/AGENTS.md` → Phone apps. Nothing in the pipeline needs a Mac.
 - `scripts/ci/check-migrations.mjs` fails CI on non-additive SQL or edits to
   old migrations. Keep `/v1/health/ready` and the smoke checks passing.
+- **No ES-module-only packages at runtime.** Vercel's function loader can't
+  `require()` an ES module (local Node 22+ can, so it works on your machine
+  and crashes every request on Vercel). `overrides` in `package.json` pin
+  CommonJS versions for Nest 11's ones (`path-to-regexp` under
+  `@fastify/middie`, `content-disposition` under `@fastify/static`), and CI
+  loads the built app with `node --no-experimental-require-module`. If that
+  step fails after an update, pin the offending package the same way.
 
 ## Planned (agreed with the owner)
 

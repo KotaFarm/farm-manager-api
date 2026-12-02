@@ -56,5 +56,13 @@
     "ts-node": "^10.9.2",
     "typescript": "^5.6.2",
     "vitest": "^2.1.2"
+  },
+  "overrides": {
+    "@fastify/middie": {
+      "path-to-regexp": "8.4.2"
+    },
+    "@fastify/static": {
+      "content-disposition": "2.0.1"
+    }
   }
 }
