@@ -95,6 +95,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
+    # A stuck `eas update` once held the deploy queue for hours (every later
+    # Deploy waits on it), so give up and fail instead.
+    timeout-minutes: 25
     outputs:
       sent: ${{ steps.api.outputs.hold != 'true' }}
     steps:
@@ -127,6 +130,7 @@ jobs:
         if: steps.api.outputs.hold != 'true'
       - name: Send to installed phones
         if: steps.api.outputs.hold != 'true'
+        timeout-minutes: 15
         # Same public values as eas.json (build env). Only here: the tests
         # expect them unset.
         env:
