@@ -287,6 +287,7 @@ staging copy of each on a staging Supabase project.
   `worker-app/eas.json`) into the pulled env file with
   `scripts/ci/public-env.mjs` before `vercel build`; the smoke test
   ("app has the right API address built in") refuses a build without them.
+  `preview.yml` does the same for previews (production API and Supabase).
 - `scripts/ci/check-migrations.mjs` fails CI on non-additive SQL or edits to
   old migrations. Keep `/v1/health/ready` and the smoke checks passing.
 
