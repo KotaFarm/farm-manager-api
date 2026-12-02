@@ -97,7 +97,10 @@ jobs:
           npx $VERCEL_CLI build --prod --token="$VERCEL_TOKEN"
       - name: Upload (not live yet)
         id: deploy
-        run: echo "url=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --token="$VERCEL_TOKEN")" >> "$GITHUB_OUTPUT"
+        run: |
+          # Its own line, so a refused upload (e.g. Vercel's daily limit) fails this step.
+          url=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --token="$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Smoke-test the new version
         run: node scripts/ci/smoke.mjs api "${{ steps.deploy.outputs.url }}"
       - name: Remember the current live version
@@ -133,7 +136,10 @@ jobs:
           npx $VERCEL_CLI build --prod --token="$VERCEL_TOKEN"
       - name: Upload (not live yet)
         id: deploy
-        run: echo "url=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --token="$VERCEL_TOKEN")" >> "$GITHUB_OUTPUT"
+        run: |
+          # Its own line, so a refused upload (e.g. Vercel's daily limit) fails this step.
+          url=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --token="$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Smoke-test the new version
         env:
           APP_ORIGIN: ${{ inputs.app_url }}   # CORS is checked for the live address

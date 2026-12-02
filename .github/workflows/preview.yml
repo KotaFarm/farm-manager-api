@@ -1,6 +1,7 @@
 name: Preview
 
-# Every pull request gets a preview of the API and of the worker app on
+# Every pull request gets a preview of the API and/or the worker app (only
+# the parts it changes, to stay under Hobby's 100 deployments a day) on
 # Vercel, built here and uploaded with the Vercel CLI (Vercel's own Git
 # deploys are off, see vercel.json "git"). The addresses are in the run's
 # summary: PR → Checks → Preview → Summary.
@@ -39,28 +40,49 @@ jobs:
       matrix:
         include:
           - label: API
+            part: api
             project: ${{ vars.PROD_VERCEL_API_PROJECT_ID || 'prj_6yBTJDdaohLhSALHsA4IZLz7OHKL' }}   # kovana-farm-api
             live: ${{ vars.PROD_API_URL || 'https://kovana-farm-api.vercel.app' }}
           - label: worker app
+            part: app
             project: ${{ vars.PROD_VERCEL_APP_PROJECT_ID || 'prj_E0I3hk4jnssp2oXxuMpHH43Am1nB' }}   # kovana-farm-app
             live: ${{ vars.PROD_APP_URL || 'https://kovana-farm-app.vercel.app' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Vercel's Hobby plan allows 100 deployments a day: preview only the
+      # part this pull request changes (worker-app/ → app, the rest → API).
+      - name: Did this part change?
+        id: changed
+        run: |
+          files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}"...HEAD)
+          if [ "${{ matrix.part }}" = app ]; then hit=$(echo "$files" | grep '^worker-app/' || true)
+          else hit=$(echo "$files" | grep -v '^worker-app/' || true); fi
+          if [ -n "$hit" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "No ${{ matrix.label }} changes: no preview."; fi
       - uses: actions/setup-node@v4
+        if: steps.changed.outputs.run == 'true'
         with:
           node-version: 22
       - name: Find the Vercel project
+        if: steps.changed.outputs.run == 'true'
         env:
           VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
         run: node scripts/ci/vercel-project.mjs "${{ matrix.project }}" "${{ matrix.live }}"
       # Run from the repo root: the app's Vercel project has Root Directory worker-app.
       - name: Build
+        if: steps.changed.outputs.run == 'true'
         run: |
           npx $VERCEL_CLI pull --yes --environment=preview --token="$VERCEL_TOKEN"
           npx $VERCEL_CLI build --token="$VERCEL_TOKEN"
       - name: Upload
+        if: steps.changed.outputs.run == 'true'
         id: deploy
-        run: echo "url=$(npx $VERCEL_CLI deploy --prebuilt --token="$VERCEL_TOKEN")" >> "$GITHUB_OUTPUT"
+        run: |
+          # Its own line, so a refused upload (e.g. Vercel's daily limit) fails this step.
+          url=$(npx $VERCEL_CLI deploy --prebuilt --token="$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Summary
+        if: steps.changed.outputs.run == 'true'
         run: |
           echo "### ${{ matrix.label }} preview: ${{ steps.deploy.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"

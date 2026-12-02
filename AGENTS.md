@@ -213,8 +213,12 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 staging copy of each on a staging Supabase project.
 
 - Pull requests: `.github/workflows/ci.yml` (API + migration checks) and
-  `worker-app.yml`, plus `preview.yml` (Vercel previews of both projects,
-  their Preview env vars, no migrations; skipped for forks and Dependabot).
+  `worker-app.yml`, plus `preview.yml` (Vercel previews, their Preview env
+  vars, no migrations; skipped for forks and Dependabot). Previews only the
+  part a PR changes (`worker-app/` → app, anything else → API): Vercel's
+  Hobby plan allows **100 deployments a day** across both projects, and a
+  refused upload fails the step (a deploy whose upload is refused never
+  goes live).
 - Push to `main`: `deploy.yml` runs both CI workflows, then `deploy-env.yml`
   for staging (only when the variable `STAGING_API_URL` is set), then
   production (backup → `prisma migrate deploy` → upload →
