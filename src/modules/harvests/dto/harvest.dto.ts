@@ -143,16 +143,6 @@ export class HarvestQueryDto extends DateRangeDto {
   cropId?: string;
 }
 
-/** Public feed: just how many. */
-export class PublicHarvestQueryDto {
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(500)
-  limit?: number;
-}
-
 export const HARVEST_GROUPS = ['crop', 'month', 'grade', 'worker'] as const;
 export type HarvestGroup = (typeof HARVEST_GROUPS)[number];
 

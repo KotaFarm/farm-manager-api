@@ -173,17 +173,37 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (`worker-auth/device|login|google|link-google`, `auth/login-event`).
   Each serverless copy counts on its own, so it slows a flood rather than
   capping it exactly.
-- **CORS** (`src/common/http/cors.ts`): `CORS_ORIGIN` if set; otherwise
-  production allows only `https://kovana-farm-app*.vercel.app`, local dev
-  allows any page. Phone apps send no Origin and are never affected.
+- **CORS** (`src/common/http/cors.ts`, `corsOptionsFor`, set per request in
+  `main.ts` through @fastify/cors's `delegator`): `/v1/public/...` allows
+  every origin (GET/HEAD, no credentials). Everything else: `CORS_ORIGIN` if
+  set; otherwise production allows only `https://kovana-farm-app*.vercel.app`,
+  local dev allows any page. Phone apps send no Origin and are never affected.
 - **/docs is hidden in production** (`VERCEL_ENV`/`NODE_ENV` = production)
   unless `API_DOCS=on`; it is served locally. The smoke test expects 404.
+  The public API's own docs (`/v1/public/docs`) are always served.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly PRs: minor + patch
   grouped per package, majors skipped (plan those), security fixes any time.
-- The public harvest feed (`/v1/public/farms/:slug/harvests`) answers only
-  for farms listed in `PUBLIC_HARVEST_FARMS` (default `kovana`); other
-  farms' harvests are never public. It sends crop, kg, grade and photos only,
-  never notes (they can hold private remarks) or who entered them.
+- **Public API** (`src/modules/public`, `/v1/public/farms/:slug[/harvest-summary|/harvests|/crops]`):
+  read-only, no sign-in, for websites and partners (kotaearth.com). It is
+  kept apart from the app's endpoints on purpose: never expose an app
+  endpoint to outsiders, add a public one here instead. Rules:
+  - Only farms in `PUBLIC_FARMS` (default `kovana`; the old name
+    `PUBLIC_HARVEST_FARMS` is still read) answer; any other slug is 404
+    without a database lookup, the same as a missing or inactive farm.
+  - Display fields only, chosen with explicit Prisma `select`s
+    (`PUBLIC_HARVEST_SELECT`): never notes (they can hold private remarks),
+    workers or who entered/edited a record, customers, prices, sales,
+    join codes or settings. A test checks the harvest select.
+  - Lists answer `{ data, nextCursor }` (cursor = last harvest id, newest
+    first); summaries reuse the baseline rule (all time includes
+    `crops.baseline_kg`).
+  - Every answer carries `Cache-Control: public, max-age=300, s-maxage=300,
+    stale-while-revalidate=600` (`PUBLIC_CACHE`), so Vercel's edge serves
+    repeats. Photo links in answers are signed and expire (about a week).
+  - Its own OpenAPI docs are always served at `/v1/public/docs`
+    (`-json` for the spec); they list only `PublicModule`. Changing a public
+    answer's shape breaks outside sites: add fields, don't rename or
+    remove them; a breaking change needs a new path.
 - **Account deletion** (stores require it): `DELETE /v1/auth/me` deletes the
   person's invite, unlinks workers' Google, deletes the profile (memberships
   cascade; `created_by` on records becomes null) and their Supabase sign-in

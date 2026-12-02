@@ -121,23 +121,4 @@ export class HarvestsRepository {
       include: HARVEST_INCLUDE,
     });
   }
-
-  /** Public projection: only display fields. No notes (they can hold private remarks), no created_by / internal ids. */
-  publicListForFarm(farmId: string, limit = 200) {
-    return this.prisma.harvest.findMany({
-      where: { farmId },
-      orderBy: { harvestDate: 'desc' },
-      take: limit,
-      select: {
-        harvestDate: true,
-        weightKg: true,
-        quality: true,
-        crop: { select: { name: true, category: true } },
-        photos: {
-          select: { url: true, caption: true },
-          orderBy: { sortOrder: 'asc' },
-        },
-      },
-    });
-  }
 }

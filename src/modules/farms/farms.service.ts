@@ -38,7 +38,4 @@ export class FarmsService {
     return membership;
   }
 
-  findBySlug(slug: string) {
-    return this.farms.findBySlug(slug);
-  }
 }

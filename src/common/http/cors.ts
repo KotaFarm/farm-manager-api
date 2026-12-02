@@ -17,3 +17,28 @@ export function corsOrigin(env: NodeJS.ProcessEnv = process.env): true | (string
 export function isProduction(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.VERCEL_ENV === 'production' || env.NODE_ENV === 'production';
 }
+
+/** The public read-only API: any website may read it from a browser. */
+export const PUBLIC_PATH = /^\/v1\/public(\/|\?|$)/;
+
+/** A day: browsers skip the preflight round trip for that long (Chrome caps it at 2 hours). */
+const PREFLIGHT_MAX_AGE = 86400;
+
+/**
+ * CORS settings for one request. `/v1/public/...` is open to every origin
+ * (no cookies or tokens, GET only); everything else follows `corsOrigin`.
+ */
+export function corsOptionsFor(url: string | undefined, env: NodeJS.ProcessEnv = process.env) {
+  if (url && PUBLIC_PATH.test(url)) {
+    return { origin: '*', methods: ['GET', 'HEAD'], maxAge: PREFLIGHT_MAX_AGE };
+  }
+  return {
+    origin: corsOrigin(env),
+    credentials: true,
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Farm-Id'],
+    // Every call carries a token, so the browser asks "may I?" (an OPTIONS
+    // preflight) before each one: a whole extra round trip on a weak phone
+    // signal. Let it remember the answer for a day.
+    maxAge: PREFLIGHT_MAX_AGE,
+  };
+}

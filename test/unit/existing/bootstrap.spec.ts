@@ -28,6 +28,16 @@ vi.mock('@nestjs/swagger', async (orig) => ({
   SwaggerModule: { setup: nest.setup, createDocument: nest.createDocument },
 }));
 
+/** The CORS settings main.ts gives a request for `url`. */
+function corsFor(url: string): Record<string, unknown> {
+  const { delegator: delegate } = nest.app.enableCors.mock.lastCall![0] as {
+    delegator: (req: { url: string }, cb: (e: null, o: object) => void) => void;
+  };
+  let out: Record<string, unknown> = {};
+  delegate({ url }, (_e, o) => (out = o as Record<string, unknown>));
+  return out;
+}
+
 async function boot() {
   vi.resetModules();
   Object.values(nest.app).forEach((fn) => (fn as { mockClear?: () => void }).mockClear?.());
@@ -43,11 +53,14 @@ describe('main.ts bootstrap', () => {
     expect(nest.app.setGlobalPrefix).toHaveBeenCalledWith('v1');
     expect(nest.app.useGlobalPipes).toHaveBeenCalled();
     expect(nest.app.useGlobalFilters).toHaveBeenCalled();
-    expect(nest.app.enableCors).toHaveBeenCalledWith(expect.objectContaining({
+    expect(corsFor('/v1/farms')).toEqual(expect.objectContaining({
       origin: ['https://a.com', 'https://b.com'],
       maxAge: 86400, // browsers skip the preflight round trip for a day
     }));
+    // The public API is open to any website, whatever CORS_ORIGIN says.
+    expect(corsFor('/v1/public/farms/kovana')).toEqual(expect.objectContaining({ origin: '*' }));
     expect(nest.setup).toHaveBeenCalledWith('docs', nest.app, {});
+    expect(nest.setup).toHaveBeenCalledWith('public/docs', nest.app, {}, { useGlobalPrefix: true });
     // main.ts is re-imported after resetModules, so compare the hook by name.
     expect(nest.app.addHook).toHaveBeenCalledWith('onSend', expect.objectContaining({ name: etagHook.name }));
     expect(nest.app.addHook).toHaveBeenCalledWith('onSend', expect.objectContaining({ name: securityHeadersHook.name }));
@@ -63,12 +76,15 @@ describe('main.ts bootstrap', () => {
     delete process.env.CORS_ORIGIN;
     vi.stubEnv('VERCEL_ENV', 'production');
     await boot();
-    expect(nest.app.enableCors).toHaveBeenCalledWith(expect.objectContaining({ origin: [APP_ORIGIN] }));
-    expect(nest.setup).not.toHaveBeenCalled();
+    expect(corsFor('/v1/farms')).toEqual(expect.objectContaining({ origin: [APP_ORIGIN] }));
+    expect(corsFor('/v1/public/farms/kovana/harvests')).toEqual(expect.objectContaining({ origin: '*' }));
+    // Only the public API's own docs are served.
+    expect(nest.setup).toHaveBeenCalledTimes(1);
+    expect(nest.setup).toHaveBeenCalledWith('public/docs', nest.app, {}, { useGlobalPrefix: true });
     vi.stubEnv('API_DOCS', 'on'); // a developer can turn them back on
     nest.setup.mockClear();
     await boot();
-    expect(nest.setup).toHaveBeenCalled();
+    expect(nest.setup).toHaveBeenCalledWith('docs', nest.app, {});
     vi.unstubAllEnvs();
   });
 
@@ -76,7 +92,7 @@ describe('main.ts bootstrap', () => {
     delete process.env.CORS_ORIGIN;
     delete process.env.PORT;
     await boot();
-    expect(nest.app.enableCors).toHaveBeenCalledWith(expect.objectContaining({ origin: true }));
+    expect(corsFor('/v1/farms')).toEqual(expect.objectContaining({ origin: true }));
     expect(nest.app.listen).toHaveBeenCalledWith(3000, '0.0.0.0');
   });
 
@@ -107,6 +123,7 @@ describe('modules', () => {
       import('../../../src/modules/crops/crops.module'),
       import('../../../src/modules/farms/farms.module'),
       import('../../../src/modules/harvests/harvests.module'),
+      import('../../../src/modules/public/public.module'),
       import('../../../src/modules/uploads/uploads.module'),
       import('../../../src/modules/workers/workers.module'),
     ]);
