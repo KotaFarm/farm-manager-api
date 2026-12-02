@@ -230,6 +230,15 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   change it also starts `eas build -p android --profile preview`; the build
   page on expo.dev has the install link. An update reaches only builds with
   the same native fingerprint, so native changes need a new build.
+- **iPhone / TestFlight:** the `ios` job in `expo.yml` builds with profile
+  `production` and runs `eas submit` to TestFlight, using the App Store
+  Connect API key from secrets `ASC_API_KEY_P8`, `ASC_KEY_ID`,
+  `ASC_ISSUER_ID`, `APPLE_TEAM_ID` (team type from repo variable
+  `APPLE_TEAM_TYPE`, default `INDIVIDUAL`) and `submit.production.ios.ascAppId`
+  in `eas.json`. It runs when native parts change (once the key is set) or
+  from "Run workflow" with "Also build for iPhone". Over-the-air updates go
+  to both channels, `preview` and `production`. Testers are added in App
+  Store Connect → TestFlight (each build lasts 90 days).
 - Owner Google sign-in on phones opens a browser sheet and returns to
   `farmwork://auth-callback`. That address must be in Supabase → Auth → URL
   Configuration → Redirect URLs, or Google sign-in fails on phones.
