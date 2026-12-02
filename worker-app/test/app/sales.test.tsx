@@ -1,4 +1,4 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { render, screen, userEvent, within } from '@testing-library/react-native';
 import CustomersScreen from '../../src/app/customers';
 import SalesScreen, { PAGE } from '../../src/app/sales';
 import { todayISO } from '../../src/lib/draft';
@@ -104,6 +104,37 @@ test('add a sale: amount first, a new buyer by name, sent without empty fields',
   expect(screen.getByText('Sale added')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Undo' }));
   expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'delete', kind: 'sale', id: 'local:sale-1' });
+});
+
+test('"+ New buyer" in place: needs a name, adds and selects it, reuses a same-name buyer, cancel', async () => {
+  const user = userEvent.setup();
+  recordsState.data = base({ customers: [customer(), customer({ id: '9', name: 'Old Buyer', active: false })] });
+  recordsState.newClientId.mockReturnValueOnce('cust-1').mockReturnValueOnce('sale-1');
+  await render(<SalesScreen />);
+  await user.press(screen.getByTestId('new-sale'));
+  await user.type(screen.getByLabelText('Amount in rupees'), '300');
+  await user.press(screen.getByRole('link', { name: 'New buyer' }));
+  await user.press(screen.getByTestId('add-buyer-inline'));
+  expect(screen.getByText('Type the buyer’s name')).toBeOnTheScreen();
+  await user.press(within(screen.getByTestId('new-buyer-inline')).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByTestId('new-buyer-inline')).toBeNull();
+  // A search already typed fills the name.
+  await user.type(screen.getByLabelText('Find or add a buyer'), 'Meena');
+  await user.press(screen.getByRole('link', { name: 'New buyer' }));
+  expect(screen.getByLabelText('New buyer name').props.value).toBe('Meena');
+  await user.type(screen.getByLabelText('New buyer name'), '  Devi');
+  await user.press(screen.getByTestId('add-buyer-inline'));
+  expect(recordsState.change).toHaveBeenCalledWith({ type: 'create', kind: 'customer', clientId: 'cust-1', body: { name: 'Meena Devi' } });
+  expect(screen.queryByTestId('new-buyer-inline')).toBeNull();
+  expect(screen.getByLabelText('Find or add a buyer').props.value).toBe('');
+  // Same name as a buyer already on the list (even turned off): that one is picked, no duplicate.
+  await user.press(screen.getByRole('link', { name: 'New buyer' }));
+  await user.type(screen.getByLabelText('New buyer name'), 'old buyer');
+  await user.press(screen.getByTestId('add-buyer-inline'));
+  expect(recordsState.change).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: 'Old Buyer', selected: true })).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Save' }));
+  expect(recordsState.change).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'sale', body: expect.objectContaining({ customerId: '9' }) }));
 });
 
 test('buyer search finds by name or phone; an exact name offers no add; walk-in clears', async () => {

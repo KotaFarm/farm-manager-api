@@ -240,6 +240,14 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   actions: Work, Harvest, Sale, Photo update, Tree check (`addActions`).
   Harvest and Sales use their own corner `AddFab` (one tap); `?add=1` opens
   the form. Plantings, tagging trees and customers are not in "+ Add".
+  Tab switches are instant: `_layout.tsx` gives the screens in
+  `TAB_SCREENS` (`ownerNav.ts`: the bottom tabs and Field sections)
+  `animation: 'none'` (the owner found the slide on every tab tap too
+  much); screens opened on top keep the usual transition.
+  The sale form's buyer picker has "+ New buyer" (type a name in place;
+  added through the records queue like any customer, so it works offline,
+  and selected at once; a name already on the list picks that buyer) as
+  well as "+ Add “…”" after a search.
   Sales and Customers are one component (`src/components/SalesAndCustomers.tsx`,
   `view="sales" | "customers"`); a new customer can still be added from the
   sale form. Tabs, sections and "+ Add" items follow `farmCan`.

@@ -1,7 +1,7 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { Text, useWindowDimensions } from 'react-native';
 import { ActivityGrid, Stepper, ZoneChips, iconFor } from '../../src/components/pickers';
-import { paperSettings } from '../../src/app/_layout';
+import { paperSettings, screenOptions } from '../../src/app/_layout';
 import { Banner, Button, CheckBox, Header, Heading, Screen, TextField, TextLink, Tile } from '../../src/components/ui';
 import { colors, ownerColors } from '../../src/components/theme';
 
@@ -246,4 +246,10 @@ test('CheckBox: English · Hindi for workers, English only for owners; TextField
 test('Paper icons use the app icon set', async () => {
   await render(paperSettings.icon({ name: 'home', size: 20, color: 'red' }));
   expect(screen.toJSON()).toBeTruthy();
+});
+
+test('switching tabs is instant; other screens keep the usual transition', () => {
+  expect(screenOptions({ route: { name: 'sales' } })).toEqual({ headerShown: false, animation: 'none' });
+  expect(screenOptions({ route: { name: 'harvests' } }).animation).toBe('none');
+  expect(screenOptions({ route: { name: 'owner-add-harvest' } }).animation).toBe('default');
 });

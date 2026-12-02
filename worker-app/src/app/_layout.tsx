@@ -8,12 +8,18 @@ import { paperThemes } from '../components/theme';
 import { startErrorReporting } from '../lib/errors';
 import { LangProvider } from '../lib/lang';
 import { OwnerProvider } from '../lib/owner';
+import { TAB_SCREENS } from '../lib/ownerNav';
 import { SessionProvider } from '../lib/session';
 
 /** Paper draws its icons with the same icon set as the rest of the app. */
 export const paperSettings = {
   icon: (props: { name: string; size: number; color?: string }) => <FarmIcons {...props} name={props.name as never} />,
 };
+
+/** Tab screens appear at once; others use the platform's usual transition. */
+export function screenOptions({ route }: { route: { name: string } }) {
+  return { headerShown: false, animation: TAB_SCREENS.has(route.name) ? ('none' as const) : ('default' as const) };
+}
 
 /** A crashed screen shows a friendly page with "Try again", never a blank screen. */
 export { CrashScreen as ErrorBoundary };
@@ -28,7 +34,7 @@ export default function RootLayout() {
         <SessionProvider>
           <OwnerProvider>
             <StatusBar style="light" />
-            <Stack screenOptions={{ headerShown: false }} />
+            <Stack screenOptions={screenOptions} />
           </OwnerProvider>
         </SessionProvider>
       </LangProvider>
