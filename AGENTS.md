@@ -38,11 +38,15 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 | Database + photos | Supabase project `lrwqgicdbyipozuxyako`, region **Mumbai** (ap-south-1), bucket `farm-photos` |
 | API function region | **`bom1` (Mumbai)**, set in `vercel.json` and in Vercel → Settings → Functions |
 
-- Both Vercel projects are **connected to GitHub** (`KotaFarm/farm-manager-api`):
-  every push to `main` deploys to production. Don't use Vercel's Redeploy
-  on an old CLI upload to change settings: it keeps that upload's old
-  region. When the tested pipeline is turned on (`DEPLOY_PIPELINE` = `on`,
-  see Deploy), turn Vercel's own `main` deploys off as `DEPLOY.md` says.
+- **Only GitHub Actions deploys to Vercel.** Vercel's own Git deploys are
+  off (`"git": { "deploymentEnabled": false }` in both `vercel.json`
+  files) so the repo can be private on Vercel's free Hobby plan: `deploy.yml`
+  deploys `main` to production and `preview.yml` deploys previews of pull
+  requests, both with the Vercel CLI (`vercel pull/build/deploy --prebuilt`)
+  and the `VERCEL_TOKEN` secret, once the repo variable `DEPLOY_PIPELINE`
+  is `on`. Don't turn Git deploys back on: they'd race the pipeline's
+  promote/rollback. Don't use Vercel's Redeploy on an old CLI upload to
+  change settings: it keeps that upload's old region.
 - The app reaches the API through `EXPO_PUBLIC_API_URL`; the API reaches the
   database through the transaction pooler (port 6543,
   `?pgbouncer=true&connection_limit=1`).
@@ -202,11 +206,21 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 staging copy of each on a staging Supabase project.
 
 - Pull requests: `.github/workflows/ci.yml` (API + migration checks) and
-  `worker-app.yml`.
+  `worker-app.yml`, plus `preview.yml` (Vercel previews of both projects,
+  their Preview env vars, no migrations; skipped for forks and Dependabot).
 - Push to `main`: `deploy.yml` runs both CI workflows, then `deploy-env.yml`
-  for staging, then production (backup → `prisma migrate deploy` → upload →
+  for staging (only when the variable `STAGING_API_URL` is set), then
+  production (backup → `prisma migrate deploy` → upload →
   `scripts/ci/smoke.mjs` → promote → smoke → auto-rollback). Deploy jobs run
-  only when the repo variable `DEPLOY_PIPELINE` is `on`.
+  only when the repo variable `DEPLOY_PIPELINE` is `on`. `migrate.yml`
+  shares the `deploy` concurrency group and skips pushes while the pipeline
+  is on, so migrations always run before the new API goes live.
+- `scripts/ci/vercel-project.mjs` finds each project's account id, project
+  id and deployment-protection bypass from `VERCEL_TOKEN` (projects
+  `kovana-farm-api` / `kovana-farm-app`, by their `prj_…` ids, in team
+  `team_l8ujzXCErlrQqWTY4DZdr5wB` by default, since a team-scoped token
+  can't list its teams; repo variables override), so `VERCEL_TOKEN` is the
+  only Vercel value GitHub needs.
 - Phone apps (iOS / Android): GitHub Actions "Phone apps" (`expo.yml`,
   secret `EXPO_TOKEN`, Expo account `gaganmani90`) sends every `worker-app/`
   change on main to installed apps as an over-the-air update and starts a

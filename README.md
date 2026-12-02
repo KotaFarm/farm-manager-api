@@ -185,6 +185,8 @@ permissions and checks `@Can(...)`.
 Step-by-step in [DEPLOY.md](DEPLOY.md): Supabase, the database migration,
 adding workers (`npm run worker:add`), and two Vercel projects from this
 repo (the API at the root, the worker app in `worker-app/`).
+GitHub Actions deploys them with the Vercel CLI (`deploy.yml` for `main`,
+`preview.yml` for pull requests); Vercel's own Git deploys are off.
 
 The Docker image (`Dockerfile`) still works for any other host.
 

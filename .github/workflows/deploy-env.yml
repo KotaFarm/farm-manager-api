@@ -11,8 +11,8 @@ on:
   workflow_call:
     inputs:
       environment: { type: string, required: true }     # label: staging | production
-      api_project_id: { type: string, required: true }
-      app_project_id: { type: string, required: true }
+      api_project: { type: string, required: true }      # Vercel project name or id
+      app_project: { type: string, required: true }
       api_url: { type: string, required: true }         # live address, no trailing slash
       app_url: { type: string, required: true }
       backup: { type: boolean, default: false }
@@ -24,8 +24,11 @@ on:
       vercel_bypass_app: { required: false }
       backup_passphrase: { required: false }            # encrypts the database backup (repo is public)
 
+# VERCEL_ORG_ID, VERCEL_PROJECT_ID and VERCEL_BYPASS are looked up from the
+# token by scripts/ci/vercel-project.mjs ("Find the Vercel project" step), so
+# the token is the only Vercel value GitHub needs. The repo variable
+# VERCEL_ORG_ID and the bypass secrets still win when set.
 env:
-  VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
   VERCEL_TOKEN: ${{ secrets.vercel_token }}
   VERCEL_CLI: vercel@68
 
@@ -78,13 +81,16 @@ jobs:
     name: ${{ inputs.environment }} · API
     needs: database
     runs-on: ubuntu-latest
-    env:
-      VERCEL_PROJECT_ID: ${{ inputs.api_project_id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Find the Vercel project
+        env:
+          VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
+          VERCEL_BYPASS_SECRET: ${{ secrets.vercel_bypass_api }}
+        run: node scripts/ci/vercel-project.mjs "${{ inputs.api_project }}" "${{ inputs.api_url }}"
       - name: Build
         run: |
           npx $VERCEL_CLI pull --yes --environment=production --token="$VERCEL_TOKEN"
@@ -93,8 +99,6 @@ jobs:
         id: deploy
         run: echo "url=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --token="$VERCEL_TOKEN")" >> "$GITHUB_OUTPUT"
       - name: Smoke-test the new version
-        env:
-          VERCEL_BYPASS: ${{ secrets.vercel_bypass_api }}
         run: node scripts/ci/smoke.mjs api "${{ steps.deploy.outputs.url }}"
       - name: Remember the current live version
         id: previous
@@ -112,13 +116,16 @@ jobs:
     name: ${{ inputs.environment }} · worker app
     needs: api
     runs-on: ubuntu-latest
-    env:
-      VERCEL_PROJECT_ID: ${{ inputs.app_project_id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Find the Vercel project
+        env:
+          VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
+          VERCEL_BYPASS_SECRET: ${{ secrets.vercel_bypass_app }}
+        run: node scripts/ci/vercel-project.mjs "${{ inputs.app_project }}" "${{ inputs.app_url }}"
       # Run from the repo root: the Vercel project's Root Directory is worker-app.
       - name: Build
         run: |
@@ -129,7 +136,7 @@ jobs:
         run: echo "url=$(npx $VERCEL_CLI deploy --prebuilt --prod --skip-domain --token="$VERCEL_TOKEN")" >> "$GITHUB_OUTPUT"
       - name: Smoke-test the new version
         env:
-          VERCEL_BYPASS: ${{ secrets.vercel_bypass_app }}
+          APP_ORIGIN: ${{ inputs.app_url }}   # CORS is checked for the live address
         run: node scripts/ci/smoke.mjs app "${{ steps.deploy.outputs.url }}" "${{ inputs.api_url }}"
       - name: Remember the current live version
         id: previous

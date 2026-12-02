@@ -1,0 +1,66 @@
+name: Preview
+
+# Every pull request gets a preview of the API and of the worker app on
+# Vercel, built here and uploaded with the Vercel CLI (Vercel's own Git
+# deploys are off, see vercel.json "git"). The addresses are in the run's
+# summary: PR → Checks → Preview → Summary.
+#
+# Previews use each Vercel project's "Preview" environment variables, the
+# same as Vercel's Git previews did. No migrations run for a preview.
+# Needs the VERCEL_TOKEN secret and DEPLOY_PIPELINE = on (DEPLOY.md).
+# Skipped for pull requests from forks and Dependabot: GitHub gives them no
+# secrets.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+  VERCEL_CLI: vercel@68
+
+jobs:
+  preview:
+    if: >-
+      vars.DEPLOY_PIPELINE == 'on'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]'
+    name: preview · ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: API
+            project: ${{ vars.PROD_VERCEL_API_PROJECT_ID || 'prj_6yBTJDdaohLhSALHsA4IZLz7OHKL' }}   # kovana-farm-api
+            live: ${{ vars.PROD_API_URL || 'https://kovana-farm-api.vercel.app' }}
+          - label: worker app
+            project: ${{ vars.PROD_VERCEL_APP_PROJECT_ID || 'prj_E0I3hk4jnssp2oXxuMpHH43Am1nB' }}   # kovana-farm-app
+            live: ${{ vars.PROD_APP_URL || 'https://kovana-farm-app.vercel.app' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Find the Vercel project
+        env:
+          VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
+        run: node scripts/ci/vercel-project.mjs "${{ matrix.project }}" "${{ matrix.live }}"
+      # Run from the repo root: the app's Vercel project has Root Directory worker-app.
+      - name: Build
+        run: |
+          npx $VERCEL_CLI pull --yes --environment=preview --token="$VERCEL_TOKEN"
+          npx $VERCEL_CLI build --token="$VERCEL_TOKEN"
+      - name: Upload
+        id: deploy
+        run: echo "url=$(npx $VERCEL_CLI deploy --prebuilt --token="$VERCEL_TOKEN")" >> "$GITHUB_OUTPUT"
+      - name: Summary
+        run: |
+          echo "### ${{ matrix.label }} preview: ${{ steps.deploy.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"
