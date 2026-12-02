@@ -51,15 +51,15 @@ jobs:
           fetch-depth: 2
       - id: diff
         env:
-          HAS_ASC: ${{ secrets.ASC_API_KEY_P8 != '' }}
+          IOS_AUTO: 'false'  # set to 'true' once the iPhone credentials are stored on Expo
         run: |
           if [ "${{ inputs.ios_build }}" = "true" ]; then echo "ios=true" >> "$GITHUB_OUTPUT"; fi
           if [ "${{ inputs.android_build }}" = "true" ]; then echo "native=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" 2>/dev/null || git diff --name-only HEAD~1 HEAD)
           if echo "$files" | grep -qE '^worker-app/(app\.json|eas\.json|package\.json|assets/)'; then
             echo "native=true" >> "$GITHUB_OUTPUT"
-            # A new native build for iPhone too, once the Apple key is set up.
-            if [ "$HAS_ASC" = "true" ]; then echo "ios=true" >> "$GITHUB_OUTPUT"; fi
+            # A new iPhone build too, once IOS_AUTO is true.
+            if [ "$IOS_AUTO" = "true" ]; then echo "ios=true" >> "$GITHUB_OUTPUT"; fi
           else
             echo "native=false" >> "$GITHUB_OUTPUT"
           fi
@@ -105,22 +105,16 @@ jobs:
       # Starts the build on Expo and returns; it takes ~15 minutes there.
       - run: npx eas-cli@latest build --platform android --profile preview --non-interactive --no-wait
 
-  # iPhone: builds on Expo with the App Store Connect API key (secrets
-  # ASC_API_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID, APPLE_TEAM_ID; EAS makes the
-  # certificate and profile itself), then sends it to TestFlight. Needs
-  # submit.production.ios.ascAppId in eas.json. Testers are invited in
+  # iPhone: builds on Expo and sends the build to TestFlight (--auto-submit,
+  # App Store Connect app id in eas.json). Uses only credentials stored on
+  # Expo (certificate, profile, App Store Connect API key), made once on a
+  # computer with `eas build -p ios --profile production --auto-submit`
+  # (Apple sign-in). No Apple keys in GitHub. Testers are invited in
   # App Store Connect → TestFlight.
   ios:
     needs: [changes, update]
     if: needs.changes.outputs.ios == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 180
-    env:
-      EXPO_ASC_API_KEY_PATH: ${{ github.workspace }}/asc-key.p8
-      EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      EXPO_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      EXPO_APPLE_TEAM_TYPE: ${{ vars.APPLE_TEAM_TYPE || 'INDIVIDUAL' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -129,21 +123,5 @@ jobs:
           cache: npm
           cache-dependency-path: worker-app/package-lock.json
       - run: npm ci
-      - name: Apple key
-        env:
-          P8: ${{ secrets.ASC_API_KEY_P8 }}
-        run: |
-          missing=""
-          [ -n "$P8" ] || missing="$missing ASC_API_KEY_P8"
-          [ -n "$EXPO_ASC_KEY_ID" ] || missing="$missing ASC_KEY_ID"
-          [ -n "$EXPO_ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
-          [ -n "$EXPO_APPLE_TEAM_ID" ] || missing="$missing APPLE_TEAM_ID"
-          node -e "process.exit(require('./eas.json').submit?.production?.ios?.ascAppId ? 0 : 1)" || missing="$missing eas.json:ascAppId"
-          if [ -n "$missing" ]; then echo "::error::Missing:$missing"; exit 1; fi
-          printf '%s\n' "$P8" > "$EXPO_ASC_API_KEY_PATH"
-      - name: Build for iPhone (waits for Expo, ~20-40 min)
-        run: npx eas-cli@latest build --platform ios --profile production --non-interactive
-      - name: Send to TestFlight
-        run: npx eas-cli@latest submit --platform ios --profile production --latest --non-interactive
-      - if: always()
-        run: rm -f "$EXPO_ASC_API_KEY_PATH"
+      # Starts the build on Expo and returns; build + TestFlight take ~40 min there.
+      - run: npx eas-cli@latest build --platform ios --profile production --auto-submit --non-interactive --no-wait
