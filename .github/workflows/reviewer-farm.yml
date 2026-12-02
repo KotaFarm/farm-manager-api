@@ -16,6 +16,7 @@ name: Reviewer demo farm
 
 on:
   workflow_dispatch:
+  # Schedules need a commit by a person to start (AGENTS.md → Scheduled jobs).
   schedule:
     - cron: '30 1 * * 1'
   push:

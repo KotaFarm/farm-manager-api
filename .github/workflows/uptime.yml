@@ -6,6 +6,7 @@ name: Uptime
 # farm does. Uses the PROD_API_URL / PROD_APP_URL variables when set.
 
 on:
+  # Schedules need a commit by a person to start (AGENTS.md → Scheduled jobs).
   schedule:
     - cron: '*/15 * * * *'
   workflow_dispatch:
