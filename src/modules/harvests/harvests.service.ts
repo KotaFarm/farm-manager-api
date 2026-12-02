@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { FarmContext } from '../../common/auth/principal';
+import { assertMayChange } from '../../common/auth/own-entry';
 import { editor } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { toCsv } from '../activities/csv';
@@ -82,13 +83,14 @@ export class HarvestsService {
     return rows.map(toHarvestView);
   }
 
-  /** Members with Field write fix a wrong entry. */
+  /** Members with Field write fix a wrong entry; workers their own, for 24 hours. */
   async update(ctx: FarmContext, id: string, dto: UpdateHarvestDto) {
     const [harvest, crop] = await Promise.all([
       this.repo.findById(ctx.farmId, BigInt(id)),
       dto.cropId ? this.repo.findCrop(ctx.farmId, BigInt(dto.cropId)) : undefined,
     ]);
     if (!harvest) throw new NotFoundException('Harvest not found');
+    assertMayChange(ctx.principal, harvest);
     if (crop === null) throw new BadRequestException('Unknown crop');
     const updated = await this.repo.update(harvest.id, {
       harvestDate: dto.harvestDate ? new Date(dto.harvestDate) : undefined,
@@ -101,10 +103,11 @@ export class HarvestsService {
     return toHarvestView(updated);
   }
 
-  /** Members with Field write delete a wrong entry. */
+  /** Members with Field write delete a wrong entry; workers their own, for 24 hours. */
   async remove(ctx: FarmContext, id: string) {
     const harvest = await this.repo.findById(ctx.farmId, BigInt(id));
     if (!harvest) throw new NotFoundException('Harvest not found');
+    assertMayChange(ctx.principal, harvest);
     await this.repo.delete(harvest.id);
     return { deleted: true };
   }

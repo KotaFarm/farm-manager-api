@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
-import { Can, MembersOnly } from '../../common/decorators/can.decorator';
+import { Can } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
 import { IdParamPipe } from '../../common/utils/id-param.pipe';
@@ -50,9 +50,9 @@ export class HarvestsController {
     return this.harvests.exportCsv(farm, q);
   }
 
+  /** Members fix any harvest; a worker only their own, for 24 hours after saving. */
   @Patch(':id')
   @Can('field:write')
-  @MembersOnly()
   update(
     @CurrentFarm() farm: FarmContext,
     @Param('id', IdParamPipe) id: string,
@@ -61,9 +61,9 @@ export class HarvestsController {
     return this.harvests.update(farm, id, dto);
   }
 
+  /** Members delete any harvest; a worker only their own, for 24 hours after saving. */
   @Delete(':id')
   @Can('field:write')
-  @MembersOnly()
   remove(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string) {
     return this.harvests.remove(farm, id);
   }

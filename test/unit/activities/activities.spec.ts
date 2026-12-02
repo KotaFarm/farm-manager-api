@@ -72,8 +72,37 @@ function repoMock() {
     existingZoneIds: vi.fn(async (_f: string, ids: bigint[]) => ids),
     workerInFarm: vi.fn(async () => true),
     list: vi.fn(async () => [record()]),
+    findById: vi.fn(async (): Promise<{ id: bigint; workerId: string | null; createdAt: Date } | null> => ({ id: 1n, workerId: 'w1', createdAt: new Date() })),
+    delete: vi.fn(async () => ({})),
   };
 }
+
+describe('ActivitiesService.remove', () => {
+  let repo: ReturnType<typeof repoMock>;
+  let svc: ActivitiesService;
+  beforeEach(() => {
+    repo = repoMock();
+    svc = new ActivitiesService(repo as unknown as ActivitiesRepository);
+  });
+
+  it('members delete any entry on the farm; a missing one is 404', async () => {
+    repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w9', createdAt: new Date('2020-01-01') });
+    expect(await svc.remove(memberCtx, '1')).toEqual({ deleted: true });
+    expect(repo.findById).toHaveBeenCalledWith('f1', 1n);
+    expect(repo.delete).toHaveBeenCalledWith(1n);
+    repo.findById.mockResolvedValueOnce(null);
+    await expect(svc.remove(memberCtx, '2')).rejects.toThrow('Work entry not found');
+  });
+
+  it('a worker deletes only their own entry, for 24 hours after saving', async () => {
+    expect(await svc.remove(workerCtx, '1')).toEqual({ deleted: true });
+    repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w2', createdAt: new Date() });
+    await expect(svc.remove(workerCtx, '1')).rejects.toThrow('only your own entries');
+    repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w1', createdAt: new Date(Date.now() - 25 * 3600_000) });
+    await expect(svc.remove(workerCtx, '1')).rejects.toThrow('for 24 hours');
+    expect(repo.delete).toHaveBeenCalledTimes(1);
+  });
+});
 
 const line = (over = {}) => ({ activityTypeId: '2', zoneId: '7', workerCount: 2, hoursEach: 3, ...over });
 
@@ -383,6 +412,15 @@ describe('ActivitiesRepository', () => {
     expect(prisma.worker.findFirst).toHaveBeenCalledWith({ where: { id: 'w1', farmId: 'f1' }, select: { id: true } });
   });
 
+  it('finds one entry in the farm and deletes it', async () => {
+    const prisma = mockPrisma();
+    const repo = new ActivitiesRepository(prisma as unknown as PrismaService);
+    await repo.findById('f1', 3n);
+    expect(prisma.activity.findFirst).toHaveBeenCalledWith({ where: { id: 3n, farmId: 'f1' }, select: { id: true, workerId: true, createdAt: true } });
+    await repo.delete(3n);
+    expect(prisma.activity.delete).toHaveBeenCalledWith({ where: { id: 3n } });
+  });
+
   it('builds list filters', async () => {
     const prisma = mockPrisma();
     const repo = new ActivitiesRepository(prisma as unknown as PrismaService);
@@ -415,11 +453,13 @@ describe('activities controllers', () => {
       list: vi.fn(async () => 'list'),
       exportCsv: vi.fn(async () => 'csv'),
       labourReport: vi.fn(async () => 'report'),
+      remove: vi.fn(async () => 'deleted'),
     };
     const ctl = new ActivitiesController(svc as unknown as ActivitiesService);
     expect(await ctl.create(workerCtx, { activityDate: '2026-11-29' })).toBe('created');
     expect(await ctl.list(workerCtx, {})).toBe('list');
     expect(await ctl.export(memberCtx, {})).toBe('csv');
+    expect(await ctl.remove(workerCtx, '1')).toBe('deleted');
     expect(await new ReportsController(svc as unknown as ActivitiesService).labour(memberCtx, { groupBy: 'zone' })).toBe('report');
   });
 });

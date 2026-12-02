@@ -83,7 +83,7 @@ export class HarvestsRepository {
   }
 
   findById(farmId: string, id: bigint) {
-    return this.prisma.harvest.findFirst({ where: { id, farmId }, select: { id: true } });
+    return this.prisma.harvest.findFirst({ where: { id, farmId }, select: { id: true, workerId: true, createdAt: true } });
   }
 
   /** The crop, if it belongs to this farm. */

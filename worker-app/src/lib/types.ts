@@ -94,6 +94,8 @@ export interface ActivityView {
   photos: { url: string }[];
   lines: ActivityLineView[];
   labourHours: number;
+  /** When it was saved (ISO); a worker may fix it for 24 hours after. Old saved copies have none. */
+  createdAt?: string;
 }
 
 export type Grade = 'HIGH' | 'MEDIUM' | 'LOW';
@@ -118,6 +120,15 @@ export interface HarvestView {
   clientId: string | null;
   enteredByLabel: string;
   photos: { url: string }[];
+  /** When it was saved (ISO); a worker may fix it for 24 hours after. Old saved copies have none. */
+  createdAt?: string;
+}
+
+/** What a worker may change on their own harvest. */
+export interface HarvestFix {
+  weightKg?: number;
+  quality?: Grade | null;
+  notes?: string | null;
 }
 
 export type HarvestGroup = 'crop' | 'month' | 'grade' | 'worker';

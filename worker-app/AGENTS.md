@@ -108,7 +108,17 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - **Worker home** (`home.tsx`, logic in `src/lib/workerDay.ts`) shows today's
   hours and kg (sent + waiting), big Add tiles, and each entry marked
   "Sent ✓" or "Waiting for signal". Pull down to send and reload
-  (`pullToRefresh(onRefresh, colors.primary)`). **Add work** is 3 steps (What → Where →
+  (`pullToRefresh(onRefresh, colors.primary)`).
+  **Workers fix their own entries:** a card saved less than 24 hours ago
+  (`DayItem.fixable`, from the view's `createdAt`) or still waiting on the
+  phone shows a pencil; tapping opens `FixSheet`. A sent harvest: change kg,
+  grade, note, or delete. A work entry: "Delete and add again" (then Add
+  work) or delete. A waiting entry is just discarded. Fixes of sent entries
+  go through the outbox as `PendingChange` (`delete-work`, `delete-harvest`,
+  `fix-harvest`, sent with `api.deleteActivity` / `deleteHarvest` /
+  `updateHarvest`; a delete that gets 404 counts as done), and `workerDay`
+  applies waiting ones at once (deleted entries drop out, fixed harvests
+  show the new kg as waiting). The API allows the same 24-hour window. **Add work** is 3 steps (What → Where →
   How long; a tap moves on, the button stays at the bottom) with "Same as
   yesterday" from the last entry saved on the phone (`reads.lastWork`).
   The wizard is `src/components/WorkForm.tsx`, shared with the owner's

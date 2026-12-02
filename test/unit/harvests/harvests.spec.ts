@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { HarvestQuality, PhotoSource } from '@prisma/client';
 import { HarvestsService } from '../../../src/modules/harvests/harvests.service';
 import {
@@ -73,7 +73,7 @@ function makeService() {
   const repo = {
     create: vi.fn(async () => record()),
     findByClientId: vi.fn(async (): Promise<HarvestRecord | null> => null),
-    findById: vi.fn(async (): Promise<{ id: bigint } | null> => ({ id: 1n })),
+    findById: vi.fn(async (): Promise<{ id: bigint; workerId: string | null; createdAt: Date } | null> => ({ id: 1n, workerId: 'w1', createdAt: new Date() })),
     findCrop: vi.fn(async (): Promise<{ id: bigint } | null> => ({ id: 17n })),
     update: vi.fn(async () => record()),
     delete: vi.fn(async () => ({})),
@@ -220,6 +220,18 @@ describe('HarvestsService reads, fixes and totals', () => {
     expect(s.repo.update).not.toHaveBeenCalled();
   });
 
+  it('a worker fixes or deletes only their own harvest, for 24 hours', async () => {
+    await s.svc.update(workerCtx, '1', { weightKg: 4 });
+    expect(s.repo.update).toHaveBeenCalledWith(1n, expect.objectContaining({ weightKg: 4, updatedBy: undefined }));
+    expect(await s.svc.remove(workerCtx, '1')).toEqual({ deleted: true });
+    s.repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w2', createdAt: new Date() });
+    await expect(s.svc.update(workerCtx, '1', { weightKg: 4 })).rejects.toBeInstanceOf(ForbiddenException);
+    s.repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w1', createdAt: new Date(Date.now() - 25 * 3600_000) });
+    await expect(s.svc.remove(workerCtx, '1')).rejects.toThrow('only your own entries, for 24 hours');
+    s.repo.findById.mockResolvedValueOnce({ id: 1n, workerId: null, createdAt: new Date() });
+    await expect(s.svc.remove(workerCtx, '1')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('deletes within the farm only', async () => {
     expect(await s.svc.remove(memberCtx, '1')).toEqual({ deleted: true });
     expect(s.repo.findById).toHaveBeenCalledWith('f1', 1n);
@@ -347,7 +359,7 @@ describe('HarvestsRepository', () => {
       where: { farmId_clientId: { farmId: 'f1', clientId: 'c1' } },
     }));
     await repo.findById('f1', 2n);
-    expect(prisma.harvest.findFirst).toHaveBeenCalledWith({ where: { id: 2n, farmId: 'f1' }, select: { id: true } });
+    expect(prisma.harvest.findFirst).toHaveBeenCalledWith({ where: { id: 2n, farmId: 'f1' }, select: { id: true, workerId: true, createdAt: true } });
     await repo.findCrop('f1', 3n);
     expect(prisma.crop.findFirst).toHaveBeenCalledWith({ where: { id: 3n, farmId: 'f1' }, select: { id: true } });
   });
