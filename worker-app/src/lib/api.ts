@@ -1,4 +1,5 @@
 import { API_URL } from './config';
+import { readPhoto } from './photoFiles';
 import type {
   AccessInput,
   ActivityType,
@@ -256,7 +257,7 @@ export async function uploadPhoto(signed: SignedUpload, localUri: string): Promi
   let file: Blob;
   try {
     // Reading a local photo needs no signal: if it fails, the photo is gone.
-    file = await (await fetch(localUri)).blob();
+    file = await readPhoto(localUri);
   } catch {
     throw new PhotoMissingError();
   }

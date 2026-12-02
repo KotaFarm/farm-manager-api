@@ -1,6 +1,7 @@
+import { PhotoStrip } from '../components/Photos';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text } from 'react-native-paper';
 import { Banner, Button, Header, Heading, Screen, Tap, TextLink, Tile } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
@@ -220,13 +221,7 @@ function EntryCard({ item, showDate, onRemove, onFix }: { item: DayItem; showDat
         </Text>
       ))}
       {item.note ? <Text style={styles.cardNote}>{item.note}</Text> : null}
-      {item.photos.length > 0 ? (
-        <View style={styles.thumbs}>
-          {item.photos.map((uri) => (
-            <Image key={uri} source={{ uri }} style={styles.thumb} accessibilityLabel={item.kind === 'harvest' ? 'Harvest photo' : 'Work photo'} />
-          ))}
-        </View>
-      ) : null}
+      {item.photos.length > 0 ? <PhotoStrip uris={item.photos} size={56} label={item.kind === 'harvest' ? 'Harvest photo' : 'Work photo'} /> : null}
       {item.state === 'sent' && !showDate ? (
         <View style={styles.mark}>
           <Icon source="check-circle" size={16} color={colors.primary} />
@@ -282,6 +277,4 @@ const styles = StyleSheet.create({
   removeText: { fontSize: 14, fontWeight: '700', color: colors.errorText, minHeight: TOUCH, textAlignVertical: 'center', lineHeight: TOUCH },
   empty: { color: colors.muted, fontSize: 14 },
   link: { gap: 6, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },
-  thumbs: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  thumb: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.ground },
 });

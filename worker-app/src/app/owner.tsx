@@ -15,6 +15,7 @@ import { checkDue, salesByDay, salesInPeriod, salesTotals } from '../lib/records
 import { useRecords } from '../lib/records/useRecords';
 import { formatHours } from '../lib/useLabourReport';
 import { useToday } from '../lib/useToday';
+import { useOwnerWaiting } from '../lib/ownerOutbox';
 import type { TodayWork } from '../lib/todayWork';
 
 /**
@@ -29,6 +30,7 @@ export default function OwnerHomeScreen() {
   const owner = useOwner();
   const r = useRecords();
   const today = useToday();
+  const ownerWaiting = useOwnerWaiting(owner.token, owner.farm?.id);
   const { sales, plantings, trees } = r.data;
   const month = useMemo(() => salesTotals(salesInPeriod(sales, 'month')), [sales]);
   const week = useMemo(() => salesByDay(sales, todayISO()), [sales]);
@@ -72,6 +74,7 @@ export default function OwnerHomeScreen() {
 
   const attention: { key: string; text: string; path?: string }[] = [];
   if (refused) attention.push({ key: 'refused', text: `${refused} change${refused === 1 ? ' was' : 's were'} not accepted` });
+  if (ownerWaiting) attention.push({ key: 'entries', text: `${ownerWaiting} work or harvest entr${ownerWaiting === 1 ? 'y' : 'ies'} waiting for signal` });
   if (r.waiting) attention.push({ key: 'waiting', text: `${r.waiting} change${r.waiting === 1 ? '' : 's'} waiting for signal` });
   if (canSeeTrees(farm) && unwell) attention.push({ key: 'unwell', text: `${unwell} tree${unwell === 1 ? '' : 's'} marked unwell`, path: '/trees' });
   if (canSeeTrees(farm) && due) attention.push({ key: 'due', text: `${due} tree${due === 1 ? '' : 's'} due for a check`, path: '/trees' });

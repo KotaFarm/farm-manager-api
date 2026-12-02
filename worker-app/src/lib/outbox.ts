@@ -1,4 +1,5 @@
 import { ApiError, PhotoMissingError, api, uploadPhoto } from './api';
+import { forgetPhoto } from './photoFiles';
 import { KEYS, load, save } from './storage';
 import type { CreateActivityPayload, CreateHarvestPayload, HarvestFix } from './types';
 
@@ -28,7 +29,15 @@ interface PendingBase {
    * have none and go with whoever is logged in.
    */
   by?: string;
+  /**
+   * Set on entries an owner or manager saved (`by` is then `owner:<farmId>`):
+   * sent to this farm with their Google sign-in. Workers' entries have none.
+   */
+  farmId?: string;
 }
+
+/** The outbox `by` mark for an owner or manager adding to a farm. */
+export const ownerMark = (farmId: string) => `owner:${farmId}`;
 
 /** A work entry. Entries saved before harvests existed have no `kind`. */
 export interface PendingWork extends PendingBase {
@@ -92,6 +101,12 @@ export async function enqueue(entry: PendingEntry): Promise<void> {
 export async function discard(clientId: string): Promise<void> {
   const all = await listPending();
   await save(KEYS.outbox, all.filter((e) => e.payload.clientId !== clientId));
+  await forgetPhotos(all.find((e) => e.payload.clientId === clientId)?.photos ?? []);
+}
+
+/** Delete the phone's copies of photos that are no longer needed. */
+export async function forgetPhotos(photos: PendingPhoto[]): Promise<void> {
+  await Promise.all(photos.map((p) => forgetPhoto(p.uri)));
 }
 
 let running: Promise<SyncResult> | null = null;
@@ -129,10 +144,11 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
     try {
       if (isChange(entry)) await sendChange(token, entry);
       else {
-        const photos = await uploadPhotos(token, entry.photos);
+        const photos = await uploadPhotos(token, entry.photos, entry.farmId);
         const withPhotos = photos.length ? { photos } : {};
-        if (entry.kind === 'harvest') await api.createHarvest(token, { ...entry.payload, ...withPhotos });
-        else await api.createActivity(token, { ...entry.payload, ...withPhotos });
+        if (entry.kind === 'harvest') await api.createHarvest(token, { ...entry.payload, ...withPhotos }, entry.farmId);
+        else await api.createActivity(token, { ...entry.payload, ...withPhotos }, entry.farmId);
+        await forgetPhotos(entry.photos);
       }
       sent += 1;
     } catch (e) {

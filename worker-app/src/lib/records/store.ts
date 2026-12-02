@@ -1,5 +1,5 @@
 import { ApiError, api } from '../api';
-import { uploadPhotos } from '../outbox';
+import { forgetPhotos, uploadPhotos } from '../outbox';
 import { load, save } from '../storage';
 import type { RecordsSnapshot, TreeCheckView } from '../types';
 import {
@@ -197,6 +197,7 @@ export class RecordsStore {
       const photos = op.photos?.length ? await uploadPhotos(token, op.photos, f) : [];
       const body = { ...op.body, clientId: op.clientId, ...(photos.length ? { photos } : {}) };
       const row = await createCall(token, f, op, body);
+      await forgetPhotos(op.photos ?? []);
       fold = (base, ops) => {
         let b = upsert(base, op.kind, row);
         if (op.kind === 'check') b = { ...b, trees: touchTree(b.trees, op.parentId as string, (row as TreeCheckView).checkDate, op.body.health) };

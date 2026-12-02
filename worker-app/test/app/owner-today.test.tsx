@@ -12,6 +12,8 @@ jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));
 const mockToday: { value: { harvestKg: number; hours: number; day?: unknown } | null } = { value: null };
 jest.mock('../../src/lib/useToday', () => ({ useToday: () => mockToday.value }));
+const mockOwnerWaiting = { value: 0 };
+jest.mock('../../src/lib/ownerOutbox', () => ({ useOwnerWaiting: () => mockOwnerWaiting.value }));
 
 const today = `${todayISO()}T00:00:00.000Z`;
 
@@ -25,6 +27,7 @@ beforeEach(() => {
   ownerState.farm = ownerFarm;
   ownerState.name = 'Gagan Mani';
   mockToday.value = null;
+  mockOwnerWaiting.value = 0;
   Object.assign(recordsState, {
     ready: true,
     ops: [],
@@ -37,6 +40,12 @@ beforeEach(() => {
 });
 
 describe('Today tab', () => {
+  test('one owner entry waiting for signal', async () => {
+    mockOwnerWaiting.value = 1;
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByText('1 work or harvest entry waiting for signal')).toBeOnTheScreen();
+  });
+
   const day = (over = {}) => ({
     date: todayISO(),
     hours: 14,
@@ -135,7 +144,9 @@ describe('Today tab', () => {
       trees: [tree({ health: 'UNHEALTHY', lastCheckDate: null }), tree({ id: '8', health: 'UNHEALTHY', lastCheckDate: null })],
     });
     Object.assign(recordsState, { waiting: 1, ops: [{ stuck: true }, { stuck: true }] });
+    mockOwnerWaiting.value = 2;
     await render(<OwnerHomeScreen />);
+    expect(screen.getByText('2 work or harvest entries waiting for signal')).toBeOnTheScreen();
     expect(screen.getByText('2 sales')).toBeOnTheScreen();
     expect(screen.getByText('plantings')).toBeOnTheScreen();
     expect(screen.getByText('Other goods · Walk-in')).toBeOnTheScreen();

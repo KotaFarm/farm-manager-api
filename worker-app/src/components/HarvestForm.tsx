@@ -1,6 +1,7 @@
+import { PhotoImage } from './Photos';
 import { bi, biParts } from '../lib/lang';
 import { useState } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
 import { pickPhoto } from '../lib/device';
 import { todayISO } from '../lib/draft';
@@ -166,7 +167,7 @@ export function HarvestForm(props: { crops: Crop[]; onSave: (draft: HarvestDraft
         <Heading en="Photo" hi="फोटो" />
         <View style={s.photos}>
           {photos.map((ph) => (
-            <Image key={ph.uri} source={{ uri: ph.uri }} style={s.thumb} accessibilityLabel="Harvest photo" />
+            <PhotoImage key={ph.uri} uri={ph.uri} style={s.thumb} label="Harvest photo" />
           ))}
           <Tap accessibilityRole="button" accessibilityLabel="Take photo" onPress={addPhoto} style={s.photoButton}>
             <Icon source="camera" size={24} color={p.primary} />
