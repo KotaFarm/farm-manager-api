@@ -194,7 +194,7 @@ automatically. A failure at any step stops everything after it.
 
 Pull requests: `.github/workflows/preview.yml` builds both projects with
 their Vercel **Preview** environment variables and uploads them as
-previews (no migrations). Not run for forks or Dependabot, which get no
+previews (no migrations), then smoke-tests the API preview. Not run for forks or Dependabot, which get no
 secrets.
 
 ## A. Staging database (Supabase, 10 min, optional)

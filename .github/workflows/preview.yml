@@ -61,6 +61,15 @@ jobs:
       - name: Upload
         id: deploy
         run: echo "url=$(npx $VERCEL_CLI deploy --prebuilt --token="$VERCEL_TOKEN")" >> "$GITHUB_OUTPUT"
+      # Hit a few API routes on the preview (with the project's automation
+      # bypass) so a broken build shows up here, and its errors land in
+      # Vercel's runtime logs, before anything reaches main.
+      - name: Smoke test the API preview
+        if: matrix.label == 'API'
+        run: |
+          echo "API preview: ${{ steps.deploy.outputs.url }}"
+          node scripts/ci/smoke.mjs api "${{ steps.deploy.outputs.url }}"
       - name: Summary
+        if: always()
         run: |
           echo "### ${{ matrix.label }} preview: ${{ steps.deploy.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"

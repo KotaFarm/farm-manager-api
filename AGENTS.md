@@ -214,7 +214,8 @@ staging copy of each on a staging Supabase project.
 
 - Pull requests: `.github/workflows/ci.yml` (API + migration checks) and
   `worker-app.yml`, plus `preview.yml` (Vercel previews of both projects,
-  their Preview env vars, no migrations; skipped for forks and Dependabot).
+  their Preview env vars, no migrations; the API preview is smoke-tested
+  with `scripts/ci/smoke.mjs`; skipped for forks and Dependabot).
 - Push to `main`: `deploy.yml` runs both CI workflows, then `deploy-env.yml`
   for staging (only when the variable `STAGING_API_URL` is set), then
   production (backup → `prisma migrate deploy` → upload →
