@@ -1,0 +1,24 @@
+name: Probe preview (temporary)
+on:
+  push:
+    branches: [upgrade-nest11]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe
+        env:
+          BYPASS: ${{ secrets.PROD_VERCEL_BYPASS_API }}
+        run: |
+          sleep 150
+          P=https://kovana-farm-api-git-upgrade-nest11-gagan-manis-projects.vercel.app
+          H=(); [ -n "$BYPASS" ] && H=(-H "x-vercel-protection-bypass: $BYPASS") && echo "bypass: yes"
+          for u in /v1/health /v1/health/ready /docs; do
+            echo "== preview $u"; curl -s -m 30 "${H[@]}" -D - "$P$u" -o body.txt | grep -iE '^HTTP|x-vercel-error|x-frame' ; head -c 300 body.txt; echo
+          done
+          echo "== prod CORS, evil origin"
+          curl -s -m 30 -D - -o /dev/null -X OPTIONS -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST' https://kovana-farm-api.vercel.app/v1/activities | grep -iE '^HTTP|allow-origin'
+          echo "== prod CORS, app origin"
+          curl -s -m 30 -D - -o /dev/null -X OPTIONS -H 'Origin: https://kovana-farm-app.vercel.app' -H 'Access-Control-Request-Method: POST' https://kovana-farm-api.vercel.app/v1/activities | grep -iE '^HTTP|allow-origin'
