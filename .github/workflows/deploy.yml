@@ -43,6 +43,8 @@ jobs:
       app_project: ${{ vars.STAGING_VERCEL_APP_PROJECT_ID || 'kovana-farm-app-staging' }}
       api_url: ${{ vars.STAGING_API_URL }}
       app_url: ${{ vars.STAGING_APP_URL }}
+      supabase_url: ${{ vars.STAGING_SUPABASE_URL }}
+      supabase_key: ${{ vars.STAGING_SUPABASE_PUBLISHABLE_KEY }}
       seed: true
     secrets:
       vercel_token: ${{ secrets.VERCEL_TOKEN }}
@@ -69,6 +71,9 @@ jobs:
       # someone send errors). Set on Vercel by the deploy; repo variables win.
       sentry_dsn_api: ${{ vars.SENTRY_DSN_API || 'https://aeb7cb417445e6943e29efb4329a03dc@o4512530121162752.ingest.us.sentry.io/4512530128896000' }}
       sentry_dsn_app: ${{ vars.SENTRY_DSN_APP || 'https://6ed7ed02cea29f32b124d0cd36d1f791@o4512530121162752.ingest.us.sentry.io/4512530137546752' }}
+      # Same public values as worker-app/eas.json (Google sign-in).
+      supabase_url: ${{ vars.PROD_SUPABASE_URL || 'https://lrwqgicdbyipozuxyako.supabase.co' }}
+      supabase_key: ${{ vars.PROD_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_1m2n64DiasQztqc_ptyXBA_f_Zwf_8U' }}
     secrets:
       vercel_token: ${{ secrets.VERCEL_TOKEN }}
       migration_database_url: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
