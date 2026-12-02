@@ -185,7 +185,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   sales bars (a day without sales is a flat line), needs attention, latest
   sales, one "+ Add" menu), Field (Harvests · Plantings ·
   Trees, switched with `SectionTabs`), Sales, Team (`team.tsx`: Workers,
-  Hours, People, Sign out). Tabs, sections and "+ Add" items follow
+  Hours, People, Sign out, Delete my account (asks once, `api.deleteAccount`,
+  then signs out; a farm's only Owner sees why it was refused)). Tabs, sections and "+ Add" items follow
   `farmCan`. List tabs add with a corner `AddFab`; `?add=1` opens the form.
   Owner screens scroll with `OwnerScroll` (not a bare `ScrollView`): once
   scrolled, `AddFab` / `AddMenu` drop their label to a round "+" so they
@@ -205,7 +206,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   files (`/_expo/static`, `/assets`) from any saved copy; API calls are not
   touched. The script at the end of `public/index.html` registers it and,
   when a new deploy has been saved, reloads (if untouched) or shows an
-  "Update" button. Hashed files are served `immutable` for a year
+  "Update" button. Plain pages in `public/` (`privacy.html`, the privacy
+  policy the stores link to) open as themselves: the service worker leaves
+  navigations to `*.html` alone. Hashed files are served `immutable` for a year
   (`vercel.json`); never give a non-hashed file that header. Tests:
   `test/web/sw.test.ts`.
 - **Small bundle:** icons come from `FarmIcons` (`src/components/FarmIcons.tsx`),
@@ -271,6 +274,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `IOS_AUTO` in the workflow is `'true'`. Over-the-air updates go to both
   channels, `preview` and `production`. Testers are added in App Store
   Connect → TestFlight (each build lasts 90 days).
+- Store settings: iPhone only (`supportsTablet: false`), no microphone
+  permission (`microphonePermission: false` on `expo-image-picker`), each
+  permission says why. Store forms, privacy answers and review notes:
+  `../docs/STORE.md`. Changing `app.json` changes the native fingerprint, so
+  it needs a new build.
 - Owner Google sign-in on phones opens a browser sheet and returns to
   `farmwork://auth-callback`. That address must be in Supabase → Auth → URL
   Configuration → Redirect URLs, or Google sign-in fails on phones.

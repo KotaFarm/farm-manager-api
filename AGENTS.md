@@ -182,7 +182,17 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   grouped per package, majors skipped (plan those), security fixes any time.
 - The public harvest feed (`/v1/public/farms/:slug/harvests`) answers only
   for farms listed in `PUBLIC_HARVEST_FARMS` (default `kovana`); other
-  farms' harvests are never public.
+  farms' harvests are never public. It sends crop, kg, grade and photos only,
+  never notes (they can hold private remarks) or who entered them.
+- **Account deletion** (stores require it): `DELETE /v1/auth/me` deletes the
+  person's invite, unlinks workers' Google, deletes the profile (memberships
+  cascade; `created_by` on records becomes null) and their Supabase sign-in
+  (admin API, service-role key). A farm's only Owner gets 409 and must hand
+  over first. The app's Team tab has "Delete my account".
+- **Privacy policy** is `worker-app/public/privacy.html`
+  (https://kovana-farm-app.vercel.app/privacy.html). When the app starts
+  keeping new kinds of data, update it and `docs/STORE.md` (store privacy
+  answers, listing, review notes, reviewer demo farm) in the same change.
 
 ## Monitoring and backups
 

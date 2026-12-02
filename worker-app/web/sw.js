@@ -78,6 +78,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (request.mode === 'navigate') return event.respondWith(appShell(request));
+  // Plain pages beside the app (privacy.html) open as themselves, not as the app.
+  if (request.mode === 'navigate' && !url.pathname.endsWith('.html')) return event.respondWith(appShell(request));
   if (immutable(url) || PRECACHE.includes(url.pathname)) return event.respondWith(savedFirst(request));
 });

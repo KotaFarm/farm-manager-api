@@ -59,13 +59,14 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 | GET | `/health/ready` | anyone | checks the database too (503 if unreachable); deploys smoke-test it |
 | POST | `/auth/login-event` | member | record the current user's login |
 | GET | `/auth/me` | member | current profile + recent logins |
+| DELETE | `/auth/me` | member | delete my account: Google sign-in, profile, invite and farm access (409 if I'm a farm's only Owner); records stay with the farm |
 | GET | `/farms` | member | my farms with my role and permissions (for the farm switcher and hiding screens) |
 | GET | `/crops` | worker, member | crops with Hindi names (harvest crop tiles) |
 | POST, GET | `/harvests` | add: `field:write`; list: `field:read` | add a harvest (offline-safe `clientId`) / list (workers see their own) |
 | PATCH, DELETE | `/harvests/:id` | `field:write` (workers: own entry, 24 h after saving) | fix or delete a harvest |
 | GET | `/harvests/export.csv` | `field:read` | harvest spreadsheet |
 | GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | `field:read` | kilograms by group |
-| GET | `/public/farms/:slug/harvests` | anyone | public harvest feed (only farms in `PUBLIC_HARVEST_FARMS`, default `kovana`) |
+| GET | `/public/farms/:slug/harvests` | anyone | public harvest feed: crop, kg, grade, photos, never notes or names (only farms in `PUBLIC_HARVEST_FARMS`, default `kovana`) |
 | **Sales** | | | |
 | POST, GET | `/sales` | add: `sales:write`; list: `sales:read` | add a sale (crop, kg, ₹, customer; offline-safe `clientId`) / list |
 | PATCH, DELETE | `/sales/:id` | `sales:write` (members only) | fix or delete a sale |

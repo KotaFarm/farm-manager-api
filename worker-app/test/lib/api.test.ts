@@ -56,6 +56,14 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
   });
 
+  test('delete my account: DELETE /auth/me with the Google token, no farm', async () => {
+    fetchMock.mockResolvedValue(reply(204, ''));
+    await api.deleteAccount('gtok');
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3000/v1/auth/me');
+    expect(fetchMock.mock.calls[0][1].method).toBe('DELETE');
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer gtok' });
+  });
+
   test('owner record calls: one-trip copy, then create / edit / delete each kind', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     const b = { x: 1 };
