@@ -88,7 +88,7 @@ jobs:
           node-version: 22
       - name: Find the Vercel project
         env:
-          VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
           VERCEL_BYPASS_SECRET: ${{ secrets.vercel_bypass_api }}
         run: node scripts/ci/vercel-project.mjs "${{ inputs.api_project }}"
       - name: Build
@@ -123,7 +123,7 @@ jobs:
           node-version: 22
       - name: Find the Vercel project
         env:
-          VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
           VERCEL_BYPASS_SECRET: ${{ secrets.vercel_bypass_app }}
         run: node scripts/ci/vercel-project.mjs "${{ inputs.app_project }}"
       # Run from the repo root: the Vercel project's Root Directory is worker-app.

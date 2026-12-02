@@ -200,8 +200,10 @@ staging copy of each on a staging Supabase project.
   is on, so migrations always run before the new API goes live.
 - `scripts/ci/vercel-project.mjs` finds each project's account id, project
   id and deployment-protection bypass from `VERCEL_TOKEN` (projects
-  `kovana-farm-api` / `kovana-farm-app` by default; repo variables
-  override), so `VERCEL_TOKEN` is the only Vercel value GitHub needs.
+  `kovana-farm-api` / `kovana-farm-app` in team
+  `team_l8ujzXCErlrQqWTY4DZdr5wB` by default, since a team-scoped token
+  can't list its teams; repo variables override), so `VERCEL_TOKEN` is the
+  only Vercel value GitHub needs.
 - Phone apps (iOS / Android): GitHub Actions "Phone apps" (`expo.yml`,
   secret `EXPO_TOKEN`, Expo account `gaganmani90`) sends every `worker-app/`
   change on main to installed apps as an over-the-air update and starts a

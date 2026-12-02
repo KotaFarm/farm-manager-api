@@ -49,7 +49,7 @@ jobs:
           node-version: 22
       - name: Find the Vercel project
         env:
-          VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_ORG_ID_OVERRIDE: ${{ vars.VERCEL_ORG_ID || 'team_l8ujzXCErlrQqWTY4DZdr5wB' }}   # Kovana's Vercel team (not secret)
         run: node scripts/ci/vercel-project.mjs "${{ matrix.project }}"
       # Run from the repo root: the app's Vercel project has Root Directory worker-app.
       - name: Build
