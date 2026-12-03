@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, userEvent } from '@testing-library/react-native';
-import PhotosScreen, { photoCaption } from '../../src/app/photos';
+import PhotosScreen, { PHOTO_PAGE, photoCaption } from '../../src/app/photos';
 import { usePhotoFeed } from '../../src/lib/usePhotoFeed';
 import { ownerFarm, ownerState } from '../mocks/owner';
 
@@ -79,4 +79,16 @@ test('a photo that cannot be shown leaves no blank tile', async () => {
   await fireEvent(screen.getByLabelText('Okra · 2 kg'), 'error');
   expect(screen.queryByText('Okra · 2 kg')).toBeNull();
   expect(screen.getAllByText('Okra Field')).toHaveLength(2);
+});
+
+test('draws a page of tiles at first and more when scrolled near the end', async () => {
+  const many = Array.from({ length: PHOTO_PAGE + 4 }, (_, i) => item(`p${i}`, '2026-12-02', { title: `T${i}`, where: null }));
+  mockFeed.mockReturnValue(feed({ items: many }));
+  await render(<PhotosScreen />);
+  expect(screen.getAllByText(/^T\d+$/)).toHaveLength(PHOTO_PAGE);
+  const scroll = (y: number) => fireEvent.scroll(screen.getByTestId('photos-scroll'), { nativeEvent: { contentOffset: { y }, contentSize: { height: 3000, width: 300 }, layoutMeasurement: { height: 800, width: 300 } } });
+  await scroll(100);
+  expect(screen.getAllByText(/^T\d+$/)).toHaveLength(PHOTO_PAGE);
+  await scroll(1700);
+  expect(screen.getAllByText(/^T\d+$/)).toHaveLength(PHOTO_PAGE + 4);
 });

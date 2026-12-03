@@ -119,7 +119,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET | `/reports/labour?groupBy=` | `hours:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
 | POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |
 | GET | `/photo-feed?from&to&kind&zoneId` | field:read (workers: own photos) | latest photos from work entries (incl. photo updates), harvests, plantings and tree checks, newest day first; default the last 30 days, at most 200 (`more` when there are older ones in the range) |
-| GET | `/photos?p&e&s` | anyone with a signed link | opens one private farm photo (302 to a 10-minute storage link); API answers carry these links |
+| GET | `/photos?p&e&s[&w]` | anyone with a signed link | opens one private farm photo: 302 to a 10-minute storage link, or with `w=400` / `w=1600` the image itself, shrunk to that size (cached until the link expires); API answers carry these links |
 | **People (Google sign-in)** | | | |
 | GET | `/people` | `setup:write` | everyone with Google access and their role, unused invites, the roles and what each may do |
 | POST | `/people/invites` | `setup:write` | invite a Google email to this farm with a role |

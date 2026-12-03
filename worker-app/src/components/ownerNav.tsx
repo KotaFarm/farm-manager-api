@@ -77,7 +77,15 @@ export function FabScrollProvider({ children }: { children: ReactNode }) {
 /** A ScrollView that tells the + button when the list has been scrolled. */
 export function OwnerScroll(props: ComponentProps<typeof ScrollView>) {
   const { onScroll } = useContext(FabScroll);
-  return <ScrollView scrollEventThrottle={32} {...props} onScroll={onScroll} />;
+  const own = props.onScroll;
+  const both = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      onScroll(e);
+      own?.(e);
+    },
+    [onScroll, own],
+  );
+  return <ScrollView scrollEventThrottle={32} {...props} onScroll={both} />;
 }
 
 /** "+ Add" on Today, Field and More: one button that opens a short menu of the daily things this person may add. */

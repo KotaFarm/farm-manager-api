@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { BadGatewayException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { UploadsService, VIEW_SECONDS } from '../../../src/modules/uploads/uploads.service';
 import { PhotoLinkQueryDto, PhotosController } from '../../../src/modules/uploads/photos.controller';
+import { PhotoSizesService } from '../../../src/modules/uploads/photo-sizes.service';
+import type { FastifyReply } from 'fastify';
 import { linkExpiry, photoLinkConfig, signature } from '../../../src/common/http/photo-links';
 import { PhotoUploadDto, UploadsController } from '../../../src/modules/uploads/uploads.controller';
 import type { FarmContext } from '../../../src/common/auth/principal';
@@ -131,44 +133,86 @@ describe('UploadsService.viewUrl', () => {
   });
 });
 
+function fakeReply() {
+  const sent: { headers: Record<string, string>; body?: unknown; redirect?: [string, number] } = { headers: {} };
+  const reply = {
+    header: vi.fn((k: string, v: string) => ((sent.headers[k] = v), reply)),
+    send: vi.fn((b: unknown) => ((sent.body = b), reply)),
+    redirect: vi.fn((u: string, c: number) => ((sent.redirect = [u, c]), reply)),
+  };
+  return { reply: reply as unknown as FastifyReply, sent };
+}
+
 describe('PhotosController', () => {
   const FARM = '608fa00d-e003-40d7-88b4-ca95b0c24c22';
   const PATH = `${FARM}/activities/2026-12/a.jpg`;
-  function setup() {
+  function setup(small: Buffer | null = null) {
     vi.stubEnv('SUPABASE_URL', 'https://proj.supabase.co');
     vi.stubEnv('WORKER_JWT_SECRET', 'y'.repeat(40));
     const uploads = { viewUrl: vi.fn(async () => 'https://proj.supabase.co/storage/v1/object/sign/x?token=t') };
-    return { uploads, ctl: new PhotosController(uploads as unknown as UploadsService), cfg: photoLinkConfig()! };
+    const sizes = { sized: vi.fn(async () => small) };
+    return {
+      uploads,
+      sizes,
+      ctl: new PhotosController(uploads as unknown as UploadsService, sizes as unknown as PhotoSizesService),
+      cfg: photoLinkConfig()!,
+    };
   }
 
   it('redirects a good link to a short storage link', async () => {
-    const { ctl, uploads, cfg } = setup();
+    const { ctl, uploads, sizes, cfg } = setup();
     const e = linkExpiry(Date.now());
-    expect(await ctl.open({ p: PATH, e: String(e), s: signature(cfg, PATH, e) })).toEqual({
-      url: 'https://proj.supabase.co/storage/v1/object/sign/x?token=t',
-      statusCode: 302,
-    });
+    const { reply, sent } = fakeReply();
+    await ctl.open({ p: PATH, e: String(e), s: signature(cfg, PATH, e) }, reply);
+    expect(sent.redirect).toEqual(['https://proj.supabase.co/storage/v1/object/sign/x?token=t', 302]);
+    expect(sent.headers['Cache-Control']).toBe('private, max-age=300');
     expect(uploads.viewUrl).toHaveBeenCalledWith(PATH);
-    vi.unstubAllEnvs();
+    expect(sizes.sized).not.toHaveBeenCalled();
+  });
+
+  it('sends a small copy itself, kept by the phone until the link expires', async () => {
+    const img = Buffer.from('jpeg');
+    const { ctl, uploads, sizes, cfg } = setup(img);
+    const e = linkExpiry(Date.now());
+    const { reply, sent } = fakeReply();
+    const now = (e - 1000) * 1000;
+    await ctl.open({ p: PATH, e: String(e), s: signature(cfg, PATH, e), w: '400' }, reply, now);
+    expect(sizes.sized).toHaveBeenCalledWith(PATH, '400');
+    expect(sent.body).toBe(img);
+    expect(sent.headers).toEqual({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=1000, immutable' });
+    expect(uploads.viewUrl).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the original when a photo cannot be shrunk', async () => {
+    const { ctl, uploads, cfg } = setup(null);
+    const e = linkExpiry(Date.now());
+    const { reply, sent } = fakeReply();
+    await ctl.open({ p: PATH, e: String(e), s: signature(cfg, PATH, e), w: '1600' }, reply);
+    expect(sent.redirect?.[1]).toBe(302);
+    expect(uploads.viewUrl).toHaveBeenCalledWith(PATH);
   });
 
   it('refuses forged, edited, expired or odd links with 404', async () => {
-    const { ctl, uploads, cfg } = setup();
+    const { ctl, uploads, sizes, cfg } = setup(Buffer.from('x'));
+    const { reply } = fakeReply();
     const e = linkExpiry(Date.now());
     const s = signature(cfg, PATH, e);
-    await expect(ctl.open({ p: `${FARM}/other.jpg`, e: String(e), s })).rejects.toBeInstanceOf(NotFoundException);
-    await expect(ctl.open({ p: PATH, e: String(e + 86400), s })).rejects.toBeInstanceOf(NotFoundException);
-    await expect(ctl.open({ p: '../x', e: String(e), s })).rejects.toBeInstanceOf(NotFoundException);
+    await expect(ctl.open({ p: `${FARM}/other.jpg`, e: String(e), s, w: '400' }, reply)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(ctl.open({ p: PATH, e: String(e + 86400), s }, reply)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(ctl.open({ p: '../x', e: String(e), s }, reply)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(ctl.open({ p: `sizes/400/${PATH}`, e: String(e), s: signature(cfg, `sizes/400/${PATH}`, e) }, reply)).rejects.toBeInstanceOf(NotFoundException);
     const past = 1_000_000;
-    await expect(ctl.open({ p: PATH, e: String(past), s: signature(cfg, PATH, past) })).rejects.toBeInstanceOf(NotFoundException);
+    await expect(ctl.open({ p: PATH, e: String(past), s: signature(cfg, PATH, past) }, reply)).rejects.toBeInstanceOf(NotFoundException);
     vi.stubEnv('WORKER_JWT_SECRET', '');
-    await expect(ctl.open({ p: PATH, e: String(e), s })).rejects.toBeInstanceOf(NotFoundException);
+    await expect(ctl.open({ p: PATH, e: String(e), s }, reply)).rejects.toBeInstanceOf(NotFoundException);
     expect(uploads.viewUrl).not.toHaveBeenCalled();
-    vi.unstubAllEnvs();
+    expect(sizes.sized).not.toHaveBeenCalled();
   });
 
   it('checks the query', async () => {
     expect((await check(PhotoLinkQueryDto, { p: 'a', e: '123', s: 'sig' })).errors).toHaveLength(0);
+    expect((await check(PhotoLinkQueryDto, { p: 'a', e: '123', s: 'sig', w: '400' })).errors).toHaveLength(0);
     expect((await check(PhotoLinkQueryDto, { p: 'a', e: 'soon', s: 'sig' })).properties).toEqual(['e']);
+    expect((await check(PhotoLinkQueryDto, { p: 'a', e: '123', s: 'sig', w: '5000' })).properties).toEqual(['w']);
   });
 });

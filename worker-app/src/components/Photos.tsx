@@ -1,18 +1,31 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Image, Modal, StyleSheet, View, type ImageStyle, type StyleProp } from 'react-native';
 import { IconButton, Text, TouchableRipple } from 'react-native-paper';
 import { useShownUri } from '../lib/photoFiles';
 import { radius } from './theme';
+
+/** Tiles get a 400 px copy, full screen a 1600 px one (src/modules/uploads/photo-sizes.service.ts in the API). */
+export const PHOTO_WIDTH = { tile: 400, full: 1600 } as const;
+export type PhotoSize = keyof typeof PHOTO_WIDTH;
+
+/**
+ * The address of a smaller copy of a server photo: our signed photo links
+ * (`…/v1/photos?p=…&e=…&s=…`) take `&w=`. Anything else (a photo still on
+ * the phone, an old outside link) is shown as it is.
+ */
+export function sizedUri(uri: string, size: PhotoSize): string {
+  return /\/v1\/photos\?p=[^#]*&s=/.test(uri) && !/[?&]w=/.test(uri) ? `${uri}&w=${PHOTO_WIDTH[size]}` : uri;
+}
 
 /**
  * One photo: a server link, or a photo still waiting on the phone (shown
  * from the phone's copy). `onError` fires when it can't be shown (e.g. an
  * old link that isn't an image), so lists can leave it out.
  */
-export function PhotoImage(props: { uri: string; style: StyleProp<ImageStyle>; label: string; contain?: boolean; onError?: () => void }) {
+export function PhotoImage(props: { uri: string; style: StyleProp<ImageStyle>; label: string; contain?: boolean; size?: PhotoSize; onError?: () => void }) {
   const shown = useShownUri(props.uri);
   if (!shown) return <View style={[props.style, styles.missing]} accessibilityLabel={props.label} />;
-  return <Image source={{ uri: shown }} style={props.style} accessibilityLabel={props.label} resizeMode={props.contain ? 'contain' : 'cover'} onError={props.onError} />;
+  return <Image source={{ uri: sizedUri(shown, props.size ?? 'tile') }} style={props.style} accessibilityLabel={props.label} resizeMode={props.contain ? 'contain' : 'cover'} onError={props.onError} />;
 }
 
 /** Photos that failed to show, so a list can leave them out instead of a blank tile. */
@@ -46,10 +59,15 @@ export function PhotoStrip(props: { uris: string[]; size?: number; label?: strin
 export function PhotoViewer(props: { uris: string[]; start: number; onClose: () => void; captions?: string[] }) {
   const [i, setI] = useState(props.start);
   const many = props.uris.length > 1;
+  const { uris } = props;
+  // Fetch the photos either side, so "next" shows at once.
+  useEffect(() => {
+    for (const u of [uris[i - 1], uris[i + 1]]) if (u) Promise.resolve(Image.prefetch(sizedUri(u, 'full'))).catch(() => undefined);
+  }, [uris, i]);
   return (
     <Modal visible transparent={false} animationType="fade" onRequestClose={props.onClose}>
       <View style={styles.viewer} testID="photo-viewer">
-        <PhotoImage uri={props.uris[i]} label={`Photo ${i + 1} of ${props.uris.length}`} style={styles.full} contain />
+        <PhotoImage uri={props.uris[i]} label={`Photo ${i + 1} of ${props.uris.length}`} style={styles.full} contain size="full" />
         {props.captions?.[i] ? <Text style={styles.caption}>{props.captions[i]}</Text> : null}
         <View style={styles.bar}>
           {many ? <IconButton icon="chevron-left" iconColor="#fff" size={32} accessibilityLabel="Previous photo" disabled={i === 0} onPress={() => setI(i - 1)} /> : <View />}
