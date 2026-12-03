@@ -2,13 +2,15 @@ import { render, screen, userEvent, within } from '@testing-library/react-native
 import PeopleScreen from '../../src/app/people';
 import { router } from '../mocks/expo-router';
 import { managerFarm, ownerFarm, ownerState } from '../mocks/owner';
-import type { FarmInvite, FarmPerson, PeopleList } from '../../src/lib/types';
+import type { FarmInvite, FarmPerson, ManagedWorker, PeopleList } from '../../src/lib/types';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 
 const mockData: {
   people: PeopleList | null;
+  workers: ManagedWorker[] | null;
+  inviteWorker: jest.Mock;
   error: string | null;
   offline: boolean;
   refresh: jest.Mock;
@@ -19,6 +21,8 @@ const mockData: {
   removePerson: jest.Mock;
 } = {
   people: null,
+  workers: null,
+  inviteWorker: jest.fn(),
   error: null,
   offline: false,
   refresh: jest.fn(),
@@ -57,8 +61,8 @@ const invite: FarmInvite = { id: '8', email: 'new@x.co', role: 'office', permiss
 beforeEach(() => {
   jest.clearAllMocks();
   ownerState.farm = ownerFarm;
-  Object.assign(mockData, { people: { members: [gagan, ajay, noName], invites: [invite] }, error: null, offline: false });
-  for (const fn of ['invite', 'updateInvite', 'removeInvite', 'updatePerson', 'removePerson'] as const) {
+  Object.assign(mockData, { people: { members: [gagan, ajay, noName], invites: [invite] }, workers: null, error: null, offline: false });
+  for (const fn of ['inviteWorker', 'invite', 'updateInvite', 'removeInvite', 'updatePerson', 'removePerson'] as const) {
     mockData[fn].mockResolvedValue(null);
   }
 });
@@ -198,4 +202,84 @@ test('offline: the saved list with a grey line, or just the line when nothing is
   Object.assign(mockData, { people: null });
   await r.rerender(<PeopleScreen />);
   expect(screen.getByText('Offline · will load when there is signal')).toBeOnTheScreen();
+});
+
+const worker = (over: Partial<ManagedWorker>): ManagedWorker => ({
+  id: 'w1',
+  name: 'Ramesh',
+  active: true,
+  lastLoginAt: null,
+  locked: false,
+  email: null,
+  googleLinked: false,
+  hasPin: true,
+  ...over,
+});
+
+test('Worker role: a new worker gets the Gmail (no PIN needed)', async () => {
+  const user = userEvent.setup();
+  await render(<PeopleScreen />);
+  await user.type(screen.getByLabelText('Google email'), 'sita@gmail.com');
+  await user.press(screen.getByLabelText('Role Worker'));
+  expect(screen.getByText(/straight to their worker account/)).toBeOnTheScreen();
+  expect(screen.getByText('Add worker')).toBeDisabled();
+  await user.type(screen.getByLabelText('New worker name'), ' Sita ');
+  await user.press(screen.getByText('Add worker'));
+  expect(mockData.inviteWorker).toHaveBeenCalledWith('sita@gmail.com', { name: 'Sita' });
+  expect(screen.getByText('sita@gmail.com can now sign in.')).toBeOnTheScreen();
+  expect(mockData.invite).not.toHaveBeenCalled();
+});
+
+test('Worker role: an existing worker without a Gmail can be picked, so no second worker is made', async () => {
+  const user = userEvent.setup();
+  mockData.workers = [worker({}), worker({ id: 'w2', name: 'Sita', email: 's@gmail.com' }), worker({ id: 'w3', name: 'Off', active: false })];
+  await render(<PeopleScreen />);
+  await user.type(screen.getByLabelText('Google email'), 'r@gmail.com');
+  await user.press(screen.getByLabelText('Role Worker'));
+  expect(screen.queryByLabelText('Worker Sita')).toBeNull(); // already has a Gmail
+  expect(screen.queryByLabelText('Worker Off')).toBeNull(); // turned off
+  await user.press(screen.getByLabelText('Worker Ramesh'));
+  expect(screen.queryByLabelText('New worker name')).toBeNull();
+  await user.press(screen.getByText('Give Ramesh this Gmail'));
+  expect(mockData.inviteWorker).toHaveBeenCalledWith('r@gmail.com', { workerId: 'w1' });
+});
+
+test('Worker role: tapping the picked worker again goes back to a new name; errors show', async () => {
+  const user = userEvent.setup();
+  mockData.workers = [worker({})];
+  mockData.inviteWorker.mockResolvedValueOnce('This Gmail already has a role on People & roles.');
+  await render(<PeopleScreen />);
+  await user.type(screen.getByLabelText('Google email'), 'r@gmail.com');
+  await user.press(screen.getByLabelText('Role Worker'));
+  await user.press(screen.getByLabelText('Worker Ramesh'));
+  await user.press(screen.getByLabelText('Worker Ramesh'));
+  expect(screen.getByLabelText('New worker name')).toBeOnTheScreen();
+  expect(screen.getAllByText('Or a new worker: name').length).toBeGreaterThan(0);
+  await user.type(screen.getByLabelText('New worker name'), 'Raju');
+  await user.press(screen.getByText('Add worker'));
+  expect(screen.getByText(/already has a role/)).toBeOnTheScreen();
+});
+
+test('Worker is offered when inviting only, never when changing a role', async () => {
+  const user = userEvent.setup();
+  await render(<PeopleScreen />);
+  expect(screen.getAllByLabelText('Role Worker')).toHaveLength(1);
+  await user.press(screen.getByLabelText('Change new@x.co'));
+  expect(screen.getAllByLabelText('Role Worker')).toHaveLength(1);
+  expect(screen.getAllByLabelText('Role Viewer')).toHaveLength(2);
+});
+
+test('lists workers who sign in with Google, with a way to manage them', async () => {
+  const user = userEvent.setup();
+  mockData.workers = [
+    worker({}),
+    worker({ id: 'w2', name: 'Sita', email: 's@gmail.com', hasPin: false }),
+    worker({ id: 'w3', name: 'Mohan', email: 'm@gmail.com', googleLinked: true, active: false }),
+  ];
+  await render(<PeopleScreen />);
+  expect(screen.getByText(/Workers with Google \(2\)/)).toBeOnTheScreen();
+  expect(within(screen.getByTestId('google-worker-w2')).getByText('s@gmail.com · Not signed in yet · No PIN')).toBeOnTheScreen();
+  expect(within(screen.getByTestId('google-worker-w3')).getByText('m@gmail.com · Signed in · Turned off')).toBeOnTheScreen();
+  await user.press(screen.getByText('Manage workers'));
+  expect(router.push).toHaveBeenCalledWith('/workers');
 });

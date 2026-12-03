@@ -31,6 +31,19 @@ export class WorkersRepository {
     return this.prisma.worker.findFirst({ where: { id, farmId } });
   }
 
+  /**
+   * Whether this email already has a role on the farm (a member or an
+   * invite on People & roles). Such an account signs in to the owner app.
+   */
+  async hasMemberRole(farmId: string, email: string): Promise<boolean> {
+    const match = { equals: email, mode: 'insensitive' as const };
+    const [invite, member] = await Promise.all([
+      this.prisma.userInvite.findFirst({ where: { farmId, email: match }, select: { id: true } }),
+      this.prisma.farmMembership.findFirst({ where: { farmId, user: { email: match } }, select: { id: true } }),
+    ]);
+    return !!(invite || member);
+  }
+
   create(farmId: string, name: string, pinHash: string, pinDigits: number, permissions?: string[], email?: string | null) {
     return this.prisma.worker.create({ data: { farmId, name, pinHash, pinDigits, permissions, email } });
   }

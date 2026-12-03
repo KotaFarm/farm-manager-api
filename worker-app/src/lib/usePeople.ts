@@ -4,7 +4,7 @@ import { readFailure, useRetryWhileOffline } from './offline';
 import { useOwner } from './owner';
 import { KEYS } from './storage';
 import { useSaved } from './useSaved';
-import type { AccessInput, PeopleList } from './types';
+import type { AccessInput, ManagedWorker, PeopleList, WorkerInvite } from './types';
 
 /**
  * Data and actions for the People screen (Owners only: setup:write).
@@ -16,26 +16,37 @@ export function usePeople() {
   const farmId = farm?.id as string;
   // Last time's list shows at once (and with no signal); the server's answer replaces it.
   const [people, setPeople] = useSaved<PeopleList | null>(farmId ? `${KEYS.reads}.people.${farmId}` : null, null);
+  // Workers too, so a Gmail can be given to a worker here (People & roles → Worker).
+  const [workers, setWorkers] = useSaved<ManagedWorker[] | null>(farmId ? `${KEYS.reads}.people-workers.${farmId}` : null, null);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
+
+  const load = useCallback(
+    async (t: string) => {
+      const [p, w] = await Promise.all([api.people(t, farmId), api.workers(t, farmId)]);
+      setPeople(p);
+      setWorkers(w);
+    },
+    [farmId, setPeople, setWorkers],
+  );
 
   const run = useCallback(
     async (action: (t: string) => Promise<unknown>): Promise<string | null> => {
       try {
         const t = await token();
         await action(t);
-        setPeople(await api.people(t, farmId));
+        await load(t);
         return null;
       } catch (e) {
         return (e as ApiError).message;
       }
     },
-    [token, farmId, setPeople],
+    [token, load],
   );
 
   const refresh = useCallback(async () => {
     try {
-      setPeople(await api.people(await token(), farmId));
+      await load(await token());
       setError(null);
       setOffline(false);
     } catch (e) {
@@ -43,7 +54,7 @@ export function usePeople() {
       setError(failed.error);
       setOffline(failed.offline);
     }
-  }, [token, farmId, setPeople]);
+  }, [token, load]);
   useRetryWhileOffline(offline, refresh);
 
   useEffect(() => {
@@ -54,10 +65,12 @@ export function usePeople() {
 
   return {
     people,
+    workers,
     error,
     offline,
     refresh,
     invite: (email: string, access: AccessInput) => run((t) => api.invitePerson(t, farmId, email.trim(), access)),
+    inviteWorker: (email: string, pick: WorkerInvite) => run((t) => api.inviteWorker(t, farmId, email.trim(), pick)),
     updateInvite: (id: string, access: AccessInput) => run((t) => api.updateInvite(t, farmId, id, access)),
     removeInvite: (id: string) => run((t) => api.removeInvite(t, farmId, id)),
     updatePerson: (id: string, access: AccessInput) => run((t) => api.updatePerson(t, farmId, id, access)),

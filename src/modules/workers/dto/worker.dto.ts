@@ -1,4 +1,4 @@
-import { ArrayUnique, IsArray, IsBoolean, IsEmail, IsIn, IsJWT, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { ArrayUnique, IsArray, IsBoolean, IsEmail, IsIn, IsJWT, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { ACCEPTED_NAMES } from '../../../common/auth/permissions';
 
 /** New PINs: 6 digits (a million choices; with the lockout, years to guess). */
@@ -66,6 +66,29 @@ export class UpdateWorkerDto {
   @ArrayUnique()
   @IsIn(ACCEPTED_NAMES, { each: true })
   permissions?: string[];
+}
+
+/**
+ * People & roles → Worker: give a worker a Gmail so they sign in with
+ * Google straight into their worker account, no PIN needed. Names an
+ * existing worker (`workerId`, or the same `name`) or makes a new one.
+ */
+export class InviteWorkerDto {
+  /** The worker's Gmail (Google sign-in). */
+  @IsEmail({}, { message: EMAIL_MESSAGE })
+  @MaxLength(254)
+  email!: string;
+
+  /** The worker's name. An existing worker with this name gets the Gmail; otherwise a new worker is added. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  name?: string;
+
+  /** Give the Gmail to this existing worker instead of matching by name. */
+  @IsOptional()
+  @IsUUID('all', { message: 'workerId must be a worker id' })
+  workerId?: string;
 }
 
 export class DeviceSetupDto {

@@ -153,14 +153,21 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `setup`; same table as the API's), and screens ask
   `farmCan(owner.farm, '<area>:read|write')`, which goes by the role only
   (never a saved list, never a role name in a screen). The People screen
-  picks one role per person; there is no Custom grid. Worker screens use
+  picks one role per person; there is no Custom grid. Its invite form also
+  offers **Worker** (invite only, never when changing a member's role): the
+  Gmail goes to a worker through `api.inviteWorker` (`POST /workers/invite`),
+  tapping an existing worker without a Gmail (so no second worker record is
+  made) or typing a new name (a new worker with no PIN, `hasPin: false`).
+  "Workers with Google" below lists workers who have a Gmail, and links to
+  Workers, where their Gmail and PIN are managed. `usePeople` loads people
+  and workers together. Worker screens use
   `workerCan(session, ...)` (list from the PIN login). The API checks again, so hiding is for clarity only. After sign-in, call `api.recordLogin` **before** `api.myFarms`:
   recording the login is what turns a pending invite into a membership. Only the publishable key goes in the app, never the service-role key.
 - **One sign-in screen** (`start.tsx`): "Sign in with Google" for everyone,
   "Use farm code and PIN" below it. The account decides the screens: a farm
   member (Owner/Manager/Admin/Viewer, `OWNER_ROLES`) gets the owner screens; otherwise
   `POST /worker-auth/google` gives a worker login (Gmail added by the owner on
-  Workers, or linked with "Link Google" on the worker home). Workers keep only
+  Workers or People & roles → Worker, or linked "Link Google" on the worker home). Workers keep only
   the worker token, never the Google session. An account that is neither
   (no farm, not a worker) keeps its Google sign-in: `join()` returns
   `{ kind: 'new' }` and `useAfterSignIn` opens **Set up your farm**
@@ -172,6 +179,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   Back signs out. Google stays optional for
   workers: farm code + name + PIN must always work. New PINs are 6 digits
   (`validPin`); the Workers list marks old short PINs (`shortPin`) with "old PIN" on the row, and the worker's sheet says to reset it.
+  A worker added by Gmail with no PIN (`hasPin: false`) shows "no PIN" on the
+  row and **Set PIN** instead of Reset PIN; until then they sign in with
+  Google only (a PIN try says so). Such a worker is never a farm member, so
+  Google sign-in takes them to their worker home, never to farm setup.
 - **Labels are English · Hindi** for workers. Activity-type names come from
   the API (`name`, `localName`); add both when adding new UI text.
   Each phone picks its language (हिन्दी / English / Both, default Both) with

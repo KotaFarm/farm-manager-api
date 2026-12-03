@@ -66,6 +66,18 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (`workers.auth_user_id`, set by `POST /v1/worker-auth/link-google` after a
   PIN login) and returns the same worker token. Both start on one sign-in
   screen; the app tries owner membership first.
+- **Inviting a worker by Gmail:** People & roles → Worker calls `POST /v1/workers/invite` (`WorkersService.invite`,
+  `team:write`). It never makes a second worker for one person: the worker
+  picked (`workerId`) or with the same name gets the Gmail, a worker who
+  already has it is returned as is (a turned-off one is turned back on), and
+  only otherwise is a new worker added, with **no PIN**: a random secret no
+  PIN can match and `workers.pin_digits = 0` (`NO_PIN`). A PIN login for such
+  a worker answers "No PIN yet…" without counting a try; the Workers screen
+  shows "Set PIN" (`hasPin: false`). Refused (409) when the Gmail is a member
+  or invite on that farm: the app signs members in to the owner screens
+  first, so the worker account would never open. A Gmail invited as a worker
+  is not a member, so Google sign-in finds the worker before the app would
+  ever offer farm setup.
 - **Staying signed in (like any app):** sign in once. Owners: the app opens
   at once with the saved farm and name (`KEYS.ownerFarm`, `KEYS.ownerName`)
   and checks Google behind it; `ownerAccessToken()` throws an offline

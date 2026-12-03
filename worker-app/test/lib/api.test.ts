@@ -22,6 +22,7 @@ describe('api client', () => {
     await api.workers('gtok', 'f1');
     await api.addWorker('gtok', 'f1', 'Ramesh', '1234');
     await api.updateWorker('gtok', 'f1', 'w1', { active: false });
+    await api.inviteWorker('gtok', 'f1', 'r@gmail.com', { name: 'Ramesh' });
     await api.joinCode('gtok', 'f1');
     await api.newJoinCode('gtok', 'f1');
     expect(fetchMock.mock.calls.map((c) => [c[0], c[1].method, c[1].body])).toEqual([
@@ -30,6 +31,7 @@ describe('api client', () => {
       ['http://localhost:3000/v1/workers', 'GET', undefined],
       ['http://localhost:3000/v1/workers', 'POST', JSON.stringify({ name: 'Ramesh', pin: '1234' })],
       ['http://localhost:3000/v1/workers/w1', 'PATCH', JSON.stringify({ active: false })],
+      ['http://localhost:3000/v1/workers/invite', 'POST', JSON.stringify({ email: 'r@gmail.com', name: 'Ramesh' })],
       ['http://localhost:3000/v1/workers/join-code', 'GET', undefined],
       ['http://localhost:3000/v1/workers/join-code', 'POST', undefined],
     ]);
