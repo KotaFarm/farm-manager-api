@@ -487,6 +487,13 @@ staging copy of each on a staging Supabase project.
   harvests in the last `RECENT_DAYS` 30 days, a filtered `_count` in the
   same query): a count only, so workers, who see just their own entries,
   still get the busy crops first in the harvest picker.
+  Each crop's id (BigInt, never reused) is its identity; the name is only
+  a label, and `crops (farm_id, name)` is unique only so the list has no
+  duplicates. A crop has optional `notes` (the owner's own remarks:
+  variety, seed source…, up to 2000 characters, empty string clears). Only
+  the members' manage answers (`?all=true`, POST, PATCH; `MANAGE` select
+  in `crops.repository.ts`) carry them: the pickers' `GET /v1/crops`, the
+  records copy, the public API and the demo-farm copy never do.
   The app screen is More → Farm setup → Crops (`worker-app/src/app/crops.tsx`);
   every owner crop picker also has an inline "+ New crop".
 - **Pre-tracking baseline:** `crops.baseline_kg` holds kilograms each crop

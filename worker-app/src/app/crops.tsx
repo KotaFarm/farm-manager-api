@@ -25,7 +25,7 @@ function usesLine(c: ManagedCrop): string {
  * Team → Crops: the farm's crop list behind every harvest, sale, planting
  * and tree. Owners and Managers (field:write) add a crop, rename it (every
  * record shows the new name, since they point at the crop, not a copy of its
- * name), change its Hindi name, or remove it: an unused crop is deleted, one
+ * name), change its Hindi name and notes, or remove it: an unused crop is deleted, one
  * with records is hidden from the lists and can be shown again.
  */
 export default function CropsScreen() {
@@ -121,6 +121,11 @@ function CropList(props: { title: string; note?: string; empty?: string; crops: 
               {c.localName ? <Text style={styles.local}>{`  ${c.localName}`}</Text> : null}
             </Text>
             <Text style={styles.muted}>{usesLine(c)}</Text>
+            {c.notes ? (
+              <Text style={styles.muted} numberOfLines={1}>
+                {c.notes}
+              </Text>
+            ) : null}
           </View>
           <Icon source="chevron-right" size={22} color={colors.muted} />
         </Tap>
@@ -129,17 +134,22 @@ function CropList(props: { title: string; note?: string; empty?: string; crops: 
   );
 }
 
-/** Name + Hindi name. Resolves to an error message, or null when saved. */
+/** Name, Hindi name and notes. Resolves to an error message, or null when saved. */
 function CropForm(props: { crop?: ManagedCrop; saveLabel: string; onSave: (input: CropInput) => Promise<string | null> }) {
   const [name, setName] = useState(props.crop?.name ?? '');
   const [localName, setLocalName] = useState(props.crop?.localName ?? '');
+  const [notes, setNotes] = useState(props.crop?.notes ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const unchanged = !!props.crop && name.trim() === props.crop.name && localName.trim() === (props.crop.localName ?? '');
+  const unchanged =
+    !!props.crop &&
+    name.trim() === props.crop.name &&
+    localName.trim() === (props.crop.localName ?? '') &&
+    notes.trim() === (props.crop.notes ?? '');
 
   async function save() {
     setBusy(true);
-    const message = await props.onSave({ name: name.trim(), localName: localName.trim() });
+    const message = await props.onSave({ name: name.trim(), localName: localName.trim(), notes: notes.trim() });
     setError(message);
     setBusy(false);
   }
@@ -148,6 +158,15 @@ function CropForm(props: { crop?: ManagedCrop; saveLabel: string; onSave: (input
     <View style={styles.gap}>
       <TextField label="Name (English)" accessibilityLabel="Crop name" placeholder="e.g. Okra" value={name} onChangeText={setName} maxLength={80} />
       <TextField label="Hindi name (optional) · हिन्दी नाम" accessibilityLabel="Hindi name" placeholder="e.g. भिंडी" value={localName} onChangeText={setLocalName} maxLength={80} />
+      <TextField
+        label="Notes (optional)"
+        accessibilityLabel="Crop notes"
+        placeholder="e.g. variety, where the seed came from"
+        value={notes}
+        onChangeText={setNotes}
+        maxLength={2000}
+        multiline
+      />
       {error ? <Banner tone="error">{error}</Banner> : null}
       <Button label={props.saveLabel} icon="check" onPress={() => void save()} busy={busy} disabled={!name.trim() || unchanged} />
     </View>
@@ -204,14 +223,15 @@ function CropDetail(props: {
         {c.active ? '' : ' · hidden'}
       </Text>
       {c.localName ? <Text style={styles.muted}>{`Hindi: ${c.localName}`}</Text> : null}
+      {!props.canChange && c.notes ? <Text style={styles.notes}>{c.notes}</Text> : null}
       {!props.canChange ? null : (
         <>
           <CropForm
             crop={c}
-            saveLabel="Save name"
+            saveLabel="Save changes"
             onSave={async (input) => {
               const message = await props.onUpdate(c.id, input);
-              if (!message) props.onDone(`Saved. Every record shows “${input.name}”.`);
+              if (!message) props.onDone(input.name === c.name ? `${c.name} saved.` : `Saved. Every record shows “${input.name}”.`);
               return message;
             }}
           />
@@ -259,4 +279,5 @@ const styles = StyleSheet.create({
   name: { fontSize: 18, fontWeight: '700', color: colors.text },
   local: { fontSize: 16, fontWeight: '400', color: colors.muted },
   muted: { fontSize: 14, color: colors.muted },
+  notes: { fontSize: 16, color: colors.text },
 });

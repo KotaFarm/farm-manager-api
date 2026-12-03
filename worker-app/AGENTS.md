@@ -371,8 +371,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   Crops screen is rarely needed.
   **Crops** (`crops.tsx`, data from `useCrops`, straight to the API like
   Workers): anyone with `field:read` sees the list (hidden crops apart, each
-  row "Used in N records"); `field:write` adds (English + optional Hindi
-  name), renames (every record shows it, they link by id) and removes (the
+  row "Used in N records" and the first line of its notes; Viewers see the
+  notes in full when they open a crop); `field:write` adds (English +
+  optional Hindi name and notes), edits name / Hindi name / notes ("Save
+  changes"; `CropInput.notes`, empty clears), renames (every record shows it, they link by id) and removes (the
   API deletes an unused crop, hides one with records; "Show again" brings it
   back). Worker and owner pickers pick up changes on their next refresh.
   Owner screens scroll with `OwnerScroll` (not a bare `ScrollView`): once

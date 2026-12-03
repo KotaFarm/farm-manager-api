@@ -44,9 +44,16 @@ describe('CropsService — managing the list', () => {
   it('adds a crop, trimming names; empty Hindi name is stored as none', async () => {
     await svc.create('f1', { name: ' Kiwi ', localName: ' कीवी ', category: 'FRUIT' as never });
     expect(repo.findByNameOrAlias).toHaveBeenCalledWith('f1', 'Kiwi');
-    expect(repo.add).toHaveBeenCalledWith('f1', { name: 'Kiwi', localName: 'कीवी', category: 'FRUIT' });
+    expect(repo.add).toHaveBeenCalledWith('f1', { name: 'Kiwi', localName: 'कीवी', category: 'FRUIT', notes: null });
     await svc.create('f1', { name: 'Fig', localName: ' ' });
-    expect(repo.add).toHaveBeenLastCalledWith('f1', { name: 'Fig', localName: null, category: undefined });
+    expect(repo.add).toHaveBeenLastCalledWith('f1', { name: 'Fig', localName: null, category: undefined, notes: null });
+  });
+
+  it('keeps notes on a new crop, trimmed; blank notes are none', async () => {
+    await svc.create('f1', { name: 'Kiwi', notes: '  Hayward, seed from Pune  ' });
+    expect(repo.add).toHaveBeenLastCalledWith('f1', expect.objectContaining({ name: 'Kiwi', notes: 'Hayward, seed from Pune' }));
+    await svc.create('f1', { name: 'Fig', notes: '   ' });
+    expect(repo.add).toHaveBeenLastCalledWith('f1', expect.objectContaining({ notes: null }));
   });
 
   it('refuses a name already on the list (or an alias), saying when it is hidden', async () => {
@@ -69,7 +76,7 @@ describe('CropsService — managing the list', () => {
     expect(repo.find).toHaveBeenCalledWith('f1', 5n);
     expect(repo.update).toHaveBeenCalledWith(
       5n,
-      { name: 'Lady Finger', localName: undefined, category: undefined, active: undefined },
+      { name: 'Lady Finger', localName: undefined, category: undefined, notes: undefined, active: undefined },
       'Okra',
     );
   });
@@ -79,7 +86,7 @@ describe('CropsService — managing the list', () => {
     expect(repo.update).toHaveBeenLastCalledWith(5n, expect.objectContaining({ name: 'OKRA' }), undefined);
     await svc.update('f1', '5', { name: 'Okra', localName: '', category: 'HERB' as never, active: true });
     expect(repo.findByNameOrAlias).toHaveBeenCalledTimes(1);
-    expect(repo.update).toHaveBeenLastCalledWith(5n, { name: undefined, localName: null, category: 'HERB', active: true }, undefined);
+    expect(repo.update).toHaveBeenLastCalledWith(5n, { name: undefined, localName: null, category: 'HERB', notes: undefined, active: true }, undefined);
   });
 
   it('a rename may take one of its own aliases, never another crop’s name', async () => {
@@ -92,7 +99,15 @@ describe('CropsService — managing the list', () => {
 
   it('hides or shows a crop again', async () => {
     await svc.update('f1', '5', { active: false });
-    expect(repo.update).toHaveBeenLastCalledWith(5n, { name: undefined, localName: undefined, category: undefined, active: false }, undefined);
+    expect(repo.update).toHaveBeenLastCalledWith(5n, { name: undefined, localName: undefined, category: undefined, notes: undefined, active: false }, undefined);
+  });
+
+  it('changes notes without renaming; an empty string clears them', async () => {
+    await svc.update('f1', '5', { notes: ' Bought from Kota market ' });
+    expect(repo.findByNameOrAlias).not.toHaveBeenCalled();
+    expect(repo.update).toHaveBeenLastCalledWith(5n, expect.objectContaining({ name: undefined, notes: 'Bought from Kota market' }), undefined);
+    await svc.update('f1', '5', { notes: '' });
+    expect(repo.update).toHaveBeenLastCalledWith(5n, expect.objectContaining({ notes: null }), undefined);
   });
 
   it('404s for a crop on another farm', async () => {
@@ -161,10 +176,10 @@ describe('CropsRepository — managing the list', () => {
     await repo.listAll('f1');
     expect(prisma.crop.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { farmId: 'f1' },
-      select: expect.objectContaining({ active: true, _count: { select: { harvests: true, sales: true, plantings: true, trees: true, zones: true } } }),
+      select: expect.objectContaining({ active: true, notes: true, _count: { select: { harvests: true, sales: true, plantings: true, trees: true, zones: true } } }),
     }));
     await repo.find('f1', 5n);
-    expect(prisma.crop.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 5n, farmId: 'f1' } }));
+    expect(prisma.crop.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 5n, farmId: 'f1' }, select: expect.objectContaining({ notes: true }) }));
     await repo.add('f1', { name: 'Kiwi', localName: null });
     expect(prisma.crop.create).toHaveBeenCalledWith(expect.objectContaining({ data: { farmId: 'f1', name: 'Kiwi', localName: null } }));
     await repo.update(5n, { name: 'Lady Finger' }, 'Okra');
@@ -213,6 +228,10 @@ describe('crop DTOs', () => {
     expect((await check(UpdateCropDto, { name: '' })).properties).toEqual(['name']);
     expect((await check(UpdateCropDto, { active: 'no' })).properties).toEqual(['active']);
     expect((await check(UpdateCropDto, { localName: '', active: false, category: 'HERB' })).errors).toHaveLength(0);
+    expect((await check(CreateCropDto, { name: 'Kiwi', notes: 'Hayward' })).errors).toHaveLength(0);
+    expect((await check(CreateCropDto, { name: 'Kiwi', notes: 'x'.repeat(2001) })).properties).toEqual(['notes']);
+    expect((await check(UpdateCropDto, { notes: '' })).errors).toHaveLength(0);
+    expect((await check(UpdateCropDto, { notes: 5 })).properties).toEqual(['notes']);
   });
 
   it('reads ?all=true', async () => {

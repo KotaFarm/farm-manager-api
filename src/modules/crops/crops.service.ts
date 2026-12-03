@@ -62,7 +62,12 @@ export class CropsService {
     const same = await this.repo.findByNameOrAlias(farmId, name);
     if (same) throw new ConflictException(`"${same.name}" is already on the list${same.active ? '' : ' (hidden: show it again)'}`);
     return this.unique(() =>
-      this.repo.add(farmId, { name, localName: dto.localName?.trim() || null, category: dto.category }),
+      this.repo.add(farmId, {
+        name,
+        localName: dto.localName?.trim() || null,
+        category: dto.category,
+        notes: dto.notes?.trim() || null,
+      }),
     );
   }
 
@@ -81,6 +86,7 @@ export class CropsService {
           name: renamed ? name : undefined,
           localName: dto.localName === undefined ? undefined : dto.localName.trim() || null,
           category: dto.category,
+          notes: dto.notes === undefined ? undefined : dto.notes.trim() || null,
           active: dto.active,
         },
         // A case-only change ("okra" → "Okra") needs no alias: names match without case.

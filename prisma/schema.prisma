@@ -146,6 +146,7 @@ model Crop {
   farmId     String       @map("farm_id") @db.Uuid
   name       String // canonical display name, e.g. "Coriander"
   localName  String?      @map("local_name") // Hindi name for the app, e.g. "धनिया"
+  notes      String? // owner's own remarks (variety, where the seed came from…); never public, not sent to workers
   category   CropCategory @default(OTHER)
   baselineKg Decimal      @default(0) @map("baseline_kg") @db.Decimal(10, 2)
   active     Boolean      @default(true)

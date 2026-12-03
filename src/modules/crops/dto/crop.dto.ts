@@ -18,6 +18,12 @@ export class CreateCropDto {
   @IsOptional()
   @IsEnum(CropCategory)
   category?: CropCategory;
+
+  /** The owner's own remarks, e.g. variety or where the seed came from. Never shown publicly or to workers. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string;
 }
 
 export class UpdateCropDto {
@@ -37,6 +43,12 @@ export class UpdateCropDto {
   @IsOptional()
   @IsEnum(CropCategory)
   category?: CropCategory;
+
+  /** The owner's own remarks; an empty string removes them. Never shown publicly or to workers. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string;
 
   /** false hides the crop from pickers (its records stay); true shows it again. */
   @IsOptional()

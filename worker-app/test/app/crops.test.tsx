@@ -1,4 +1,4 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { render, screen, userEvent, within } from '@testing-library/react-native';
 import CropsScreen from '../../src/app/crops';
 import { router } from '../mocks/expo-router';
 import { managerFarm, ownerFarm, ownerState } from '../mocks/owner';
@@ -18,7 +18,7 @@ const mockData: {
 } = { crops: null, error: null, offline: false, refresh: jest.fn(), addCrop: jest.fn(), updateCrop: jest.fn(), removeCrop: jest.fn() };
 jest.mock('../../src/lib/useCrops', () => ({ useCrops: () => mockData }));
 
-const okra: ManagedCrop = { id: '5', name: 'Okra', localName: 'भिंडी', active: true, uses: 12 };
+const okra: ManagedCrop = { id: '5', name: 'Okra', localName: 'भिंडी', active: true, uses: 12, notes: 'Pusa Sawani, seed from Kota' };
 const kiwi: ManagedCrop = { id: '6', name: 'Kiwi', localName: null, active: true, uses: 0 };
 const mango: ManagedCrop = { id: '7', name: 'Mango', localName: 'आम', active: false, uses: 1 };
 
@@ -101,7 +101,7 @@ test('adds a crop with its Hindi name', async () => {
   await user.type(screen.getByLabelText('Crop name'), ' Guava ');
   await user.type(screen.getByLabelText('Hindi name'), 'अमरूद');
   await user.press(screen.getByRole('button', { name: 'Add crop' }));
-  expect(mockData.addCrop).toHaveBeenCalledWith({ name: 'Guava', localName: 'अमरूद' });
+  expect(mockData.addCrop).toHaveBeenCalledWith({ name: 'Guava', localName: 'अमरूद', notes: '' });
   expect(screen.getByTestId('crop-notice')).toHaveTextContent(/Guava added./);
 });
 
@@ -121,11 +121,11 @@ test('renames a crop: every record shows the new name', async () => {
   await render(<CropsScreen />);
   await open(user, 'Okra');
   expect(screen.getByText('Hindi: भिंडी')).toBeOnTheScreen();
-  expect(screen.getByRole('button', { name: 'Save name' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   await user.clear(screen.getByLabelText('Crop name'));
   await user.type(screen.getByLabelText('Crop name'), 'Lady Finger');
-  await user.press(screen.getByRole('button', { name: 'Save name' }));
-  expect(mockData.updateCrop).toHaveBeenCalledWith('5', { name: 'Lady Finger', localName: 'भिंडी' });
+  await user.press(screen.getByRole('button', { name: 'Save changes' }));
+  expect(mockData.updateCrop).toHaveBeenCalledWith('5', { name: 'Lady Finger', localName: 'भिंडी', notes: 'Pusa Sawani, seed from Kota' });
   expect(screen.getByTestId('crop-notice')).toHaveTextContent(/Saved. Every record shows “Lady Finger”./);
 });
 
@@ -135,8 +135,28 @@ test('a refused rename shows why', async () => {
   await render(<CropsScreen />);
   await open(user, 'Kiwi');
   await user.type(screen.getByLabelText('Hindi name'), 'कीवी');
-  await user.press(screen.getByRole('button', { name: 'Save name' }));
+  await user.press(screen.getByRole('button', { name: 'Save changes' }));
   expect(screen.getByText('"Brinjal" is already on the list')).toBeOnTheScreen();
+});
+
+test('notes: shown on the list, added with a new crop, changed or cleared on edit', async () => {
+  const user = userEvent.setup();
+  await render(<CropsScreen />);
+  expect(screen.getByText('Pusa Sawani, seed from Kota')).toBeOnTheScreen();
+  await user.press(screen.getByTestId('new-crop'));
+  await user.type(screen.getByLabelText('Crop name'), 'Guava');
+  await user.type(screen.getByLabelText('Crop notes'), ' Allahabad Safeda ');
+  await user.press(screen.getByRole('button', { name: 'Add crop' }));
+  expect(mockData.addCrop).toHaveBeenCalledWith({ name: 'Guava', localName: '', notes: 'Allahabad Safeda' });
+  await open(user, 'Kiwi');
+  await user.type(screen.getByLabelText('Crop notes'), 'Hayward');
+  await user.press(screen.getByRole('button', { name: 'Save changes' }));
+  expect(mockData.updateCrop).toHaveBeenLastCalledWith('6', { name: 'Kiwi', localName: '', notes: 'Hayward' });
+  expect(screen.getByTestId('crop-notice')).toHaveTextContent(/Kiwi saved./);
+  await open(user, 'Okra');
+  await user.clear(screen.getByLabelText('Crop notes'));
+  await user.press(screen.getByRole('button', { name: 'Save changes' }));
+  expect(mockData.updateCrop).toHaveBeenLastCalledWith('5', { name: 'Okra', localName: 'भिंडी', notes: '' });
 });
 
 test('removing a crop with records hides it, after saying so', async () => {
@@ -197,6 +217,9 @@ test('a Viewer looks but cannot change', async () => {
   expect(screen.getByTestId('crop-detail-6')).toBeOnTheScreen();
   expect(screen.queryByLabelText('Crop name')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Remove crop' })).toBeNull();
+  await user.press(screen.getByRole('button', { name: 'Close form' }));
+  await open(user, 'Okra');
+  expect(within(screen.getByTestId('crop-detail-5')).getByText('Pusa Sawani, seed from Kota')).toBeOnTheScreen();
 });
 
 test('no signal: the saved list with a grey line that tries again', async () => {
