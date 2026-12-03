@@ -53,7 +53,7 @@ Tracking: **No** (no ads, no cross-app tracking, no data brokers).
 | Phone number (customers' numbers an owner types in Sales) | Yes | Yes | App functionality |
 | Photos | Yes | Yes | App functionality |
 | Precise location (work entries, only while in use) | Yes | Yes | App functionality |
-| Other user content (work, harvest and sales records, notes) | Yes | Yes | App functionality |
+| Other user content (work, harvest and sales records, notes, the farm's profile: name, area, place) | Yes | Yes | App functionality |
 | User ID | Yes | Yes | App functionality |
 | Device ID (push notification address, Owners and Managers who allow notifications) | Yes | Yes | App functionality |
 | Crash data | Yes, if `EXPO_PUBLIC_SENTRY_DSN` is set | No | App functionality |
@@ -130,7 +130,8 @@ workers or records, so give them a separate demo farm:
    > `123456`. Workers can add daily work, harvests and photo updates.
    >
    > Owner and manager accounts are Google accounts that a farm owner invites
-   > by email; there is no public sign-up. Account deletion: More → Delete my
+   > by email. A Google account in no farm can set up its own farm (it becomes
+   > that farm's Owner). Account deletion: More → Delete my
    > account (owners and managers). Worker accounts are created and removed by
    > the farm owner.
 
@@ -143,7 +144,12 @@ Apple's rule 4.8 asks apps that offer Google sign-in to also offer Sign in
 with Apple, unless the app is a business app where people sign in with an
 account an organisation set up for them. Our case: there is no public sign-up,
 a farm owner invites each Google address, and workers use a farm code and PIN.
-That usually passes as a business app. If review rejects it under 4.8, the fix
+That usually passes as a business app. **Since Dec 2026 any Google account
+can set up its own farm in the app** ("Set up your farm"), which is a public
+sign-up and makes the business-app argument weaker. Options: add Sign in
+with Apple before the next iOS review (safest), or set `FARM_SIGNUP=off` on
+the API during review (the screen then says new farms can't be set up).
+If review rejects it under 4.8, the fix
 is to add Sign in with Apple through Supabase (an Apple Services ID and key,
 and `expo-apple-authentication`, which needs a new phone build).
 

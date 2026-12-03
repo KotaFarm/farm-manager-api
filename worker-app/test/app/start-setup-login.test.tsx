@@ -112,6 +112,13 @@ describe('one sign-in screen', () => {
     expect(router.replace).toHaveBeenCalledWith('/home');
   });
 
+  test('a Google account in no farm is offered to set up a new farm', async () => {
+    ownerState.signIn.mockResolvedValueOnce({ kind: 'new' });
+    await render(<StartScreen />);
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Sign in with Google' }));
+    expect(router.replace).toHaveBeenCalledWith('/new-farm');
+  });
+
   test('closing the Google window stays put; a failure is shown', async () => {
     ownerState.signIn.mockResolvedValueOnce(false);
     const user = userEvent.setup();

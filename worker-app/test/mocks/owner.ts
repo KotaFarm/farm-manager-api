@@ -10,6 +10,7 @@ export const ownerState: {
   finishSignIn: jest.Mock;
   linkGoogle: jest.Mock;
   signOut: jest.Mock;
+  adopt: jest.Mock;
   token: jest.Mock;
 } = {
   enabled: true,
@@ -20,6 +21,7 @@ export const ownerState: {
   finishSignIn: jest.fn(async (): Promise<unknown> => ({ kind: 'owner' })),
   linkGoogle: jest.fn(async (): Promise<unknown> => ({ kind: 'linked' })),
   signOut: jest.fn(async () => undefined),
+  adopt: jest.fn(async () => undefined),
   token: jest.fn(async () => 'gtok'),
 };
 export const useOwner = () => ownerState;

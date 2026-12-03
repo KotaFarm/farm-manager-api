@@ -53,6 +53,10 @@ describe('CatalogService — zones', () => {
     await svc.createZone('f1', { name: ' Okra Field ', cropId: '9', sortOrder: 2 });
     expect(repo.findCrop).toHaveBeenCalledWith('f1', 9n);
     expect(repo.createZone).toHaveBeenCalledWith('f1', { name: 'Okra Field', cropId: 9n, sortOrder: 2 });
+    await svc.createZone('f1', { name: 'Orchard', area: 1.5 });
+    expect(repo.createZone).toHaveBeenLastCalledWith('f1', expect.objectContaining({ name: 'Orchard', area: 1.5 }));
+    await svc.createZone('f1', { name: 'Beds', area: null });
+    expect(repo.createZone).toHaveBeenLastCalledWith('f1', expect.objectContaining({ area: undefined }));
     await svc.createZone('f1', { name: 'Gourds' });
     expect(repo.createZone).toHaveBeenLastCalledWith('f1', { name: 'Gourds', cropId: undefined, sortOrder: undefined });
     repo.findCrop.mockResolvedValueOnce(null as never);
@@ -69,6 +73,8 @@ describe('CatalogService — zones', () => {
   it('updates zones: crop link set, cleared, or left alone', async () => {
     await svc.updateZone('f1', '3', { cropId: '9', name: ' New ' });
     expect(repo.updateZone).toHaveBeenLastCalledWith(3n, expect.objectContaining({ cropId: 9n, name: 'New' }));
+    await svc.updateZone('f1', '3', { area: null });
+    expect(repo.updateZone).toHaveBeenLastCalledWith(3n, expect.objectContaining({ area: null }));
     await svc.updateZone('f1', '3', { cropId: null });
     expect(repo.updateZone).toHaveBeenLastCalledWith(3n, expect.objectContaining({ cropId: null }));
     await svc.updateZone('f1', '3', { active: false });
@@ -181,6 +187,10 @@ describe('catalog DTOs', () => {
   it('zones', async () => {
     expect((await check(CreateZoneDto, { name: 'Okra Field', cropId: 9 })).instance.cropId).toBe('9');
     expect((await check(CreateZoneDto, { name: '', cropId: 'x' })).properties.sort()).toEqual(['cropId', 'name']);
+    expect((await check(CreateZoneDto, { name: 'A', area: 2.5 })).errors).toEqual([]);
+    expect((await check(CreateZoneDto, { name: 'A', area: -1 })).properties).toEqual(['area']);
+    expect((await check(UpdateZoneDto, { area: null })).errors).toEqual([]);
+    expect((await check(UpdateZoneDto, { area: '3' })).properties).toEqual(['area']);
     expect((await check(UpdateZoneDto, { cropId: null })).errors).toHaveLength(0);
     expect((await check(UpdateZoneDto, { cropId: 'x' })).properties).toEqual(['cropId']);
     expect((await check(UpdateZoneDto, { active: false, sortOrder: 1, name: 'N' })).errors).toHaveLength(0);

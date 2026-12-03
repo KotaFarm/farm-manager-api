@@ -3,6 +3,8 @@ import {
   IsBoolean,
   IsInt,
   IsNotEmpty,
+  IsNumber,
+  Max,
   IsOptional,
   IsString,
   Matches,
@@ -24,6 +26,14 @@ export class CreateZoneDto {
   @Matches(ID_PATTERN, { message: `cropId ${ID_MESSAGE}` })
   cropId?: string;
 
+  /** Size of the field, in the farm's area unit (see GET /v1/farms/profile). null clears it. */
+  @IsOptional()
+  @ValidateIf((_o, value) => value !== null)
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(0)
+  @Max(1_000_000)
+  area?: number | null;
+
   @IsOptional()
   @IsInt()
   @Min(0)
@@ -43,6 +53,14 @@ export class UpdateZoneDto {
   @IdString()
   @Matches(ID_PATTERN, { message: `cropId ${ID_MESSAGE}` })
   cropId?: string | null;
+
+  /** Size of the field, in the farm's area unit (see GET /v1/farms/profile). null clears it. */
+  @IsOptional()
+  @ValidateIf((_o, value) => value !== null)
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(0)
+  @Max(1_000_000)
+  area?: number | null;
 
   @IsOptional()
   @IsBoolean()

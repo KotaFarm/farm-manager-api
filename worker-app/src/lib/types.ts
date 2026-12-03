@@ -435,3 +435,64 @@ export interface PushDeviceInput {
   harvests?: boolean;
   sales?: boolean;
 }
+
+// ── Farm setup (Owners) ──
+
+export type AreaUnit = 'acre' | 'hectare';
+
+/** GET /farms/profile: the farm's name, size and place. */
+export interface FarmProfile {
+  id: string;
+  name: string;
+  slug: string;
+  timezone: string;
+  area: number | null;
+  areaUnit: AreaUnit | null;
+  /** Village or town and district. */
+  place: string | null;
+  state: string | null;
+  country: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+/** What the profile form sends; null clears a value. */
+export interface FarmProfileInput {
+  name?: string;
+  area?: number | null;
+  areaUnit?: AreaUnit | null;
+  place?: string | null;
+  state?: string | null;
+  country?: string | null;
+}
+
+/** POST /farms: a new farm with the signed-in person as Owner. */
+export interface NewFarmInput extends FarmProfileInput {
+  name: string;
+  fields?: string[];
+  crops?: string[];
+}
+
+/** A field as the Fields screen sees it (hidden ones too). */
+export interface ManagedZone extends Zone {
+  active: boolean;
+  /** In the farm's area unit. */
+  area: number | null;
+}
+
+export interface ZoneInput {
+  name?: string;
+  area?: number | null;
+  active?: boolean;
+}
+
+/** A work type as the Work types screen sees it (hidden ones too). */
+export interface ManagedActivityType extends ActivityType {
+  active: boolean;
+}
+
+export interface ActivityTypeInput {
+  name?: string;
+  localName?: string;
+  active?: boolean;
+}

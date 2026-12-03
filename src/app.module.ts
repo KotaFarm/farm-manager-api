@@ -17,12 +17,14 @@ import { RecordsModule } from './modules/records/records.module';
 import { PhotoFeedModule } from './modules/photo-feed/photo-feed.module';
 import { PublicModule } from './modules/public/public.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { FarmSetupModule } from './modules/farm-setup/farm-setup.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     FarmsModule,
+    FarmSetupModule,
     AuthModule,
     CropsModule,
     HarvestsModule,

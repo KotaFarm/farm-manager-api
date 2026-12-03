@@ -36,6 +36,13 @@ import type {
   HarvestFix,
   PushDeviceInput,
   PushPrefs,
+  FarmProfile,
+  FarmProfileInput,
+  NewFarmInput,
+  ManagedZone,
+  ZoneInput,
+  ManagedActivityType,
+  ActivityTypeInput,
 } from './types';
 
 type Body = Record<string, unknown>;
@@ -197,6 +204,36 @@ export const api = {
 
   /** Farms the signed-in owner belongs to, with their role on each. */
   myFarms: (token: string) => request<MemberFarm[]>('/farms', { token }),
+
+  // ── Farm setup (Owners: setup:write) ──
+
+  /** Set up a new farm; the signed-in person becomes its Owner. Answers like one entry of myFarms. */
+  createFarm: (token: string, input: NewFarmInput) =>
+    request<MemberFarm>('/farms', { method: 'POST', body: { ...input }, token }),
+
+  farmProfile: (token: string, farmId: string) => request<FarmProfile>('/farms/profile', { token, farmId }),
+
+  updateFarmProfile: (token: string, farmId: string, input: FarmProfileInput) =>
+    request<FarmProfile>('/farms/profile', { method: 'PATCH', body: { ...input }, token, farmId }),
+
+  /** Every field, hidden ones too. */
+  allZones: (token: string, farmId: string) => request<ManagedZone[]>('/zones?includeInactive=true', { token, farmId }),
+
+  addZone: (token: string, farmId: string, input: ZoneInput) =>
+    request<ManagedZone>('/zones', { method: 'POST', body: { ...input }, token, farmId }),
+
+  updateZone: (token: string, farmId: string, id: string, input: ZoneInput) =>
+    request<ManagedZone>(`/zones/${id}`, { method: 'PATCH', body: { ...input }, token, farmId }),
+
+  /** Every work type, hidden ones too. */
+  allActivityTypes: (token: string, farmId: string) =>
+    request<ManagedActivityType[]>('/activity-types?includeInactive=true', { token, farmId }),
+
+  addActivityType: (token: string, farmId: string, input: ActivityTypeInput) =>
+    request<ManagedActivityType>('/activity-types', { method: 'POST', body: { ...input }, token, farmId }),
+
+  updateActivityType: (token: string, farmId: string, id: string, input: ActivityTypeInput) =>
+    request<ManagedActivityType>(`/activity-types/${id}`, { method: 'PATCH', body: { ...input }, token, farmId }),
 
   workers: (token: string, farmId: string) => request<ManagedWorker[]>('/workers', { token, farmId }),
 

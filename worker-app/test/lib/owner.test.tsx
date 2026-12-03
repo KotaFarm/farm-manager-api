@@ -208,28 +208,43 @@ test('closing the Google window changes nothing', async () => {
   expect(myFarms).not.toHaveBeenCalled();
 });
 
-test('a Google account that manages no farm is signed out again', async () => {
+test('a Google account in no farm keeps its sign-in and is offered a new farm', async () => {
   mocked.signInWithGoogle.mockResolvedValue(true);
   mocked.ownerAccessToken.mockResolvedValue('gtok');
   myFarms.mockResolvedValue([]);
   const { result } = await mount();
+  let res: unknown;
   await act(async () => {
-    await expect(result.current.signIn()).rejects.toThrow(NOT_AN_OWNER);
+    res = await result.current.signIn();
   });
-  expect(mocked.signOutOwner).toHaveBeenCalled();
+  expect(res).toEqual({ kind: 'new' });
+  expect(mocked.signOutOwner).not.toHaveBeenCalled();
   expect(result.current.farm).toBeNull();
+  expect(NOT_AN_OWNER).toMatch(/Set it up here/);
 });
 
-test('a Google account with no invite (403) is told it is not an owner', async () => {
+test('a Google account with no invite (403) and no worker is offered a new farm too', async () => {
   mocked.signInWithGoogle.mockResolvedValue(true);
   mocked.ownerAccessToken.mockResolvedValue('gtok');
   recordLogin.mockRejectedValue(new ApiError('not invited', 403));
   const { result } = await mount();
+  let res: unknown;
   await act(async () => {
-    await expect(result.current.signIn()).rejects.toThrow(NOT_AN_OWNER);
+    res = await result.current.signIn();
   });
+  expect(res).toEqual({ kind: 'new' });
   expect(myFarms).not.toHaveBeenCalled();
-  expect(mocked.signOutOwner).toHaveBeenCalled();
+  expect(mocked.signOutOwner).not.toHaveBeenCalled();
+});
+
+test('adopt opens a farm just set up and keeps it on the phone', async () => {
+  const { result } = await mount();
+  await act(async () => {
+    await result.current.adopt(kovana);
+  });
+  expect(result.current.farm).toEqual(kovana);
+  expect(result.current.name).toBe('Gagan Mani');
+  expect(JSON.parse((await AsyncStorage.getItem(KEYS.ownerFarm)) as string)).toEqual(kovana);
 });
 
 test('a worker linked to this Google account gets their worker login, not owner mode', async () => {
