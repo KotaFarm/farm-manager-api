@@ -323,6 +323,8 @@ export type TreeHealth = 'HEALTHY' | 'UNHEALTHY' | 'DEAD';
 export interface PhotoView {
   url: string;
   caption?: string | null;
+  /** When the photo was taken (from its EXIF), ISO 8601; null or missing when unknown. */
+  takenAt?: string | null;
 }
 
 export interface PlantingView extends Audit {

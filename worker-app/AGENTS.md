@@ -285,9 +285,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   copy and shows a grey `OfflineLine` ("Offline, will update") and retries
   every 20 s; only real refusals show a red Banner. The farm code is not
   saved on the phone.
-- **Owner list screens** (Sales, Harvests, Plantings, Trees) share one
+- **Owner list screens** (Sales, Harvests, Plantings) share one
   layout: filters in one sideways row (`Chips row`), a light total card
-  (`recordStyles.summary`), rows by day (`byDay`). Tapping a row or "+"
+  (`recordStyles.summary`), rows by day (`byDay`). Trees is grouped by crop
+  or field under a dashboard instead (see Owner app layout → Field). Tapping a row or "+"
   opens the form in a bottom sheet (`EditSheet`); every change shows
   "Saved" with Undo (`useSavedNotice`). Owner screens wait for
   `owner.ready` before redirecting, so a reload doesn't bounce.
@@ -329,6 +330,18 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   - **Sales** (`sales.tsx`, sales only). `/sales?sale=<id>` opens that sale;
     each "Latest sales" row on Today links there.
   - **Field**: Photos · Trees (`SectionTabs`), where tree checks happen.
+    **Trees** (`trees.tsx`; Gagan found the long flat list too complex, Dec
+    2026): a dashboard card first (`TreeDashboard` in
+    `src/components/TreeDashboard.tsx`): three tiles, Check due ·
+    Unhealthy · Dead, each a filter (tap again or "Show all" to clear;
+    `?due=1` opens on Check due), a health bar with counts, and "Latest
+    growth photos" (the newest tree-check photos, dated by when the photo
+    was taken, `growthPhotos`; tap one to open that tree). Then By crop /
+    By field (`Segmented`), search, and one card per crop or field
+    (`TreeGroupCard`: "14 trees · 3 due · 1 unhealthy"), closed until
+    tapped; a filter, a search or a single group opens them all. Numbers
+    come from `treeStats` / `groupTrees` in `src/lib/records/summary.ts`,
+    worked out on the phone from the records copy (no extra request).
   - **More** (`more.tsx`; old `/team` redirects here): who is signed in,
     Reports (Hours), Farm setup (Owners only (`setup:write`): Farm profile
     (`farm-profile.tsx`: name, area + unit, place, state; a new name goes
