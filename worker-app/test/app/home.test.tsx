@@ -194,7 +194,7 @@ test('harvests: today\'s kg (sent and waiting), grades, notes, photos, earlier o
   expect(mockApi.recentHarvests).toHaveBeenCalledWith('tok', 10);
 });
 
-test('Add work, Add harvest and Switch', async () => {
+test('Add work, Add harvest and Photo update; no Switch (it would show other workers)', async () => {
   const user = userEvent.setup();
   await render(<HomeScreen />);
   await user.press(screen.getByTestId('add-work'));
@@ -203,9 +203,7 @@ test('Add work, Add harvest and Switch', async () => {
   await user.press(screen.getByTestId('photo-update'));
   expect(router.push).toHaveBeenCalledWith('/photo-update');
   expect(router.push).toHaveBeenCalledWith('/add-harvest');
-  await user.press(screen.getByRole('button', { name: 'Switch' }));
-  expect(state.setSession).toHaveBeenCalledWith(null);
-  expect(router.replace).toHaveBeenCalledWith('/');
+  expect(screen.queryByRole('button', { name: 'Switch' })).not.toBeOnTheScreen();
 });
 
 test('a worker limited to looking sees their entries but no add buttons; with nothing, nothing is fetched', async () => {
