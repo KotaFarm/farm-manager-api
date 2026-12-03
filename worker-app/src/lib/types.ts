@@ -210,9 +210,12 @@ export interface PeopleList {
   invites: FarmInvite[];
 }
 
-/** The role to give someone. */
+/** A role on People & roles: a member role, or Worker (Google sign-in to a worker account). */
+export type PeopleRole = MemberRole | 'worker';
+
+/** The role to give someone. 'worker' moves a member or invite to a worker record. */
 export interface AccessInput {
-  role: MemberRole;
+  role: PeopleRole;
 }
 
 /** A worker as owners see them (GET /workers). */

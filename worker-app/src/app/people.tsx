@@ -10,24 +10,31 @@ import { modeBadge } from '../lib/records/access';
 import { MEMBER_ROLES, ROLE_LABELS, farmCan, roleOf } from '../lib/permissions';
 import { looksLikeEmail, usePeople } from '../lib/usePeople';
 import { sinceLabel } from '../lib/records/format';
-import type { AccessInput, FarmInvite, FarmPerson, ManagedWorker, MemberRole, WorkerInvite } from '../lib/types';
+import type { AccessInput, FarmInvite, FarmPerson, ManagedWorker, PeopleRole, WorkerInvite } from '../lib/types';
 
 type Save = (access: AccessInput) => Promise<string | null>;
 type SaveWorker = (pick: WorkerInvite) => Promise<string | null>;
-/** The invite form's roles: the member roles, then Worker (Google sign-in to a worker account). */
-type InviteRole = MemberRole | 'worker';
+/** Every role picker: the member roles, then Worker (Google sign-in to a worker account). */
+const ROLES: PeopleRole[] = [...MEMBER_ROLES, 'worker'];
 const WORKER_LABEL = {
   en: 'Worker',
   hi: 'मज़दूर',
   note: 'Signs in with Google straight to their worker account: their own work and harvest entries. No PIN needed.',
 };
+function labelOf(role: PeopleRole) {
+  return role === 'worker' ? WORKER_LABEL : ROLE_LABELS[role];
+}
 
 /**
  * People & roles (Owners only): who can sign in with Google, and their one
  * role: Owner, Manager, Admin (office) or Viewer. Each role's abilities are
  * fixed in lib/permissions.ts; there is no per-person tick list.
- * Inviting can also pick Worker: the Gmail goes to a worker (an existing
- * one, or a new one with no PIN), so Google opens their worker account.
+ * Worker is a role like the others: inviting as Worker gives the Gmail to
+ * a worker (an existing one, or a new one with no PIN); changing a person
+ * or invite to Worker moves them to a worker (the API links or makes it and
+ * ends their member access); changing a worker with Google to another role
+ * invites their Gmail with it and turns the worker off. Google then opens
+ * the screens of their one role.
  */
 export default function PeopleScreen() {
   const router = useRouter();
@@ -84,7 +91,11 @@ export default function PeopleScreen() {
                 ))}
               </View>
             ) : null}
-            <GoogleWorkers workers={data.workers ?? []} onOpen={() => router.push('/workers')} />
+            <GoogleWorkers
+              workers={data.workers ?? []}
+              onSave={data.setWorkerRole}
+              onOpen={() => router.push('/workers')}
+            />
           </>
         ) : data.offline ? null : (
           <ActivityIndicator color={colors.primary} />
@@ -153,10 +164,10 @@ function Invite(props: {
 
 /**
  * Pick one role; the line under it says what that role may do. With
- * `worker` (the invite form) Worker is offered too, and asks which worker.
+ * `worker` (the invite form) picking Worker also asks which worker.
  */
 function AccessEditor(props: {
-  role: MemberRole;
+  role: PeopleRole;
   saveLabel: string;
   onSave: Save;
   onCancel?: () => void;
@@ -164,15 +175,14 @@ function AccessEditor(props: {
   disabled?: boolean;
   worker?: { workers: ManagedWorker[]; onSave: SaveWorker };
 }) {
-  const [role, setRole] = useState<InviteRole>(props.role);
-  const roles: InviteRole[] = props.worker ? [...MEMBER_ROLES, 'worker'] : MEMBER_ROLES;
+  const [role, setRole] = useState<PeopleRole>(props.role);
 
   return (
     <View style={styles.gap}>
       <View style={styles.row}>
-        {roles.map((r) => {
+        {ROLES.map((r) => {
           const on = r === role;
-          const label = r === 'worker' ? WORKER_LABEL : ROLE_LABELS[r];
+          const label = labelOf(r);
           return (
             <Tap
               key={r}
@@ -193,13 +203,20 @@ function AccessEditor(props: {
         <WorkerPick {...props.worker} busy={props.busy} disabled={props.disabled} />
       ) : (
         <>
-          <Text style={styles.muted}>{ROLE_LABELS[role as MemberRole].note}</Text>
+          <Text style={styles.muted}>{labelOf(role).note}</Text>
+          {role !== props.role && (role === 'worker' || props.role === 'worker') ? (
+            <Banner tone="warn">
+              {role === 'worker'
+                ? 'They move to a worker account (the same worker if one has this Gmail or name). The owner screens close for them.'
+                : 'They stop being a worker and get these screens at their next Google sign-in. Their entries stay.'}
+            </Banner>
+          ) : null}
           <Button
             label={props.saveLabel}
             icon="check"
             busy={props.busy}
             disabled={props.disabled}
-            onPress={() => void props.onSave({ role: role as MemberRole })}
+            onPress={() => void props.onSave({ role })}
           />
         </>
       )}
@@ -264,23 +281,28 @@ function WorkerPick(props: { workers: ManagedWorker[]; onSave: SaveWorker; busy?
   );
 }
 
-/** Workers who sign in with Google (their Gmail is managed on the Workers screen). */
-function GoogleWorkers(props: { workers: ManagedWorker[]; onOpen: () => void }) {
-  const withGmail = props.workers.filter((w) => w.email);
+/**
+ * Workers who sign in with Google, with Change like everyone else (their
+ * Gmail and PIN are managed on the Workers screen). Turned-off workers are
+ * left out: they can't sign in.
+ */
+function GoogleWorkers(props: { workers: ManagedWorker[]; onSave: (id: string, access: AccessInput) => Promise<string | null>; onOpen: () => void }) {
+  const withGmail = props.workers.filter((w) => w.email && w.active);
   if (!withGmail.length) return null;
   return (
     <View style={styles.gap}>
       <Heading en={`Workers with Google (${withGmail.length})`} hi="गूगल से मज़दूर" />
       {withGmail.map((w) => (
-        <View key={w.id} style={styles.card} testID={`google-worker-${w.id}`}>
-          <Text style={styles.name}>{w.name}</Text>
-          <Text style={styles.muted}>
-            {[w.email, w.googleLinked ? 'Signed in' : 'Not signed in yet', w.hasPin === false ? 'No PIN' : null, w.active ? null : 'Turned off']
-              .filter(Boolean)
-              .join(' · ')}
-          </Text>
-          <Text style={styles.muted}>Worker</Text>
-        </View>
+        <AccessCard
+          key={w.id}
+          title={w.name}
+          subtitle={[w.email, w.googleLinked ? 'Signed in' : 'Not signed in yet', w.hasPin === false ? 'No PIN' : null]
+            .filter(Boolean)
+            .join(' · ')}
+          testID={`google-worker-${w.id}`}
+          role="worker"
+          onSave={(a) => props.onSave(w.id, a)}
+        />
       ))}
       <Button label="Manage workers" icon="account-group" variant="secondary" onPress={props.onOpen} />
     </View>
@@ -292,11 +314,12 @@ function AccessCard(props: {
   title: string;
   subtitle: string;
   testID: string;
-  role: MemberRole;
+  role: PeopleRole | string;
   removeLabel?: string;
   onSave: Save;
-  onRemove: () => Promise<string | null>;
+  onRemove?: () => Promise<string | null>;
 }) {
+  const role: PeopleRole = props.role === 'worker' ? 'worker' : roleOf(props.role);
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -318,11 +341,11 @@ function AccessCard(props: {
     <View style={styles.card} testID={props.testID}>
       <Text style={styles.name}>{props.title}</Text>
       <Text style={styles.muted}>{props.subtitle}</Text>
-      <Text style={styles.muted}>{ROLE_LABELS[roleOf(props.role)].en}</Text>
+      <Text style={styles.muted}>{labelOf(role).en}</Text>
       {error ? <Banner tone="error">{error}</Banner> : null}
       {editing ? (
         <AccessEditor
-          role={roleOf(props.role)}
+          role={role}
           saveLabel="Save"
           busy={busy}
           onSave={(a) => act(() => props.onSave(a))}
@@ -331,7 +354,7 @@ function AccessCard(props: {
       ) : confirming ? (
         <View style={styles.gap}>
           <Banner tone="warn">{`${props.title} will no longer be able to sign in to this farm.`}</Banner>
-          <Button label={`Yes, ${props.removeLabel?.toLowerCase()}`} busy={busy} onPress={() => void act(props.onRemove)} />
+          <Button label={`Yes, ${props.removeLabel?.toLowerCase()}`} busy={busy} onPress={() => void act(props.onRemove as () => Promise<string | null>)} />
           <Button label="Cancel" variant="secondary" onPress={() => setConfirming(false)} />
         </View>
       ) : (

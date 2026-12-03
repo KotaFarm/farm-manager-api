@@ -285,6 +285,10 @@ export const api = {
   removeInvite: (token: string, farmId: string, id: string) =>
     request<void>(`/people/invites/${id}`, { method: 'DELETE', token, farmId }),
 
+  /** Give a worker who signs in with Google a member role (they stop being a worker); 'worker' changes nothing. */
+  setWorkerRole: (token: string, farmId: string, workerId: string, access: AccessInput) =>
+    request<unknown>(`/people/workers/${workerId}`, { method: 'PATCH', body: access, token, farmId }),
+
   updatePerson: (token: string, farmId: string, id: string, access: AccessInput) =>
     request<unknown>(`/people/${id}`, { method: 'PATCH', body: access, token, farmId }),
 

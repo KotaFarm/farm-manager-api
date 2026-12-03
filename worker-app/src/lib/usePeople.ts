@@ -74,6 +74,7 @@ export function usePeople() {
     updateInvite: (id: string, access: AccessInput) => run((t) => api.updateInvite(t, farmId, id, access)),
     removeInvite: (id: string) => run((t) => api.removeInvite(t, farmId, id)),
     updatePerson: (id: string, access: AccessInput) => run((t) => api.updatePerson(t, farmId, id, access)),
+    setWorkerRole: (id: string, access: AccessInput) => run((t) => api.setWorkerRole(t, farmId, id, access)),
     removePerson: (id: string) => run((t) => api.removePerson(t, farmId, id)),
   };
 }

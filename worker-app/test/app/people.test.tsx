@@ -11,6 +11,7 @@ const mockData: {
   people: PeopleList | null;
   workers: ManagedWorker[] | null;
   inviteWorker: jest.Mock;
+  setWorkerRole: jest.Mock;
   error: string | null;
   offline: boolean;
   refresh: jest.Mock;
@@ -23,6 +24,7 @@ const mockData: {
   people: null,
   workers: null,
   inviteWorker: jest.fn(),
+  setWorkerRole: jest.fn(),
   error: null,
   offline: false,
   refresh: jest.fn(),
@@ -62,7 +64,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   ownerState.farm = ownerFarm;
   Object.assign(mockData, { people: { members: [gagan, ajay, noName], invites: [invite] }, workers: null, error: null, offline: false });
-  for (const fn of ['inviteWorker', 'invite', 'updateInvite', 'removeInvite', 'updatePerson', 'removePerson'] as const) {
+  for (const fn of ['setWorkerRole', 'inviteWorker', 'invite', 'updateInvite', 'removeInvite', 'updatePerson', 'removePerson'] as const) {
     mockData[fn].mockResolvedValue(null);
   }
 });
@@ -260,26 +262,54 @@ test('Worker role: tapping the picked worker again goes back to a new name; erro
   expect(screen.getByText(/already has a role/)).toBeOnTheScreen();
 });
 
-test('Worker is offered when inviting only, never when changing a role', async () => {
+test('Worker is a role like any other: a person or an invite can be changed to Worker, with a warning', async () => {
   const user = userEvent.setup();
   await render(<PeopleScreen />);
-  expect(screen.getAllByLabelText('Role Worker')).toHaveLength(1);
+  await user.press(screen.getByLabelText('Change ajay@x.co'));
+  expect(screen.getAllByLabelText('Role Worker')).toHaveLength(2); // invite form + this card
+  await user.press(screen.getAllByLabelText('Role Worker')[1]);
+  expect(screen.getByText(/They move to a worker account/)).toBeOnTheScreen();
+  await user.press(screen.getByText('Save'));
+  expect(mockData.updatePerson).toHaveBeenCalledWith('2', { role: 'worker' });
+
   await user.press(screen.getByLabelText('Change new@x.co'));
-  expect(screen.getAllByLabelText('Role Worker')).toHaveLength(1);
-  expect(screen.getAllByLabelText('Role Viewer')).toHaveLength(2);
+  await user.press(screen.getAllByLabelText('Role Worker')[1]);
+  await user.press(screen.getByText('Save'));
+  expect(mockData.updateInvite).toHaveBeenCalledWith('8', { role: 'worker' });
 });
 
-test('lists workers who sign in with Google, with a way to manage them', async () => {
+test('keeping the same role shows no warning', async () => {
+  const user = userEvent.setup();
+  await render(<PeopleScreen />);
+  await user.press(screen.getByLabelText('Change ajay@x.co'));
+  await user.press(screen.getAllByLabelText('Role Viewer')[1]);
+  expect(screen.queryByText(/They move to a worker account/)).toBeNull();
+  expect(screen.queryByText(/They stop being a worker/)).toBeNull();
+});
+
+test('lists active workers who sign in with Google; Change moves one to a member role', async () => {
   const user = userEvent.setup();
   mockData.workers = [
     worker({}),
     worker({ id: 'w2', name: 'Sita', email: 's@gmail.com', hasPin: false }),
-    worker({ id: 'w3', name: 'Mohan', email: 'm@gmail.com', googleLinked: true, active: false }),
+    worker({ id: 'w3', name: 'Mohan', email: 'm@gmail.com', googleLinked: true }),
+    worker({ id: 'w4', name: 'Off', email: 'off@gmail.com', active: false }),
   ];
   await render(<PeopleScreen />);
   expect(screen.getByText(/Workers with Google \(2\)/)).toBeOnTheScreen();
-  expect(within(screen.getByTestId('google-worker-w2')).getByText('s@gmail.com · Not signed in yet · No PIN')).toBeOnTheScreen();
-  expect(within(screen.getByTestId('google-worker-w3')).getByText('m@gmail.com · Signed in · Turned off')).toBeOnTheScreen();
+  const sita = within(screen.getByTestId('google-worker-w2'));
+  expect(sita.getByText('s@gmail.com · Not signed in yet · No PIN')).toBeOnTheScreen();
+  expect(sita.getByText('Worker')).toBeOnTheScreen();
+  expect(within(screen.getByTestId('google-worker-w3')).getByText('m@gmail.com · Signed in')).toBeOnTheScreen();
+  expect(screen.queryByTestId('google-worker-w4')).toBeNull();
+  expect(sita.queryByText(/Remove/)).toBeNull();
+
+  await user.press(screen.getByLabelText('Change Sita'));
+  await user.press(screen.getAllByLabelText('Role Manager')[1]);
+  expect(screen.getByText(/They stop being a worker/)).toBeOnTheScreen();
+  await user.press(screen.getByText('Save'));
+  expect(mockData.setWorkerRole).toHaveBeenCalledWith('w2', { role: 'manager' });
+
   await user.press(screen.getByText('Manage workers'));
   expect(router.push).toHaveBeenCalledWith('/workers');
 });

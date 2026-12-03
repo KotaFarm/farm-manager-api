@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { Can } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
@@ -6,7 +6,7 @@ import type { FarmContext } from '../../common/auth/principal';
 import { IdParamPipe } from '../../common/utils/id-param.pipe';
 import { FarmAccessGuard } from '../access/farm-access.guard';
 import { PeopleService } from './people.service';
-import { InviteDto, SetAccessDto } from './dto/people.dto';
+import { InviteDto, SetAccessDto, SetWorkerRoleDto } from './dto/people.dto';
 
 /** People who sign in with Google: invites and roles. Owners only (setup:write). */
 @ApiTags('people')
@@ -41,7 +41,17 @@ export class PeopleController {
     return this.people.removeInvite(farm, id);
   }
 
-  /** Change a person's role (you can't stop being an Owner yourself). */
+  /** Give a worker who signs in with Google a member role (they stop being a worker). */
+  @Patch('workers/:workerId')
+  setWorkerRole(
+    @CurrentFarm() farm: FarmContext,
+    @Param('workerId', ParseUUIDPipe) workerId: string,
+    @Body() dto: SetWorkerRoleDto,
+  ) {
+    return this.people.setWorkerRole(farm, workerId, dto);
+  }
+
+  /** Change a person's role (you can't stop being an Owner yourself); 'worker' moves them to a worker. */
   @Patch(':id')
   updateMember(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: SetAccessDto) {
     return this.people.updateMember(farm, id, dto);

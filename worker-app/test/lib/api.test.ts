@@ -47,6 +47,7 @@ describe('api client', () => {
     await api.removeInvite('gtok', 'f1', '8');
     await api.updatePerson('gtok', 'f1', '2', { role: 'manager' });
     await api.removePerson('gtok', 'f1', '2');
+    await api.setWorkerRole('gtok', 'f1', 'w1', { role: 'viewer' });
     expect(fetchMock.mock.calls.map((c) => [c[0], c[1].method, c[1].body])).toEqual([
       ['http://localhost:3000/v1/people', 'GET', undefined],
       ['http://localhost:3000/v1/people/invites', 'POST', JSON.stringify({ email: 'a@b.co', role: 'manager' })],
@@ -54,6 +55,7 @@ describe('api client', () => {
       ['http://localhost:3000/v1/people/invites/8', 'DELETE', undefined],
       ['http://localhost:3000/v1/people/2', 'PATCH', JSON.stringify({ role: 'manager' })],
       ['http://localhost:3000/v1/people/2', 'DELETE', undefined],
+      ['http://localhost:3000/v1/people/workers/w1', 'PATCH', JSON.stringify({ role: 'viewer' })],
     ]);
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
   });

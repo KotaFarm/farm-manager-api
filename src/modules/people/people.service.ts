@@ -1,9 +1,15 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { FarmContext } from '../../common/auth/principal';
 import { MEMBER_ROLES, OWNER, PRESETS, memberPermissions, memberRole } from '../../common/auth/permissions';
+import { WorkersService } from '../workers/workers.service';
 import { PeopleRepository } from './people.repository';
-import type { InviteDto, SetAccessDto } from './dto/people.dto';
+import { WORKER, type InviteDto, type SetAccessDto, type SetWorkerRoleDto } from './dto/people.dto';
+
+/** A new worker's name when People & roles only knows the email: the part before @. */
+function nameFromEmail(email: string): string {
+  return email.split('@')[0].slice(0, 60);
+}
 
 /**
  * Who can sign in to a farm with Google, and their role. Owners
@@ -11,10 +17,20 @@ import type { InviteDto, SetAccessDto } from './dto/people.dto';
  * Admin (office) or Viewer (common/auth/permissions.ts). You can't change
  * your own role away from Owner or remove yourself, so a farm can't lock
  * itself out.
+ *
+ * Worker is a role here too, though workers live in their own table: the
+ * app signs a Google account in to the owner screens when it is a member,
+ * and to the worker screens otherwise. So changing a member or invite to
+ * Worker links (or makes) their worker record by Gmail and *then* removes
+ * the membership and invite; changing a worker to a member role invites
+ * their Gmail and turns the worker off. One Gmail, one role.
  */
 @Injectable()
 export class PeopleService {
-  constructor(private readonly repo: PeopleRepository) {}
+  constructor(
+    private readonly repo: PeopleRepository,
+    private readonly workers: WorkersService,
+  ) {}
 
   /** Members, invites not yet used, and the roles with what each may do. */
   async list(ctx: FarmContext) {
@@ -49,6 +65,7 @@ export class PeopleService {
   /** Invite a Google email to this farm (or change a pending invite to it). */
   async invite(ctx: FarmContext, dto: InviteDto) {
     const email = dto.email.trim().toLowerCase();
+    if (dto.role === WORKER) return this.workers.invite(ctx.farmId, { email, name: dto.name?.trim() || nameFromEmail(email) });
     const existing = await this.repo.findInviteByEmail(email);
     if (existing && existing.farmId !== ctx.farmId) {
       throw new ConflictException('This email is already invited to another farm');
@@ -59,6 +76,11 @@ export class PeopleService {
   async updateInvite(ctx: FarmContext, id: string, dto: SetAccessDto) {
     const invite = await this.repo.findInvite(ctx.farmId, BigInt(id));
     if (!invite) throw new NotFoundException('Invite not found');
+    if (dto.role === WORKER) {
+      const worker = await this.workers.assignGmail(ctx.farmId, invite.email.toLowerCase(), { name: nameFromEmail(invite.email) });
+      await this.repo.deleteInvite(invite.id);
+      return worker;
+    }
     return this.repo.updateInvite(invite.id, memberRole(dto.role), Prisma.DbNull);
   }
 
@@ -73,7 +95,34 @@ export class PeopleService {
     if (isYou(ctx, member.userId) && memberRole(dto.role) !== OWNER) {
       throw new ForbiddenException("You can't stop being an Owner yourself. Ask another Owner.");
     }
+    if (dto.role === WORKER) {
+      const email = member.user?.email?.toLowerCase();
+      if (!email) throw new BadRequestException('This person has no Google email to sign in as a worker with');
+      const name = member.user?.fullName?.trim() || nameFromEmail(email);
+      // Worker first: if that is refused, they keep their member access.
+      const worker = await this.workers.assignGmail(ctx.farmId, email, { name });
+      await this.repo.deleteMember(member.id, ctx.farmId, email);
+      return worker;
+    }
     return this.repo.updateMember(member.id, memberRole(dto.role), Prisma.DbNull);
+  }
+
+  /**
+   * A worker who signs in with Google gets a member role (Owner, Manager…):
+   * their Gmail is invited with it (they become a member at their next
+   * sign-in) and the worker is turned off, which ends their worker logins.
+   * Their entries stay. 'worker' changes nothing.
+   */
+  async setWorkerRole(ctx: FarmContext, workerId: string, dto: SetWorkerRoleDto) {
+    const email = await this.workers.gmailOf(ctx.farmId, workerId);
+    if (dto.role === WORKER) return { role: WORKER };
+    const existing = await this.repo.findInviteByEmail(email);
+    if (existing && existing.farmId !== ctx.farmId) {
+      throw new ConflictException('This email is already invited to another farm');
+    }
+    const invite = await this.repo.upsertInvite(ctx.farmId, existing?.email ?? email, memberRole(dto.role), Prisma.DbNull);
+    await this.workers.retire(ctx.farmId, workerId);
+    return invite;
   }
 
   /**

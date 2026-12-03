@@ -126,9 +126,10 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET | `/photos?p&e&s[&w]` | anyone with a signed link | opens one private farm photo: 302 to a 10-minute storage link, or with `w=400` / `w=1600` the image itself, shrunk to that size (cached until the link expires); API answers carry these links |
 | **People (Google sign-in)** | | | |
 | GET | `/people` | `setup:write` | everyone with Google access and their role, unused invites, the roles and what each may do |
-| POST | `/people/invites` | `setup:write` | invite a Google email to this farm with a role |
-| PATCH, DELETE | `/people/invites/:id` | `setup:write` | change or cancel an invite |
-| PATCH, DELETE | `/people/:id` | `setup:write` | change a person's role / remove their access (you can't stop being an Owner yourself) |
+| POST | `/people/invites` | `setup:write` | invite a Google email to this farm with a role; role `worker` (+ optional `name`) gives the Gmail to a worker instead |
+| PATCH, DELETE | `/people/invites/:id` | `setup:write` | change or cancel an invite; role `worker` moves it to a worker |
+| PATCH, DELETE | `/people/:id` | `setup:write` | change a person's role / remove their access (you can't stop being an Owner yourself); role `worker` moves them to a worker (linked or made) and ends their member access |
+| PATCH | `/people/workers/:workerId` | `setup:write` | give a worker with a Gmail a member role: their Gmail is invited with it and the worker is turned off |
 
 **Who can do what.** Each person gets one fixed role; there is no per-person
 tick list. A role is a short list of abilities on five areas, Read or Write
