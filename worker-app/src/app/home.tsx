@@ -137,11 +137,6 @@ export default function HomeScreen() {
     await refresh();
   }
 
-  async function switchWorker() {
-    await setSession(null);
-    router.replace('/');
-  }
-
   async function linkGoogle() {
     setLinkError(null);
     try {
@@ -157,16 +152,8 @@ export default function HomeScreen() {
 
   return (
     <Screen>
-      <Header
-       
-        title={`Namaste, ${session.worker.name}`}
-        farm={session.farm.name}
-        right={
-          <Tap accessibilityRole="button" onPress={switchWorker} style={styles.switch}>
-            <Text style={styles.switchText}>Switch</Text>
-          </Tap>
-        }
-      />
+      {/* No "Switch" here: each worker has their own phone, and a way back to the name list would show everyone's names to guess PINs at (Gagan). */}
+      <Header title={`Namaste, ${session.worker.name}`} farm={session.farm.name} />
       <ScrollView testID="home-scroll" contentContainerStyle={styles.body} refreshControl={pullToRefresh(() => void refresh(), colors.primary)}>
         <Surface elevation={1} style={styles.today}>
           <Text style={styles.todayLabel}>{bi('Today', 'आज')} · {formatDate(todayISO())}</Text>
@@ -293,8 +280,6 @@ const styles = StyleSheet.create({
   body: { padding: 16, gap: 18 },
   section: { gap: 10 },
   actions: { gap: 10 },
-  switch: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primaryDark },
-  switchText: { color: colors.onPrimary, fontWeight: '600' },
   today: { backgroundColor: colors.primary, borderRadius: radius.lg, padding: 16, gap: 2 },
   todayLabel: { color: colors.primaryTint, fontSize: 14, fontWeight: '600' },
   todayValue: { color: colors.onPrimary, fontSize: 40, fontWeight: '800', lineHeight: 46 },
