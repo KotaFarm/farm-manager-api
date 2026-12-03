@@ -129,7 +129,32 @@ describe('CropsService — managing the list', () => {
   });
 });
 
+describe('CropsService — the list for pickers', () => {
+  it("gives each crop the farm's harvests of the last 30 days, never more", async () => {
+    const repo = repoMock();
+    repo.list.mockResolvedValueOnce([{ id: 5n, name: 'Okra', localName: null, category: 'VEGETABLE', _count: { harvests: 4 } }] as never);
+    const svc = new CropsService(repo as unknown as CropsRepository);
+    const now = new Date('2026-12-03T00:00:00Z');
+    expect(await svc.list('f1', now)).toEqual([{ id: 5n, name: 'Okra', localName: null, category: 'VEGETABLE', recentHarvests: 4 }]);
+    expect(repo.list).toHaveBeenCalledWith('f1', new Date('2026-11-03T00:00:00Z'));
+    await svc.list('f1');
+    expect((repo.list.mock.calls[1] as unknown[])[1]).toBeInstanceOf(Date);
+  });
+});
+
 describe('CropsRepository — managing the list', () => {
+  it('lists active crops with a count of recent harvests only', async () => {
+    const prisma = mockPrisma();
+    const repo = new CropsRepository(prisma as unknown as PrismaService);
+    const since = new Date('2026-11-03T00:00:00Z');
+    await repo.list('f1', since);
+    expect(prisma.crop.findMany).toHaveBeenCalledWith({
+      where: { farmId: 'f1', active: true },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, localName: true, category: true, _count: { select: { harvests: { where: { harvestDate: { gte: since } } } } } },
+    });
+  });
+
   it('lists all with usage counts, finds within the farm, adds, updates, deletes', async () => {
     const prisma = mockPrisma();
     const repo = new CropsRepository(prisma as unknown as PrismaService);

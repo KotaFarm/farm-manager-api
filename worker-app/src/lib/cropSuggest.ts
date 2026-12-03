@@ -39,6 +39,25 @@ export function suggestCrops(uses: CropUse[], known: Set<string>, today: string 
 }
 
 /**
+ * The crops in the order the farm is picking them now: most harvests in
+ * the last 30 days first (`recentHarvests` from `GET /crops`), the rest
+ * keeping their A–Z order.
+ */
+export function byFarmUse<T extends { recentHarvests?: number }>(crops: T[]): T[] {
+  return [...crops].sort((a, b) => (b.recentHarvests ?? 0) - (a.recentHarvests ?? 0));
+}
+
+/**
+ * The "Recent" row: this phone's own picks first (`suggestCrops`), then
+ * what the whole farm harvested lately, so a new worker or phone sees the
+ * busy crops first too. No repeats, at most `max`.
+ */
+export function recentRow(own: string[], crops: { id: string; recentHarvests?: number }[], max = SUGGEST_MAX): string[] {
+  const farm = byFarmUse(crops.filter((c) => (c.recentHarvests ?? 0) > 0)).map((c) => c.id);
+  return [...new Set([...own, ...farm])].slice(0, max);
+}
+
+/**
  * Items whose names (e.g. English and local name) match what was typed:
  * names starting with it first, then names with a word starting with it,
  * then any match; ties keep the list's order. Case and extra spaces don't

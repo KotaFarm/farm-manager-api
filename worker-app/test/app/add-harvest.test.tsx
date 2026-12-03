@@ -227,3 +227,15 @@ test('harvest photos from the gallery; cancel adds none', async () => {
   await user.press(screen.getByTestId('from-gallery'));
   expect(screen.getAllByLabelText('Harvest photo')).toHaveLength(2);
 });
+
+test("a new phone still sees the farm's busy crops first", async () => {
+  mockCatalog.mockReturnValue({
+    catalog: { zones: [], activityTypes: [], crops: [{ ...crops[0], recentHarvests: 0 }, { ...crops[1], recentHarvests: 7 }] },
+    error: null,
+    refresh,
+  });
+  await render(<AddHarvestScreen />);
+  expect(within(screen.getByTestId('recent-crops')).getByRole('button', { name: 'Guava' })).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Okra' })).not.toBeOnTheScreen();
+  expect(screen.getByRole('link', { name: /All crops \(1\)/ })).toBeOnTheScreen();
+});

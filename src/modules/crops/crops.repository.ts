@@ -29,11 +29,12 @@ export class CropsRepository {
     return this.prisma.crop.create({ data: { farmId, name } });
   }
 
-  list(farmId: string) {
+  /** Active crops, each with how many harvests the farm logged since `since` (one query). */
+  list(farmId: string, since: Date) {
     return this.prisma.crop.findMany({
       where: { farmId, active: true },
       orderBy: { name: 'asc' },
-      select: PICK,
+      select: { ...PICK, _count: { select: { harvests: { where: { harvestDate: { gte: since } } } } } },
     });
   }
 
