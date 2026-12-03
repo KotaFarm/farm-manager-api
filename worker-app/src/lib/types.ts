@@ -49,6 +49,8 @@ export interface Crop {
   /** Hindi name, e.g. "भिंडी". */
   localName: string | null;
   category?: string;
+  /** Harvests the whole farm logged in the last 30 days (`GET /crops`; missing from older answers). */
+  recentHarvests?: number;
 }
 
 /** A crop on the owner's Crops screen (`GET /crops?all=true`). */

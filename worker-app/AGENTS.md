@@ -119,7 +119,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   each use counts, a week-old one half; from crops picked on this phone,
   saved under `reads.cropPicks.<farm.id | worker.id>` with their kg after a
   save, plus recent harvests already on the phone: the owner's saved list,
-  or the worker's `reads.myHarvests` from home) and the rest behind "All
+  or the worker's `reads.myHarvests` from home), then filled up with what
+  the whole farm harvested lately (`recentRow` / `byFarmUse`: each crop's
+  `recentHarvests` from `GET /crops`, the last 30 days; workers only see
+  their own entries, so this is how a new worker or phone gets the busy
+  crops first, same as owners), and the rest, busiest first, behind "All
   crops (N)"; a search box (`searchCrops`: English or local name,
   starts-with first) for owners always, for workers past `SEARCH_FROM` (6)
   crops. Weight on a big on-screen number pad (`KgPad` in
@@ -185,7 +189,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   so the last digit logs in by itself. Workers each have their own phone,
   so they stay signed in: the worker home has **no Switch / sign-out**
   (Gagan: it led back to the list of everyone's names, where a worker
-  could guess a colleague's PIN). A login ends only when the owner resets
+  could guess a colleague's PIN). **Sign out** sits at the bottom of the
+  worker home (asks first, says how many entries are still waiting): it
+  clears the login *and* the farm on the phone (`setDevice(null)`), so the
+  next person starts at the sign-in screen (farm code or Google), never at
+  the name list. Waiting entries stay, marked with that worker, and send
+  at their next sign-in. Otherwise a login ends only when the owner resets
   the PIN or turns the worker off (401 → name list). `SessionProvider` renews a
   login with less than `RENEW_WHEN_LEFT_MS` (25 days) left through
   `api.renewLogin` in the background (errors ignored, tried on the next open).

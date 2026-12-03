@@ -80,7 +80,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/farms` | any Google sign-in | set up a new farm (name, optional area / unit / place / state / map pin / time zone, `fields`, `crops`); caller becomes Owner, starter work types added; same shape as one `/farms` entry. 3 farms per person; `FARM_SIGNUP=off` turns it off |
 | GET | `/farms/profile` | member | the farm's name, short name, time zone, area + unit (`acre`/`hectare`), place, state, country, map pin |
 | PATCH | `/farms/profile` | `setup:write` | change the profile (null clears a value; the short name never changes) |
-| GET | `/crops` | worker, member | crops with Hindi names (harvest crop tiles); `?all=true` (members): hidden ones too, with `active` and `uses` |
+| GET | `/crops` | worker, member | crops with Hindi names and `recentHarvests` (farm-wide harvests in the last 30 days, so pickers put busy crops first); `?all=true` (members): hidden ones too, with `active` and `uses` |
 | POST, PATCH | `/crops`, `/crops/:id` | `field:write`, members | add a crop; rename (old name kept as alias; records link by id), Hindi name, category, hide/show (`active`) |
 | DELETE | `/crops/:id` | `field:write`, members | deletes an unused crop, hides one with records: `{ removed: 'deleted' \| 'hidden' }` |
 | POST, GET | `/harvests` | add: `field:write`; list: `field:read` | add a harvest (offline-safe `clientId`) / list (workers see their own) |

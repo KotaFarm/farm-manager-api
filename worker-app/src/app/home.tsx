@@ -31,7 +31,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export default function HomeScreen() {
   const router = useRouter();
   useLang();
-  const { session, setSession } = useSession();
+  const { session, setSession, setDevice } = useSession();
   // Last time's lists show at once (and with no signal); the server's answer replaces them.
   const me = session ? `${session.farm.id}.${session.worker.id}` : null;
   const [recent, setRecent] = useSaved<ActivityView[]>(me && `${KEYS.reads}.myWork.${me}`, []);
@@ -41,6 +41,7 @@ export default function HomeScreen() {
   const [syncing, setSyncing] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [fixing, setFixing] = useState<DayItem | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
   const owner = useOwner();
   const afterSignIn = useAfterSignIn();
   const { notify, notice } = useSavedNotice(bi('Undo', 'वापस'));
@@ -137,6 +138,18 @@ export default function HomeScreen() {
     await refresh();
   }
 
+  /**
+   * Sign out and forget the farm on this phone too, so the next person
+   * starts at the sign-in screen (farm code or Google), never at a list of
+   * everyone's names. Entries still waiting stay on the phone, marked with
+   * this worker, and are sent when they sign in again.
+   */
+  async function signOut() {
+    await setSession(null);
+    await setDevice(null);
+    router.replace('/');
+  }
+
   async function linkGoogle() {
     setLinkError(null);
     try {
@@ -152,7 +165,7 @@ export default function HomeScreen() {
 
   return (
     <Screen>
-      {/* No "Switch" here: each worker has their own phone, and a way back to the name list would show everyone's names to guess PINs at (Gagan). */}
+      {/* No "Switch" to the name list (it showed everyone's names to guess PINs at, Gagan); Sign out at the bottom forgets the farm instead. */}
       <Header title={`Namaste, ${session.worker.name}`} farm={session.farm.name} />
       <ScrollView testID="home-scroll" contentContainerStyle={styles.body} refreshControl={pullToRefresh(() => void refresh(), colors.primary)}>
         <Surface elevation={1} style={styles.today}>
@@ -211,6 +224,21 @@ export default function HomeScreen() {
         ) : null}
         <View style={styles.link}>
           <LangChooser />
+        </View>
+        <View style={styles.link}>
+          {signingOut ? (
+            <Surface elevation={1} style={styles.signOut} testID="sign-out-confirm">
+              <Text style={styles.signOutText}>
+                {pending.length
+                  ? bi(`Sign out? ${plural(pending.length, 'entry', 'entries')} not sent yet will send when you sign in again.`, `लॉग आउट करें? ${pending.length} एंट्री अगली बार लॉग इन पर भेजी जाएँगी।`)
+                  : bi('Sign out of this phone?', 'इस फ़ोन से लॉग आउट करें?')}
+              </Text>
+              <Button label={bi('Yes, sign out', 'हाँ, लॉग आउट')} icon="logout" onPress={signOut} testID="sign-out-yes" />
+              <Button label={bi('Cancel', 'रद्द करें')} variant="secondary" onPress={() => setSigningOut(false)} />
+            </Surface>
+          ) : (
+            <TextLink label={bi('Sign out', 'लॉग आउट')} icon="logout" onPress={() => setSigningOut(true)} />
+          )}
         </View>
       </ScrollView>
       {notice}
@@ -277,6 +305,8 @@ function EntryCard({ item, showDate, onRemove, onFix }: { item: DayItem; showDat
 }
 
 const styles = StyleSheet.create({
+  signOut: { borderRadius: radius.lg, padding: 14, gap: 10, backgroundColor: colors.surface, alignSelf: 'stretch' },
+  signOutText: { fontSize: 15, color: colors.text },
   body: { padding: 16, gap: 18 },
   section: { gap: 10 },
   actions: { gap: 10 },

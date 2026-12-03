@@ -426,6 +426,10 @@ staging copy of each on a staging Supabase project.
   an unused crop; one with records is hidden (`active: false`: left out of
   pickers, old records keep it) and can be shown again. An unused crop that
   is deleted while still in AppSheet comes back on the next daily sync.
+  `GET /v1/crops` gives each active crop `recentHarvests` (the farm's
+  harvests in the last `RECENT_DAYS` 30 days, a filtered `_count` in the
+  same query): a count only, so workers, who see just their own entries,
+  still get the busy crops first in the harvest picker.
   The app screen is More → Farm setup → Crops (`worker-app/src/app/crops.tsx`);
   every owner crop picker also has an inline "+ New crop".
 - **Pre-tracking baseline:** `crops.baseline_kg` holds kilograms each crop
