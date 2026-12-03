@@ -11,3 +11,9 @@ jest.mock('expo-updates', () => require('./mocks/expo-updates'));
 
 // Notifications: not asked yet unless a test says otherwise (`test/mocks/expo-notifications.ts`).
 jest.mock('expo-notifications', () => require('./mocks/expo-notifications'));
+
+// <Modal> calls onDismiss once it closes, like iOS (`test/mocks/modal.tsx`).
+jest.mock('react-native/Libraries/Modal/Modal', () => {
+  const m = require('./mocks/modal');
+  return { __esModule: true, default: m.default, modalDismiss: m.modalDismiss };
+});

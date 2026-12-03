@@ -90,7 +90,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   tips (daylight, get close, hold still; harvests: "Show the scale"),
   "Take photo" first and "From gallery" second; thumbnails have ✕ (the
   phone copy is forgotten). Never add separate camera / gallery buttons
-  again (Gagan: one button, like other apps). Each photo is shrunk to 1600 px on the long
+  again (Gagan: one button, like other apps). **On iOS a picker must open
+  only after the sheet has finished closing** (`Modal` `onDismiss`, with a
+  `SHEET_GONE_MAX_MS` fallback): opened sooner, iOS shows it on top of the
+  closing sheet and takes it away too, so nothing happens and the pick never
+  returns (why "From gallery" did nothing on iPhones, Dec 2026). The same
+  goes for any picker or native screen opened from a `Modal`. Each photo is shrunk to 1600 px on the long
   side, JPEG 0.7 (`expo-image-manipulator`; re-saving also drops GPS/EXIF),
   then kept somewhere the phone won't clear until sent (`src/lib/photoFiles.ts`:
   the app's documents folder via `expo-file-system`; `photoFiles.web.ts`:
@@ -448,6 +453,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 
 - Jest (`jest-expo`) + React Native Testing Library v14: `render`,
   `rerender`, `renderHook` and user events are **async** — always `await` them.
+- `<Modal>` in tests (`test/mocks/modal.tsx`, set in `test/setup.ts`)
+  shows nothing while closed and calls `onDismiss` once it closes, like
+  iOS; `modalDismiss.auto = false` acts as if that never came.
 - Tests in `test/**`, `*.test.ts(x)`. `test/mocks/expo-router.tsx` and
   `test/mocks/session.ts` stand in for navigation and the logged-in session;
   mock `src/lib/api` with `jest.mock` and define the mock functions inside
