@@ -77,7 +77,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | PUT | `/push-devices` | member | register this phone for notifications (`{ token, platform, harvests?, sales? }`, Expo push token) or change its switches; returns `{ token, harvests, sales }` |
 | DELETE | `/push-devices/:token` | member | stop notifications to this phone (sign-out) |
 | GET | `/farms` | member | my farms with my role and permissions (for the farm switcher and hiding screens) |
-| GET | `/crops` | worker, member | crops with Hindi names (harvest crop tiles); `?all=true` (members): hidden ones too, with `active` and `uses` |
+| GET | `/crops` | worker, member | crops with Hindi names and `recentHarvests` (farm-wide harvests in the last 30 days, so pickers put busy crops first); `?all=true` (members): hidden ones too, with `active` and `uses` |
 | POST, PATCH | `/crops`, `/crops/:id` | `field:write`, members | add a crop; rename (old name kept as alias; records link by id), Hindi name, category, hide/show (`active`) |
 | DELETE | `/crops/:id` | `field:write`, members | deletes an unused crop, hides one with records: `{ removed: 'deleted' \| 'hidden' }` |
 | POST, GET | `/harvests` | add: `field:write`; list: `field:read` | add a harvest (offline-safe `clientId`) / list (workers see their own) |

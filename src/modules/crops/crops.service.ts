@@ -22,6 +22,9 @@ function isStillUsed(error: unknown): boolean {
  * any record uses is hidden (active: false), never deleted; only an unused
  * crop is deleted.
  */
+/** How far back `recentHarvests` counts. */
+export const RECENT_DAYS = 30;
+
 @Injectable()
 export class CropsService {
   constructor(private readonly repo: CropsRepository) {}
@@ -36,8 +39,16 @@ export class CropsService {
     return existing ?? this.repo.create(farmId, name);
   }
 
-  list(farmId: string) {
-    return this.repo.list(farmId);
+  /**
+   * Active crops, A–Z, each with `recentHarvests`: harvests the whole farm
+   * logged in the last RECENT_DAYS days. Pickers put the busy crops first
+   * (a worker sees only their own entries, so this is how their phone
+   * learns what the farm is picking now). A count, never who or how much.
+   */
+  async list(farmId: string, now: Date = new Date()) {
+    const since = new Date(now.getTime() - RECENT_DAYS * 86_400_000);
+    const crops = await this.repo.list(farmId, since);
+    return crops.map(({ _count, ...c }) => ({ ...c, recentHarvests: _count.harvests }));
   }
 
   /** Every crop, hidden ones too, each with `uses` (records pointing at it). */

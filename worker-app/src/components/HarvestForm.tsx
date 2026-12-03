@@ -2,7 +2,7 @@ import { bi, biParts, useLang } from '../lib/lang';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from 'react-native-paper';
-import { rememberCropPick, searchCrops, suggestCrops, type CropUse } from '../lib/cropSuggest';
+import { byFarmUse, recentRow, rememberCropPick, searchCrops, suggestCrops, type CropUse } from '../lib/cropSuggest';
 import { CHECK_EVERY_SAVE, todayISO } from '../lib/draft';
 import { GRADES, formatKg, harvestProblem, kgWarning, parseKg, pressKg, usualKg, yesterdayISO } from '../lib/harvest';
 import type { PendingPhoto } from '../lib/outbox';
@@ -68,12 +68,12 @@ export function HarvestForm(props: {
 
   // Trees (Neem, Sheesham…) are planted and tracked, not harvested.
   const [added, setAdded] = useState<Crop[]>([]);
-  const crops = withAdded(props.crops, added).filter((c) => c.category !== 'TREE');
+  const crops = byFarmUse(withAdded(props.crops, added).filter((c) => c.category !== 'TREE'));
   const [query, setQuery] = useState('');
   const [picks] = useSaved<CropUse[]>(props.scope ? `${KEYS.reads}.cropPicks.${props.scope}` : null, []);
   const uses = [...picks, ...(props.history ?? [])];
   // A few dozen uses at most: cheap enough to work out on every render.
-  const recentIds = suggestCrops(uses, new Set(crops.map((c) => c.id)));
+  const recentIds = recentRow(suggestCrops(uses, new Set(crops.map((c) => c.id))), crops);
   const searching = query.trim() !== '';
   const recent = searching ? [] : recentIds.map((id) => crops.find((c) => c.id === id) as Crop);
   const others = searching ? searchCrops(crops, query) : crops.filter((c) => !recentIds.includes(c.id));

@@ -415,3 +415,22 @@ describe('Saved · Undo after adding', () => {
     expect(mockDiscard).not.toHaveBeenCalled();
   });
 });
+
+test('Sign out asks first, then forgets the login and the farm (no name list for the next person)', async () => {
+  mockPending.mockResolvedValue([pendingEntry('p1')]);
+  const user = userEvent.setup();
+  await render(<HomeScreen />);
+  await user.press(await screen.findByRole('link', { name: /Sign out/ }));
+  expect(await screen.findByText(/1 entry not sent yet/)).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: /Cancel/ }));
+  expect(screen.queryByTestId('sign-out-confirm')).not.toBeOnTheScreen();
+  expect(state.setSession).not.toHaveBeenCalled();
+  mockPending.mockResolvedValue([]);
+  await user.press(screen.getByRole('button', { name: 'Send now · अभी भेजें' }));
+  await user.press(screen.getByRole('link', { name: /Sign out/ }));
+  expect(await screen.findByText(/Sign out of this phone\?/)).toBeOnTheScreen();
+  await user.press(screen.getByTestId('sign-out-yes'));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'));
+  expect(state.setSession).toHaveBeenCalledWith(null);
+  expect(state.setDevice).toHaveBeenCalledWith(null);
+});

@@ -82,7 +82,7 @@ describe('FarmsController', () => {
 
 describe('Crops', () => {
   it('resolves by name or alias, creating new crops when needed', async () => {
-    const repo = { findByNameOrAlias: vi.fn(), create: vi.fn(async () => ({ id: 2n })), list: vi.fn() };
+    const repo = { findByNameOrAlias: vi.fn(), create: vi.fn(async () => ({ id: 2n })), list: vi.fn(async () => []) };
     const svc = new CropsService(repo as unknown as CropsRepository);
     repo.findByNameOrAlias.mockResolvedValueOnce({ id: 1n });
     expect(await svc.resolveOrCreate('f1', ' Dhaniya ')).toEqual({ id: 1n });
@@ -91,7 +91,7 @@ describe('Crops', () => {
     expect(await svc.resolveOrCreate('f1', 'Kiwi')).toEqual({ id: 2n });
     expect(repo.create).toHaveBeenCalledWith('f1', 'Kiwi');
     await svc.list('f1');
-    expect(repo.list).toHaveBeenCalledWith('f1');
+    expect(repo.list).toHaveBeenCalledWith('f1', expect.any(Date));
   });
 
   it('repository queries', async () => {
@@ -103,7 +103,7 @@ describe('Crops', () => {
     }));
     await repo.create('f1', 'Kiwi');
     expect(prisma.crop.create).toHaveBeenCalledWith({ data: { farmId: 'f1', name: 'Kiwi' } });
-    await repo.list('f1');
+    await repo.list('f1', new Date());
     expect(prisma.crop.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { farmId: 'f1', active: true },
     }));

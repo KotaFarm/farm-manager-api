@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { PICKS_KEPT, loadCropPicks, rememberCropPick, searchCrops, searchNames, suggestCrops } from '../../src/lib/cropSuggest';
+import { byFarmUse, recentRow, PICKS_KEPT, loadCropPicks, rememberCropPick, searchCrops, searchNames, suggestCrops } from '../../src/lib/cropSuggest';
 
 const known = new Set(['okra', 'guava', 'palak', 'methi', 'tomato', 'brinjal', 'gourd', 'chilli']);
 
@@ -69,4 +69,18 @@ describe('crop picks on the phone', () => {
     jest.spyOn(AsyncStorage, 'getItem').mockRejectedValueOnce(new Error('full'));
     await expect(rememberCropPick('farm.f1', { cropId: 'okra', date: '2026-12-01' })).resolves.toBeUndefined();
   });
+});
+
+test("the farm's busy crops fill the Recent row after this phone's own picks", () => {
+  const crops = [
+    { id: 'a', recentHarvests: 0 },
+    { id: 'b', recentHarvests: 5 },
+    { id: 'c' },
+    { id: 'd', recentHarvests: 9 },
+    { id: 'e', recentHarvests: 5 },
+  ];
+  expect(byFarmUse(crops).map((c) => c.id)).toEqual(['d', 'b', 'e', 'a', 'c']);
+  expect(recentRow([], crops)).toEqual(['d', 'b', 'e']);
+  expect(recentRow(['e', 'a'], crops)).toEqual(['e', 'a', 'd', 'b']);
+  expect(recentRow(['e', 'a'], crops, 3)).toEqual(['e', 'a', 'd']);
 });
