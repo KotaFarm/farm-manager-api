@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Modal, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Modal, Platform, StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text, TouchableRipple } from 'react-native-paper';
 import { pickFromGallery, pickPhoto } from '../lib/device';
 import { bi, useLang } from '../lib/lang';
@@ -25,10 +25,22 @@ const TIPS: Record<PhotoTips, { emoji: string; en: string; hi: string }[]> = {
 };
 
 /**
+ * Longest wait for iOS to say the sheet is gone before the picker opens anyway.
+ * Closing takes about 0.3 s; this only covers a dismiss event that never comes.
+ */
+export const SHEET_GONE_MAX_MS = 800;
+
+/**
  * One photo button for every form: a tap opens a sheet with picture tips,
  * "Take photo" first (the camera; the library if the camera isn't allowed)
  * and "From gallery" second (several at once). Photos show as thumbnails
  * with ✕ to drop one (its phone copy is deleted).
+ *
+ * On iOS the camera or gallery opens only once the sheet has finished
+ * closing (`onDismiss`). Opened sooner, iOS shows the picker on top of the
+ * closing sheet and takes it away with it: nothing happens and the pick
+ * never returns. That is why "From gallery" did nothing on iPhones (the
+ * camera only got away with it because asking for camera access came first).
  */
 export function PhotoAdd(props: {
   photos: PendingPhoto[];
@@ -47,9 +59,33 @@ export function PhotoAdd(props: {
   const [open, setOpen] = useState(false);
   const label = props.label ?? 'Photo';
   const close = () => setOpen(false);
+  /** What to run once the sheet is gone (iOS). */
+  const afterClose = useRef<(() => void) | null>(null);
+
+  function sheetGone() {
+    const run = afterClose.current;
+    afterClose.current = null;
+    run?.();
+  }
+
+  /** Closes the sheet, then resolves once it is off the screen. */
+  function closeSheet(): Promise<void> {
+    if (Platform.OS !== 'ios') {
+      close();
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      const timer = setTimeout(sheetGone, SHEET_GONE_MAX_MS);
+      afterClose.current = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      close();
+    });
+  }
 
   async function add(gallery: boolean) {
-    close();
+    await closeSheet();
     const picked = gallery ? await pickFromGallery() : [await pickPhoto()].filter((x) => x !== null);
     if (picked.length) props.onChange([...props.photos, ...picked]);
   }
@@ -91,7 +127,7 @@ export function PhotoAdd(props: {
         <Text style={[styles.buttonText, { color: p.primary }]}>{button}</Text>
       </Tap>
 
-      <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
+      <Modal visible={open} transparent animationType="slide" onRequestClose={close} onDismiss={sheetGone}>
         <View style={styles.backdrop}>
           <TouchableRipple accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.outside}>
             <View />
