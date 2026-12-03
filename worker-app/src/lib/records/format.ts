@@ -30,6 +30,14 @@ export function formatDate(iso: string, now: Date = new Date()): string {
   return y === now.getFullYear() ? label : `${label} ${y}`;
 }
 
+/** "1 Dec, 9:14 AM" for a moment, in the phone's time zone. */
+export function formatDateTime(iso: string, now: Date = new Date()): string {
+  const t = new Date(iso);
+  const day = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  const h = t.getHours();
+  return `${formatDate(day, now)}, ${h % 12 || 12}:${String(t.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
 /** Whole days from an ISO date to today (0 = today). */
 export function daysSince(iso: string, now: Date = new Date()): number {
   const day = (s: string) => Date.UTC(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)));

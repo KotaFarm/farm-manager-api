@@ -115,7 +115,7 @@ describe('HarvestsService.create', () => {
       clientId: 'client-123',
       workerId: 'w1',
       createdBy: undefined,
-      photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', source: PhotoSource.SUPABASE }],
+      photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', source: PhotoSource.SUPABASE, takenAt: null, latitude: null, longitude: null }],
     });
     expect(out.weightKg).toBe(2.5);
     expect(out.enteredByLabel).toBe('Ramesh');
@@ -363,8 +363,8 @@ describe('HarvestsRepository', () => {
     const data = prisma.harvest.create.mock.calls[0][0].data;
     expect(data.workerId).toBe('w1');
     expect(data.photos.create).toEqual([
-      { url: 'u1', source: PhotoSource.EXTERNAL, caption: undefined, sortOrder: 0 },
-      { url: 'u2', source: PhotoSource.SUPABASE, caption: 'c', sortOrder: 1 },
+      { url: 'u1', source: PhotoSource.EXTERNAL, caption: undefined, sortOrder: 0, takenAt: null, latitude: null, longitude: null },
+      { url: 'u2', source: PhotoSource.SUPABASE, caption: 'c', sortOrder: 1, takenAt: null, latitude: null, longitude: null },
     ]);
   });
 

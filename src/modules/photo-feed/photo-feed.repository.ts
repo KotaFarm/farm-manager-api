@@ -40,7 +40,7 @@ export class PhotoFeedRepository {
       orderBy: [{ activity: { activityDate: 'desc' } }, { id: 'desc' }],
       take,
       select: {
-        id: true, url: true, caption: true, createdAt: true,
+        id: true, url: true, caption: true, createdAt: true, takenAt: true, latitude: true, longitude: true,
         activity: {
           select: {
             id: true, activityDate: true, description: true, ...WHO,
@@ -64,7 +64,7 @@ export class PhotoFeedRepository {
       orderBy: [{ harvest: { harvestDate: 'desc' } }, { id: 'desc' }],
       take,
       select: {
-        id: true, url: true, caption: true, createdAt: true,
+        id: true, url: true, caption: true, createdAt: true, takenAt: true, latitude: true, longitude: true,
         harvest: { select: { id: true, harvestDate: true, notes: true, weightKg: true, crop: { select: { name: true } }, ...WHO } },
       },
     });
@@ -82,7 +82,7 @@ export class PhotoFeedRepository {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take,
       select: {
-        id: true, url: true, caption: true, createdAt: true,
+        id: true, url: true, caption: true, createdAt: true, takenAt: true, latitude: true, longitude: true,
         planting: { select: { id: true, sowDate: true, notes: true, crop: { select: { name: true } }, zone: { select: { name: true } }, ...WHO } },
         treeCheck: { select: { id: true, checkDate: true, notes: true, tree: { select: { tag: true, crop: { select: { name: true } } } }, ...WHO } },
       },

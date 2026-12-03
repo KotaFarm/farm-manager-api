@@ -16,6 +16,10 @@ export interface PendingPhoto {
   uploadedUrl?: string;
   /** Shown with the photo, e.g. the field of a photo update. */
   caption?: string;
+  /** When it was taken (ISO with zone) and where; sent with it (src/lib/photoMeta.ts). */
+  takenAt?: string;
+  latitude?: number;
+  longitude?: number;
 }
 
 interface PendingBase {
@@ -193,7 +197,7 @@ async function sendChange(token: string, entry: PendingChange): Promise<void> {
  * out, so the entry (and every entry waiting behind it) still gets sent.
  */
 export async function uploadPhotos(token: string, photos: PendingPhoto[], farmId?: string) {
-  const out: { url: string; source: 'SUPABASE'; caption?: string }[] = [];
+  const out: { url: string; source: 'SUPABASE'; caption?: string; takenAt?: string; latitude?: number; longitude?: number }[] = [];
   for (const photo of photos) {
     if (!photo.uploadedUrl) {
       try {
@@ -206,7 +210,13 @@ export async function uploadPhotos(token: string, photos: PendingPhoto[], farmId
         throw e;
       }
     }
-    out.push({ url: photo.uploadedUrl, source: 'SUPABASE', ...(photo.caption ? { caption: photo.caption } : {}) });
+    out.push({
+      url: photo.uploadedUrl,
+      source: 'SUPABASE',
+      ...(photo.caption ? { caption: photo.caption } : {}),
+      ...(photo.takenAt ? { takenAt: photo.takenAt } : {}),
+      ...(photo.latitude !== undefined && photo.longitude !== undefined ? { latitude: photo.latitude, longitude: photo.longitude } : {}),
+    });
   }
   return out;
 }

@@ -9,7 +9,7 @@ describe('ownFarmPhotos', () => {
   it('accepts photos uploaded to this farm and marks them as ours', () => {
     vi.stubEnv('SUPABASE_URL', 'https://s.co/');
     expect(ownFarmPhotos('f1', [{ url: OWN, source: PhotoSource.EXTERNAL, caption: 'Soil' }])).toEqual([
-      { url: OWN, source: PhotoSource.SUPABASE, caption: 'Soil' },
+      { url: OWN, source: PhotoSource.SUPABASE, caption: 'Soil', takenAt: null, latitude: null, longitude: null },
     ]);
   });
 

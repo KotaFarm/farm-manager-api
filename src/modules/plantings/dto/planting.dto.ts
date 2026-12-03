@@ -19,11 +19,12 @@ import {
 } from 'class-validator';
 import { PhotoSource, PlantingMethod, PlantingStatus, TreeHealth } from '@prisma/client';
 import { ID_MESSAGE, ID_PATTERN, IdString } from '../../../common/utils/id.dto';
+import { PhotoMetaInput } from '../../../common/utils/photo-meta.dto';
 
 const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const CLIENT_ID_MESSAGE = 'clientId must be 8–64 letters, digits, - or _';
 
-export class PhotoInput {
+export class PhotoInput extends PhotoMetaInput {
   @IsUrl({ require_tld: false })
   url!: string;
 

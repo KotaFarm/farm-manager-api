@@ -11,6 +11,13 @@ export const FEED_DAYS = 30;
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const who = (r: { worker: { name: string } | null; enteredBy: Person }) => r.worker?.name ?? personLabel(r.enteredBy) ?? 'Unknown';
+/** When and where a photo was taken, and when it was saved. */
+const shot = (p: { takenAt: Date | null; createdAt: Date; latitude: unknown; longitude: unknown }) => ({
+  takenAt: p.takenAt,
+  savedAt: p.createdAt,
+  latitude: p.latitude == null ? null : Number(p.latitude),
+  longitude: p.longitude == null ? null : Number(p.longitude),
+});
 const unique = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
 
 export interface FeedItem {
@@ -21,8 +28,13 @@ export interface FeedItem {
   caption: string | null;
   /** The entry's day (ISO date). */
   date: string;
-  /** When the photo was saved. */
-  takenAt: Date;
+  /** When the photo was taken (its own date), or null when unknown. */
+  takenAt: Date | null;
+  /** When it reached the server. */
+  savedAt: Date;
+  /** Where it was taken, when known. */
+  latitude: number | null;
+  longitude: number | null;
   /** Who added it. */
   by: string;
   /** e.g. "Weeding", "Okra · 2.5 kg", "Tree S-001 · Guava". */
@@ -67,7 +79,7 @@ export class PhotoFeedService {
         const a = p.activity;
         const types = unique(a.lines.map((l) => l.activityType.name));
         return {
-          id: `work:${p.id}`, kind: 'work' as const, url: p.url, caption: p.caption, date: day(a.activityDate), takenAt: p.createdAt,
+          id: `work:${p.id}`, kind: 'work' as const, url: p.url, caption: p.caption, date: day(a.activityDate), ...shot(p),
           by: who(a), title: types.length ? types.join(', ') : 'Photo update',
           where: p.caption ?? (unique(a.lines.map((l) => l.zone?.name)).join(', ') || null),
           note: a.description, entryId: String(a.id),
@@ -76,7 +88,7 @@ export class PhotoFeedService {
       ...harvests.map((p) => {
         const h = p.harvest;
         return {
-          id: `harvest:${p.id}`, kind: 'harvest' as const, url: p.url, caption: p.caption, date: day(h.harvestDate), takenAt: p.createdAt,
+          id: `harvest:${p.id}`, kind: 'harvest' as const, url: p.url, caption: p.caption, date: day(h.harvestDate), ...shot(p),
           by: who(h), title: `${h.crop.name} · ${Number(h.weightKg)} kg`, where: null, note: h.notes, entryId: String(h.id),
         };
       }),
@@ -84,14 +96,14 @@ export class PhotoFeedService {
         if (p.planting) {
           const pl = p.planting;
           return [{
-            id: `planting:${p.id}`, kind: 'planting', url: p.url, caption: p.caption, date: day(pl.sowDate), takenAt: p.createdAt,
+            id: `planting:${p.id}`, kind: 'planting', url: p.url, caption: p.caption, date: day(pl.sowDate), ...shot(p),
             by: who(pl), title: `${pl.crop.name} planting`, where: pl.zone?.name ?? null, note: pl.notes, entryId: String(pl.id),
           }];
         }
         if (p.treeCheck) {
           const c = p.treeCheck;
           return [{
-            id: `tree:${p.id}`, kind: 'tree', url: p.url, caption: p.caption, date: day(c.checkDate), takenAt: p.createdAt,
+            id: `tree:${p.id}`, kind: 'tree', url: p.url, caption: p.caption, date: day(c.checkDate), ...shot(p),
             by: who(c), title: `Tree ${c.tree.tag} · ${c.tree.crop.name}`, where: null, note: c.notes, entryId: String(c.id),
           }];
         }
@@ -99,7 +111,8 @@ export class PhotoFeedService {
       }),
     ];
 
-    items.sort((a, b) => b.date.localeCompare(a.date) || b.takenAt.getTime() - a.takenAt.getTime());
+    const order = (i: FeedItem) => (i.takenAt ?? i.savedAt).getTime();
+    items.sort((a, b) => b.date.localeCompare(a.date) || order(b) - order(a));
     return { from: day(from), to: day(to), items: items.slice(0, FEED_LIMIT), more: items.length > FEED_LIMIT };
   }
 }

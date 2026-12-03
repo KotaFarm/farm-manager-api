@@ -155,7 +155,7 @@ describe('ActivitiesService.create', () => {
         { activityTypeId: 2n, zoneId: 7n, workerCount: 2, hoursEach: 3, notes: 'row 3' },
         { activityTypeId: 1n, zoneId: undefined, workerCount: 1, hoursEach: 1.5, notes: undefined },
       ],
-      photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', source: PhotoSource.SUPABASE }],
+      photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', source: PhotoSource.SUPABASE, takenAt: null, latitude: null, longitude: null }],
     });
     expect(repo.existingActivityTypeIds).toHaveBeenCalledWith('f1', [2n, 1n]);
     expect(repo.existingZoneIds).toHaveBeenCalledWith('f1', [7n]);
@@ -395,8 +395,8 @@ describe('ActivitiesRepository', () => {
     const data = prisma.activity.create.mock.calls[0][0].data;
     expect(data.lines.create.map((l: { sortOrder: number }) => l.sortOrder)).toEqual([0, 1]);
     expect(data.photos.create).toEqual([
-      { url: 'u1', source: PhotoSource.EXTERNAL, caption: undefined, sortOrder: 0 },
-      { url: 'u2', source: PhotoSource.SUPABASE, caption: 'c', sortOrder: 1 },
+      { url: 'u1', source: PhotoSource.EXTERNAL, caption: undefined, sortOrder: 0, takenAt: null, latitude: null, longitude: null },
+      { url: 'u2', source: PhotoSource.SUPABASE, caption: 'c', sortOrder: 1, takenAt: null, latitude: null, longitude: null },
     ]);
   });
 

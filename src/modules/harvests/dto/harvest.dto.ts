@@ -20,8 +20,9 @@ import {
 } from 'class-validator';
 import { HarvestQuality, PhotoSource } from '@prisma/client';
 import { ID_MESSAGE, ID_PATTERN, IdString } from '../../../common/utils/id.dto';
+import { PhotoMetaInput } from '../../../common/utils/photo-meta.dto';
 
-export class HarvestPhotoInput {
+export class HarvestPhotoInput extends PhotoMetaInput {
   @IsUrl({ require_tld: false })
   url!: string;
 

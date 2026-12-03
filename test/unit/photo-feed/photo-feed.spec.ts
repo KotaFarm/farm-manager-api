@@ -14,7 +14,7 @@ const t = (s: string) => new Date(s);
 const nobody = { worker: null, enteredBy: null };
 
 const workPhoto = (over: object = {}) => ({
-  id: 1n, url: 'https://s/w.jpg', caption: null, createdAt: t('2026-12-01T10:00:00Z'),
+  id: 1n, url: 'https://s/w.jpg', caption: null, takenAt: null, latitude: null, longitude: null, createdAt: t('2026-12-01T10:00:00Z'),
   activity: {
     id: 11n, activityDate: t('2026-12-01'), description: 'Soil dry', worker: { name: 'Ramesh' }, enteredBy: null,
     lines: [
@@ -25,10 +25,10 @@ const workPhoto = (over: object = {}) => ({
   },
   ...over,
 });
-const harvestPhoto = { id: 2n, url: 'https://s/h.jpg', caption: 'Basket', createdAt: t('2026-12-02T09:00:00Z'), harvest: { id: 22n, harvestDate: t('2026-12-02'), notes: null, weightKg: '2.50', crop: { name: 'Okra' }, worker: null, enteredBy: { fullName: 'Gagan', email: 'g@x' } } };
-const plantingPhoto = { id: 3n, url: 'https://s/p.jpg', caption: null, createdAt: t('2026-12-01T12:00:00Z'), planting: { id: 33n, sowDate: t('2026-12-01'), notes: 'Rows 1-4', crop: { name: 'Guava' }, zone: { name: 'North' }, ...nobody }, treeCheck: null };
-const treePhoto = { id: 4n, url: 'https://s/t.jpg', caption: null, createdAt: t('2026-11-30T12:00:00Z'), planting: null, treeCheck: { id: 44n, checkDate: t('2026-11-30'), notes: null, tree: { tag: 'S-001', crop: { name: 'Mango' } }, worker: null, enteredBy: { fullName: null, email: 'm@x' } } };
-const orphan = { id: 5n, url: 'https://s/o.jpg', caption: null, createdAt: t('2026-11-30T12:00:00Z'), planting: null, treeCheck: null };
+const harvestPhoto = { id: 2n, url: 'https://s/h.jpg', caption: 'Basket', takenAt: null, latitude: null, longitude: null, createdAt: t('2026-12-02T09:00:00Z'), harvest: { id: 22n, harvestDate: t('2026-12-02'), notes: null, weightKg: '2.50', crop: { name: 'Okra' }, worker: null, enteredBy: { fullName: 'Gagan', email: 'g@x' } } };
+const plantingPhoto = { id: 3n, url: 'https://s/p.jpg', caption: null, takenAt: null, latitude: null, longitude: null, createdAt: t('2026-12-01T12:00:00Z'), planting: { id: 33n, sowDate: t('2026-12-01'), notes: 'Rows 1-4', crop: { name: 'Guava' }, zone: { name: 'North' }, ...nobody }, treeCheck: null };
+const treePhoto = { id: 4n, url: 'https://s/t.jpg', caption: null, takenAt: null, latitude: null, longitude: null, createdAt: t('2026-11-30T12:00:00Z'), planting: null, treeCheck: { id: 44n, checkDate: t('2026-11-30'), notes: null, tree: { tag: 'S-001', crop: { name: 'Mango' } }, worker: null, enteredBy: { fullName: null, email: 'm@x' } } };
+const orphan = { id: 5n, url: 'https://s/o.jpg', caption: null, takenAt: null, latitude: null, longitude: null, createdAt: t('2026-11-30T12:00:00Z'), planting: null, treeCheck: null };
 
 function repoMock() {
   return {
@@ -63,6 +63,18 @@ describe('PhotoFeedService', () => {
     const f = repo.workPhotos.mock.calls[0][0];
     expect(f).toEqual({ farmId: 'f1', from: t('2026-11-03T00:00:00Z'), to: t('2026-12-02T00:00:00Z'), zoneId: undefined, workerId: undefined });
     expect(repo.recordPhotos).toHaveBeenCalledWith(f, FEED_LIMIT + 1, { planting: true, tree: true });
+  });
+
+  it('gives when and where each photo was taken; a day\'s photos go by when they were taken', async () => {
+    repo.workPhotos.mockResolvedValue([
+      workPhoto({ id: 7n, createdAt: t('2026-12-01T18:00:00Z') }),
+      workPhoto({ id: 8n, takenAt: t('2026-12-01T03:44:00Z'), latitude: '25.180001', longitude: '75.830002', createdAt: t('2026-12-01T19:00:00Z') }),
+      workPhoto({ id: 9n, takenAt: t('2026-12-01T12:00:00Z'), createdAt: t('2026-12-01T08:00:00Z') }),
+    ]);
+    const out = await svc.feed(owner, { kind: 'work' });
+    expect(out.items.map((i) => i.id)).toEqual(['work:7', 'work:9', 'work:8']);
+    expect(out.items[2]).toMatchObject({ takenAt: t('2026-12-01T03:44:00Z'), savedAt: t('2026-12-01T19:00:00Z'), latitude: 25.180001, longitude: 75.830002 });
+    expect(out.items[0]).toMatchObject({ takenAt: null, latitude: null, longitude: null });
   });
 
   it('a planting with no field has no "where"', async () => {

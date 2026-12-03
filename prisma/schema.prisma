@@ -218,6 +218,10 @@ model HarvestPhoto {
   source    PhotoSource @default(EXTERNAL)
   caption   String?
   sortOrder Int         @default(0) @map("sort_order")
+  // When and where the photo was taken (its EXIF data, or the phone at the shot). Null when unknown.
+  takenAt   DateTime?   @map("taken_at")
+  latitude  Decimal?    @db.Decimal(9, 6)
+  longitude Decimal?    @db.Decimal(9, 6)
   createdAt DateTime    @default(now()) @map("created_at")
 
   harvest Harvest @relation(fields: [harvestId], references: [id], onDelete: Cascade)
@@ -381,6 +385,10 @@ model ActivityPhoto {
   source     PhotoSource @default(EXTERNAL)
   caption    String?
   sortOrder  Int         @default(0) @map("sort_order")
+  // When and where the photo was taken (its EXIF data, or the phone at the shot). Null when unknown.
+  takenAt    DateTime?   @map("taken_at")
+  latitude   Decimal?    @db.Decimal(9, 6)
+  longitude  Decimal?    @db.Decimal(9, 6)
   createdAt  DateTime    @default(now()) @map("created_at")
 
   activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
@@ -553,6 +561,10 @@ model Photo {
   sortOrder   Int         @default(0) @map("sort_order")
   plantingId  BigInt?     @map("planting_id")
   treeCheckId BigInt?     @map("tree_check_id")
+  // When and where the photo was taken (its EXIF data, or the phone at the shot). Null when unknown.
+  takenAt     DateTime?   @map("taken_at")
+  latitude    Decimal?    @db.Decimal(9, 6)
+  longitude   Decimal?    @db.Decimal(9, 6)
   createdAt   DateTime    @default(now()) @map("created_at")
 
   farm      Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
