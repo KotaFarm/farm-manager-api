@@ -10,14 +10,24 @@ import { modeBadge } from '../lib/records/access';
 import { MEMBER_ROLES, ROLE_LABELS, farmCan, roleOf } from '../lib/permissions';
 import { looksLikeEmail, usePeople } from '../lib/usePeople';
 import { sinceLabel } from '../lib/records/format';
-import type { AccessInput, FarmInvite, FarmPerson, MemberRole } from '../lib/types';
+import type { AccessInput, FarmInvite, FarmPerson, ManagedWorker, MemberRole, WorkerInvite } from '../lib/types';
 
 type Save = (access: AccessInput) => Promise<string | null>;
+type SaveWorker = (pick: WorkerInvite) => Promise<string | null>;
+/** The invite form's roles: the member roles, then Worker (Google sign-in to a worker account). */
+type InviteRole = MemberRole | 'worker';
+const WORKER_LABEL = {
+  en: 'Worker',
+  hi: 'मज़दूर',
+  note: 'Signs in with Google straight to their worker account: their own work and harvest entries. No PIN needed.',
+};
 
 /**
  * People & roles (Owners only): who can sign in with Google, and their one
  * role: Owner, Manager, Admin (office) or Viewer. Each role's abilities are
  * fixed in lib/permissions.ts; there is no per-person tick list.
+ * Inviting can also pick Worker: the Gmail goes to a worker (an existing
+ * one, or a new one with no PIN), so Google opens their worker account.
  */
 export default function PeopleScreen() {
   const router = useRouter();
@@ -43,7 +53,11 @@ export default function PeopleScreen() {
           </View>
         ) : null}
         {data.offline ? <OfflineLine saved={!!data.people} onPress={() => void data.refresh()} /> : null}
-        <Invite onInvite={data.invite} />
+        <Invite
+          onInvite={data.invite}
+          onInviteWorker={data.inviteWorker}
+          workers={data.workers ?? []}
+        />
         {data.people ? (
           <>
             <View style={styles.gap}>
@@ -70,6 +84,7 @@ export default function PeopleScreen() {
                 ))}
               </View>
             ) : null}
+            <GoogleWorkers workers={data.workers ?? []} onOpen={() => router.push('/workers')} />
           </>
         ) : data.offline ? null : (
           <ActivityIndicator color={colors.primary} />
@@ -79,17 +94,21 @@ export default function PeopleScreen() {
   );
 }
 
-function Invite({ onInvite }: { onInvite: (email: string, access: AccessInput) => Promise<string | null> }) {
+function Invite(props: {
+  onInvite: (email: string, access: AccessInput) => Promise<string | null>;
+  onInviteWorker: (email: string, pick: WorkerInvite) => Promise<string | null>;
+  workers: ManagedWorker[];
+}) {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [key, setKey] = useState(0);
 
-  async function send(access: AccessInput) {
+  async function send(action: () => Promise<string | null>) {
     setBusy(true);
     setSent(null);
-    const message = await onInvite(email, access);
+    const message = await action();
     setError(message);
     if (!message) {
       setSent(email.trim());
@@ -103,7 +122,10 @@ function Invite({ onInvite }: { onInvite: (email: string, access: AccessInput) =
   return (
     <View style={styles.card}>
       <Heading en="Invite someone" hi="किसी को जोड़ें" />
-      <Text style={styles.muted}>They sign in with this Google email. Workers without email go on the Workers screen.</Text>
+      <Text style={styles.muted}>
+        They sign in with this Google email. Pick Worker for someone who records their own work. Workers without email go on the
+        Workers screen.
+      </Text>
       <TextField
         label="Google email"
         accessibilityLabel="Google email"
@@ -122,13 +144,17 @@ function Invite({ onInvite }: { onInvite: (email: string, access: AccessInput) =
         saveLabel="Send invite"
         busy={busy}
         disabled={!looksLikeEmail(email)}
-        onSave={send}
+        onSave={(access) => send(() => props.onInvite(email, access))}
+        worker={{ workers: props.workers, onSave: (pick) => send(() => props.onInviteWorker(email, pick)) }}
       />
     </View>
   );
 }
 
-/** Pick one role; the line under it says what that role may do. */
+/**
+ * Pick one role; the line under it says what that role may do. With
+ * `worker` (the invite form) Worker is offered too, and asks which worker.
+ */
 function AccessEditor(props: {
   role: MemberRole;
   saveLabel: string;
@@ -136,15 +162,17 @@ function AccessEditor(props: {
   onCancel?: () => void;
   busy?: boolean;
   disabled?: boolean;
+  worker?: { workers: ManagedWorker[]; onSave: SaveWorker };
 }) {
-  const [role, setRole] = useState<MemberRole>(props.role);
+  const [role, setRole] = useState<InviteRole>(props.role);
+  const roles: InviteRole[] = props.worker ? [...MEMBER_ROLES, 'worker'] : MEMBER_ROLES;
 
   return (
     <View style={styles.gap}>
       <View style={styles.row}>
-        {MEMBER_ROLES.map((r) => {
+        {roles.map((r) => {
           const on = r === role;
-          const label = ROLE_LABELS[r];
+          const label = r === 'worker' ? WORKER_LABEL : ROLE_LABELS[r];
           return (
             <Tap
               key={r}
@@ -161,9 +189,100 @@ function AccessEditor(props: {
           );
         })}
       </View>
-      <Text style={styles.muted}>{ROLE_LABELS[role].note}</Text>
-      <Button label={props.saveLabel} icon="check" busy={props.busy} disabled={props.disabled} onPress={() => void props.onSave({ role })} />
+      {role === 'worker' && props.worker ? (
+        <WorkerPick {...props.worker} busy={props.busy} disabled={props.disabled} />
+      ) : (
+        <>
+          <Text style={styles.muted}>{ROLE_LABELS[role as MemberRole].note}</Text>
+          <Button
+            label={props.saveLabel}
+            icon="check"
+            busy={props.busy}
+            disabled={props.disabled}
+            onPress={() => void props.onSave({ role: role as MemberRole })}
+          />
+        </>
+      )}
       {props.onCancel ? <Button label="Cancel" variant="secondary" onPress={props.onCancel} /> : null}
+    </View>
+  );
+}
+
+/**
+ * Worker: which worker gets this Gmail. Workers who have none yet are
+ * offered first, so nobody gets a second worker record; or type a new name.
+ */
+function WorkerPick(props: { workers: ManagedWorker[]; onSave: SaveWorker; busy?: boolean; disabled?: boolean }) {
+  const free = props.workers.filter((w) => w.active && !w.email);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const pick = free.find((w) => w.id === picked);
+
+  return (
+    <View style={styles.gap}>
+      <Text style={styles.muted}>{WORKER_LABEL.note}</Text>
+      {free.length ? (
+        <>
+          <Text style={styles.label}>Already a worker? Tap their name</Text>
+          <View style={styles.row}>
+            {free.map((w) => {
+              const on = w.id === picked;
+              return (
+                <Tap
+                  key={w.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`Worker ${w.name}`}
+                  onPress={() => setPicked(on ? null : w.id)}
+                  style={[styles.chip, on && styles.chipOn]}
+                >
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{w.name}</Text>
+                </Tap>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
+      {pick ? null : (
+        <TextField
+          label={free.length ? 'Or a new worker: name' : 'Worker name'}
+          accessibilityLabel="New worker name"
+          value={name}
+          onChangeText={setName}
+          maxLength={60}
+        />
+      )}
+      <Button
+        label={pick ? `Give ${pick.name} this Gmail` : 'Add worker'}
+        icon="check"
+        busy={props.busy}
+        disabled={props.disabled || (!pick && !name.trim())}
+        onPress={() => void props.onSave(pick ? { workerId: pick.id } : { name: name.trim() })}
+      />
+      <Text style={styles.muted}>No PIN is needed. For a phone without Google, set a PIN on the Workers screen.</Text>
+    </View>
+  );
+}
+
+/** Workers who sign in with Google (their Gmail is managed on the Workers screen). */
+function GoogleWorkers(props: { workers: ManagedWorker[]; onOpen: () => void }) {
+  const withGmail = props.workers.filter((w) => w.email);
+  if (!withGmail.length) return null;
+  return (
+    <View style={styles.gap}>
+      <Heading en={`Workers with Google (${withGmail.length})`} hi="गूगल से मज़दूर" />
+      {withGmail.map((w) => (
+        <View key={w.id} style={styles.card} testID={`google-worker-${w.id}`}>
+          <Text style={styles.name}>{w.name}</Text>
+          <Text style={styles.muted}>
+            {[w.email, w.googleLinked ? 'Signed in' : 'Not signed in yet', w.hasPin === false ? 'No PIN' : null, w.active ? null : 'Turned off']
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+          <Text style={styles.muted}>Worker</Text>
+        </View>
+      ))}
+      <Button label="Manage workers" icon="account-group" variant="secondary" onPress={props.onOpen} />
     </View>
   );
 }
@@ -289,6 +408,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   muted: { fontSize: 14, color: colors.muted },
+  label: { fontSize: 15, fontWeight: '600', color: colors.text },
   name: { fontSize: 18, fontWeight: '700', color: colors.text },
   chip: {
     minHeight: TOUCH,

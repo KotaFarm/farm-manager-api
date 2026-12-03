@@ -8,6 +8,8 @@ jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
   api: {
     people: jest.fn(),
+    workers: jest.fn(),
+    inviteWorker: jest.fn(),
     invitePerson: jest.fn(),
     updateInvite: jest.fn(),
     removeInvite: jest.fn(),
@@ -15,13 +17,14 @@ jest.mock('../../src/lib/api', () => ({
     removePerson: jest.fn(),
   },
 }));
-type Fn = 'people' | 'invitePerson' | 'updateInvite' | 'removeInvite' | 'updatePerson' | 'removePerson';
+type Fn = 'people' | 'workers' | 'inviteWorker' | 'invitePerson' | 'updateInvite' | 'removeInvite' | 'updatePerson' | 'removePerson';
 const mockApi = api as unknown as Record<Fn, jest.Mock>;
 const list = { members: [], invites: [] };
 
 beforeEach(() => {
   Object.values(mockApi).forEach((f) => f.mockReset().mockResolvedValue(undefined));
   mockApi.people.mockResolvedValue(list);
+  mockApi.workers.mockResolvedValue([]);
   ownerState.token.mockReset().mockResolvedValue('gtok');
   ownerState.farm = ownerFarm;
 });
@@ -30,6 +33,8 @@ test('loads the people of the owner farm', async () => {
   const { result } = await renderHook(() => usePeople());
   await waitFor(() => expect(result.current.people).toEqual(list));
   expect(mockApi.people).toHaveBeenCalledWith('gtok', 'f1');
+  expect(mockApi.workers).toHaveBeenCalledWith('gtok', 'f1');
+  expect(result.current.workers).toEqual([]);
   expect(result.current.error).toBeNull();
 });
 
@@ -53,7 +58,10 @@ test('each action calls the API, then reloads the list', async () => {
   expect(mockApi.updatePerson).toHaveBeenCalledWith('gtok', 'f1', '2', access);
   await act(() => result.current.removePerson('2'));
   expect(mockApi.removePerson).toHaveBeenCalledWith('gtok', 'f1', '2');
-  expect(mockApi.people).toHaveBeenCalledTimes(6);
+  await act(() => result.current.inviteWorker(' r@gmail.com ', { name: 'Ramesh' }));
+  expect(mockApi.inviteWorker).toHaveBeenCalledWith('gtok', 'f1', 'r@gmail.com', { name: 'Ramesh' });
+  expect(mockApi.people).toHaveBeenCalledTimes(7);
+  expect(mockApi.workers).toHaveBeenCalledTimes(7);
 });
 
 test('returns the error message when something fails', async () => {

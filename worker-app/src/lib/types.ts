@@ -230,6 +230,14 @@ export interface ManagedWorker {
   email?: string | null;
   /** True once they have signed in with Google. */
   googleLinked?: boolean;
+  /** False when an owner added them by Gmail and they have no PIN yet (Google only). */
+  hasPin?: boolean;
+}
+
+/** People & roles → Worker: the worker who gets the Gmail (an existing one, or a new name). */
+export interface WorkerInvite {
+  workerId?: string;
+  name?: string;
 }
 
 export interface JoinCode {

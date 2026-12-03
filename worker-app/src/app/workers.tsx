@@ -243,6 +243,7 @@ function WorkerList(props: { workers: ManagedWorker[] | null; offline: boolean; 
               {status(w)} · {w.googleLinked || w.email ? 'Google' : 'PIN'}
               {limited(w.permissions) ? ' · limited' : ''}
               {w.shortPin ? ' · old PIN' : ''}
+              {w.hasPin === false ? ' · no PIN' : ''}
             </Text>
           </View>
           <Icon source="chevron-right" size={22} color={colors.muted} />
@@ -279,6 +280,11 @@ function googleNote(w: ManagedWorker): string {
   return 'PIN only';
 }
 
+/** Added by Gmail on People & roles: Google only until an owner sets a PIN. */
+function pinNote(w: ManagedWorker): string {
+  return w.hasPin === false ? ' · No PIN yet' : '';
+}
+
 function WorkerRow(props: {
   worker: ManagedWorker;
   canChange: boolean;
@@ -309,7 +315,7 @@ function WorkerRow(props: {
     <View style={styles.gap} testID={`worker-detail-${w.id}`}>
       <Text style={styles.muted}>{status(w)}</Text>
       {note ? <Text style={styles.muted}>{note}</Text> : null}
-      <Text style={styles.muted} testID={`google-${w.id}`}>{googleNote(w)}</Text>
+      <Text style={styles.muted} testID={`google-${w.id}`}>{googleNote(w) + pinNote(w)}</Text>
       {w.shortPin ? (
         <Text style={styles.muted} testID={`shortpin-${w.id}`}>
           Old short PIN: tap Reset PIN and give them a new 6-digit one.
@@ -350,8 +356,8 @@ function WorkerRow(props: {
         <View style={styles.row}>
           <View style={styles.flex}>
             <Button
-              label="Reset PIN"
-              accessibilityLabel={`Reset PIN for ${w.name}`}
+              label={w.hasPin === false ? 'Set PIN' : 'Reset PIN'}
+              accessibilityLabel={`${w.hasPin === false ? 'Set' : 'Reset'} PIN for ${w.name}`}
               icon="lock-reset"
               variant="secondary"
               onPress={() => setResetting(true)}

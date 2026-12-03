@@ -1,4 +1,6 @@
+import { randomBytes } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -16,7 +18,7 @@ import {
 } from '../../common/auth/secrets';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { WorkersRepository } from './workers.repository';
-import type { CreateWorkerDto, UpdateWorkerDto, WorkerLoginDto } from './dto/worker.dto';
+import type { CreateWorkerDto, InviteWorkerDto, UpdateWorkerDto, WorkerLoginDto } from './dto/worker.dto';
 import type { FarmContext } from '../../common/auth/principal';
 import type { AuthUser } from '../../common/guards/jwt-auth.guard';
 import { workerPermissions } from '../../common/auth/permissions';
@@ -37,6 +39,15 @@ const DUPLICATE_EMAIL = 'Another worker on this farm already uses this Gmail';
 export const NOT_A_WORKER =
   "This Google account isn't linked to a worker. Ask the farm owner to add your Gmail, or log in with your PIN and tap Link Google.";
 
+/**
+ * `pin_digits` 0 = no PIN yet: a worker an owner added by Gmail signs in
+ * with Google only, until an owner sets a PIN.
+ */
+export const NO_PIN = 0;
+export const NO_PIN_MESSAGE = 'No PIN yet. Sign in with Google, or ask the farm owner for a PIN.';
+const HAS_MEMBER_ROLE =
+  'This Gmail already has a role on People & roles. Remove that first to make them a worker.';
+
 /** Lower-case and trim a typed email; '' means none. undefined = not sent. */
 function cleanEmail(email: string | undefined): string | null | undefined {
   if (email === undefined) return undefined;
@@ -55,7 +66,17 @@ function employeeList(list: string[] | undefined): string[] | undefined {
   return list ? workerPermissions(list) : undefined;
 }
 
-function summary(w: { id: string; name: string; active: boolean; permissions: unknown; email: string | null; authUserId: string | null }) {
+type WorkerRow = {
+  id: string;
+  name: string;
+  active: boolean;
+  permissions: unknown;
+  email: string | null;
+  authUserId: string | null;
+  pinDigits: number | null;
+};
+
+function summary(w: WorkerRow) {
   return {
     id: w.id,
     name: w.name,
@@ -63,6 +84,7 @@ function summary(w: { id: string; name: string; active: boolean; permissions: un
     permissions: workerPermissions(w.permissions),
     email: w.email,
     googleLinked: !!w.authUserId,
+    hasPin: w.pinDigits !== NO_PIN,
   };
 }
 
@@ -86,7 +108,9 @@ export class WorkersService {
       locked: !!w.lockedUntil && w.lockedUntil.getTime() > now,
       permissions: workerPermissions(w.permissions),
       /** True when their PIN is an old 4- or 5-digit one: give them a new 6-digit PIN. */
-      shortPin: w.pinDigits !== null && w.pinDigits < 6,
+      shortPin: w.pinDigits !== null && w.pinDigits !== NO_PIN && w.pinDigits < 6,
+      /** False when they were added by Gmail and sign in with Google only (no PIN yet). */
+      hasPin: w.pinDigits !== NO_PIN,
       /** Gmail the worker can sign in with, if any. */
       email: w.email,
       /** True once they have signed in with Google at least once. */
@@ -105,6 +129,55 @@ export class WorkersService {
         cleanEmail(dto.email),
       );
       return summary(worker);
+    } catch (e) {
+      if (isUniqueViolation(e)) throw duplicateError(e);
+      throw e;
+    }
+  }
+
+  /**
+   * People & roles → Worker. Gives a worker this Gmail, so a Google
+   * sign-in with it opens their worker account straight away (no PIN).
+   * Never makes a second worker for the same person: the worker named by
+   * `workerId`, or with the same name, gets the Gmail; a worker that
+   * already has it is returned as is. Otherwise a new worker is added with
+   * no PIN (an owner can set one later for phones without Google).
+   * Refused when the Gmail has a member role on this farm: the app signs
+   * members in to the owner app first, so the worker account would never open.
+   */
+  async invite(farmId: string, dto: InviteWorkerDto) {
+    const email = dto.email.trim().toLowerCase();
+    const name = dto.name?.trim() ?? '';
+    const [workers, hasRole] = await Promise.all([this.repo.list(farmId), this.repo.hasMemberRole(farmId, email)]);
+    if (hasRole) throw new ConflictException(HAS_MEMBER_ROLE);
+
+    const target = dto.workerId
+      ? workers.find((w) => w.id === dto.workerId)
+      : workers.find((w) => name && w.name.toLowerCase() === name.toLowerCase());
+    if (dto.workerId && !target) throw new NotFoundException('Worker not found');
+    const holder = workers.find((w) => w.email === email);
+    if (holder) {
+      if (target && target.id !== holder.id) throw new ConflictException(`${holder.name} already uses this Gmail`);
+      if (holder.active) return { ...summary(holder), added: false };
+    }
+    const existing = holder ?? target;
+    if (existing) {
+      if (existing.email && existing.email !== email) {
+        throw new ConflictException(
+          `${existing.name} already signs in with ${existing.email}. Change it on the Workers screen.`,
+        );
+      }
+      const worker = await this.repo.update(existing.id, {
+        email: existing.email === email ? undefined : email,
+        active: true,
+      });
+      return { ...summary(worker), added: false };
+    }
+    if (!name) throw new BadRequestException("Enter the worker's name");
+    try {
+      // A random secret no PIN can match; pin_digits 0 marks "no PIN yet".
+      const worker = await this.repo.create(farmId, name, await hashPin(randomBytes(16).toString('hex')), NO_PIN, undefined, email);
+      return { ...summary(worker), added: true };
     } catch (e) {
       if (isUniqueViolation(e)) throw duplicateError(e);
       throw e;
@@ -178,6 +251,9 @@ export class WorkersService {
     if (!worker || worker.farmId !== farm.id || !worker.active) {
       throw new UnauthorizedException('Unknown worker');
     }
+
+    // Added by Gmail with no PIN yet: say so, and don't count it as a wrong PIN.
+    if (worker.pinDigits === NO_PIN) throw new UnauthorizedException(NO_PIN_MESSAGE);
 
     if (worker.lockedUntil && worker.lockedUntil.getTime() > Date.now()) {
       throw this.lockedError(worker.lockedUntil);

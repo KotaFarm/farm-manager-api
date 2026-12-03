@@ -226,6 +226,17 @@ test('flags workers who still have an old short PIN', async () => {
   expect(screen.queryByTestId('shortpin-w2')).not.toBeOnTheScreen();
 });
 
+test('a worker added by Gmail on People has no PIN yet: Set PIN instead of Reset PIN', async () => {
+  mockData.workers = [{ ...sita, locked: false, email: 's@gmail.com', hasPin: false }];
+  const user = userEvent.setup();
+  await render(<WorkersScreen />);
+  expect(screen.getByTestId('worker-w2')).toHaveTextContent(/Google · limited · no PIN/);
+  await user.press(screen.getByTestId('worker-w2'));
+  expect(screen.getByTestId('google-w2')).toHaveTextContent('Google sign-in: s@gmail.com (not used yet) · No PIN yet');
+  await user.press(screen.getByRole('button', { name: 'Set PIN for Sita' }));
+  expect(screen.getByLabelText('New PIN for Sita')).toBeOnTheScreen();
+});
+
 test('shows who can sign in with Google', async () => {
   mockData.workers = [
     { ...ramesh, email: 'r@gmail.com', googleLinked: true },

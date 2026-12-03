@@ -22,6 +22,7 @@ import type {
   Permission,
   Session,
   SignedUpload,
+  WorkerInvite,
   WorkerPatch,
   Zone,
   RecordsSnapshot,
@@ -201,6 +202,14 @@ export const api = {
 
   addWorker: (token: string, farmId: string, name: string, pin: string, permissions?: Permission[], email?: string) =>
     request<ManagedWorker>('/workers', { method: 'POST', body: { name, pin, permissions, email }, token, farmId }),
+
+  /**
+   * People & roles → Worker: give a worker this Gmail so Google signs them
+   * straight in to their worker account (an existing worker, or a new one
+   * with no PIN). `added` says whether a new worker was made.
+   */
+  inviteWorker: (token: string, farmId: string, email: string, pick: WorkerInvite) =>
+    request<ManagedWorker & { added: boolean }>('/workers/invite', { method: 'POST', body: { email, ...pick }, token, farmId }),
 
   updateWorker: (token: string, farmId: string, id: string, patch: WorkerPatch) =>
     request<ManagedWorker>(`/workers/${id}`, { method: 'PATCH', body: patch, token, farmId }),
