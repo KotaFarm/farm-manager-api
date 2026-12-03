@@ -14,3 +14,7 @@ coverage/
 # AppSheet exports and photos for the import scripts (farm data; this repo is public)
 imports/
 *.xlsx
+
+# End-to-end test output (scripts/e2e)
+e2e-web/
+e2e-failure.png

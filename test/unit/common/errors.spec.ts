@@ -21,6 +21,11 @@ describe('error reporting', () => {
     expect(sentry.captureException).not.toHaveBeenCalled();
   });
 
+  it('is off on Vercel previews even with a DSN (they have no database and crash by design)', () => {
+    expect(startErrorReporting({ SENTRY_DSN: 'https://k@o.ingest.sentry.io/1', VERCEL_ENV: 'preview' })).toBe(false);
+    expect(sentry.init).not.toHaveBeenCalled();
+  });
+
   it('with a DSN, sends the error, waits for it, and never sends private data', async () => {
     expect(startErrorReporting({ SENTRY_DSN: 'https://k@o.ingest.sentry.io/1', VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_SHA: 'abc' })).toBe(true);
     expect(sentry.init).toHaveBeenCalledWith(expect.objectContaining({ environment: 'production', release: 'abc', sendDefaultPii: false, beforeSend: scrub }));

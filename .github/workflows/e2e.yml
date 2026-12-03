@@ -1,0 +1,81 @@
+name: End-to-end
+
+# A worker sets up a phone with the farm code, logs in with the PIN and adds
+# work, in a real browser, against this commit's API and web app on an empty
+# local database (scripts/e2e/worker-flow.mjs). Nothing live is touched and no
+# secret is needed. Runs on pull requests; deploy.yml doesn't call it (it has a
+# schedule, and an agent changing it would stop that schedule: AGENTS.md →
+# Scheduled jobs).
+on:
+  pull_request:
+    paths-ignore: ['**/*.md', 'docs/**']
+  workflow_dispatch:
+
+# The workflow token can only read the repo.
+permissions:
+  contents: read
+
+jobs:
+  worker-adds-work:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: farm
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/farm
+      WORKER_JWT_SECRET: e2e-only-secret-not-used-anywhere-else-0123456789
+      SUPABASE_JWT_SECRET: e2e-only
+      NODE_ENV: development
+      PORT: 3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            worker-app/package-lock.json
+      - run: npm ci
+      - name: Database with the seed farm and a test worker
+        run: |
+          npx prisma migrate deploy
+          npm run prisma:seed
+          out=$(npm run -s worker:add -- --name E2E --pin 135790)
+          code=$(echo "$out" | grep -oE '[A-Z0-9]{4}-[A-Z0-9]{4}' | head -1)
+          if [ -z "$code" ]; then echo "::error::No farm code printed by worker:add"; exit 1; fi
+          echo "E2E_FARM_CODE=$code" >> "$GITHUB_ENV"
+      - name: Start the API
+        run: |
+          npm run build
+          nohup node dist/main.js > api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:3000/v1/health/ready && exit 0; sleep 1; done
+          cat api.log; exit 1
+      - name: Build and serve the web app (pointed at the local API)
+        working-directory: worker-app
+        env:
+          EXPO_PUBLIC_API_URL: http://localhost:3000
+        run: |
+          npm ci
+          npx expo export --platform web --output-dir ../e2e-web
+          cd .. && nohup node scripts/e2e/serve.mjs e2e-web 8081 > serve.log 2>&1 &
+      - run: npm i --no-save --no-package-lock --prefix scripts/e2e puppeteer@24
+      - name: Worker sets up the phone, logs in and adds work
+        env:
+          E2E_PIN: '135790'
+        run: node scripts/e2e/worker-flow.mjs http://localhost:8081 http://localhost:3000
+      - name: Screenshot of where it stopped
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure
+          path: e2e-failure.png
+          if-no-files-found: ignore
+          retention-days: 7
