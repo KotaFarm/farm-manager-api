@@ -6,6 +6,7 @@ import { TreeEditor } from '../../src/components/TreeEditors';
 import { pickFromGallery, pickPhoto } from '../../src/lib/device';
 import { todayISO } from '../../src/lib/draft';
 import { shiftDate } from '../../src/lib/records/format';
+import { groupTrees, growthPhotos, treeStats } from '../../src/lib/records/summary';
 import { params, router } from '../mocks/expo-router';
 import { ownerFarm, ownerState } from '../mocks/owner';
 import { recordsState } from '../mocks/records';
@@ -241,35 +242,65 @@ describe('Trees', () => {
     expect(screen.getByText('redirect:/')).toBeOnTheScreen();
   });
 
-  test('filters by health and check due; search; open a tree; back', async () => {
+  test('dashboard tiles filter; groups by crop or field open and close; search; open a tree; back', async () => {
     const user = userEvent.setup();
+    const mango = { id: '50', name: 'Mango', localName: null };
     recordsState.data = base({
       trees: [
         tree({ lastCheckDate: today }),
         tree({ id: '10', tag: 'S-002', health: 'DEAD', lastCheckDate: null, zone: null }),
         tree({ id: '11', tag: 'S-003', health: null, lastCheckDate: null }),
+        tree({ id: '12', tag: 'M-001', crop: mango, health: 'UNHEALTHY', lastCheckDate: today }),
       ],
+      checks: [check({ treeId: '12', checkDate: today, photos: [{ url: 'https://p/m.jpg', takenAt: null }] })],
     });
     recordsState.pending = new Set(['10']);
     recordsState.errors = new Map([['11', 'nope']]);
     await render(<TreesScreen />);
-    expect(screen.getByText('3 tagged')).toBeOnTheScreen();
+    expect(screen.getByText('4 tagged')).toBeOnTheScreen();
+    // Dashboard: the numbers, the health mix and the latest growth photo.
+    expect(screen.getByRole('button', { name: 'Check due: 1' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Unhealthy: 1' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Dead: 1' })).toBeOnTheScreen();
+    expect(screen.getByLabelText('Health: 1 healthy, 1 unhealthy, 1 dead, 1 not set')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: /^Photo of M-001/ }));
+    expect(router.push).toHaveBeenLastCalledWith('/tree/12');
+    // By crop, closed: Neem (3) first, then Mango (1).
+    expect(screen.getByRole('button', { name: 'Neem, 3 trees · 1 due' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Mango, 1 tree · 1 unhealthy' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Tree S-001' })).toBeNull();
+    await user.press(screen.getByRole('button', { name: 'Neem, 3 trees · 1 due' }));
     expect(screen.getByText('Vegetable Beds · checked today')).toBeOnTheScreen();
     expect(screen.getByText('never checked')).toBeOnTheScreen();
-    await user.press(screen.getByRole('button', { name: 'Dead' }));
+    expect(screen.getByText('Not accepted: nope')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Waiting to send')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Neem, 3 trees · 1 due' }));
+    expect(screen.queryByRole('button', { name: 'Tree S-001' })).toBeNull();
+    // A tile filters (all groups open) and a second tap, or "Show all", clears it.
+    await user.press(screen.getByRole('button', { name: 'Dead: 1' }));
+    expect(screen.getByText('Showing dead only')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Tree S-001' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Tree S-002' })).toBeOnTheScreen();
-    await user.press(screen.getByRole('button', { name: 'Check due' }));
+    await user.press(screen.getByRole('button', { name: 'Dead: 1' }));
+    expect(screen.queryByText(/^Showing/)).toBeNull();
+    await user.press(screen.getByRole('button', { name: 'Check due: 1' }));
     expect(screen.getByRole('button', { name: 'Tree S-003' })).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Tree S-002' })).toBeNull();
-    await user.press(screen.getByRole('button', { name: 'Check due' }));
-    await user.press(screen.getByRole('button', { name: 'All' }));
+    expect(screen.queryByRole('button', { name: 'Tree S-001' })).toBeNull();
+    await user.press(screen.getByRole('button', { name: 'Unhealthy: 1' }));
+    expect(screen.getByRole('button', { name: 'Tree M-001' })).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Show all' }));
+    expect(screen.queryByText(/^Showing/)).toBeNull();
+    // By field: the line names the crop; trees with no field get their own group.
+    await user.press(screen.getByRole('tab', { name: 'By field' }));
+    await user.press(screen.getByRole('button', { name: 'No field set, 1 tree' }));
+    expect(screen.getByText('Neem · never checked')).toBeOnTheScreen();
+    // A search opens every group.
     await user.type(screen.getByLabelText('Find a tag, species or field'), 'zzz');
     expect(screen.getByText('No trees here.')).toBeOnTheScreen();
     await user.clear(screen.getByLabelText('Find a tag, species or field'));
     await user.type(screen.getByLabelText('Find a tag, species or field'), 's-001');
     await user.press(screen.getByRole('button', { name: 'Tree S-001' }));
-    expect(router.push).toHaveBeenCalledWith('/tree/9');
+    expect(router.push).toHaveBeenLastCalledWith('/tree/9');
     screen.getByTestId('records-scroll').props.refreshControl.props.onRefresh();
     await user.press(screen.getByTestId('sync-dot'));
     expect(recordsState.refresh).toHaveBeenCalledTimes(2);
@@ -278,12 +309,59 @@ describe('Trees', () => {
     expect(router.replace).toHaveBeenCalledWith('/photos');
   });
 
+  test('no trees yet: no dashboard; healthy trees with no photos: no photo strip', async () => {
+    recordsState.data = base({ trees: [], checks: [] });
+    const { unmount } = await render(<TreesScreen />);
+    expect(screen.queryByTestId('tree-dashboard')).toBeNull();
+    expect(screen.getByText('No trees here.')).toBeOnTheScreen();
+    await unmount();
+    recordsState.data = base({ checks: [] });
+    await render(<TreesScreen />);
+    expect(screen.getByTestId('tree-dashboard')).toBeOnTheScreen();
+    expect(screen.queryByTestId('growth-photos')).toBeNull();
+    // One group only: already open.
+    expect(screen.getByRole('button', { name: 'Tree S-001' })).toBeOnTheScreen();
+  });
+
+  test('dashboard numbers, groups and growth photos (dated by when the photo was taken)', () => {
+    const now = new Date('2026-12-01T09:00:00');
+    const trees = [
+      tree({ lastCheckDate: '2026-11-30' }),
+      tree({ id: '2', tag: 'S-10', health: 'UNHEALTHY', lastCheckDate: null }),
+      tree({ id: '3', tag: 'S-2', health: 'DEAD', zone: null }),
+      tree({ id: '4', tag: 'A-1', health: null, crop: { id: '1', name: 'Amla', localName: null }, zone: { id: '20', name: 'Back' } }),
+    ];
+    expect(treeStats(trees, now)).toEqual({ total: 4, healthy: 1, unhealthy: 1, dead: 1, unknown: 1, due: 1 });
+    expect(treeStats([]).total).toBe(0);
+    const byCrop = groupTrees(trees, 'crop', now);
+    expect(byCrop.map((g) => [g.label, g.hi, g.trees.map((t) => t.tag), g.due, g.unhealthy])).toEqual([
+      ['Neem', 'नीम', ['S-001', 'S-2', 'S-10'], 1, 1],
+      ['Amla', null, ['A-1'], 0, 0],
+    ]);
+    expect(groupTrees(trees, 'field').map((g) => [g.label, g.hi, g.trees.length])).toEqual([
+      ['Vegetable Beds', null, 2],
+      ['Back', null, 1],
+      ['No field set', null, 1],
+    ]);
+    const checks = [
+      check({ treeId: '9', checkDate: '2026-11-20', photos: [{ url: 'a' }, { url: 'b', takenAt: '2026-11-25T08:00:00+05:30' }] }),
+      check({ id: '12', treeId: 'gone', photos: [{ url: 'c' }] }),
+      check({ id: '13', treeId: '2', checkDate: '2026-11-22', photos: [] }),
+    ];
+    expect(growthPhotos(checks, trees)).toEqual([
+      { url: 'b', treeId: '9', tag: 'S-001', day: '2026-11-25' },
+      { url: 'a', treeId: '9', tag: 'S-001', day: '2026-11-20' },
+    ]);
+    expect(growthPhotos(checks, trees, 1)).toHaveLength(1);
+  });
+
   test('"+ Add" → Tree check: opens on the trees due for a check', async () => {
     params.due = '1';
     recordsState.data = base({ trees: [tree({ lastCheckDate: null }), tree({ id: '8', tag: 'S-002', lastCheckDate: todayISO() })] });
     await render(<TreesScreen />);
-    expect(screen.getByText('S-001 · Neem')).toBeOnTheScreen();
-    expect(screen.queryByText('S-002 · Neem')).toBeNull();
+    expect(screen.getByText('Showing check due only')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Tree S-001' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Tree S-002' })).toBeNull();
     // Tagging is setup (More → Farm setup), so there is no "+ Tree" here, only the daily "+ Add".
     expect(screen.queryByTestId('new-tree')).toBeNull();
     expect(screen.getByTestId('add-menu')).toBeOnTheScreen();
@@ -333,7 +411,7 @@ describe('Trees', () => {
     await render(<TreesScreen />);
     expect(screen.queryByTestId('new-tree')).toBeNull();
     await user.type(screen.getByLabelText('Find a tag, species or field'), 'नीम');
-    expect(screen.getByText('S-001 · Neem')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Tree S-001' })).toBeOnTheScreen();
     expect([okra, neem, beds]).toHaveLength(3);
   });
 });

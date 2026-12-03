@@ -522,7 +522,9 @@ staging copy of each on a staging Supabase project.
   an APNs key (iOS) and FCM V1 (Android), see `worker-app/AGENTS.md`.
 - `GET /v1/records` gives the owner phone one copy of sales, customers,
   plantings, trees, checks, crops and zones; each section follows the same
-  permission as its own list endpoint and is empty otherwise.
+  permission as its own list endpoint and is empty otherwise. Planting and
+  tree-check photos carry `takenAt` (with `url`, `caption`), so the Trees
+  dashboard dates growth photos by when they were taken.
 - **Self-serve farm setup** (`src/modules/farm-setup`, the base for offering
   the app to other farms). `POST /v1/farms` (`JwtAuthGuard` only: the caller
   has no farm yet) makes a farm in one transaction: the caller's profile

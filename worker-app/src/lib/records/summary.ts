@@ -1,5 +1,6 @@
 import { periodStart, type Period } from '../harvest';
-import type { SaleView, TreeView } from '../types';
+import { todayISO } from '../draft';
+import type { SaleView, TreeCheckView, TreeView } from '../types';
 import { daysSince, shiftDate } from './format';
 
 /** Totals the Sales screen works out on the phone (instant, works offline). */
@@ -85,6 +86,84 @@ export const CHECK_DUE_DAYS = 30;
 /** Is this (living) tree due for a look? */
 export function checkDue(t: TreeView, now: Date = new Date()): boolean {
   return t.health !== 'DEAD' && (!t.lastCheckDate || daysSince(t.lastCheckDate, now) >= CHECK_DUE_DAYS);
+}
+
+/** The Trees dashboard numbers: how many of each health, and how many are due a look. */
+export interface TreeStats {
+  total: number;
+  healthy: number;
+  unhealthy: number;
+  dead: number;
+  /** No health recorded yet. */
+  unknown: number;
+  due: number;
+}
+
+export function treeStats(trees: TreeView[], now: Date = new Date()): TreeStats {
+  const s: TreeStats = { total: trees.length, healthy: 0, unhealthy: 0, dead: 0, unknown: 0, due: 0 };
+  for (const t of trees) {
+    if (t.health === 'HEALTHY') s.healthy += 1;
+    else if (t.health === 'UNHEALTHY') s.unhealthy += 1;
+    else if (t.health === 'DEAD') s.dead += 1;
+    else s.unknown += 1;
+    if (checkDue(t, now)) s.due += 1;
+  }
+  return s;
+}
+
+export type TreeGrouping = 'crop' | 'field';
+
+export interface TreeGroup {
+  key: string;
+  label: string;
+  /** Hindi name of the crop (crop groups only). */
+  hi: string | null;
+  trees: TreeView[];
+  due: number;
+  unhealthy: number;
+}
+
+/** Trees by crop or by field, biggest group first; trees in tag order inside. */
+export function groupTrees(trees: TreeView[], by: TreeGrouping, now: Date = new Date()): TreeGroup[] {
+  const groups = new Map<string, TreeGroup>();
+  for (const t of trees) {
+    const key = by === 'crop' ? t.crop.id : (t.zone?.id ?? 'none');
+    const g = groups.get(key) ?? {
+      key,
+      label: by === 'crop' ? t.crop.name : (t.zone?.name ?? 'No field set'),
+      hi: by === 'crop' ? t.crop.localName : null,
+      trees: [],
+      due: 0,
+      unhealthy: 0,
+    };
+    g.trees.push(t);
+    if (checkDue(t, now)) g.due += 1;
+    if (t.health === 'UNHEALTHY') g.unhealthy += 1;
+    groups.set(key, g);
+  }
+  for (const g of groups.values()) g.trees.sort((a, b) => a.tag.localeCompare(b.tag, undefined, { numeric: true }));
+  return [...groups.values()].sort((a, b) => b.trees.length - a.trees.length || a.label.localeCompare(b.label));
+}
+
+/** One photo from a tree check, dated by when it was taken (growth is judged by photo date). */
+export interface GrowthPhoto {
+  url: string;
+  treeId: string;
+  tag: string;
+  /** Local day the photo was taken; the check's day when the photo has no date. */
+  day: string;
+}
+
+/** The newest tree-check photos, newest first, for the Trees dashboard. */
+export function growthPhotos(checks: TreeCheckView[], trees: TreeView[], limit = 10): GrowthPhoto[] {
+  const tags = new Map(trees.map((t) => [t.id, t.tag]));
+  const out: GrowthPhoto[] = [];
+  for (const k of checks) {
+    const tag = tags.get(k.treeId);
+    if (!tag) continue;
+    for (const p of k.photos) out.push({ url: p.url, treeId: k.treeId, tag, day: p.takenAt ? todayISO(new Date(p.takenAt)) : k.checkDate.slice(0, 10) });
+  }
+  return out.sort((a, b) => b.day.localeCompare(a.day)).slice(0, limit);
 }
 
 /** Money taken on each of the last `days` days, oldest first (today last), for the Today trend. */

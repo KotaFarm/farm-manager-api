@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { PERSON } from '../../common/utils/audit';
 import { photoColumns, type PhotoRow } from '../../common/utils/photos';
 
-const PHOTOS = { orderBy: { sortOrder: 'asc' }, select: { url: true, caption: true } } as const;
+const PHOTOS = { orderBy: { sortOrder: 'asc' }, select: { url: true, caption: true, takenAt: true } } as const;
 const CROP = { select: { id: true, name: true, localName: true } } as const;
 const ZONE = { select: { id: true, name: true } } as const;
 

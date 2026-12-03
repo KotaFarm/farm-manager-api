@@ -1,50 +1,68 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { pullToRefresh, Badge, Chips, EditSheet, Muted, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
+import { StyleSheet, View } from 'react-native';
+import { Button, Text } from 'react-native-paper';
+import { pullToRefresh, EditSheet, Muted, SearchBox, Segmented, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
+import { TreeDashboard, TreeGroupCard, type TreeFilter } from '../components/TreeDashboard';
 import { TreeEditor } from '../components/TreeEditors';
+import { ownerColors as c } from '../components/theme';
 import { AddMenu, SectionTabs, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { Header, Screen } from '../components/ui';
 import { fieldSections } from '../lib/ownerNav';
 import { useOwner } from '../lib/owner';
 import { agoLabel } from '../lib/records/format';
-import { checkDue } from '../lib/records/summary';
+import { checkDue, groupTrees, growthPhotos, treeStats, type TreeGrouping } from '../lib/records/summary';
 import { compact, nextTag } from '../lib/records/forms';
-import { HEALTH, HEALTH_TONE, label } from '../lib/records/labels';
 import { canSeeTrees, modeBadge } from '../lib/records/access';
 import { useRecords } from '../lib/records/useRecords';
+import type { TreeView } from '../lib/types';
 export { CHECK_DUE_DAYS, checkDue } from '../lib/records/summary';
 
-type Filter = 'ALL' | 'HEALTHY' | 'UNHEALTHY' | 'DEAD' | 'DUE';
+/** Trees in one group are listed when it's opened; a search or filter opens every group. */
+const GROUP_BY = [
+  { value: 'crop', en: 'By crop' },
+  { value: 'field', en: 'By field' },
+];
 
-/** Owner Field → Trees: every tagged tree with its health; tap one to check it. */
+const FILTER_LABEL: Record<Exclude<TreeFilter, 'ALL'>, string> = { DUE: 'check due', UNHEALTHY: 'unhealthy', DEAD: 'dead' };
+
+/** Owner Field → Trees: a dashboard (due, unhealthy, dead, growth photos), then trees by crop or field; tap one to check it. */
 export default function TreesScreen() {
   const router = useRouter();
   const owner = useOwner();
   const r = useRecords();
   // "+ Add" → Tree check opens with ?due=1 (trees due for a check); More → Tag a new tree with ?add=1.
   const { add, due } = useLocalSearchParams<{ add?: string; due?: string }>();
-  const [filter, setFilter] = useState<Filter>(due ? 'DUE' : 'ALL');
+  const [filter, setFilter] = useState<TreeFilter>(due ? 'DUE' : 'ALL');
+  const [by, setBy] = useState<TreeGrouping>('crop');
+  const [opened, setOpened] = useState<Set<string>>(new Set());
   const [find, setFind] = useState('');
   const [adding, setAdding] = useState(!!add && r.can.trees);
   const { notify, notice } = useSavedNotice();
 
-  const { trees, crops, zones } = r.data;
-  const counts = useMemo(() => {
-    const n = { HEALTHY: 0, UNHEALTHY: 0, DEAD: 0, DUE: 0 };
-    for (const t of trees) {
-      if (t.health) n[t.health] += 1;
-      if (checkDue(t)) n.DUE += 1;
-    }
-    return n;
-  }, [trees]);
-  const shown = useMemo(() => {
+  const { trees, crops, zones, checks } = r.data;
+  const stats = useMemo(() => treeStats(trees), [trees]);
+  const photos = useMemo(() => growthPhotos(checks, trees), [checks, trees]);
+  const groups = useMemo(() => {
     const q = find.trim().toLowerCase();
-    return trees.filter(
+    const shown = trees.filter(
       (t) =>
         (filter === 'ALL' || (filter === 'DUE' ? checkDue(t) : t.health === filter)) &&
         (!q || `${t.tag} ${t.crop.name} ${t.crop.localName ?? ''} ${t.zone?.name ?? ''}`.toLowerCase().includes(q)),
     );
-  }, [trees, filter, find]);
+    return groupTrees(shown, by);
+  }, [trees, filter, find, by]);
+  // Narrowed down (filter, search or a single group): show every tree at once.
+  const allOpen = filter !== 'ALL' || !!find.trim() || groups.length === 1;
+  const openTree = (id: string) => router.push(`/tree/${encodeURIComponent(id)}`);
+  const toggle = (key: string) =>
+    setOpened((o) => {
+      const next = new Set(o);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  const line = (t: TreeView) =>
+    [by === 'crop' ? t.zone?.name : t.crop.name, t.lastCheckDate ? `checked ${agoLabel(t.lastCheckDate)}` : 'never checked'].filter(Boolean).join(' · ');
 
   // Wait for the saved sign-in before deciding (a reload lands here directly).
   if (!owner.ready) return null;
@@ -57,29 +75,28 @@ export default function TreesScreen() {
       <OwnerScroll testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
         <SectionTabs sections={fieldSections(owner.farm)} current="trees" />
         <SyncBar syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
-        <Chips
-          row
-          label="Show"
-          options={[
-            { value: 'ALL', en: 'All', count: trees.length },
-            { value: 'DUE', en: 'Check due', count: counts.DUE },
-            ...HEALTH.map((h) => ({ value: h.value, en: h.en, count: counts[h.value] })),
-          ]}
-          value={filter}
-          onChange={(v) => v && setFilter(v as Filter)}
-        />
+        {trees.length ? <TreeDashboard stats={stats} photos={photos} filter={filter} onFilter={setFilter} onOpenTree={openTree} /> : null}
+        <Segmented options={GROUP_BY} value={by} onChange={(v) => setBy(v as TreeGrouping)} />
         <SearchBox value={find} onChangeText={setFind} placeholder="Find a tag, species or field" />
-        {r.ready && shown.length === 0 ? <Muted>No trees here.</Muted> : null}
-        {shown.map((t) => (
-          <RecordCard
-            key={t.id}
-            title={`${t.tag} · ${t.crop.name}`}
-            accessibilityLabel={`Tree ${t.tag}`}
-            subtitle={[t.zone?.name, t.lastCheckDate ? `checked ${agoLabel(t.lastCheckDate)}` : 'never checked'].filter(Boolean).join(' · ')}
-            pending={r.pending.has(t.id)}
-            error={r.errors.get(t.id)}
-            badge={t.health ? <Badge text={label(HEALTH, t.health) as string} {...HEALTH_TONE[t.health]} /> : null}
-            onPress={() => router.push(`/tree/${encodeURIComponent(t.id)}`)}
+        {filter !== 'ALL' ? (
+          <View style={styles.showing}>
+            <Text style={styles.showingText}>Showing {FILTER_LABEL[filter]} only</Text>
+            <Button compact onPress={() => setFilter('ALL')}>
+              Show all
+            </Button>
+          </View>
+        ) : null}
+        {r.ready && groups.length === 0 ? <Muted>No trees here.</Muted> : null}
+        {groups.map((g) => (
+          <TreeGroupCard
+            key={g.key}
+            group={g}
+            open={allOpen || opened.has(g.key)}
+            onToggle={() => toggle(g.key)}
+            line={line}
+            pending={r.pending}
+            errors={r.errors}
+            onOpenTree={openTree}
           />
         ))}
       </OwnerScroll>
@@ -101,3 +118,8 @@ export default function TreesScreen() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  showing: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+  showingText: { fontSize: 14, fontWeight: '600', color: c.muted },
+});
