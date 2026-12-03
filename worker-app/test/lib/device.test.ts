@@ -41,8 +41,8 @@ describe('pickPhoto', () => {
   test('uses the camera when allowed, shrinks a big photo to a JPEG and keeps it safe', async () => {
     picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true } as never);
     picker.launchCameraAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///a.png', mimeType: 'image/png', width: 4000, height: 3000 }] } as never);
-    expect(await pickPhoto()).toEqual({ uri: 'kept:uuid-1:file:///cache/small.jpg', mimeType: 'image/jpeg' });
-    expect(picker.launchCameraAsync).toHaveBeenCalledWith({ mediaTypes: ['images'], quality: 1 });
+    expect(await pickPhoto()).toEqual({ uri: 'kept:uuid-1:file:///cache/small.jpg', mimeType: 'image/jpeg', takenAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/) });
+    expect(picker.launchCameraAsync).toHaveBeenCalledWith({ mediaTypes: ['images'], quality: 1, exif: true });
     expect(mockManip.resize).toHaveBeenCalledWith({ width: PHOTO_MAX_SIDE });
     expect(mockSave).toHaveBeenCalledWith({ compress: PHOTO_QUALITY, format: 'jpeg' });
   });
@@ -59,7 +59,7 @@ describe('pickPhoto', () => {
     mockManip.renderAsync.mockRejectedValue(new Error('no memory'));
     picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true } as never);
     picker.launchCameraAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///a.png', mimeType: 'image/png', width: 10, height: 10 }] } as never);
-    expect(await pickPhoto()).toEqual({ uri: 'kept:uuid-1:file:///a.png', mimeType: 'image/png' });
+    expect(await pickPhoto()).toEqual({ uri: 'kept:uuid-1:file:///a.png', mimeType: 'image/png', takenAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/) });
   });
 
   test('falls back to the library, defaults to JPEG, handles cancel', async () => {
@@ -77,13 +77,51 @@ describe('pickPhoto', () => {
     picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: false, assets } as never);
     const got = await pickFromGallery();
     expect(picker.launchImageLibraryAsync).toHaveBeenLastCalledWith({
-      mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: GALLERY_MAX, orderedSelection: true,
+      mediaTypes: ['images'], quality: 1, exif: true, allowsMultipleSelection: true, selectionLimit: GALLERY_MAX, orderedSelection: true,
     });
     expect(got).toHaveLength(GALLERY_MAX);
     expect(got[0]).toEqual({ uri: 'kept:uuid-1:file:///cache/s1.jpg', mimeType: 'image/jpeg' });
     expect(got[1].uri).toBe('kept:uuid-1:file:///cache/s2.jpg');
     picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: true, assets: null } as never);
     expect(await pickFromGallery()).toEqual([]);
+  });
+});
+
+describe('when and where a photo was taken', () => {
+  beforeEach(() => {
+    mockManip.renderAsync.mockReset().mockResolvedValue({ saveAsync: mockSave });
+    mockSave.mockReset().mockResolvedValue({ uri: 'file:///cache/small.jpg' });
+    location.requestForegroundPermissionsAsync.mockReset().mockResolvedValue({ granted: true } as never);
+    location.getLastKnownPositionAsync.mockReset().mockResolvedValue({ coords: { latitude: 25.1234567, longitude: 75.7654321 } } as never);
+  });
+
+  test('a camera photo keeps the date and place written in it, without asking for the location', async () => {
+    picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true } as never);
+    const exif = { DateTimeOriginal: '2026:12:01 09:14:22', OffsetTimeOriginal: '+05:30', GPSLatitude: 25.18, GPSLatitudeRef: 'N', GPSLongitude: 75.83, GPSLongitudeRef: 'E' };
+    picker.launchCameraAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///a.jpg', width: 10, height: 10, exif }] } as never);
+    expect(await pickPhoto()).toMatchObject({ takenAt: '2026-12-01T09:14:22+05:30', latitude: 25.18, longitude: 75.83 });
+    expect(location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  test('a camera photo with no place in it gets where the phone is', async () => {
+    picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true } as never);
+    picker.launchCameraAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///a.jpg', width: 10, height: 10, exif: { DateTimeOriginal: '2026:12:01 09:14:22', OffsetTime: '+05:30' } }] } as never);
+    expect(await pickPhoto()).toMatchObject({ takenAt: '2026-12-01T09:14:22+05:30', latitude: 25.123457, longitude: 75.765432 });
+  });
+
+  test('a gallery photo keeps its own date; with none (web) the file date; never the phone location', async () => {
+    const assets = [
+      { uri: 'file:///g1.jpg', width: 10, height: 10, exif: { '{Exif}': { DateTimeOriginal: '2026:11:20 07:00:00', OffsetTimeOriginal: '+05:30' }, '{GPS}': { Latitude: 25.18, LatitudeRef: 'N', Longitude: 75.83, LongitudeRef: 'E' } } },
+      { uri: 'blob:g2', width: 10, height: 10, exif: null, file: { lastModified: Date.parse('2026-11-21T01:30:00Z') } },
+      { uri: 'file:///g3.jpg', width: 10, height: 10 },
+    ];
+    picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: false, assets } as never);
+    const [a, b, c] = await pickFromGallery();
+    expect(a).toMatchObject({ takenAt: '2026-11-20T07:00:00+05:30', latitude: 25.18, longitude: 75.83 });
+    expect(new Date(b.takenAt as string).toISOString()).toBe('2026-11-21T01:30:00.000Z');
+    expect(b.latitude).toBeUndefined();
+    expect(c).toEqual({ uri: 'kept:uuid-1:file:///cache/small.jpg', mimeType: 'image/jpeg' });
+    expect(location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   });
 });
 

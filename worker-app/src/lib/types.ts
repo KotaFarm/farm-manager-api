@@ -404,7 +404,13 @@ export interface PhotoFeedItem {
   caption: string | null;
   /** The entry's day (ISO date). */
   date: string;
-  takenAt: string;
+  /** When the photo was taken (from the photo itself), null when unknown. */
+  takenAt: string | null;
+  /** When it reached the server. */
+  savedAt?: string;
+  /** Where it was taken, when known. */
+  latitude?: number | null;
+  longitude?: number | null;
   by: string;
   title: string;
   where: string | null;

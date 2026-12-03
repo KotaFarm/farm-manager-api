@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { HarvestQuality, PhotoSource, Prisma } from '@prisma/client';
+import { HarvestQuality, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /** Everything a harvest is shown with. */
 import { PERSON } from '../../common/utils/audit';
+import { photoColumns, type PhotoRow } from '../../common/utils/photos';
 
 export const HARVEST_INCLUDE = {
   crop: { select: { id: true, name: true, localName: true } },
@@ -25,7 +26,7 @@ export interface CreateHarvestInput {
   clientId?: string;
   workerId?: string;
   createdBy?: string;
-  photos: { url: string; source?: PhotoSource; caption?: string }[];
+  photos: PhotoRow[];
 }
 
 export interface UpdateHarvestInput {
@@ -63,12 +64,7 @@ export class HarvestsRepository {
         workerId: input.workerId,
         createdBy: input.createdBy,
         photos: {
-          create: input.photos.map((p, i) => ({
-            url: p.url,
-            source: p.source ?? PhotoSource.EXTERNAL,
-            caption: p.caption,
-            sortOrder: i,
-          })),
+          create: input.photos.map(photoColumns),
         },
       },
       include: HARVEST_INCLUDE,

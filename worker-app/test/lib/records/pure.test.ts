@@ -1,4 +1,4 @@
-import { agoLabel, auditLine, daysSince, formatDate, formatInr, formatKg, parseAmount, parseCount, shiftDate, sinceLabel } from '../../../src/lib/records/format';
+import { agoLabel, auditLine, daysSince, formatDate, formatDateTime, formatInr, formatKg, parseAmount, parseCount, shiftDate, sinceLabel } from '../../../src/lib/records/format';
 import {
   compact, customerBody, customerForm, customerProblem, diff, nextTag, plantingBody, plantingForm, plantingProblem,
   saleBody, saleForm, saleProblem, treeBody, treeForm, treeProblem,
@@ -199,4 +199,12 @@ test('sales by day: the last 7 days, oldest first, older sales left out', () => 
   );
   expect(days.map((d) => d.day)).toEqual(['2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01']);
   expect(days.map((d) => d.amountInr)).toEqual([0, 0, 30, 0, 0, 0, 150]);
+});
+
+test('formatDateTime: day and 12-hour time on the phone', () => {
+  const now = new Date(2026, 11, 3);
+  expect(formatDateTime(new Date(2026, 11, 1, 9, 5).toISOString(), now)).toBe('1 Dec, 9:05 AM');
+  expect(formatDateTime(new Date(2026, 11, 1, 0, 30).toISOString(), now)).toBe('1 Dec, 12:30 AM');
+  expect(formatDateTime(new Date(2025, 5, 1, 15, 45).toISOString(), now)).toBe('1 Jun 2025, 3:45 PM');
+  expect(formatDateTime(new Date(2026, 11, 1, 12, 0).toISOString())).toMatch(/^1 Dec( 2026)?, 12:00 PM$/);
 });

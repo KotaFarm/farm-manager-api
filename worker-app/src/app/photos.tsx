@@ -10,7 +10,7 @@ import { Banner, Button, Header, Screen } from '../components/ui';
 import { useOwner } from '../lib/owner';
 import { fieldSections } from '../lib/ownerNav';
 import { modeBadge } from '../lib/records/access';
-import { formatDate } from '../lib/records/format';
+import { formatDate, formatDateTime } from '../lib/records/format';
 import { byDay } from '../lib/records/summary';
 import { usePhotoFeed } from '../lib/usePhotoFeed';
 import type { PhotoFeedItem, PhotoFeedKind } from '../lib/types';
@@ -26,9 +26,11 @@ const KINDS: { value: PhotoFeedKind | 'all'; en: string }[] = [
   { value: 'tree', en: 'Tree check' },
 ];
 
-/** "Weeding · Okra Field · Ramesh" and the note, under a full-screen photo. */
+/** "Weeding · Okra Field · Ramesh · 2 Dec", when the photo was taken, and the note, under a full-screen photo. */
 export function photoCaption(p: PhotoFeedItem): string {
-  return [[p.title, p.where, p.by, formatDate(p.date)].filter(Boolean).join(' · '), p.note].filter(Boolean).join('\n');
+  return [[p.title, p.where, p.by, formatDate(p.date)].filter(Boolean).join(' · '), p.takenAt ? `Taken ${formatDateTime(p.takenAt)}` : null, p.note]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /**

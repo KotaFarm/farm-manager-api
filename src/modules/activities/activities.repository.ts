@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { PhotoSource, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { photoColumns, type PhotoRow } from '../../common/utils/photos';
 
 /** Everything an activity is shown with. */
 export const ACTIVITY_INCLUDE = {
@@ -34,7 +35,7 @@ export interface CreateActivityInput {
     hoursEach: number;
     notes?: string;
   }[];
-  photos: { url: string; source?: PhotoSource; caption?: string }[];
+  photos: PhotoRow[];
 }
 
 export interface ActivityFilter {
@@ -66,12 +67,7 @@ export class ActivitiesRepository {
           create: input.lines.map((l, i) => ({ ...l, sortOrder: i })),
         },
         photos: {
-          create: input.photos.map((p, i) => ({
-            url: p.url,
-            source: p.source ?? PhotoSource.EXTERNAL,
-            caption: p.caption,
-            sortOrder: i,
-          })),
+          create: input.photos.map(photoColumns),
         },
       },
       include: ACTIVITY_INCLUDE,

@@ -10,7 +10,7 @@ jest.mock('../../src/lib/photoFiles', () => ({ useShownUri: (u: string) => u }))
 const mockFeed = usePhotoFeed as jest.Mock;
 
 const item = (id: string, date: string, over = {}) => ({
-  id, kind: 'work', url: `https://p/${id}.jpg`, caption: null, date, takenAt: date, by: 'Ramesh', title: 'Weeding', where: 'Okra Field', note: 'Soil dry', entryId: '1', ...over,
+  id, kind: 'work', url: `https://p/${id}.jpg`, caption: null, date, takenAt: null, by: 'Ramesh', title: 'Weeding', where: 'Okra Field', note: 'Soil dry', entryId: '1', ...over,
 });
 const feed = (over = {}) => ({ items: [item('a', '2026-12-02'), item('b', '2026-12-02', { where: null, title: 'Okra · 2 kg', note: null }), item('c', '2026-12-01')], from: '2026-11-03', error: null, offline: false, loadingOlder: false, refresh: jest.fn(), showOlder: jest.fn(), ...over });
 
@@ -72,6 +72,8 @@ test('loading, offline, empty and error states', async () => {
 test('caption: title, where, who and day, then the note', () => {
   expect(photoCaption(item('a', '2026-12-02') as never)).toMatch(/^Weeding · Okra Field · Ramesh · .+\nSoil dry$/);
   expect(photoCaption(item('b', '2026-12-02', { where: null, note: null }) as never)).not.toContain('\n');
+  const taken = new Date(2026, 11, 1, 9, 14).toISOString();
+  expect(photoCaption(item('c', '2026-12-02', { takenAt: taken, note: null }) as never)).toMatch(/\nTaken 1 Dec(?: 2026)?, 9:14 AM$/);
 });
 
 test('a photo that cannot be shown leaves no blank tile', async () => {

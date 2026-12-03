@@ -439,7 +439,19 @@ staging copy of each on a staging Supabase project.
   image) are left out (`SHOWABLE` in the repository), or they'd be blank tiles.
   A **photo update** is a work entry with photos and no lines (the create
   accepts description, lines or photos); its field travels as each photo's
-  caption, shown as "where" in the feed.
+  caption, shown as "where" in the feed. Each item has `takenAt` (when the
+  photo was taken, null when unknown), `savedAt`, `latitude` / `longitude`;
+  a day's photos are ordered by `takenAt ?? savedAt`.
+- **When and where each photo was taken** (the owner measures plant growth
+  by photo date): the three photo tables have `taken_at`, `latitude`,
+  `longitude` (null = unknown). Every photo input extends `PhotoMetaInput`
+  (`src/common/utils/photo-meta.dto.ts`: `takenAt` ISO 8601 with zone,
+  `latitude`, `longitude`); `ownFarmPhotos` runs `photoMeta`, which drops
+  dates before 2000 or more than a day ahead, and a place unless both
+  halves came (0,0 too); repositories save rows with `photoColumns`
+  (`src/common/utils/photos.ts`). The phone reads these from the photo's
+  EXIF before shrinking it (shrinking drops EXIF), see `worker-app/AGENTS.md`.
+  The entry's own date (work / harvest / check day) is separate and stays.
 - **Crops** (`src/modules/crops`): harvests, sales, plantings, trees and
   fields point at a crop by id, so never copy a crop's name into a record.
   Owners and Managers (`field:write`, `@MembersOnly`) add, rename and

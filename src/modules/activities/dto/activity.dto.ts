@@ -19,6 +19,7 @@ import {
 } from 'class-validator';
 import { PhotoSource } from '@prisma/client';
 import { ID_MESSAGE, ID_PATTERN, IdString } from '../../../common/utils/id.dto';
+import { PhotoMetaInput } from '../../../common/utils/photo-meta.dto';
 
 /** One line: what was done, where, by how many people, how many hours each. */
 export class ActivityLineInput {
@@ -48,7 +49,7 @@ export class ActivityLineInput {
   notes?: string;
 }
 
-export class ActivityPhotoInput {
+export class ActivityPhotoInput extends PhotoMetaInput {
   @IsUrl({ require_tld: false })
   url!: string;
 

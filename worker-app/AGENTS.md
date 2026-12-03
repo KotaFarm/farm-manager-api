@@ -106,6 +106,20 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   answer has a stable address all day and a long cache time, so the
   phone's image cache keeps it. (`expo-image` with a path-based `cacheKey`
   would keep it across days too, but it is a native module: needs a new build.)
+- **When and where a photo was taken** go with it (owners measure growth
+  by photo date). `pickPhoto` / `pickFromGallery` ask the picker for
+  `exif: true`; `photoMeta` in `device.ts` reads it with `exifMeta`
+  (`src/lib/photoMeta.ts`: Android flat tags or iOS `{Exif}` / `{GPS}`;
+  "date taken" with the camera's zone, else the phone's) *before* the photo
+  is shrunk, since re-saving drops EXIF. A camera photo without them gets
+  now and `currentLocation()`; a web pick without EXIF gets the file's date;
+  a gallery photo never gets the phone's location (it may be from elsewhere).
+  They ride on `PendingPhoto` (`takenAt`, `latitude`, `longitude`) and
+  `uploadPhotos` sends them with each photo. The full-screen caption on
+  Field → Photos adds "Taken 1 Dec, 9:14 AM" (`formatDateTime`). Android only
+  shares a gallery photo's GPS with apps holding `ACCESS_MEDIA_LOCATION`
+  (a native permission, needs a new build), so gallery picks there may come
+  with a date but no place.
 - **Photo update** (`photo-update.tsx`, a tile on the worker home): photos
   (at least one), optional field, optional note → outbox work entry with no
   lines; the field name goes on each photo as `caption`. Shown as "Photo

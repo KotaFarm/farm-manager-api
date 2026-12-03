@@ -3,6 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as Location from 'expo-location';
 import { keepPhoto } from './photoFiles';
+import { exifMeta, localIso, type PhotoMeta } from './photoMeta';
 import type { PendingPhoto } from './outbox';
 
 /** Phone features: ids, camera, location. Thin wrappers so screens stay simple. */
@@ -18,18 +19,36 @@ export const PHOTO_QUALITY = 0.7;
 
 /**
  * Camera if allowed, else the photo library. null if the worker cancels.
- * The photo is shrunk (fast to send on weak signal, and re-saving drops the
- * GPS and phone details hidden in the original) and kept somewhere the
- * phone won't clear until it has been sent.
+ * The photo is shrunk (fast to send on weak signal; re-saving drops the
+ * details hidden in the file) and kept somewhere the phone won't clear
+ * until it has been sent. When and where it was taken are read first
+ * (`meta`) and sent with it, so photos of one plant line up over time.
  */
 export async function pickPhoto(): Promise<PendingPhoto | null> {
-  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1 };
+  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1, exif: true };
   const { granted } = await ImagePicker.requestCameraPermissionsAsync();
   const result = granted
     ? await ImagePicker.launchCameraAsync(options)
     : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled) return null;
-  return keepPicked(result.assets[0]);
+  return keepPicked(result.assets[0], granted);
+}
+
+/**
+ * When and where a photo was taken: its EXIF data; for a camera photo
+ * without it, now and the phone's location; for a web pick without it, the
+ * file's date. Missing parts stay unknown.
+ */
+export async function photoMeta(asset: ImagePicker.ImagePickerAsset, camera: boolean): Promise<PhotoMeta> {
+  const meta = exifMeta(asset.exif);
+  if (!meta.takenAt && camera) meta.takenAt = localIso(new Date());
+  const modified = asset.file?.lastModified;
+  if (!meta.takenAt && modified) meta.takenAt = localIso(new Date(modified));
+  if (camera && meta.latitude === undefined) {
+    const here = await currentLocation();
+    if (here) Object.assign(meta, here);
+  }
+  return meta;
 }
 
 /** Most photos picked from the gallery at once. */
@@ -41,19 +60,20 @@ export const GALLERY_MAX = 10;
  */
 export async function pickFromGallery(): Promise<PendingPhoto[]> {
   const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: GALLERY_MAX, orderedSelection: true,
+    mediaTypes: ['images'], quality: 1, exif: true, allowsMultipleSelection: true, selectionLimit: GALLERY_MAX, orderedSelection: true,
   });
   if (result.canceled) return [];
   const out: PendingPhoto[] = [];
   // One at a time: shrinking several big photos at once can run a cheap phone out of memory.
-  for (const asset of result.assets.slice(0, GALLERY_MAX)) out.push(await keepPicked(asset));
+  for (const asset of result.assets.slice(0, GALLERY_MAX)) out.push(await keepPicked(asset, false));
   return out;
 }
 
-async function keepPicked(asset: ImagePicker.ImagePickerAsset): Promise<PendingPhoto> {
+async function keepPicked(asset: ImagePicker.ImagePickerAsset, camera: boolean): Promise<PendingPhoto> {
+  const meta = await photoMeta(asset, camera);
   const small = await shrinkPhoto(asset.uri, asset.width, asset.height);
   const uri = await keepPhoto(small ? small : asset.uri, newClientId());
-  return { uri, mimeType: small ? 'image/jpeg' : (asset.mimeType ?? 'image/jpeg') };
+  return { uri, mimeType: small ? 'image/jpeg' : (asset.mimeType ?? 'image/jpeg'), ...meta };
 }
 
 /** A smaller JPEG copy of the photo, or null if it couldn't be made (then the original is sent). */

@@ -242,3 +242,17 @@ test('a photo caption (e.g. the field of a photo update) goes with the photo', a
     { url: 'https://s/c.jpg', source: 'SUPABASE', caption: 'Okra Field' },
   ]);
 });
+
+test('when and where a photo was taken go with it; half a place does not', async () => {
+  mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+  mockUpload.mockResolvedValue('https://s/d.jpg');
+  expect(
+    await uploadPhotos('tok', [
+      { uri: 'file:///d.jpg', mimeType: 'image/jpeg', takenAt: '2026-12-01T09:14:22+05:30', latitude: 25.18, longitude: 75.83 },
+      { uri: 'file:///e.jpg', mimeType: 'image/jpeg', latitude: 25.18 },
+    ]),
+  ).toEqual([
+    { url: 'https://s/d.jpg', source: 'SUPABASE', takenAt: '2026-12-01T09:14:22+05:30', latitude: 25.18, longitude: 75.83 },
+    { url: 'https://s/d.jpg', source: 'SUPABASE' },
+  ]);
+});

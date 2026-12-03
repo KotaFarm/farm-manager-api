@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { PhotoSource, PlantingMethod, PlantingStatus, Prisma, TreeHealth } from '@prisma/client';
+import { PlantingMethod, PlantingStatus, Prisma, TreeHealth } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 import { PERSON } from '../../common/utils/audit';
+import { photoColumns, type PhotoRow } from '../../common/utils/photos';
 
 const PHOTOS = { orderBy: { sortOrder: 'asc' }, select: { url: true, caption: true } } as const;
 const CROP = { select: { id: true, name: true, localName: true } } as const;
@@ -37,11 +38,7 @@ export const CHECK_INCLUDE = {
 
 export type TreeCheckRecord = Prisma.TreeCheckGetPayload<{ include: typeof CHECK_INCLUDE }>;
 
-export interface PhotoData {
-  url: string;
-  source?: PhotoSource;
-  caption?: string;
-}
+export type PhotoData = PhotoRow;
 
 export interface CreatePlantingInput {
   farmId: string;
@@ -113,7 +110,7 @@ export interface CreateCheckInput {
 }
 
 function photoRows(farmId: string, photos: PhotoData[]) {
-  return photos.map((p, i) => ({ farmId, url: p.url, source: p.source ?? PhotoSource.EXTERNAL, caption: p.caption, sortOrder: i }));
+  return photos.map((p, i) => ({ farmId, ...photoColumns(p, i) }));
 }
 
 /** Data access for plantings, trees and tree checks. No rules here. */

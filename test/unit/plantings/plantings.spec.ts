@@ -91,7 +91,7 @@ describe('plantings', () => {
     const v = await svc.createPlanting(workerCtx, { ...newPlanting, seedKg: 0.02, notes: ' ok ', clientId: 'client-123', photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg' }] });
     expect(repo.createPlanting).toHaveBeenCalledWith({
       farmId: 'f1', cropId: 2n, zoneId: 10n, sowDate: new Date('2026-08-28'), method: 'TRANSPLANT', seedKg: 0.02,
-      saplings: 35, notes: 'ok', clientId: 'client-123', workerId: 'w1', createdBy: undefined, photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', source: 'SUPABASE' }],
+      saplings: 35, notes: 'ok', clientId: 'client-123', workerId: 'w1', createdBy: undefined, photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', source: 'SUPABASE', takenAt: null, latitude: null, longitude: null }],
     });
     expect(v).toMatchObject({ seedKg: 0.02, enteredByLabel: 'Ramesh', crop: brinjal, zone: beds });
   });
@@ -262,7 +262,7 @@ describe('tree checks', () => {
     const { svc, repo } = makeService();
     await svc.createCheck(workerCtx, '7', { checkDate: '2026-09-06', health: 'UNHEALTHY', notes: ' dry ', clientId: 'check-123', photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', caption: 'Full' }] });
     expect(repo.createCheck).toHaveBeenCalledWith(
-      { farmId: 'f1', treeId: 7n, checkDate: new Date('2026-09-06'), notes: 'dry', clientId: 'check-123', workerId: 'w1', createdBy: undefined, photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', caption: 'Full', source: 'SUPABASE' }] },
+      { farmId: 'f1', treeId: 7n, checkDate: new Date('2026-09-06'), notes: 'dry', clientId: 'check-123', workerId: 'w1', createdBy: undefined, photos: [{ url: 'https://s.co/storage/v1/object/public/farm-photos/f1/1.jpg', caption: 'Full', source: 'SUPABASE', takenAt: null, latitude: null, longitude: null }] },
       'UNHEALTHY',
     );
     await svc.createCheck(ownerCtx, '7', { checkDate: '2026-09-06', notes: ' ' });
@@ -305,8 +305,8 @@ describe('PlantingsRepository', () => {
       data: {
         farmId: 'f1', cropId: 2n, sowDate: new Date(0),
         photos: { create: [
-          { farmId: 'f1', url: 'u1', source: 'EXTERNAL', caption: undefined, sortOrder: 0 },
-          { farmId: 'f1', url: 'u2', source: 'SUPABASE', caption: 'c', sortOrder: 1 },
+          { farmId: 'f1', url: 'u1', source: 'EXTERNAL', caption: undefined, sortOrder: 0, takenAt: null, latitude: null, longitude: null },
+          { farmId: 'f1', url: 'u2', source: 'SUPABASE', caption: 'c', sortOrder: 1, takenAt: null, latitude: null, longitude: null },
         ] },
       },
     }));
@@ -355,7 +355,7 @@ describe('PlantingsRepository', () => {
     const input = { farmId: 'f1', treeId: 7n, checkDate: new Date(0), photos: [{ url: 'u', caption: 'Full' }] };
     expect(await repo.createCheck(input)).toBe('create-op');
     expect(prisma.treeCheck.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: { farmId: 'f1', treeId: 7n, checkDate: new Date(0), photos: { create: [{ farmId: 'f1', url: 'u', source: 'EXTERNAL', caption: 'Full', sortOrder: 0 }] } },
+      data: { farmId: 'f1', treeId: 7n, checkDate: new Date(0), photos: { create: [{ farmId: 'f1', url: 'u', source: 'EXTERNAL', caption: 'Full', sortOrder: 0, takenAt: null, latitude: null, longitude: null }] } },
     }));
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(await repo.createCheck(input, 'UNHEALTHY')).toBe('check');

@@ -52,7 +52,7 @@ Tracking: **No** (no ads, no cross-app tracking, no data brokers).
 | Email address | Yes | Yes | App functionality |
 | Phone number (customers' numbers an owner types in Sales) | Yes | Yes | App functionality |
 | Photos | Yes | Yes | App functionality |
-| Precise location (work entries, only while in use) | Yes | Yes | App functionality |
+| Precise location (work entries and photos, only while in use) | Yes | Yes | App functionality |
 | Other user content (work, harvest and sales records, notes, the farm's profile: name, area, place) | Yes | Yes | App functionality |
 | User ID | Yes | Yes | App functionality |
 | Device ID (push notification address, Owners and Managers who allow notifications) | Yes | Yes | App functionality |
