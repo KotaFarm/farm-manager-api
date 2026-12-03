@@ -1,8 +1,10 @@
 name: Preview
 
-# Every pull request gets a preview of the API and/or the worker app (only
-# the parts it changes, to stay under Hobby's 100 deployments a day) on
-# Vercel, built here and uploaded with the Vercel CLI (Vercel's own Git
+# A pull request labelled "preview" gets a preview of the API and/or the
+# worker app (only the parts it changes) on Vercel. Opt-in, because Vercel
+# Hobby allows 100 deployments a day and previews on every push used half of
+# them, blocking production deploys. Add the label (or push again after
+# adding it) to get one. Built here and uploaded with the Vercel CLI (Vercel's own Git
 # deploys are off, see vercel.json "git"). The addresses are in the run's
 # summary: PR → Checks → Preview → Summary.
 #
@@ -14,6 +16,7 @@ name: Preview
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
@@ -30,6 +33,8 @@ jobs:
   preview:
     if: >-
       vars.DEPLOY_PIPELINE == 'on'
+      && contains(github.event.pull_request.labels.*.name, 'preview')
+      && (github.event.action != 'labeled' || github.event.label.name == 'preview')
       && github.event.pull_request.head.repo.full_name == github.repository
       && github.actor != 'dependabot[bot]'
     name: preview · ${{ matrix.label }}
