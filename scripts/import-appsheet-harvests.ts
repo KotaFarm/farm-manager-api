@@ -37,6 +37,7 @@ import {
   splitCropName,
   text,
 } from './import/appsheet';
+import { exifFromJpeg, type ExifMeta } from './import/exif';
 import { IMAGE_TYPES, arg, filesByName, uploadPhoto } from './import/files';
 import { changes, isEmpty } from './import/sync';
 
@@ -149,19 +150,20 @@ async function main() {
     }
 
     const plan = photoPlan(row, files);
-    let photo: { url: string; source: PhotoSource } | null = null;
+    let photo: ({ url: string; source: PhotoSource } & Partial<ExifMeta>) | null = null;
     if (plan.kind === 'none') stats.photos.none[plan.why] = (stats.photos.none[plan.why] ?? 0) + 1;
     else if (dryRun) stats.photos.uploaded++;
     else if (plan.kind === 'file') {
       const ext = extname(plan.path).toLowerCase();
-      const url = await uploadPhoto(farm.id, 'harvests/appsheet', `${appSheetId}${ext}`, readFileSync(plan.path), IMAGE_TYPES[ext] ?? 'image/jpeg');
-      photo = { url, source: PhotoSource.SUPABASE };
+      const bytes = readFileSync(plan.path);
+      const url = await uploadPhoto(farm.id, 'harvests/appsheet', `${appSheetId}${ext}`, bytes, IMAGE_TYPES[ext] ?? 'image/jpeg');
+      photo = { url, source: PhotoSource.SUPABASE, ...exifFromJpeg(bytes) };
       stats.photos.uploaded++;
     } else {
       const got = await fromDrive(plan.id);
       if (got) {
         const ext = got.type === 'image/png' ? '.png' : '.jpg';
-        photo = { url: await uploadPhoto(farm.id, 'harvests/appsheet', `${appSheetId}${ext}`, got.bytes, got.type), source: PhotoSource.SUPABASE };
+        photo = { url: await uploadPhoto(farm.id, 'harvests/appsheet', `${appSheetId}${ext}`, got.bytes, got.type), source: PhotoSource.SUPABASE, ...exifFromJpeg(got.bytes) };
         stats.photos.uploaded++;
       } else {
         photo = { url: `https://drive.google.com/file/d/${plan.id}/view`, source: PhotoSource.GOOGLE_DRIVE };

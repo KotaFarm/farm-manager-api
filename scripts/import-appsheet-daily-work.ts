@@ -28,6 +28,7 @@ import 'dotenv/config';
 import { PhotoSource, PrismaClient } from '@prisma/client';
 import { readTab } from './import/appsheet';
 import { nameIndex, planDailyWork } from './import/daily-work';
+import { exifFromJpeg } from './import/exif';
 import { IMAGE_TYPES, arg, filesByName, storageConfig, uploadPhoto } from './import/files';
 import { changes, hasPhoto, isEmpty, photoFileName, sameLines } from './import/sync';
 
@@ -115,8 +116,9 @@ async function main() {
       if (dryRun || !current) continue;
       const local = x.local as string;
       const ext = extname(local).toLowerCase();
-      const url = await uploadPhoto(farm.id, 'activities/appsheet', photoFileName(e.appSheetId, x.i, ext), readFileSync(local), IMAGE_TYPES[ext] ?? 'image/jpeg');
-      await prisma.activityPhoto.create({ data: { activityId: current.id, url, source: PhotoSource.SUPABASE, sortOrder: x.i } });
+      const bytes = readFileSync(local);
+      const url = await uploadPhoto(farm.id, 'activities/appsheet', photoFileName(e.appSheetId, x.i, ext), bytes, IMAGE_TYPES[ext] ?? 'image/jpeg');
+      await prisma.activityPhoto.create({ data: { activityId: current.id, url, source: PhotoSource.SUPABASE, sortOrder: x.i, ...exifFromJpeg(bytes) } });
     }
   }
 

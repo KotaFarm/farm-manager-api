@@ -25,6 +25,7 @@ import { PhotoSource, PrismaClient } from '@prisma/client';
 import { cropsByAppSheetId, readTab } from './import/appsheet';
 import { cropResolver } from './import/crops-db';
 import { nameIndex } from './import/daily-work';
+import { exifFromJpeg, type ExifMeta } from './import/exif';
 import { IMAGE_TYPES, arg, filesByName, storageConfig, uploadPhoto } from './import/files';
 import { type PlannedPhoto, planForest } from './import/plantings';
 import { changes, hasPhoto, isEmpty, photoFileName } from './import/sync';
@@ -100,14 +101,15 @@ async function main() {
 
   let uploaded = 0;
   const upload = async (folder: string, todo: Todo[]) => {
-    const out: { farmId: string; url: string; source: PhotoSource; caption?: string; sortOrder: number }[] = [];
+    const out: ({ farmId: string; url: string; source: PhotoSource; caption?: string; sortOrder: number } & ExifMeta)[] = [];
     for (const x of todo) {
       if (!x.local) continue;
       uploaded++;
       if (dryRun) continue;
       const ext = extname(x.local).toLowerCase();
-      const url = await uploadPhoto(farmId, folder, photoFileName(x.stem, x.i, ext, x.photo.caption), readFileSync(x.local), IMAGE_TYPES[ext] ?? 'image/jpeg');
-      out.push({ farmId, url, source: PhotoSource.SUPABASE, caption: x.photo.caption, sortOrder: x.i });
+      const bytes = readFileSync(x.local);
+      const url = await uploadPhoto(farmId, folder, photoFileName(x.stem, x.i, ext, x.photo.caption), bytes, IMAGE_TYPES[ext] ?? 'image/jpeg');
+      out.push({ farmId, url, source: PhotoSource.SUPABASE, caption: x.photo.caption, sortOrder: x.i, ...exifFromJpeg(bytes) });
     }
     return out;
   };
