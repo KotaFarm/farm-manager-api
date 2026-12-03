@@ -26,6 +26,7 @@
     "import:plantings": "ts-node scripts/import-appsheet-plantings.ts",
     "import:fetch": "ts-node scripts/fetch-appsheet-from-drive.ts",
     "demo": "ts-node scripts/demo-data.ts",
+    "photos:dates": "ts-node scripts/photo-dates.ts",
     "check": "npm run typecheck && npm run build && npm run test:cov"
   },
   "prisma": {

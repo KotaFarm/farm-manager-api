@@ -452,6 +452,12 @@ staging copy of each on a staging Supabase project.
   (`src/common/utils/photos.ts`). The phone reads these from the photo's
   EXIF before shrinking it (shrinking drops EXIF), see `worker-app/AGENTS.md`.
   The entry's own date (work / harvest / check day) is separate and stays.
+  AppSheet photos are camera originals with EXIF: the imports date each
+  photo they upload (`exifFromJpeg`, `scripts/import/exif.ts`, a small
+  dependency-free JPEG EXIF reader; a date with no zone is taken as
+  `+05:30`), and `npm run photos:dates` (GitHub Actions → "Photo dates",
+  on demand, dry run by default) fills in photos stored before that, reading
+  the first 256 KB of each original. It only sets dates still unknown.
 - **Crops** (`src/modules/crops`): harvests, sales, plantings, trees and
   fields point at a crop by id, so never copy a crop's name into a record.
   Owners and Managers (`field:write`, `@MembersOnly`) add, rename and

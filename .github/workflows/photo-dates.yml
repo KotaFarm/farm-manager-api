@@ -1,0 +1,50 @@
+name: Photo dates
+
+# Fills in when and where stored photos were taken, from each original's
+# EXIF (npm run photos:dates; scripts/photo-dates.ts). Only photos whose
+# date is still unknown; never changes one already set. Run it from
+# GitHub → Actions → "Photo dates" → Run workflow. The AppSheet import
+# already dates the photos it uploads, so this is for photos stored before
+# that (Dec 2026). On demand only, no schedule.
+#
+# Public repository: the script prints counts only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run (count what would be dated, write nothing)
+        type: boolean
+        default: true
+      days:
+        description: Only photos saved in the last N days (empty = all)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  dates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+      SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_STORAGE_BUCKET: farm-photos
+      DRY_RUN: ${{ inputs.dry_run }}
+      DAYS: ${{ inputs.days }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Date photos
+        run: |
+          args=()
+          [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
+          [[ "$DAYS" =~ ^[0-9]+$ ]] && args+=(--days "$DAYS")
+          npm run photos:dates -- "${args[@]}"
