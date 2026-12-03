@@ -192,7 +192,7 @@ has the right API address, CORS), and only then made live. If the live
 address fails its smoke test afterwards, the previous version is put back
 automatically. A failure at any step stops everything after it.
 
-Pull requests: `.github/workflows/preview.yml` builds the changed
+Pull requests labelled `preview` (opt-in, to save deployments): `.github/workflows/preview.yml` builds the changed
 project(s) with their Vercel **Preview** environment variables and uploads
 them as previews (no migrations). Vercel's Hobby plan allows 100
 deployments a day; past that, Vercel refuses uploads ("Resource is
