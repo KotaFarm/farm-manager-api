@@ -25,7 +25,7 @@ export class PeopleRepository {
   findMember(farmId: string, id: bigint) {
     return this.prisma.farmMembership.findFirst({
       where: { farmId, id },
-      include: { user: { select: { email: true } } },
+      include: { user: { select: { email: true, fullName: true } } },
     });
   }
 

@@ -10,6 +10,7 @@ jest.mock('../../src/lib/api', () => ({
     people: jest.fn(),
     workers: jest.fn(),
     inviteWorker: jest.fn(),
+    setWorkerRole: jest.fn(),
     invitePerson: jest.fn(),
     updateInvite: jest.fn(),
     removeInvite: jest.fn(),
@@ -17,7 +18,7 @@ jest.mock('../../src/lib/api', () => ({
     removePerson: jest.fn(),
   },
 }));
-type Fn = 'people' | 'workers' | 'inviteWorker' | 'invitePerson' | 'updateInvite' | 'removeInvite' | 'updatePerson' | 'removePerson';
+type Fn = 'people' | 'workers' | 'inviteWorker' | 'setWorkerRole' | 'invitePerson' | 'updateInvite' | 'removeInvite' | 'updatePerson' | 'removePerson';
 const mockApi = api as unknown as Record<Fn, jest.Mock>;
 const list = { members: [], invites: [] };
 
@@ -60,8 +61,10 @@ test('each action calls the API, then reloads the list', async () => {
   expect(mockApi.removePerson).toHaveBeenCalledWith('gtok', 'f1', '2');
   await act(() => result.current.inviteWorker(' r@gmail.com ', { name: 'Ramesh' }));
   expect(mockApi.inviteWorker).toHaveBeenCalledWith('gtok', 'f1', 'r@gmail.com', { name: 'Ramesh' });
-  expect(mockApi.people).toHaveBeenCalledTimes(7);
-  expect(mockApi.workers).toHaveBeenCalledTimes(7);
+  await act(() => result.current.setWorkerRole('w1', access));
+  expect(mockApi.setWorkerRole).toHaveBeenCalledWith('gtok', 'f1', 'w1', access);
+  expect(mockApi.people).toHaveBeenCalledTimes(8);
+  expect(mockApi.workers).toHaveBeenCalledTimes(8);
 });
 
 test('returns the error message when something fails', async () => {

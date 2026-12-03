@@ -176,14 +176,15 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `setup`; same table as the API's), and screens ask
   `farmCan(owner.farm, '<area>:read|write')`, which goes by the role only
   (never a saved list, never a role name in a screen). The People screen
-  picks one role per person; there is no Custom grid. Its invite form also
-  offers **Worker** (invite only, never when changing a member's role): the
-  Gmail goes to a worker through `api.inviteWorker` (`POST /workers/invite`),
-  tapping an existing worker without a Gmail (so no second worker record is
-  made) or typing a new name (a new worker with no PIN, `hasPin: false`).
-  "Workers with Google" below lists workers who have a Gmail, and links to
-  Workers, where their Gmail and PIN are managed. `usePeople` loads people
-  and workers together. Worker screens use
+  picks one role per person; there is no Custom grid. **Worker** is in every
+  role picker (`ROLES`, `labelOf`). Inviting as Worker asks which worker
+  (`WorkerPick`: tap an existing worker without a Gmail, or type a new
+  name; `api.inviteWorker`). Changing a person or invite to Worker saves
+  role `worker` (the API moves them to a worker); "Workers with Google"
+  lists active workers with a Gmail as cards with Change, and a member role
+  there calls `api.setWorkerRole` (invites their Gmail, turns the worker
+  off). Switching to or from Worker shows a warning first. `usePeople`
+  loads people and workers together; Gmail and PIN are managed on Workers. Worker screens use
   `workerCan(session, ...)` (list from the PIN login). The API checks again, so hiding is for clarity only. After sign-in, call `api.recordLogin` **before** `api.myFarms`:
   recording the login is what turns a pending invite into a membership. Only the publishable key goes in the app, never the service-role key.
 - **One sign-in screen** (`start.tsx`): "Sign in with Google" for everyone,

@@ -269,6 +269,19 @@ describe('WorkersService — inviting a worker by Gmail (People & roles)', () =>
     await expect(svc.invite('f1', { email: 'new@gmail.com', name: 'Ramesh' })).rejects.toThrow(/already signs in with old@gmail.com/);
   });
 
+  it('a worker becoming a member: their Gmail, then turned off (logins end)', async () => {
+    repo.findInFarm.mockResolvedValueOnce(row({ email: 'r@gmail.com' }));
+    expect(await svc.gmailOf('f1', WORKER_ID)).toBe('r@gmail.com');
+    repo.findInFarm.mockResolvedValueOnce(null);
+    await expect(svc.gmailOf('f1', WORKER_ID)).rejects.toBeInstanceOf(NotFoundException);
+    repo.findInFarm.mockResolvedValueOnce(row());
+    await expect(svc.gmailOf('f1', WORKER_ID)).rejects.toThrow(/Add a Gmail/);
+    repo.findInFarm.mockResolvedValueOnce(row({ email: 'r@gmail.com' }));
+    repo.update.mockResolvedValueOnce(row({ email: 'r@gmail.com', active: false }) as never);
+    expect(await svc.retire('f1', WORKER_ID)).toMatchObject({ active: false });
+    expect(repo.update).toHaveBeenCalledWith(WORKER_ID, expect.objectContaining({ active: false, bumpTokenVersion: true }));
+  });
+
   it('refuses a Gmail that has a member role here (it would open the owner app instead)', async () => {
     repo.hasMemberRole.mockResolvedValueOnce(true);
     await expect(svc.invite('f1', { email: 'm@gmail.com', name: 'M' })).rejects.toThrow(/already has a role on People/);

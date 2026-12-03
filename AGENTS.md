@@ -66,18 +66,31 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (`workers.auth_user_id`, set by `POST /v1/worker-auth/link-google` after a
   PIN login) and returns the same worker token. Both start on one sign-in
   screen; the app tries owner membership first.
-- **Inviting a worker by Gmail:** People & roles → Worker calls `POST /v1/workers/invite` (`WorkersService.invite`,
-  `team:write`). It never makes a second worker for one person: the worker
-  picked (`workerId`) or with the same name gets the Gmail, a worker who
-  already has it is returned as is (a turned-off one is turned back on), and
-  only otherwise is a new worker added, with **no PIN**: a random secret no
-  PIN can match and `workers.pin_digits = 0` (`NO_PIN`). A PIN login for such
-  a worker answers "No PIN yet…" without counting a try; the Workers screen
-  shows "Set PIN" (`hasPin: false`). Refused (409) when the Gmail is a member
-  or invite on that farm: the app signs members in to the owner screens
-  first, so the worker account would never open. A Gmail invited as a worker
-  is not a member, so Google sign-in finds the worker before the app would
-  ever offer farm setup.
+- **Worker is a role on People & roles** (one Gmail, one role: the app
+  opens the owner screens for a member, the worker screens otherwise).
+  - Invite as Worker: `POST /v1/workers/invite` (`WorkersService.invite`,
+    `team:write`), or `POST /v1/people/invites` with role `worker` (name
+    defaults to the start of the email). `assignGmail` never makes a second
+    worker for one person: the worker picked (`workerId`) or with the same
+    name gets the Gmail, a worker who already has it is returned as is (a
+    turned-off one is turned back on), and only otherwise is a new worker
+    added, with **no PIN**: a random secret no PIN can match and
+    `workers.pin_digits = 0` (`NO_PIN`). A PIN login for such a worker
+    answers "No PIN yet…" without counting a try; the Workers screen shows
+    "Set PIN" (`hasPin: false`). `/workers/invite` refuses (409) a Gmail
+    that is a member or invite on the farm: change their role instead.
+  - Change a member or invite to Worker: `PATCH /v1/people/:id` or
+    `/v1/people/invites/:id` with role `worker` (`PeopleService`, which
+    uses the exported `WorkersService`). The worker is linked or made
+    first (named after the profile's name, else the email), then the
+    membership and invite are deleted, so a refused worker change leaves
+    their access as it was. You can't make yourself a worker.
+  - Change a worker back: `PATCH /v1/people/workers/:workerId` with a member
+    role invites their Gmail with it and turns the worker off (logins end,
+    entries stay, the Gmail stays on the turned-off worker so changing back
+    finds the same record). They become a member at their next sign-in.
+  - Because a Worker's Gmail is never a member, Google sign-in finds the
+    worker before the app would ever offer farm setup.
 - **Staying signed in (like any app):** sign in once. Owners: the app opens
   at once with the saved farm and name (`KEYS.ownerFarm`, `KEYS.ownerName`)
   and checks Google behind it; `ownerAccessToken()` throws an offline

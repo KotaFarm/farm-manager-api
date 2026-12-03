@@ -46,7 +46,7 @@ export const NOT_A_WORKER =
 export const NO_PIN = 0;
 export const NO_PIN_MESSAGE = 'No PIN yet. Sign in with Google, or ask the farm owner for a PIN.';
 const HAS_MEMBER_ROLE =
-  'This Gmail already has a role on People & roles. Remove that first to make them a worker.';
+  'This Gmail already has a role on People & roles. Tap Change on their card there and pick Worker.';
 
 /** Lower-case and trim a typed email; '' means none. undefined = not sent. */
 function cleanEmail(email: string | undefined): string | null | undefined {
@@ -147,9 +147,18 @@ export class WorkersService {
    */
   async invite(farmId: string, dto: InviteWorkerDto) {
     const email = dto.email.trim().toLowerCase();
+    if (await this.repo.hasMemberRole(farmId, email)) throw new ConflictException(HAS_MEMBER_ROLE);
+    return this.assignGmail(farmId, email, dto);
+  }
+
+  /**
+   * The no-duplicates part of `invite`, also used when People & roles
+   * changes a member's role to Worker (PeopleService removes their member
+   * access after this succeeds). `email` is already lower case.
+   */
+  async assignGmail(farmId: string, email: string, dto: { name?: string; workerId?: string }) {
     const name = dto.name?.trim() ?? '';
-    const [workers, hasRole] = await Promise.all([this.repo.list(farmId), this.repo.hasMemberRole(farmId, email)]);
-    if (hasRole) throw new ConflictException(HAS_MEMBER_ROLE);
+    const workers = await this.repo.list(farmId);
 
     const target = dto.workerId
       ? workers.find((w) => w.id === dto.workerId)
@@ -182,6 +191,23 @@ export class WorkersService {
       if (isUniqueViolation(e)) throw duplicateError(e);
       throw e;
     }
+  }
+
+  /**
+   * People & roles: a worker becomes a member (Owner, Manager…). Returns
+   * their Gmail for the invite, then `retire` turns the worker off (their
+   * logins end; entries stay). The Gmail stays on the turned-off worker, so
+   * changing them back to Worker finds the same record again.
+   */
+  async gmailOf(farmId: string, id: string): Promise<string> {
+    const worker = await this.repo.findInFarm(farmId, id);
+    if (!worker) throw new NotFoundException('Worker not found');
+    if (!worker.email) throw new BadRequestException('Add a Gmail for this worker on the Workers screen first');
+    return worker.email;
+  }
+
+  async retire(farmId: string, id: string) {
+    return this.update(farmId, id, { active: false });
   }
 
   /**

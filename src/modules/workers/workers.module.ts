@@ -9,5 +9,6 @@ import { WorkersRepository } from './workers.repository';
   imports: [AccessModule],
   controllers: [WorkersController, WorkerAuthController],
   providers: [WorkersService, WorkersRepository],
+  exports: [WorkersService],
 })
 export class WorkersModule {}
