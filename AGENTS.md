@@ -57,7 +57,9 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (`worker-app/src/lib/owner.tsx`), then calls `POST /v1/auth/login-event`
   **first**: that records the login and turns a pending invite into a farm
   membership. Only after that does it call `GET /v1/farms`. Keep that order,
-  or invited people see "no farm".
+  or invited people see "no farm". A Google account in no farm that isn't a
+  worker either keeps its sign-in and lands on "Set up your farm"
+  (`worker-app/src/app/new-farm.tsx`, `POST /v1/farms`).
 - **Worker:** farm code → tap name → PIN (`/v1/worker-auth/*`), or Google:
   `POST /v1/worker-auth/google` with the Google token finds the worker by the
   Gmail an owner typed (`workers.email`) or a linked account
@@ -114,7 +116,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    `owner`, `manager`, `office` (shown as "Admin": workers and hours only),
    `viewer`; old stored `admin` = Owner) and workers (PIN login, API-issued
    JWT, role `worker`). Five areas: `field`, `sales`, `team` (workers),
-   `hours`, `setup` (people, roles, fields, work types). Each role is a fixed
+   `hours`, `setup` (people, roles, farm profile, fields, work types). Each role is a fixed
    list of abilities in `src/common/auth/permissions.ts` (the one place; the
    app mirrors it in `worker-app/src/lib/permissions.ts`, keep them in
    step). There is no per-person Custom access any more: saved lists are
@@ -464,6 +466,24 @@ staging copy of each on a staging Supabase project.
 - `GET /v1/records` gives the owner phone one copy of sales, customers,
   plantings, trees, checks, crops and zones; each section follows the same
   permission as its own list endpoint and is empty otherwise.
+- **Self-serve farm setup** (`src/modules/farm-setup`, the base for offering
+  the app to other farms). `POST /v1/farms` (`JwtAuthGuard` only: the caller
+  has no farm yet) makes a farm in one transaction: the caller's profile
+  (upsert), the farm with `created_by`, an Owner membership, the starter work
+  types (`starter.ts`, Kovana's ten with Hindi names and icons) and any
+  `fields` / `crops` names sent (trimmed, duplicates dropped). The short
+  name (`slug`) comes from the name (`slugify`, `-2`, `-3`… when taken, one
+  retry on a race) and never changes: the public API and the demo farm use
+  it. Limits: `MAX_FARMS_PER_PERSON` (3, counted by `farms.created_by`) and
+  `FARM_SIGNUP=off` closes it (403). A new farm is never public: only
+  `PUBLIC_FARMS` slugs answer the public API. `GET/PATCH /v1/farms/profile`
+  (`FarmAccessGuard`; read: members, write: `setup:write`) keeps the farm's
+  profile: `area` + `area_unit` (`acre` | `hectare`), `place` (village or
+  town, district), `state`, `country`, `latitude` / `longitude` (both or
+  neither), `timezone` (checked with `Intl`). Fields (`zones.area`) take a
+  size in the farm's unit. The profile select (`FARM_PROFILE_SELECT`) never
+  includes `created_by`. Not done yet: one email in several farms (below),
+  farm logo, choosing which farms are public from the app.
 - Invites are per farm (`user_invites.farm_id`), but an email can only be
   invited to one farm at a time (`email` is unique). Old invites without a
   farm join the first farm made (Kovana) only, never other farms.

@@ -161,7 +161,15 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   member (Owner/Manager/Admin/Viewer, `OWNER_ROLES`) gets the owner screens; otherwise
   `POST /worker-auth/google` gives a worker login (Gmail added by the owner on
   Workers, or linked with "Link Google" on the worker home). Workers keep only
-  the worker token, never the Google session. Google stays optional for
+  the worker token, never the Google session. An account that is neither
+  (no farm, not a worker) keeps its Google sign-in: `join()` returns
+  `{ kind: 'new' }` and `useAfterSignIn` opens **Set up your farm**
+  (`new-farm.tsx`): `NOT_AN_OWNER` explains how workers and managers get in,
+  then one form (farm name, area with Acres / Hectares (`AreaInput` in
+  `src/components/FarmSetup.tsx`), place, state, fields and crops one per
+  line (`splitNames`)) → `api.createFarm` (straight to the API) →
+  `owner.adopt(farm)` saves it like a sign-in and opens Today. "Not now" /
+  Back signs out. Google stays optional for
   workers: farm code + name + PIN must always work. New PINs are 6 digits
   (`validPin`); the Workers list marks old short PINs (`shortPin`) with "old PIN" on the row, and the worker's sheet says to reset it.
 - **Labels are English · Hindi** for workers. Activity-type names come from
@@ -278,7 +286,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     each "Latest sales" row on Today links there.
   - **Field**: Photos · Trees (`SectionTabs`), where tree checks happen.
   - **More** (`more.tsx`; old `/team` redirects here): who is signed in,
-    Reports (Hours), Farm setup (Crops, Plantings, Customers
+    Reports (Hours), Farm setup (Owners only (`setup:write`): Farm profile
+    (`farm-profile.tsx`: name, area + unit, place, state; a new name goes
+    to `owner.adopt` so the header follows), Fields (`fields.tsx`: add,
+    rename, size in the farm's unit, hide / show again) and Work types
+    (`work-types.tsx`: English + Hindi name, hide / show again), all from
+    `useFarmSetup` (profile, fields and work types in one `Promise.all`,
+    saved copy first, straight to the API like Crops); then Crops, Plantings, Customers
     (`customers.tsx`), Tag a new tree → `/trees?add=1`), Team (Workers,
     People & roles), Sign out, Delete my account (asks once,
     `api.deleteAccount`, then signs out; a farm's only Owner sees why it was

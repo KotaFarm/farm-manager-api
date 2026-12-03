@@ -24,6 +24,21 @@ model Farm {
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at")
 
+  // Farm profile (owner-editable, all optional). Area is in areaUnit
+  // ('acre' | 'hectare'); fields' areas use the same unit.
+  area        Float?
+  areaUnit    String? @map("area_unit")
+  // Village / town and district, free text.
+  place       String?
+  state       String?
+  country     String?
+  latitude    Float?
+  longitude   Float?
+  // Who set the farm up in the app (NULL for farms made by scripts). Counts
+  // towards the per-person limit on new farms.
+  createdById String? @map("created_by") @db.Uuid
+
+  createdBy      Profile?         @relation("FarmCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   memberships    FarmMembership[]
   invites        UserInvite[]
   crops          Crop[]
@@ -40,6 +55,7 @@ model Farm {
   treeChecks     TreeCheck[]
   photos         Photo[]
 
+  @@index([createdById])
   @@map("farms")
 }
 
@@ -68,6 +84,7 @@ model Profile {
   treesEntered      Tree[]           @relation("TreeEnteredBy")
   treesEdited       Tree[]           @relation("TreeEditedBy")
   pushDevices       PushDevice[]
+  farmsCreated      Farm[]           @relation("FarmCreatedBy")
 
   @@map("profiles")
 }
@@ -221,6 +238,7 @@ model Zone {
   farmId    String   @map("farm_id") @db.Uuid
   name      String
   cropId    BigInt?  @map("crop_id") // optional: the main crop grown here
+  area      Float? // in the farm's area unit (farms.area_unit)
   active    Boolean  @default(true)
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
