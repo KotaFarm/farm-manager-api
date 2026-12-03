@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native';
 import OwnerHomeScreen from '../../src/app/owner';
 import MoreScreen from '../../src/app/more';
@@ -30,7 +31,8 @@ export async function showTabs() {
   await act(() => fireEvent(screen.getByTestId('owner-tabs'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 80 } } }));
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await AsyncStorage.clear(); // a closed Needs attention stays closed on the phone
   jest.clearAllMocks();
   ownerState.farm = ownerFarm;
   ownerState.name = 'Gagan Mani';
@@ -196,6 +198,40 @@ describe('Today tab', () => {
     expect(screen.getByRole('button', { name: 'Sales today: ₹480' })).toBeOnTheScreen();
     await user.press(screen.getByTestId('stat-sales-today'));
     expect(router.push).toHaveBeenLastCalledWith('/sales');
+  });
+
+  test('the X hides Needs attention until something new needs attention', async () => {
+    const user = userEvent.setup();
+    const t = (id: string) => tree({ id, health: 'HEALTHY', lastCheckDate: null });
+    recordsState.data = base({ trees: [t('1'), t('2'), t('3')] });
+    const view = await render(<OwnerHomeScreen />);
+    expect(await screen.findByText('3 trees due for a check')).toBeOnTheScreen();
+    await user.press(screen.getByLabelText('Hide Needs attention'));
+    expect(screen.queryByTestId('needs-attention')).toBeNull();
+    expect(screen.queryByTestId('all-good')).toBeNull();
+    // Stays closed after a reload, and with fewer trees due.
+    await view.unmount();
+    await render(<OwnerHomeScreen />);
+    await act(async () => undefined);
+    expect(screen.queryByTestId('needs-attention')).toBeNull();
+    recordsState.data = base({ trees: [t('1'), t('2')] });
+    await screen.rerender(<OwnerHomeScreen />);
+    await act(async () => undefined);
+    expect(screen.queryByTestId('needs-attention')).toBeNull();
+    // Back to 3 after dropping to 2: that's new, so it shows again.
+    recordsState.data = base({ trees: [t('1'), t('2'), t('3')] });
+    await screen.rerender(<OwnerHomeScreen />);
+    expect(await screen.findByText('3 trees due for a check')).toBeOnTheScreen();
+    await user.press(screen.getByLabelText('Hide Needs attention'));
+    // A new kind of item shows it again too.
+    Object.assign(recordsState, { waiting: 1 });
+    await screen.rerender(<OwnerHomeScreen />);
+    expect(screen.getByText('1 change waiting for signal')).toBeOnTheScreen();
+    // With nothing to show, "Nothing needs attention" stays.
+    Object.assign(recordsState, { waiting: 0 });
+    recordsState.data = base({ trees: [] });
+    await screen.rerender(<OwnerHomeScreen />);
+    expect(screen.getByTestId('all-good')).toBeOnTheScreen();
   });
 
   test('one of each: singular wording', async () => {
