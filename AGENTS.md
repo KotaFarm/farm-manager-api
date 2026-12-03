@@ -167,6 +167,10 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 8. **Migrations are additive.** Never edit a migration that's in
    `prisma/migrations/`; add a new one. Don't add columns to existing tables
    that old code reads unless the migration ships first.
+   Give every new foreign key column an `@@index` (Supabase's performance
+   advisor flags unindexed ones; `20261208090000_foreign_key_indexes` added
+   the 17 it found, including `created_by` / `updated_by`, which deleting a
+   profile scans).
 9. **Offline-safe writes:** creates that phones send carry a `clientId`;
    retries must return the existing row, never duplicate (see
    `ActivitiesService.create`).
@@ -285,7 +289,9 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   `AllExceptionsFilter`). Request bodies, headers, cookies and query strings
   are stripped (`scrub`): bodies hold PINs and Google tokens. The app
   reports crashes the same way with `EXPO_PUBLIC_SENTRY_DSN`
-  (`worker-app/AGENTS.md`). Unset = off. Live: Sentry projects
+  (`worker-app/AGENTS.md`). Unset = off. Vercel previews (`VERCEL_ENV=preview`)
+  never report: API previews have no database and crash at startup by
+  design, which used to fill the live Sentry with noise. Live: Sentry projects
   `kovana-api` and `kovana-app`; their DSNs (public values) are in
   `deploy.yml`, which sets `SENTRY_DSN` / `EXPO_PUBLIC_SENTRY_DSN` on the
   Vercel projects at each production deploy (`scripts/ci/vercel-env.mjs`;
@@ -321,6 +327,19 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   is not used in unit tests.
 - Test behaviour that matters (rules, errors, security), not just lines.
 - Coverage below 100% fails CI. Exclude nothing to reach it.
+- **End-to-end** (`.github/workflows/e2e.yml`, every pull request but
+  docs-only ones): on an empty local Postgres it runs the migrations and
+  seed, adds worker `E2E` (`npm run worker:add`, which prints the farm
+  code), starts the built API, exports the web app pointed at it, serves it
+  like Vercel (`scripts/e2e/serve.mjs`) and drives it with Puppeteer
+  (`scripts/e2e/worker-flow.mjs`): farm code → tap name → PIN pad → Add
+  work → Weeding → Save, and checks `POST /v1/activities` succeeded. A
+  failure uploads `e2e-failure.png`. Nothing live is touched. It finds
+  things by their visible text and the PIN pad's `aria-label`s, so when you
+  rename a label it uses ("Add work", "Weeding", "Save", "Connect", "Your
+  PIN"), update the script in the same change. Run it locally with the
+  commands in the workflow (needs Postgres and Chrome: `CHROME_PATH`).
+  `deploy.yml` doesn't call it, on purpose (scheduled-workflow rule below).
 
 ## Deploy
 

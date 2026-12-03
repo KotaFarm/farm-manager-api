@@ -105,6 +105,7 @@ model FarmMembership {
   farm Farm    @relation(fields: [farmId], references: [id], onDelete: Cascade)
 
   @@unique([userId, farmId])
+  @@index([farmId])
   @@map("farm_memberships")
 }
 
@@ -123,6 +124,7 @@ model UserInvite {
 
   farm Farm? @relation(fields: [farmId], references: [id], onDelete: Cascade)
 
+  @@index([farmId])
   @@map("user_invites")
 }
 
@@ -208,6 +210,9 @@ model Harvest {
   @@index([workerId])
   @@index([farmId, harvestDate(sort: Desc)])
   @@index([farmId, cropId])
+  @@index([cropId])
+  @@index([createdBy])
+  @@index([updatedBy])
   @@map("harvests")
 }
 
@@ -255,6 +260,7 @@ model Zone {
   trees     Tree[]
 
   @@unique([farmId, name])
+  @@index([cropId])
   @@map("zones")
 }
 
@@ -355,6 +361,7 @@ model Activity {
   @@unique([farmId, clientId])
   @@index([farmId, activityDate(sort: Desc)])
   @@index([workerId])
+  @@index([createdBy])
   @@map("activities")
 }
 
@@ -421,6 +428,8 @@ model Customer {
 
   @@unique([farmId, clientId])
   @@index([farmId, name])
+  @@index([createdBy])
+  @@index([updatedBy])
   @@map("customers")
 }
 
@@ -453,6 +462,8 @@ model Sale {
   @@index([farmId, saleDate(sort: Desc)])
   @@index([cropId])
   @@index([customerId])
+  @@index([createdBy])
+  @@index([updatedBy])
   @@map("sales")
 }
 
@@ -491,6 +502,8 @@ model Planting {
   @@index([cropId])
   @@index([zoneId])
   @@index([workerId])
+  @@index([createdBy])
+  @@index([updatedBy])
   @@map("plantings")
 }
 
@@ -522,6 +535,8 @@ model Tree {
   @@unique([farmId, clientId])
   @@index([cropId])
   @@index([zoneId])
+  @@index([createdBy])
+  @@index([updatedBy])
   @@map("trees")
 }
 
@@ -548,6 +563,7 @@ model TreeCheck {
   @@unique([farmId, clientId])
   @@index([treeId, checkDate(sort: Desc)])
   @@index([workerId])
+  @@index([createdBy])
   @@map("tree_checks")
 }
 
@@ -574,6 +590,7 @@ model Photo {
 
   @@index([plantingId])
   @@index([treeCheckId])
+  @@index([farmId])
   @@map("photos")
 }
 
