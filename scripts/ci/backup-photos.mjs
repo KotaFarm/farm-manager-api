@@ -29,6 +29,7 @@ async function list(prefix) {
     const page = await res.json();
     for (const item of page) {
       const path = prefix ? `${prefix}/${item.name}` : item.name;
+      if (!prefix && item.name === 'sizes') continue; // small copies the API remakes (photo-sizes.service.ts)
       if (item.id) files.push(path);
       else files.push(...(await list(path)));
     }

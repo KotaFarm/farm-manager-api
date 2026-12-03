@@ -1,6 +1,6 @@
 import { Redirect, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 import { AddMenu, OwnerScroll, SectionTabs } from '../components/ownerNav';
 import { PhotoImage, PhotoViewer, useBrokenPhotos } from '../components/Photos';
@@ -14,6 +14,9 @@ import { formatDate } from '../lib/records/format';
 import { byDay } from '../lib/records/summary';
 import { usePhotoFeed } from '../lib/usePhotoFeed';
 import type { PhotoFeedItem, PhotoFeedKind } from '../lib/types';
+
+/** Tiles drawn at first; scrolling near the end draws this many more (so a month of photos isn't fetched at once). */
+export const PHOTO_PAGE = 36;
 
 const KINDS: { value: PhotoFeedKind | 'all'; en: string }[] = [
   { value: 'all', en: 'All' },
@@ -40,7 +43,12 @@ export default function PhotosScreen() {
   const [open, setOpen] = useState<number | null>(null);
   // A photo that can't be shown is left out, never a blank tile.
   const [broken, markBroken] = useBrokenPhotos();
+  const [shown, setShown] = useState(PHOTO_PAGE);
   const { refresh } = feed;
+  const nearEnd = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    if (contentOffset.y + layoutMeasurement.height > contentSize.height - 600) setShown((n) => n + PHOTO_PAGE);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -52,18 +60,19 @@ export default function PhotosScreen() {
   if (!owner.farm) return <Redirect href="/" />;
   const items = (feed.items ?? []).filter((p) => !broken.has(p.id));
   const index = new Map(items.map((p, i) => [p.id, i]));
+  const drawn = items.slice(0, shown);
 
   return (
     <Screen mode="owner" tab="field" fab={<AddMenu />}>
       <Header badge={modeBadge(owner.farm.role)} title="Photos" />
-      <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} testID="photos-scroll">
+      <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} onScroll={nearEnd} testID="photos-scroll">
         <SectionTabs sections={fieldSections(owner.farm)} current="photos" />
         {feed.error ? <Banner tone="error">{feed.error}</Banner> : null}
         {feed.offline ? <OfflineLine saved={!!feed.items} onPress={() => void refresh()} /> : null}
         <Chips row label="Show" options={KINDS} value={kind} onChange={(v) => v && setKind(v as PhotoFeedKind | 'all')} />
         {feed.items === null ? <Muted>{feed.offline ? 'Shows when there is signal.' : 'Loading…'}</Muted> : null}
         {feed.items?.length === 0 ? <Muted>No photos in the last 30 days. Workers can send one with “Photo update”.</Muted> : null}
-        {byDay(items, (p) => p.date).map((g) => (
+        {byDay(drawn, (p) => p.date).map((g) => (
           <View key={g.day} style={styles.day}>
             <Text style={rs.dayHeader}>{formatDate(g.day)}</Text>
             <View style={styles.grid}>

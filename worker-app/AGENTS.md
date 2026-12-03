@@ -99,6 +99,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   Show any photo with `PhotoImage` / `PhotoStrip` (`src/components/Photos.tsx`,
   they resolve `idb:` addresses); tapping a thumbnail opens the full-screen
   `PhotoViewer`. Never put a local photo address in an `<Image>` directly.
+  `PhotoImage` asks the API for a smaller copy of server photos
+  (`sizedUri`: adds `&w=400` for tiles, `size="full"` → `&w=1600` in the
+  viewer, which also prefetches the photos either side). Server photos
+  average ~3 MB as originals, so never show one without `sizedUri`. The
+  answer has a stable address all day and a long cache time, so the
+  phone's image cache keeps it. (`expo-image` with a path-based `cacheKey`
+  would keep it across days too, but it is a native module: needs a new build.)
 - **Photo update** (`photo-update.tsx`, a tile on the worker home): photos
   (at least one), optional field, optional note → outbox work entry with no
   lines; the field name goes on each photo as `caption`. Shown as "Photo
@@ -111,7 +118,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   section, so the Field tab opens on it) and a strip on Today; data from
   `usePhotoFeed` (`GET /photo-feed`, saved copy first, "Show photos before…"
   adds 30 days). Tapping a photo opens `PhotoViewer` with title · field ·
-  who · day and the note. A photo that fails to load (`PhotoImage` `onError`,
+  who · day and the note. The grid draws `PHOTO_PAGE` (36) tiles and 36
+  more each time the scroll nears the end (`OwnerScroll` passes a
+  screen's own `onScroll` on too). A photo that fails to load (`PhotoImage` `onError`,
   `useBrokenPhotos`) is dropped from the grid and from every `PhotoStrip`,
   never left as a blank tile.
 - **Add harvest is one screen** (`HarvestForm`, worker and owner): crop

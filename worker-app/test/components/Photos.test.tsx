@@ -1,5 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, userEvent } from '@testing-library/react-native';
-import { PhotoStrip, useBrokenPhotos } from '../../src/components/Photos';
+import { Image } from 'react-native';
+import { PhotoStrip, sizedUri, useBrokenPhotos } from '../../src/components/Photos';
 import { useShownUri } from '../../src/lib/photoFiles';
 
 jest.mock('../../src/lib/photoFiles', () => ({ useShownUri: jest.fn((u: string) => (u.startsWith('idb:gone') ? undefined : u)) }));
@@ -51,4 +52,30 @@ test('the same broken photo reported twice changes nothing', async () => {
   await act(() => result.current[1]('a'));
   expect(result.current[0]).toBe(first);
   expect([...first]).toEqual(['a']);
+});
+
+describe('smaller copies', () => {
+  const link = 'https://api/v1/photos?p=f%2Fa.jpg&e=1765000000&s=abc';
+
+  test('signed photo links ask for a size; other addresses are left alone', () => {
+    expect(sizedUri(link, 'tile')).toBe(`${link}&w=400`);
+    expect(sizedUri(link, 'full')).toBe(`${link}&w=1600`);
+    expect(sizedUri(`${link}&w=400`, 'full')).toBe(`${link}&w=400`);
+    expect(sizedUri('file:///waiting-photos/x.jpg', 'tile')).toBe('file:///waiting-photos/x.jpg');
+    expect(sizedUri('https://drive.google.com/view?id=1', 'tile')).toBe('https://drive.google.com/view?id=1');
+  });
+
+  test('tiles load the small copy, full screen the large one, and the photos either side are fetched ahead', async () => {
+    const prefetch = jest.spyOn(Image, 'prefetch').mockResolvedValue(true);
+    const uris = [`${link}1`, `${link}2`, `${link}3`];
+    await render(<PhotoStrip uris={uris} label="Farm photo" />);
+    expect(screen.getAllByLabelText('Farm photo')[0].props.source).toEqual({ uri: `${uris[0]}&w=400` });
+    await userEvent.press(screen.getByLabelText('Farm photo 2 of 3, open'));
+    expect(screen.getByLabelText('Photo 2 of 3').props.source).toEqual({ uri: `${uris[1]}&w=1600` });
+    expect(prefetch).toHaveBeenCalledWith(`${uris[0]}&w=1600`);
+    expect(prefetch).toHaveBeenCalledWith(`${uris[2]}&w=1600`);
+    prefetch.mockRejectedValue(new Error('offline'));
+    await userEvent.press(screen.getByLabelText('Next photo'));
+    expect(screen.getByText('3 / 3')).toBeTruthy();
+  });
 });
