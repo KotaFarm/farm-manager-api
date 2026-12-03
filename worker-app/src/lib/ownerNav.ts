@@ -42,7 +42,11 @@ export function fieldSections(farm: MemberFarm | null): NavLink[] {
 
 /** More → Farm setup: the farm's master data, which rarely changes. */
 export function setupSections(farm: MemberFarm | null): NavLink[] {
+  const owner = farmCan(farm, 'setup:write');
   return links([
+    owner ? { key: 'farm-profile', label: 'Farm profile', icon: 'home-variant', path: '/farm-profile', note: 'Name, area and where the farm is' } : null,
+    owner ? { key: 'fields', label: 'Fields', icon: 'shovel', path: '/fields', note: 'Parts of the farm and their size' } : null,
+    owner ? { key: 'work-types', label: 'Work types', icon: 'hammer', path: '/work-types', note: 'Kinds of work workers log' } : null,
     farmCan(farm, 'field:read') ? { key: 'crops', label: 'Crops', icon: 'sprout', path: '/crops', note: 'Add, rename or remove crops' } : null,
     canSeePlantings(farm) ? { key: 'plantings', label: 'Plantings', icon: 'sprout', path: '/plantings', note: 'What is planted in each field' } : null,
     canSeeSales(farm) ? { key: 'customers', label: 'Customers', icon: 'account-group', path: '/customers', note: 'Buyers, phone numbers, regulars' } : null,

@@ -10,7 +10,7 @@
  * - sales: sales and customers
  * - team:  workers (add, PINs, farm code)
  * - hours: the labour-hours report (read only)
- * - setup: people and roles, fields (zones), work types
+ * - setup: people and roles, farm profile, fields (zones), work types
  *
  * |               | field | sales | team  | hours | setup |
  * |---------------|-------|-------|-------|-------|-------|

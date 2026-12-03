@@ -15,14 +15,17 @@ import type { MemberFarm, Session } from './types';
 /** Roles that may use the owner screens (and the old names: 'admin' is Owner, 'supervisor' is Manager). */
 export const OWNER_ROLES = ['owner', 'manager', 'office', 'viewer', 'admin', 'supervisor'];
 
+/** Shown on the "set up a new farm" screen to an account in no farm. */
 export const NOT_AN_OWNER =
-  "This Google account isn't linked to a farm yet. Workers: ask the owner to add your Gmail, or use your farm code and PIN. Owners and managers: ask to be invited.";
+  "This Google account isn't part of a farm yet. Workers: ask the owner to add your Gmail, or use your farm code and PIN. Managers: ask the Owner to invite you. Starting your own farm? Set it up here.";
 
 /**
  * Where a Google sign-in leads: the owner screens, a worker's home (with
- * their worker login), or back to the worker who just linked Google.
+ * their worker login), back to the worker who just linked Google, or, for
+ * an account in no farm at all, the "set up a new farm" screen (`new`: the
+ * Google sign-in is kept, with no farm yet).
  */
-export type SignInResult = { kind: 'owner' } | { kind: 'worker'; session: Session } | { kind: 'linked' };
+export type SignInResult = { kind: 'owner' } | { kind: 'worker'; session: Session } | { kind: 'linked' } | { kind: 'new' };
 
 interface OwnerState {
   /** False when the app was built without the Supabase settings. */
@@ -40,6 +43,8 @@ interface OwnerState {
   /** "Link Google" for a worker logged in with their PIN. False if the window was closed. */
   linkGoogle: (workerToken: string) => Promise<SignInResult | false>;
   signOut: () => Promise<void>;
+  /** Open a farm this person just set up (POST /farms answered with it). */
+  adopt: (farm: MemberFarm) => Promise<void>;
   /** A fresh access token for API calls; signs out only if the session is really gone (offline throws status 0). */
   token: () => Promise<string>;
 }
@@ -135,15 +140,17 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     const farms = invited ? await api.myFarms(token) : [];
     const managed = farms.find((f) => OWNER_ROLES.includes(f.role));
     if (!managed) {
+      let session: Session;
       try {
-        const session = await api.workerGoogleLogin(token).catch((e: unknown) => {
-          if (e instanceof ApiError && e.status === 403) throw new Error(NOT_AN_OWNER);
-          throw e;
-        });
-        return { kind: 'worker', session: { ...session, google: true } };
-      } finally {
+        session = await api.workerGoogleLogin(token);
+      } catch (e) {
+        // In no farm and not a worker: keep the Google sign-in so they can set up a farm.
+        if (e instanceof ApiError && e.status === 403) return { kind: 'new' };
         await signOutOwner();
+        throw e;
       }
+      await signOutOwner();
+      return { kind: 'worker', session: { ...session, google: true } };
     }
     await save(KEYS.ownerFarm, managed);
     await keepName();
@@ -181,6 +188,15 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     await clear();
   }, [clear]);
 
+  const adopt = useCallback(
+    async (made: MemberFarm) => {
+      await save(KEYS.ownerFarm, made);
+      await keepName();
+      setFarm(made);
+    },
+    [keepName],
+  );
+
   /** No signal throws an offline ApiError (status 0) and keeps the sign-in; only a real sign-out clears it. */
   const token = useCallback(async () => {
     const t = await ownerAccessToken();
@@ -190,8 +206,8 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
   }, [clear]);
 
   const value = useMemo(
-    () => ({ enabled: ownerSignInEnabled, ready, farm, name, signIn, finishSignIn, linkGoogle, signOut, token }),
-    [ready, farm, name, signIn, finishSignIn, linkGoogle, signOut, token],
+    () => ({ enabled: ownerSignInEnabled, ready, farm, name, signIn, finishSignIn, linkGoogle, signOut, adopt, token }),
+    [ready, farm, name, signIn, finishSignIn, linkGoogle, signOut, adopt, token],
   );
   return <OwnerContext.Provider value={value}>{children}</OwnerContext.Provider>;
 }

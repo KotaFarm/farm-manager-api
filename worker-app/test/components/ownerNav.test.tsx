@@ -79,7 +79,7 @@ test('tabs, sections and + Add follow permissions', () => {
   expect([...teamSections(null), ...reportSections(null)]).toEqual([]);
   expect(fieldSections(ownerFarm).map((s) => s.key)).toEqual(['photos', 'trees']);
   // Rarely changed data lives under More.
-  expect(setupSections(ownerFarm).map((s) => s.key)).toEqual(['crops', 'plantings', 'customers', 'tag-tree']);
+  expect(setupSections(ownerFarm).map((s) => s.key)).toEqual(['farm-profile', 'fields', 'work-types', 'crops', 'plantings', 'customers', 'tag-tree']);
   expect(teamSections(ownerFarm).map((s) => s.key)).toEqual(['workers', 'people']);
   expect(reportSections(ownerFarm).map((s) => s.key)).toEqual(['reports']);
   expect(setupSections({ ...managerFarm, role: 'viewer' }).map((s) => s.key)).toEqual(['crops', 'plantings', 'customers']);

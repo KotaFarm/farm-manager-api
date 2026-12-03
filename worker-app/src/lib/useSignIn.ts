@@ -6,7 +6,8 @@ import { useSession } from './session';
 /**
  * Opens the right screens after a Google sign-in: the owner screens for
  * owners, managers and viewers; the worker home (with their worker login
- * saved on the phone) for workers.
+ * saved on the phone) for workers; "set up a new farm" for an account in
+ * no farm at all.
  */
 export function useAfterSignIn() {
   const router = useRouter();
@@ -15,6 +16,10 @@ export function useAfterSignIn() {
     async (result: SignInResult) => {
       if (result.kind === 'owner') {
         router.replace('/owner');
+        return;
+      }
+      if (result.kind === 'new') {
+        router.replace('/new-farm');
         return;
       }
       if (result.kind === 'worker') await setSession(result.session);

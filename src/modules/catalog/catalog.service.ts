@@ -29,7 +29,7 @@ export class CatalogService {
   async createZone(farmId: string, dto: CreateZoneDto) {
     const cropId = dto.cropId ? await this.checkCrop(farmId, dto.cropId) : undefined;
     return this.unique('zone', () =>
-      this.repo.createZone(farmId, { name: dto.name.trim(), cropId, sortOrder: dto.sortOrder }),
+      this.repo.createZone(farmId, { name: dto.name.trim(), cropId, area: dto.area ?? undefined, sortOrder: dto.sortOrder }),
     );
   }
 
@@ -43,6 +43,7 @@ export class CatalogService {
       this.repo.updateZone(zone.id, {
         name: dto.name?.trim(),
         cropId,
+        area: dto.area,
         active: dto.active,
         sortOrder: dto.sortOrder,
       }),
