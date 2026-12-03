@@ -21,6 +21,8 @@ export const KEYS = {
   pinLengths: 'farmwork.pinLengths',
   /** This phone's notification address and switches (`PushPrefs`), while an owner is signed in. */
   push: 'farmwork.push',
+  /** What "Needs attention" showed when the owner closed it, per farm: `${attentionSeen}.${farmId}`. */
+  attentionSeen: 'farmwork.attentionSeen',
 } as const;
 
 export async function load<T>(key: string): Promise<T | null> {

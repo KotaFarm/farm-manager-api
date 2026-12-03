@@ -315,7 +315,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     `todayWork`, from the worker-grouped labour and harvest reports since
     today plus `/workers`; a saved copy from
     another day is not shown), "Sales today", latest photos, needs attention
-    ("trees due" opens `/trees?due=1`), then "This month" numbers, the 7-day
+    ("trees due" opens `/trees?due=1`; Gagan found it distracting, so its X
+    closes it: `useAttentionDismissal` in `src/lib/attention.ts` saves each
+    item's count under `KEYS.attentionSeen.<farmId>` and keeps it closed on
+    that phone until a new kind of item or a higher count shows up; a count
+    that drops while closed is remembered lower), then "This month" numbers, the 7-day
     sales bars (a day without sales is a flat line) and latest sales.
   - **Harvest** (`harvests.tsx`): tap a harvest to fix it (Owners and
     Managers: kilograms, day, crop, grade, note, or Delete; only changed

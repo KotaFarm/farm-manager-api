@@ -1,7 +1,7 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Icon, Surface, Text } from 'react-native-paper';
+import { Icon, IconButton, Surface, Text } from 'react-native-paper';
 import { AddMenu, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { ownerColors as c, radius } from '../components/theme';
 import { Header, Screen, Tap, TextLink, type IconName } from '../components/ui';
@@ -14,6 +14,7 @@ import { checkDue, salesByDay, salesInPeriod, salesTotals } from '../lib/records
 import { useRecords } from '../lib/records/useRecords';
 import { formatHours } from '../lib/useLabourReport';
 import { useToday } from '../lib/useToday';
+import { useAttentionDismissal } from '../lib/attention';
 import { ownerTabs } from '../lib/ownerNav';
 import { useOwnerWaiting } from '../lib/ownerOutbox';
 import { usePhotoFeed } from '../lib/usePhotoFeed';
@@ -23,7 +24,8 @@ import type { TodayWork } from '../lib/todayWork';
 /**
  * Owner / Manager home (the Today tab). What changes every day comes first:
  * who worked today, today's sales, the latest photos and what needs
- * attention (trees due go straight to checking them), then this month's
+ * attention (trees due go straight to checking them; its X hides it until
+ * something new needs attention, `useAttentionDismissal`), then this month's
  * numbers, the 7-day sales bars and the latest sales. One "+ Add" button
  * offers the daily actions (ownerNav `addActions`). Sales, plantings and
  * trees come from the copy on the phone, so it opens instantly offline;
@@ -44,6 +46,25 @@ export default function OwnerHomeScreen() {
   const week = useMemo(() => salesByDay(sales, todayISO()), [sales]);
   const unwell = trees.filter((t) => t.health === 'UNHEALTHY').length;
   const due = trees.filter((t) => checkDue(t)).length;
+  const refused = r.ops.filter((o) => o.stuck).length;
+
+  const attention: { key: string; count: number; text: string; path?: string; onPress?: () => void }[] = [];
+  if (refused) attention.push({ key: 'refused', count: refused, text: `${refused} change${refused === 1 ? ' was' : 's were'} not accepted` });
+  if (ownerWaiting.waiting) attention.push({ key: 'entries', count: ownerWaiting.waiting, text: `${ownerWaiting.waiting} work or harvest entr${ownerWaiting.waiting === 1 ? 'y' : 'ies'} waiting for signal` });
+  if (ownerWaiting.refused) {
+    const n = ownerWaiting.refused;
+    attention.push({
+      key: 'entries-refused',
+      count: n,
+      text: `${n} work or harvest entr${n === 1 ? 'y was' : 'ies were'} not accepted (${ownerWaiting.reason}). Tap to remove and add again.`,
+      onPress: () => void ownerWaiting.dropRefused(),
+    });
+  }
+  if (r.waiting) attention.push({ key: 'waiting', count: r.waiting, text: `${r.waiting} change${r.waiting === 1 ? '' : 's'} waiting for signal` });
+  if (unwell) attention.push({ key: 'unwell', count: unwell, text: `${unwell} tree${unwell === 1 ? '' : 's'} marked unwell`, path: '/trees' });
+  if (due) attention.push({ key: 'due', count: due, text: `${due} tree${due === 1 ? '' : 's'} due for a check`, path: '/trees?due=1' });
+
+  const closed = useAttentionDismissal(owner.farm?.id, attention);
 
   // Wait for the saved sign-in before deciding (a reload lands here directly).
 
@@ -54,7 +75,6 @@ export default function OwnerHomeScreen() {
   // An Admin (office) has no Today: open their first tab (Workers).
   const tabs = ownerTabs(farm);
   if (tabs[0].key !== 'today') return <Redirect href={tabs[0].path as never} />;
-  const refused = r.ops.filter((o) => o.stuck).length;
 
   // Only Owners, Managers and Viewers have Today, and they all see sales and the field.
   const growing = plantings.filter((p) => p.status !== 'FINISHED').length;
@@ -64,21 +84,6 @@ export default function OwnerHomeScreen() {
     { key: 'hours', label: 'Hours worked', value: today ? formatHours(today.hours) : '—', note: 'this month', icon: 'clock-outline', path: '/reports' },
     { key: 'growing', label: 'Growing', value: String(growing), note: `planting${growing === 1 ? '' : 's'}`, icon: 'sprout', path: '/plantings' },
   ];
-
-  const attention: { key: string; text: string; path?: string; onPress?: () => void }[] = [];
-  if (refused) attention.push({ key: 'refused', text: `${refused} change${refused === 1 ? ' was' : 's were'} not accepted` });
-  if (ownerWaiting.waiting) attention.push({ key: 'entries', text: `${ownerWaiting.waiting} work or harvest entr${ownerWaiting.waiting === 1 ? 'y' : 'ies'} waiting for signal` });
-  if (ownerWaiting.refused) {
-    const n = ownerWaiting.refused;
-    attention.push({
-      key: 'entries-refused',
-      text: `${n} work or harvest entr${n === 1 ? 'y was' : 'ies were'} not accepted (${ownerWaiting.reason}). Tap to remove and add again.`,
-      onPress: () => void ownerWaiting.dropRefused(),
-    });
-  }
-  if (r.waiting) attention.push({ key: 'waiting', text: `${r.waiting} change${r.waiting === 1 ? '' : 's'} waiting for signal` });
-  if (unwell) attention.push({ key: 'unwell', text: `${unwell} tree${unwell === 1 ? '' : 's'} marked unwell`, path: '/trees' });
-  if (due) attention.push({ key: 'due', text: `${due} tree${due === 1 ? '' : 's'} due for a check`, path: '/trees?due=1' });
 
   const latest = sales.slice(0, 3);
 
@@ -117,9 +122,20 @@ export default function OwnerHomeScreen() {
           </View>
         ) : null}
 
-        {attention.length ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Needs attention</Text>
+        {closed.hidden ? null : attention.length ? (
+          <View style={styles.section} testID="needs-attention">
+            <View style={styles.photosHead}>
+              <Text style={styles.sectionTitle}>Needs attention</Text>
+              <IconButton
+                icon="close"
+                size={18}
+                iconColor={c.muted}
+                accessibilityLabel="Hide Needs attention"
+                testID="attention-close"
+                onPress={closed.dismiss}
+                style={styles.close}
+              />
+            </View>
             {attention.map((a) => (
               <Tap
                 key={a.key}
@@ -272,6 +288,7 @@ function WeekTrend({ days, onPress }: { days: { day: string; amountInr: number }
 
 const styles = StyleSheet.create({
   photosHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  close: { width: 44, height: 44, marginVertical: -12, marginRight: -10 },
   trendCard: { borderRadius: radius.lg, backgroundColor: c.surface },
   trend: { padding: 14, gap: 10, borderRadius: radius.lg },
   trendTotal: { fontSize: 15, fontWeight: '800', color: c.primary },
