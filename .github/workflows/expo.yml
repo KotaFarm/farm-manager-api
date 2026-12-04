@@ -64,7 +64,7 @@ jobs:
       native: ${{ steps.diff.outputs.native }}
       ios: ${{ steps.diff.outputs.ios }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - id: diff
@@ -101,7 +101,7 @@ jobs:
     outputs:
       sent: ${{ steps.api.outputs.hold != 'true' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Phones must never run ahead of the API: with the pipeline on, send
       # only if the live API has this commit's API code.
       - name: Is the live API up to date?
@@ -118,7 +118,7 @@ jobs:
             echo "::warning::The live API doesn't have this commit's API changes yet, so no phone update was sent. The next Deploy that puts the API live sends it."
             echo "hold=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         if: steps.api.outputs.hold != 'true'
         with:
           node-version: 22
@@ -150,8 +150,8 @@ jobs:
     if: needs.changes.outputs.native == 'true' && needs.update.outputs.sent == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -171,8 +171,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.play_build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -191,8 +191,8 @@ jobs:
     if: needs.changes.outputs.ios == 'true' && needs.update.outputs.sent == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm

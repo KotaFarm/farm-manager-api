@@ -53,7 +53,7 @@ jobs:
             sh -c 'pg_dump "$DATABASE_URL" --schema=public --no-owner --format=custom' \
             | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o "db-$(date -u +%F).dump.gpg" 3<<<"$BACKUP_PASSPHRASE"
           ls -lh db-*.dump.gpg | awk '{print "Backup size:", $5}'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: db-backup-${{ github.run_id }}
           path: db-*.dump.gpg
@@ -66,8 +66,8 @@ jobs:
     if: github.event_name == 'schedule' || inputs.photos
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: Is it Sunday (India time)?
@@ -86,7 +86,7 @@ jobs:
           tar czf - photos | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o "photos-$(date -u +%F).tar.gz.gpg" 3<<<"$BACKUP_PASSPHRASE"
           rm -rf photos
           ls -lh photos-*.gpg | awk '{print "Backup size:", $5}'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.day.outputs.run == 'yes'
         with:
           name: photos-backup-${{ github.run_id }}

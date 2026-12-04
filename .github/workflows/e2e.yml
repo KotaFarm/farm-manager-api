@@ -35,8 +35,8 @@ jobs:
       NODE_ENV: development
       PORT: 3000
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -73,7 +73,7 @@ jobs:
         run: node scripts/e2e/worker-flow.mjs http://localhost:8081 http://localhost:3000
       - name: Screenshot of where it stopped
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-failure
           path: e2e-failure.png
