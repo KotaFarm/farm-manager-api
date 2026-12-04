@@ -15,12 +15,8 @@ import {
   UpdatePlantingDto,
   UpdateTreeDto,
 } from './dto/planting.dto';
+import { FARM_HEADER } from '../../common/http/farm-header';
 
-const FARM_HEADER = {
-  name: 'X-Farm-Id',
-  required: false,
-  description: 'Members: farm this request is for (defaults to your primary farm). Ignored for workers.',
-};
 
 /** Sowings and transplantings. Workers and members record; owners fix. */
 @ApiTags('plantings')

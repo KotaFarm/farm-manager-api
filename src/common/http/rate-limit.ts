@@ -1,3 +1,5 @@
+import { errorBody, requestIdOf } from './api-error';
+
 /**
  * A small per-device (per IP address) request limit. The API runs as many
  * short-lived serverless copies, so each copy counts on its own: this
@@ -69,6 +71,6 @@ export function createRateLimitHook(opts: RateLimitOptions = DEFAULT_RATE_LIMIT)
     return reply
       .code(429)
       .header('Retry-After', String(wait))
-      .send({ statusCode: 429, error: `Too many requests from this device. Try again in ${wait} seconds.` });
+      .send(errorBody(429, `Too many requests from this device. Try again in ${wait} seconds.`, requestIdOf(req)));
   };
 }

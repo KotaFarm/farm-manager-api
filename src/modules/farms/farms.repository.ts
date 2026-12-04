@@ -8,19 +8,21 @@ export class FarmsRepository {
   // All lookups exclude inactive farms — a disabled farm disappears
   // from the switcher, request resolution, and the public feed alike.
 
-  findMembershipByUser(userId: string) {
-    return this.prisma.farmMembership.findFirst({
+  listMembershipsByUser(userId: string) {
+    return this.prisma.farmMembership.findMany({
       where: { userId, farm: { isActive: true } },
       include: { farm: true },
       orderBy: { farmId: 'asc' },
     });
   }
 
-  listMembershipsByUser(userId: string) {
+  /** Up to `take` memberships, enough to tell "one farm" from "several". */
+  firstMemberships(userId: string, take: number) {
     return this.prisma.farmMembership.findMany({
       where: { userId, farm: { isActive: true } },
       include: { farm: true },
       orderBy: { farmId: 'asc' },
+      take,
     });
   }
 

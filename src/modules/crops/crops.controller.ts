@@ -7,6 +7,7 @@ import { IdParamPipe } from '../../common/utils/id-param.pipe';
 import { FarmAccessGuard } from '../access/farm-access.guard';
 import { CropsService } from './crops.service';
 import { CreateCropDto, CropQueryDto, UpdateCropDto } from './dto/crop.dto';
+import { FARM_HEADER } from '../../common/http/farm-header';
 
 /**
  * The farm's crops. Workers and members both read them (harvest crop tiles);
@@ -14,11 +15,7 @@ import { CreateCropDto, CropQueryDto, UpdateCropDto } from './dto/crop.dto';
  */
 @ApiTags('crops')
 @ApiBearerAuth()
-@ApiHeader({
-  name: 'X-Farm-Id',
-  required: false,
-  description: 'Members: farm this request is for (defaults to your primary farm). Ignored for workers.',
-})
+@ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
 @Controller('crops')
 export class CropsController {

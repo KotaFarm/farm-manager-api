@@ -12,12 +12,8 @@ import {
   ExportQueryDto,
   LabourReportQueryDto,
 } from './dto/activity.dto';
+import { FARM_HEADER } from '../../common/http/farm-header';
 
-const FARM_HEADER = {
-  name: 'X-Farm-Id',
-  required: false,
-  description: 'Members: farm this request is for (defaults to your primary farm). Ignored for workers.',
-};
 
 /** The work log. Workers and members both record entries here. */
 @ApiTags('activities')

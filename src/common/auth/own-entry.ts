@@ -1,5 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { Principal } from './principal';
+import { coded } from '../http/api-error';
 
 /** How long after saving a worker may still fix or delete their own entry. */
 export const WORKER_FIX_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -14,6 +15,6 @@ export function assertMayChange(principal: Principal, row: { workerId: string | 
   const own = row.workerId === principal.workerId;
   const recent = now.getTime() - row.createdAt.getTime() <= WORKER_FIX_WINDOW_MS;
   if (!own || !recent) {
-    throw new ForbiddenException('You can change only your own entries, for 24 hours after saving');
+    throw coded(ForbiddenException, 'NOT_YOURS', 'You can change only your own entries, for 24 hours after saving');
   }
 }

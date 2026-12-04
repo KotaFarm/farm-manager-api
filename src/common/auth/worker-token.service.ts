@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { SignJWT, decodeJwt, jwtVerify } from 'jose';
+import { coded } from '../http/api-error';
 
 export const WORKER_TOKEN_ISSUER = 'farm-manager-api';
 export const WORKER_TOKEN_AUDIENCE = 'farm-worker';
@@ -64,7 +65,7 @@ export class WorkerTokenService {
         version: Number(payload.ver),
       };
     } catch {
-      throw new UnauthorizedException('Login expired — please log in again');
+      throw coded(UnauthorizedException, 'LOGIN_EXPIRED', 'Login expired — please log in again');
     }
   }
 
