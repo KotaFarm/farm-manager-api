@@ -507,6 +507,25 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `kovana-app`) is in `eas.json` (phone builds), `expo.yml` (updates) and is
   set on Vercel by the deploy (web). Use `reportError(e)` for errors
   caught elsewhere that should never happen.
+- **App use (Owner insights, `src/lib/usage.ts`):** `<UsageTracker />` in
+  `_layout.tsx` names the screen from `useSegments()` (`routeName`:
+  `owner-add-work`, `tree/[id]`) and notes each visit with its time on
+  screen (a visit ends on the next screen, on sign-out, or when the app goes
+  to the background; it starts again on return). Saves, edits and deletes
+  are noted centrally, not per button: `enqueue` in `outbox.ts`
+  (`entryAction`: `save:work`, `save:photo`, `save:harvest`,
+  `edit:harvest`, `delete:work|harvest`) and `RecordsStore.change`
+  (`save|edit|delete:<sale|customer|planting|tree|check>`). A new kind of
+  save elsewhere should call `trackAction('<verb>:<thing>')`. Events wait in
+  `KEYS.usage` (newest `USAGE_KEEP` 500), marked with whose they are
+  (`owner:<farmId>` / `worker:<id>`) and sent only with that sign-in, a batch
+  a minute and on going to the background (`flushUsage`, `POST /v1/usage`);
+  no signal just keeps them. Nothing is noted while nobody is signed in.
+  Only fixed names: **never pass typed text or names to `trackAction`.**
+  Owners see it on More → People → "App use" (`UsageInsights`, `useUsage`):
+  people (last used, days, minutes, saves), most opened screens
+  (`SCREEN_LABELS`) and forms opened → saved (`FORMS`, `formUse`). Add a
+  label there when adding a screen.
 
 ### Tests
 

@@ -58,6 +58,7 @@ model Farm {
   photoNotes     PhotoNote[]
   healthReports  FarmHealthReport[]
   partnerKeys    PartnerKey[]
+  usageEvents    UsageEvent[]
 
   @@index([createdById])
   @@map("farms")
@@ -88,6 +89,7 @@ model Profile {
   treesEntered      Tree[]           @relation("TreeEnteredBy")
   treesEdited       Tree[]           @relation("TreeEditedBy")
   pushDevices       PushDevice[]
+  usageEvents       UsageEvent[]
   farmsCreated      Farm[]           @relation("FarmCreatedBy")
 
   @@map("profiles")
@@ -315,11 +317,12 @@ model Worker {
   email             String?
   authUserId        String?   @map("auth_user_id") @db.Uuid
 
-  farm       Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  activities Activity[]
-  plantings  Planting[]
-  treeChecks TreeCheck[]
-  harvests   Harvest[]
+  farm        Farm         @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  activities  Activity[]
+  plantings   Planting[]
+  treeChecks  TreeCheck[]
+  harvests    Harvest[]
+  usageEvents UsageEvent[]
 
   @@unique([farmId, name])
   @@unique([farmId, email])
@@ -764,4 +767,39 @@ model PartnerKey {
 
   @@index([farmId])
   @@map("partner_keys")
+}
+
+// ── App use (Owner-only insights) ─────────────────────────
+// One row per screen visit or action (save / edit / delete…) in the app,
+// sent in batches by phones. Who (a member's profile or a worker), what
+// (`kind` + `name`, fixed names the app uses, never typed text), where
+// (`screen`) and when (`at`, phone time; `ms` = time on the screen).
+model UsageEvent {
+  id         BigInt   @id @default(autoincrement())
+  farmId     String   @map("farm_id") @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  workerId   String?  @map("worker_id") @db.Uuid
+  /// The phone's id for the event, so a resent batch adds nothing twice.
+  clientId   String   @map("client_id")
+  /// "screen" (a visit) or "action" (save:work, delete:harvest…).
+  kind       String
+  name       String
+  /// The screen an action happened on (null for screen visits).
+  screen     String?
+  /// Time on the screen in milliseconds (screen visits only).
+  ms         Int?
+  at         DateTime
+  platform   String?
+  appVersion String?  @map("app_version")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  farm   Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  user   Profile? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  worker Worker?  @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([farmId, clientId])
+  @@index([farmId, at])
+  @@index([userId])
+  @@index([workerId])
+  @@map("usage_events")
 }

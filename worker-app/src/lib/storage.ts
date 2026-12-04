@@ -23,6 +23,8 @@ export const KEYS = {
   push: 'farmwork.push',
   /** What "Needs attention" showed when the owner closed it, per farm: `${attentionSeen}.${farmId}`. */
   attentionSeen: 'farmwork.attentionSeen',
+  /** Screen visits and actions waiting to be sent (`UsageEvent[]`, lib/usage.ts). */
+  usage: 'farmwork.usage',
 } as const;
 
 export async function load<T>(key: string): Promise<T | null> {

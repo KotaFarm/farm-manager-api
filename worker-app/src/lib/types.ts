@@ -545,3 +545,34 @@ export interface ActivityTypeInput {
   localName?: string;
   active?: boolean;
 }
+
+/** One person's use of the app in the period (GET /usage). */
+export interface UsagePerson {
+  /** `member:<profile id>` or `worker:<worker id>`. */
+  key: string;
+  label: string;
+  kind: 'member' | 'worker';
+  lastAt: string;
+  activeDays: number;
+  screens: number;
+  actions: number;
+  minutes: number;
+}
+
+/** How often a screen was opened or an action done, by how many people. */
+export interface UsageCount {
+  kind: 'screen' | 'action';
+  name: string;
+  /** For actions: the screen they were done on. */
+  screen: string | null;
+  count: number;
+  people: number;
+  minutes: number;
+}
+
+export interface UsageSummary {
+  days: number;
+  since: string;
+  people: UsagePerson[];
+  events: UsageCount[];
+}

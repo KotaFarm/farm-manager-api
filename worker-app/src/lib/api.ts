@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { API_URL } from './config';
 import { readPhoto } from './photoFiles';
+import type { UsageBatch } from './usage';
 import type {
   AccessInput,
   ActivityType,
@@ -46,6 +47,7 @@ import type {
   ZoneInput,
   ManagedActivityType,
   ActivityTypeInput,
+  UsageSummary,
 } from './types';
 
 type Body = Record<string, unknown>;
@@ -216,6 +218,13 @@ export const api = {
   /** The weekly farm health report from the photos (members only). No week = the latest. */
   farmHealth: (token: string, farmId: string, week?: string) =>
     request<FarmHealthView>(`/farm-health${week ? `?week=${week}` : ''}`, { token, farmId }),
+
+  /** App use from this phone (screen visits and actions), for the Owner's insights. Workers pass no farmId. */
+  sendUsage: (token: string, batch: UsageBatch, farmId?: string) =>
+    request<void>('/usage', { method: 'POST', body: batch, token, farmId }),
+
+  /** Who used the app and how, the last `days` days (Owners). */
+  usageSummary: (token: string, farmId: string, days = 30) => request<UsageSummary>(`/usage?days=${days}`, { token, farmId }),
 
   // ── Owner screens (Google sign-in token) ──
 

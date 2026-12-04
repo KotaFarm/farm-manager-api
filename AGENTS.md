@@ -609,6 +609,28 @@ staging copy of each on a staging Supabase project.
     say so. Never send names, worker ids or phone numbers in a prompt:
     only the entry's date, kind, field / crop, note (200 characters) and
     the weight typed in.
+- **App use (Owner-only insights)** (`src/modules/usage`, agreed with the
+  owner Dec 2026, to learn how people use the app and make it simpler):
+  phones send what people do in batches (`POST /v1/usage`, any signed-in
+  caller, workers included, no `@Can`): **screen visits** (`kind: screen`,
+  `name` = the Expo Router route such as `owner-add-work` or `tree/[id]`,
+  `ms` on the screen, `at` when it opened) and **actions** (`kind: action`,
+  `name` = `<verb>:<thing>`: `save:work`, `save:photo`, `save:harvest`,
+  `edit:harvest`, `delete:work`, `save:sale`, `edit:tree`…, with the
+  `screen` it was done on), plus `platform` and `appVersion`. Names match
+  `USAGE_NAME` (lower-case route / action names only): **never send typed
+  text, names, notes or photos**. Table `usage_events` (who: `user_id` or
+  `worker_id`; unique `(farm_id, client_id)` so a resent batch adds nothing
+  twice). Events dated more than a day ahead or older than
+  `USAGE_LATE_DAYS` (30) are dropped; each batch prunes the farm's events
+  older than `USAGE_KEEP_DAYS` (365). `GET /v1/usage?days=` (Owners only:
+  `setup:write` + `@MembersOnly`) is two `GROUP BY` queries: per person
+  (last used, active days in India time, screens, actions, minutes) and per
+  kind + name + screen (count, people, minutes), so forms' "opened → saved"
+  is the screen's visits vs the save action done on it. For deeper analysis
+  later, query `usage_events` directly (it has every event). The privacy
+  policy and `docs/STORE.md` say this is kept (Product interaction,
+  Analytics).
 - **Photo feed** (`src/modules/photo-feed`): `GET /v1/photo-feed` merges
   photos from `activity_photos`, `harvest_photos` and `photos` (plantings,
   tree checks) in one `Promise.all`, newest day first, 30 days by default.

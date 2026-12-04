@@ -19,6 +19,7 @@ import { PublicModule } from './modules/public/public.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { FarmSetupModule } from './modules/farm-setup/farm-setup.module';
 import { FarmHealthModule } from './modules/farm-health/farm-health.module';
+import { UsageModule } from './modules/usage/usage.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { FarmHealthModule } from './modules/farm-health/farm-health.module';
     PublicModule,
     NotificationsModule,
     FarmHealthModule,
+    UsageModule,
     HealthModule,
   ],
 })

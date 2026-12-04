@@ -57,6 +57,7 @@ Tracking: **No** (no ads, no cross-app tracking, no data brokers).
 | User ID | Yes | Yes | App functionality |
 | Device ID (push notification address, Owners and Managers who allow notifications) | Yes | Yes | App functionality |
 | Crash data | Yes, if `EXPO_PUBLIC_SENTRY_DSN` is set | No | App functionality |
+| Product interaction (screens opened, time on them, saves / edits / deletes; seen only by the farm's Owner, kept a year) | Yes | Yes | Analytics |
 
 Not collected: contacts, health, financial info, browsing or search history,
 purchases, advertising data, audio.
@@ -69,7 +70,9 @@ purchases, advertising data, audio.
 - Collected: Personal info (name, email, user IDs, phone number), Photos,
   Location (precise, optional), App activity (other user-generated content),
   Device or other IDs (push notification address, optional),
-  App info and performance (crash logs, if on). All for **App functionality**,
+  App info and performance (crash logs, if on), App activity (app
+  interactions: screens opened and saves, for the farm Owner's App use card,
+  **Analytics**). Everything else for **App functionality**,
   none optional except location, notifications and crash logs.
 - **Closed test first:** a new personal Play developer account must run a
   closed test with **12 testers for 14 days** before it can publish to
