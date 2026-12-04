@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { AddFab, OwnerScroll } from '../components/ownerNav';
 import { CropPicker } from '../components/CropPicker';
-import { Chips, DateField, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, RecordCard, Thumbs, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
+import { Chips, DateField, Details, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, RecordCard, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
 import { Banner, Header, Screen } from '../components/ui';
 import { modeBadge } from '../lib/records/access';
 import { ownerColors as colors } from '../components/theme';
@@ -18,14 +18,20 @@ import type { Crop, Grade, HarvestFix, HarvestView } from '../lib/types';
 
 /**
  * Owner screen, laid out like Sales: period, a light total card with the top crops, then harvests by day.
- * Tap one to fix it (Owners and Managers: kg, day, crop, grade, note, or delete; saved on the phone first,
- * so it works offline) or, for a Viewer, to see its details.
+ * Tap one to see it, photos first (read only); Owners and Managers fix it with the sheet's pencil
+ * (kg, day, crop, grade, note, or delete; saved on the phone first, so it works offline).
  */
 export default function HarvestsScreen() {
   const router = useRouter();
   const owner = useOwner();
   const [period, setPeriod] = useState<Period>('month');
-  const [open, setOpen] = useState<HarvestView | null>(null);
+  const [open, setOpenRow] = useState<HarvestView | null>(null);
+  // A harvest opens read only; the pencil turns this on.
+  const [editing, setEditing] = useState(false);
+  const setOpen = (h: HarvestView | null) => {
+    setOpenRow(h);
+    setEditing(false);
+  };
   const data = useHarvests(period, false);
   const { refresh } = data;
   const { notify, notice } = useSavedNotice();
@@ -97,14 +103,14 @@ export default function HarvestsScreen() {
           </View>
         ))}
       </OwnerScroll>
-      <EditSheet visible={!!open} title={open ? `${open.crop.name} · ${formatKg(open.weightKg)}` : ''} onClose={() => setOpen(null)}>
-        {open && canEdit ? (
+      <EditSheet visible={!!open} title={open ? `${open.crop.name} · ${formatKg(open.weightKg)}` : ''} onClose={() => setOpen(null)} onEdit={open && canEdit && !editing ? () => setEditing(true) : undefined}>
+        {open && canEdit && editing ? (
           <HarvestEditor
             key={open.id}
             harvest={open}
             crops={data.crops ?? []}
             ranked={[...new Set((data.recent as HarvestView[]).map((h) => h.crop.id))]} // a harvest is open, so the list is there
-            onCancel={() => setOpen(null)}
+            onCancel={() => setEditing(false)}
             onSave={async (fix) => {
               const error = Object.keys(fix).length ? await data.fix(open.id, fix) : null;
               if (!error) {
@@ -139,17 +145,19 @@ export function harvestLine(h: HarvestView): string {
     .join(' · ');
 }
 
-/** One harvest in the sheet, read only (Viewers): day, grade, who, photos, note. */
+/** One harvest in the sheet, read only: photos first, then day, weight, grade, note, who. */
 function HarvestDetails({ harvest: h }: { harvest: HarvestView }) {
-  const grade = gradeLabel(h.quality);
   return (
-    <View style={rs.editor}>
-      <Text style={styles.detail}>{formatDate(h.harvestDate)}</Text>
-      {grade ? <Text style={styles.detail}>Grade: {grade}</Text> : null}
-      <Text style={styles.muted}>By {h.enteredByLabel}</Text>
-      <Thumbs urls={h.photos.map((p) => p.url)} />
-      {h.notes ? <Text style={styles.detail}>{h.notes}</Text> : null}
-    </View>
+    <Details
+      photos={h.photos.map((p) => p.url)}
+      rows={[
+        ['Date', formatDate(h.harvestDate)],
+        ['Weight', formatKg(h.weightKg)],
+        ['Grade', gradeLabel(h.quality)],
+      ]}
+      note={h.notes}
+      by={`By ${h.enteredByLabel}`}
+    />
   );
 }
 
@@ -211,7 +219,6 @@ function HarvestEditor(props: {
         <Input label="Note" value={note} onChangeText={setNote} placeholder="—" multiline />
       </Field>
       <Text style={styles.muted}>By {h.enteredByLabel}</Text>
-      <Thumbs urls={h.photos.map((p) => p.url)} />
       <Hint text={hint} />
       {error ? <Banner tone="error">{error}</Banner> : null}
       <EditorActions
@@ -228,6 +235,5 @@ function HarvestEditor(props: {
 const styles = StyleSheet.create({
   group: { gap: 8 },
   count: { fontSize: 13, color: colors.muted, fontWeight: '400' },
-  detail: { fontSize: 15, color: colors.text },
   muted: { fontSize: 13, color: colors.muted },
 });
