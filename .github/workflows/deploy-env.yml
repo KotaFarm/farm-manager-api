@@ -17,6 +17,7 @@ on:
       app_url: { type: string, required: true }
       backup: { type: boolean, default: false }
       seed: { type: boolean, default: false }
+      farm_signup: { type: string, default: '' }         # FARM_SIGNUP on the API: off = no new farms in the app; empty = leave Vercel as is
       sentry_dsn_api: { type: string, default: '' }      # error reporting (public value); empty = leave Vercel as is
       sentry_dsn_app: { type: string, default: '' }
       supabase_url: { type: string, default: '' }        # app's Google sign-in (public value); empty = Vercel's
@@ -101,13 +102,15 @@ jobs:
         run: node scripts/ci/vercel-project.mjs "${{ inputs.api_project }}" "${{ inputs.api_url }}"
       - name: Error reporting (Sentry)
         run: node scripts/ci/vercel-env.mjs SENTRY_DSN "${{ inputs.sentry_dsn_api }}"
+      - name: New-farm signup on or off
+        run: node scripts/ci/vercel-env.mjs FARM_SIGNUP "${{ inputs.farm_signup }}"
       # Hobby allows 100 deployments a day: skip the upload when nothing in
       # this part (or its settings) changed since the live version. Run by
       # hand (Actions → Deploy → Run workflow) always deploys.
       - name: Does it need a deploy?
         id: need
         env:
-          SETTINGS: ${{ inputs.sentry_dsn_api }}
+          SETTINGS: ${{ inputs.sentry_dsn_api }} ${{ inputs.farm_signup }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' }}
         run: node scripts/ci/needs-deploy.mjs "${{ inputs.api_url }}" api
       - name: Build

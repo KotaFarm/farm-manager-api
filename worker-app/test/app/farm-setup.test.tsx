@@ -12,7 +12,7 @@ jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => ({ ...require('../mocks/owner'), NOT_AN_OWNER: 'Not in a farm yet.' }));
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { createFarm: jest.fn() },
+  api: { createFarm: jest.fn(), farmSignup: jest.fn(async () => ({ open: true })) },
 }));
 
 const mockData: {
@@ -51,6 +51,7 @@ const beds: ManagedZone = { id: '5', name: 'Old Beds', crop: null, active: false
 const weeding: ManagedActivityType = { id: '4', name: 'Weeding', localName: 'निराई', icon: 'weeding', active: true };
 const misc: ManagedActivityType = { id: '6', name: 'Misc', localName: null, icon: null, active: false };
 const createFarm = api.createFarm as jest.Mock;
+const farmSignup = api.farmSignup as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -304,6 +305,35 @@ describe('Set up a new farm', () => {
     expect(await screen.findByText('You have already set up 3 farms.')).toBeOnTheScreen();
     await user.type(screen.getByLabelText('Farm area'), '?');
     expect(screen.getByRole('button', { name: 'Create my farm' })).toBeDisabled();
+  });
+
+  test('new farms closed on the server: only how to get in, and Back to sign in', async () => {
+    farmSignup.mockResolvedValueOnce({ open: false });
+    const user = userEvent.setup();
+    await render(<NewFarmScreen />);
+    expect(await screen.findByText(/isn't part of a farm yet/)).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Farm name')).toBeNull();
+    expect(farmSignup).toHaveBeenCalledWith('gtok');
+    await user.press(screen.getByRole('button', { name: 'Back to sign in' }));
+    expect(ownerState.signOut).toHaveBeenCalled();
+    expect(router.replace).toHaveBeenCalledWith('/');
+    await user.press(screen.getByRole('button', { name: 'Back' }));
+    expect(ownerState.signOut).toHaveBeenCalledTimes(2);
+  });
+
+  test("can't ask the server: shows the form (the server still decides)", async () => {
+    farmSignup.mockRejectedValueOnce(new Error('No internet connection'));
+    await render(<NewFarmScreen />);
+    expect(await screen.findByLabelText('Farm name')).toBeOnTheScreen();
+  });
+
+  test('checking first; leaving before the answer is fine', async () => {
+    let answer: (v: { open: boolean }) => void = () => undefined;
+    farmSignup.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const view = await render(<NewFarmScreen />);
+    expect(screen.getByText('Checking…')).toBeOnTheScreen();
+    await view.unmount();
+    answer({ open: true });
   });
 
   test('Not now (or Back) signs out and goes to the start screen', async () => {
