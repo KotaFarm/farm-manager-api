@@ -18,6 +18,7 @@ import { PhotoFeedModule } from './modules/photo-feed/photo-feed.module';
 import { PublicModule } from './modules/public/public.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { FarmSetupModule } from './modules/farm-setup/farm-setup.module';
+import { FarmDefinitionModule } from './modules/farm-definition/farm-definition.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { FarmSetupModule } from './modules/farm-setup/farm-setup.module';
     PrismaModule,
     FarmsModule,
     FarmSetupModule,
+    FarmDefinitionModule,
     AuthModule,
     CropsModule,
     HarvestsModule,

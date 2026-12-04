@@ -6,6 +6,8 @@ import { KEYS } from './storage';
 import { useSaved } from './useSaved';
 import type {
   ActivityTypeInput,
+  AssetInput,
+  FarmAsset,
   FarmProfile,
   FarmProfileInput,
   ManagedActivityType,
@@ -17,11 +19,13 @@ interface SetupData {
   profile: FarmProfile;
   zones: ManagedZone[];
   types: ManagedActivityType[];
+  /** Missing in copies saved by older app versions. */
+  assets?: FarmAsset[];
 }
 
 /**
- * Data and actions for the Owner's Farm profile, Fields and Work types
- * screens (More → Farm setup). Like Crops, changes go straight to the
+ * Data and actions for the Owner's Farm profile, Zones, Infrastructure and
+ * Work types screens (More → Farm setup). Like Crops, changes go straight to the
  * server: they need a clear answer at once ("already on the list"). Each
  * action resolves to an error message, or null when it worked, then reloads.
  */
@@ -35,12 +39,13 @@ export function useFarmSetup() {
 
   const load = useCallback(
     async (t: string) => {
-      const [profile, zones, types] = await Promise.all([
+      const [profile, zones, types, assets] = await Promise.all([
         api.farmProfile(t, farmId),
         api.allZones(t, farmId),
         api.allActivityTypes(t, farmId),
+        api.allAssets(t, farmId),
       ]);
-      setData({ profile, zones, types });
+      setData({ profile, zones, types, assets });
     },
     [farmId, setData],
   );
@@ -94,8 +99,15 @@ export function useFarmSetup() {
     [run, farmId],
   );
 
+  const addAsset = useCallback((input: AssetInput) => run((t) => api.addAsset(t, farmId, input)), [run, farmId]);
+  const updateAsset = useCallback(
+    (id: string, input: AssetInput) => run((t) => api.updateAsset(t, farmId, id, input)),
+    [run, farmId],
+  );
+
   return {
     profile: data?.profile ?? null,
+    assets: data ? (data.assets ?? null) : null,
     zones: data?.zones ?? null,
     types: data?.types ?? null,
     error,
@@ -106,6 +118,8 @@ export function useFarmSetup() {
     updateZone,
     addType,
     updateType,
+    addAsset,
+    updateAsset,
   };
 }
 

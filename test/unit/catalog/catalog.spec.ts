@@ -55,6 +55,8 @@ describe('CatalogService — zones', () => {
     expect(repo.createZone).toHaveBeenCalledWith('f1', { name: 'Okra Field', cropId: 9n, sortOrder: 2 });
     await svc.createZone('f1', { name: 'Orchard', area: 1.5 });
     expect(repo.createZone).toHaveBeenLastCalledWith('f1', expect.objectContaining({ name: 'Orchard', area: 1.5 }));
+    await svc.createZone('f1', { name: 'Native forest', description: '  Left wild ' });
+    expect(repo.createZone).toHaveBeenLastCalledWith('f1', expect.objectContaining({ description: 'Left wild' }));
     await svc.createZone('f1', { name: 'Beds', area: null });
     expect(repo.createZone).toHaveBeenLastCalledWith('f1', expect.objectContaining({ area: undefined }));
     await svc.createZone('f1', { name: 'Gourds' });
@@ -73,6 +75,10 @@ describe('CatalogService — zones', () => {
   it('updates zones: crop link set, cleared, or left alone', async () => {
     await svc.updateZone('f1', '3', { cropId: '9', name: ' New ' });
     expect(repo.updateZone).toHaveBeenLastCalledWith(3n, expect.objectContaining({ cropId: 9n, name: 'New' }));
+    await svc.updateZone('f1', '3', { description: '  ' });
+    expect(repo.updateZone).toHaveBeenLastCalledWith(3n, expect.objectContaining({ description: null }));
+    await svc.updateZone('f1', '3', { description: 'Fruit trees' });
+    expect(repo.updateZone).toHaveBeenLastCalledWith(3n, expect.objectContaining({ description: 'Fruit trees' }));
     await svc.updateZone('f1', '3', { area: null });
     expect(repo.updateZone).toHaveBeenLastCalledWith(3n, expect.objectContaining({ area: null }));
     await svc.updateZone('f1', '3', { cropId: null });

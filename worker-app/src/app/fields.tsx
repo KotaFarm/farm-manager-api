@@ -13,11 +13,13 @@ import { areaText, parseArea, useFarmSetup } from '../lib/useFarmSetup';
 import type { ManagedZone, ZoneInput } from '../lib/types';
 
 /**
- * More → Farm setup → Fields (Owners): the named parts of the farm that
- * work, plantings and trees are logged against, each with an optional size
- * in the farm's unit. Fields are hidden, never deleted, so old entries keep them.
+ * More → Farm setup → Zones (Owners): the named areas inside the farm
+ * (Native forest, Food forest, Okra Field…) that work, plantings, trees and
+ * infrastructure belong to, each with a description and an optional size in
+ * the farm's unit. Stored as zones (API /zones); older screens called them
+ * fields. Hidden, never deleted, so old entries keep them.
  */
-export default function FieldsScreen() {
+export default function ZonesScreen() {
   const router = useRouter();
   const owner = useOwner();
   const data = useFarmSetup();
@@ -39,12 +41,12 @@ export default function FieldsScreen() {
     setNotice(message);
   };
   const row = (z: ManagedZone) => (
-    <SetupRow key={z.id} id={`field-${z.id}`} name={z.name} sub={areaText(z.area, unit) || 'No size yet'} active={z.active} onPress={() => setOpenId(z.id)} />
+    <SetupRow key={z.id} id={`zone-${z.id}`} name={z.name} sub={zoneLine(z, unit)} active={z.active} onPress={() => setOpenId(z.id)} />
   );
 
   return (
-    <Screen mode="owner" tab="menu" fab={adding ? null : <AddFab label="Field" onPress={() => setAdding(true)} testID="new-field" />}>
-      <Header badge={modeBadge(owner.farm.role)} title="Fields" onBack={leave} />
+    <Screen mode="owner" tab="menu" fab={adding ? null : <AddFab label="Zone" onPress={() => setAdding(true)} testID="new-zone" />}>
+      <Header badge={modeBadge(owner.farm.role)} title="Zones" onBack={leave} />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {data.error ? <Banner tone="error">{data.error}</Banner> : null}
         {data.offline ? <OfflineLine saved={!!data.zones} onPress={() => void data.refresh()} /> : null}
@@ -54,8 +56,8 @@ export default function FieldsScreen() {
         ) : (
           <>
             <View style={styles.list}>
-              <Heading en={`Fields (${active.length})`} />
-              {active.length ? null : <Text style={styles.muted}>No fields yet. Tap “+ Field”.</Text>}
+              <Heading en={`Zones (${active.length})`} />
+              {active.length ? null : <Text style={styles.muted}>No zones yet. Tap “+ Zone”, e.g. Native forest or Food forest.</Text>}
               {active.map(row)}
             </View>
             {hidden.length ? (
@@ -68,10 +70,10 @@ export default function FieldsScreen() {
           </>
         )}
       </ScrollView>
-      <EditSheet visible={adding} title="Add a field" onClose={() => setAdding(false)}>
+      <EditSheet visible={adding} title="Add a zone" onClose={() => setAdding(false)}>
         <FieldForm
           unit={unit}
-          saveLabel="Add field"
+          saveLabel="Add zone"
           onSave={async (input) => {
             const error = await data.addZone(input);
             if (!error) done(`${input.name} added.`);
@@ -94,7 +96,7 @@ export default function FieldsScreen() {
               }}
             />
             <Button
-              label={open.active ? 'Hide field' : 'Show again'}
+              label={open.active ? 'Hide zone' : 'Show again'}
               icon={open.active ? 'trash-can-outline' : 'eye'}
               variant="secondary"
               onPress={async () => {
@@ -109,9 +111,15 @@ export default function FieldsScreen() {
   );
 }
 
-/** Name + size. Resolves to an error message, or null when saved. */
+/** "1.5 acres · Fruit trees", or "No details yet". */
+function zoneLine(z: ManagedZone, unit: string): string {
+  return [areaText(z.area, unit), z.description].filter(Boolean).join(' · ') || 'No details yet';
+}
+
+/** Name, description and size. Resolves to an error message, or null when saved. */
 function FieldForm(props: { field?: ManagedZone; unit: string; saveLabel: string; onSave: (input: ZoneInput & { name: string }) => Promise<string | null> }) {
   const [name, setName] = useState(props.field?.name ?? '');
+  const [description, setDescription] = useState(props.field?.description ?? '');
   const [area, setArea] = useState(props.field?.area == null ? '' : String(props.field.area));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,16 +127,25 @@ function FieldForm(props: { field?: ManagedZone; unit: string; saveLabel: string
 
   async function save() {
     setBusy(true);
-    setError(await props.onSave({ name: name.trim(), area: parsed as number | null }));
+    setError(await props.onSave({ name: name.trim(), description: description.trim(), area: parsed as number | null }));
     setBusy(false);
   }
 
   return (
     <View style={styles.gap}>
-      <TextField label="Field name" accessibilityLabel="Field name" placeholder="e.g. Okra Field" value={name} onChangeText={setName} maxLength={80} />
+      <TextField label="Zone name" accessibilityLabel="Zone name" placeholder="e.g. Food forest" value={name} onChangeText={setName} maxLength={80} />
+      <TextField
+        label="Description (optional)"
+        accessibilityLabel="Zone description"
+        placeholder="e.g. Fruit trees with ground cover"
+        value={description}
+        onChangeText={setDescription}
+        maxLength={500}
+        multiline
+      />
       <TextField
         label={`Size in ${props.unit === 'hectare' ? 'hectares' : 'acres'} (optional)`}
-        accessibilityLabel="Field size"
+        accessibilityLabel="Zone size"
         keyboardType="decimal-pad"
         value={area}
         onChangeText={setArea}
