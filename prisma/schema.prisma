@@ -38,7 +38,7 @@ model Farm {
   // towards the per-person limit on new farms.
   createdById String? @map("created_by") @db.Uuid
 
-  createdBy      Profile?         @relation("FarmCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy      Profile?           @relation("FarmCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   memberships    FarmMembership[]
   invites        UserInvite[]
   crops          Crop[]
@@ -55,6 +55,8 @@ model Farm {
   treeChecks     TreeCheck[]
   photos         Photo[]
   deletions      Deletion[]
+  photoNotes     PhotoNote[]
+  healthReports  FarmHealthReport[]
 
   @@index([createdById])
   @@map("farms")
@@ -691,4 +693,52 @@ model Deletion {
 
   @@index([farmId, deletedAt])
   @@map("deletions")
+}
+
+// ── Weekly farm health report (Claude looks at the week's photos) ──
+// One row per photo sent to Claude: what it saw, kept so a photo is never
+// looked at twice. Rows are made "pending" when sent in a batch and filled
+// in when the batch's answer arrives. No FK to the photo tables (a photo
+// can live in any of three): kind + photoId name it.
+model PhotoNote {
+  id         BigInt   @id @default(autoincrement())
+  farmId     String   @map("farm_id") @db.Uuid
+  kind       String // "work" | "harvest" | "record"
+  photoId    BigInt   @map("photo_id")
+  url        String
+  photoDate  DateTime @map("photo_date") @db.Date // the entry's day
+  weekStart  DateTime @map("week_start") @db.Date // Monday of that week
+  groupKey   String   @map("group_key") // "zone:12", "crop:5", "place:…", "farm"
+  groupLabel String   @map("group_label")
+  context    Json // the facts sent with the photo
+  status     String // "pending" | "done" | "failed"
+  batchId    String?  @map("batch_id")
+  note       Json? // what Claude saw (null until done)
+  costUsd    Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5) // estimate while pending, actual after
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@unique([farmId, kind, photoId])
+  @@index([farmId, weekStart])
+  @@index([status])
+  @@map("photo_notes")
+}
+
+// One weekly report per farm (weeks start on Monday, India time).
+model FarmHealthReport {
+  id        BigInt   @id @default(autoincrement())
+  farmId    String   @map("farm_id") @db.Uuid
+  weekStart DateTime @map("week_start") @db.Date
+  report    Json
+  photos    Int // photos looked at that week
+  model     String
+  costUsd   Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@unique([farmId, weekStart])
+  @@map("farm_health_reports")
 }
