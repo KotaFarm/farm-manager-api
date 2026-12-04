@@ -112,6 +112,8 @@ test('after the first copy it asks only for changes, and takes the whole copy ag
 });
 
 test('an edit carries the version it was made over; a refused one (409) fetches the latest and can be fixed', async () => {
+  // Just after the copies below were fetched, so no fresh copy is asked for in between.
+  const now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-04T10:02:00.000Z'));
   const s = makeStore();
   mockApi.records.mockResolvedValueOnce(snapshot({ at: '2026-12-04T10:00:00.000Z', sales: [sale({ version: 2 })] }));
   await s.sync(true);
@@ -133,6 +135,7 @@ test('an edit carries the version it was made over; a refused one (409) fetches 
   expect(mockApi.updateSale).toHaveBeenLastCalledWith('gtok', 'f1', '5', { notes: 'paid' }, 3);
   expect(s.getState().ops).toEqual([]);
   expect(s.getState().data.sales[0]).toMatchObject({ version: 4, notes: 'paid' });
+  now.mockRestore();
 });
 
 test('calls during a run share it', async () => {

@@ -22,3 +22,6 @@ export function useFocusEffect(effect: () => void) {
 /** Route params for screen tests (e.g. /tree/[id]). */
 export const params: Record<string, string> = {};
 export const useLocalSearchParams = () => params;
+/** The current route's segments (UsageTracker names screens with them). */
+export const segments: string[] = [];
+export const useSegments = () => segments;

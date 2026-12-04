@@ -20,6 +20,10 @@ import {
   type Op,
   type Shown,
 } from './ops';
+import { trackAction } from '../usage';
+
+/** App-use verbs for record changes (`save:sale`, `edit:tree`, `delete:planting`…). */
+const VERB = { create: 'save', update: 'edit', delete: 'delete' } as const;
 
 /** Where each farm's copy lives on the phone. */
 export const recordsKey = (farmId: string) => `farmwork.records.${farmId}`;
@@ -130,6 +134,7 @@ export class RecordsStore {
     } as Op;
     this.saved = { ...this.saved, ops: coalesce(this.saved.ops, op) };
     this.emit();
+    trackAction(`${VERB[change.type]}:${change.kind}`);
     await this.persist();
     void this.sync();
   }

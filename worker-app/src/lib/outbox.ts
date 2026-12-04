@@ -2,6 +2,7 @@ import { ApiError, PhotoMissingError, api, uploadPhoto } from './api';
 import { forgetPhoto } from './photoFiles';
 import { KEYS, load, save } from './storage';
 import type { CreateActivityPayload, CreateHarvestPayload, HarvestFix } from './types';
+import { trackAction } from './usage';
 
 /**
  * Work entries and harvests are saved on the phone first, then sent when
@@ -101,6 +102,23 @@ export async function listPending(by?: string): Promise<PendingEntry[]> {
 
 export async function enqueue(entry: PendingEntry): Promise<void> {
   await save(KEYS.outbox, [...(await listPending()), entry]);
+  trackAction(entryAction(entry));
+}
+
+/** The app-use action name for an entry: `save:work`, `save:photo` (no lines), `save:harvest`, `edit:harvest`, `delete:work`… */
+export function entryAction(entry: PendingEntry): string {
+  switch (entry.kind) {
+    case 'harvest':
+      return 'save:harvest';
+    case 'fix-harvest':
+      return 'edit:harvest';
+    case 'delete-harvest':
+      return 'delete:harvest';
+    case 'delete-work':
+      return 'delete:work';
+    default:
+      return entry.payload.lines.length ? 'save:work' : 'save:photo';
+  }
 }
 
 /** Drop an entry the server will never accept (e.g. its zone was deleted). */

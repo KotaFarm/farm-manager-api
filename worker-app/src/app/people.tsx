@@ -10,6 +10,8 @@ import { modeBadge } from '../lib/records/access';
 import { MEMBER_ROLES, ROLE_LABELS, farmCan, roleOf } from '../lib/permissions';
 import { looksLikeEmail, usePeople } from '../lib/usePeople';
 import { sinceLabel } from '../lib/records/format';
+import { useUsage } from '../lib/useUsage';
+import { UsageInsights } from '../components/UsageInsights';
 import type { AccessInput, FarmInvite, FarmPerson, ManagedWorker, PeopleRole, WorkerInvite } from '../lib/types';
 
 type Save = (access: AccessInput) => Promise<string | null>;
@@ -40,6 +42,7 @@ export default function PeopleScreen() {
   const router = useRouter();
   const owner = useOwner();
   const data = usePeople();
+  const usage = useUsage();
 
   // Wait for the saved sign-in before deciding (a reload lands here directly).
 
@@ -100,6 +103,7 @@ export default function PeopleScreen() {
         ) : data.offline ? null : (
           <ActivityIndicator color={colors.primary} />
         )}
+        <UsageInsights summary={usage.summary} error={usage.error} />
       </ScrollView>
     </Screen>
   );

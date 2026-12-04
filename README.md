@@ -145,6 +145,8 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | PATCH | `/activities/:id` | `field:write` (workers: own entry, 24 h after saving) | fix a work entry: `activityDate`, `description` (null clears), `lines` (replace all); it must keep a description, a line or a photo |
 | DELETE | `/activities/:id` | `field:write` (workers: own entry, 24 h after saving) | delete a wrong work entry (lines and photos go with it) |
 | GET | `/reports/labour?groupBy=` | `hours:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
+| POST | `/usage` | any signed-in caller (members and workers) | a batch of up to 200 screen visits / actions from the phone (`{ events: [{ id, kind, name, screen?, ms?, at }], platform?, appVersion? }`), 204; resent ids are skipped |
+| GET | `/usage?days=` | `setup:write`, members (Owners) | app use for the last `days` (default 30): per person (last used, active days, screens, actions, minutes) and per screen / action (count, people, minutes) |
 | GET | `/farm-health?week=` | `field:read`, members | the weekly farm health report Claude writes from the photos (latest, or the week starting that Monday) and the weeks that have one |
 | GET | `/cron/farm-health` | Vercel Cron (`CRON_SECRET`) | daily job: collect photo answers, write Monday's report, send new photos (off unless `FARM_HEALTH_FARMS` + `ANTHROPIC_API_KEY`) |
 | POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |
