@@ -11,7 +11,7 @@ if the app starts keeping new data, update this file **and**
 | Privacy policy URL | https://kovana-farm-app.vercel.app/privacy.html |
 | Account deletion (Play asks for a web link) | https://kovana-farm-app.vercel.app/privacy.html#delete |
 | Support URL | https://kovana-farm-app.vercel.app |
-| Contact email | **To do (Gagan):** a farm address, not a personal one. Add it to the store pages and to the Contact section of `privacy.html`. |
+| Contact email | gaganmani90@gmail.com (also in the Contact section of `privacy.html`). Use it as the support / contact email on both store pages. |
 
 ## Listing
 
@@ -107,7 +107,7 @@ in the sections above.
    graphic `play-feature-graphic-1024x500.png`; phone screenshots
    `screenshot-*.png` (all in the project's Library under `launch/play/`;
    made from the app with sample data, no real names). Category Business,
-   contact email (to do), website https://kovana-farm-app.vercel.app.
+   contact email gaganmani90@gmail.com, website https://kovana-farm-app.vercel.app.
 6. **Wait 14 days** with at least 12 testers opted in the whole time, then
    Dashboard → "Apply for production". Google asks a few questions about the
    test; answer from what testers said.
