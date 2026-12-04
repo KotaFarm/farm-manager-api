@@ -4,10 +4,10 @@ import { editor, personLabel } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SalesRepository, type CustomerRecord, type SaleFilter, type SaleRecord } from './sales.repository';
+import { decodeCursor, pageOf } from '../../common/utils/query.dto';
 import type {
   CreateCustomerDto,
   CreateSaleDto,
-  SaleGroup,
   SaleQueryDto,
   SaleReportQueryDto,
   UpdateCustomerDto,
@@ -15,8 +15,6 @@ import type {
 } from './dto/sale.dto';
 
 const DEFAULT_LIST_LIMIT = 50;
-/** Reports read at most this many sales (years for one farm). */
-const MAX_ANALYSIS_ROWS = 20000;
 
 /** Rupees or kilograms, rounded to 2 decimals (avoids 0.1 + 0.2 noise). */
 function round2(n: number): number {
@@ -103,8 +101,15 @@ export class SalesService {
 
   /** Recent sales, newest first. */
   async list(ctx: FarmContext, q: SaleQueryDto) {
-    const rows = await this.repo.list(this.filter(ctx, q), q.limit ?? DEFAULT_LIST_LIMIT);
-    return rows.map(toSaleView);
+    const limit = q.limit ?? DEFAULT_LIST_LIMIT;
+    const after = q.paged && q.cursor ? decodeCursor(q.cursor) : undefined;
+    const rows = await this.repo.list(this.filter(ctx, q), q.paged ? limit + 1 : limit, after);
+    return pageOf(rows, limit, q.paged, toSaleView, (s) => ({ date: s.saleDate, id: s.id }));
+  }
+
+  /** Up to `limit` recent sales as a plain list (the owner phone's records copy). */
+  async recent(ctx: FarmContext, limit: number) {
+    return (await this.repo.list(this.filter(ctx, {}), limit)).map(toSaleView);
   }
 
   async update(ctx: FarmContext, id: string, dto: UpdateSaleDto) {
@@ -137,31 +142,23 @@ export class SalesService {
 
   /** Rupees and kilograms by crop, month or customer. */
   async report(ctx: FarmContext, q: SaleReportQueryDto) {
-    const rows = await this.repo.list(this.filter(ctx, q), MAX_ANALYSIS_ROWS, 'asc');
-    const groups = new Map<string, { key: string; label: string; amountInr: number; quantityKg: number; count: number }>();
+    const rows = await this.repo.reportGroups(this.filter(ctx, q), q.groupBy);
     let amount = 0;
     let kg = 0;
-    for (const s of rows) {
-      const { key, label } = groupKey(q.groupBy, s);
-      let g = groups.get(key);
-      if (!g) {
-        g = { key, label, amountInr: 0, quantityKg: 0, count: 0 };
-        groups.set(key, g);
-      }
-      const inr = Number(s.amountInr);
-      const q2 = s.quantityKg === null ? 0 : Number(s.quantityKg);
-      g.amountInr += inr;
-      g.quantityKg += q2;
-      g.count += 1;
-      amount += inr;
-      kg += q2;
-    }
+    let count = 0;
+    const groups = rows.map((r) => {
+      const g = { key: r.key, label: r.label, amountInr: Number(r.amountInr), quantityKg: Number(r.quantityKg), count: Number(r.count) };
+      amount += g.amountInr;
+      kg += g.quantityKg;
+      count += g.count;
+      return g;
+    });
     return {
       groupBy: q.groupBy,
       from: q.from ?? null,
       to: q.to ?? null,
-      totals: { amountInr: round2(amount), quantityKg: round2(kg), count: rows.length },
-      groups: [...groups.values()]
+      totals: { amountInr: round2(amount), quantityKg: round2(kg), count },
+      groups: groups
         .map((g) => ({ ...g, amountInr: round2(g.amountInr), quantityKg: round2(g.quantityKg) }))
         .sort((x, y) => y.amountInr - x.amountInr || x.label.localeCompare(y.label)),
     };
@@ -223,17 +220,3 @@ export class SalesService {
   }
 }
 
-function groupKey(groupBy: SaleGroup, s: SaleRecord): { key: string; label: string } {
-  switch (groupBy) {
-    case 'crop':
-      return s.crop ? { key: `crop:${s.crop.id}`, label: s.crop.name } : { key: 'crop:none', label: 'Other goods' };
-    case 'month': {
-      const month = s.saleDate.toISOString().slice(0, 7);
-      return { key: `month:${month}`, label: month };
-    }
-    case 'customer':
-      return s.customer
-        ? { key: `customer:${s.customer.id}`, label: s.customer.name }
-        : { key: 'customer:none', label: 'Walk-in' };
-  }
-}

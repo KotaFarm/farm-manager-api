@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BadRequestException } from '@nestjs/common';
-import { PhotoSource } from '@prisma/client';
+import { PhotoSource, Prisma } from '@prisma/client';
+import { decodeCursor } from '../../../src/common/utils/query.dto';
 import { ActivitiesService } from '../../../src/modules/activities/activities.service';
 import {
   ActivitiesRepository,
@@ -72,6 +73,9 @@ function repoMock() {
     existingZoneIds: vi.fn(async (_f: string, ids: bigint[]) => ids),
     workerInFarm: vi.fn(async () => true),
     list: vi.fn(async () => [record()]),
+    exportPage: vi.fn(async (): Promise<ActivityRecord[]> => []),
+    count: vi.fn(async () => 4),
+    labourGroups: vi.fn(async (): Promise<{ key: string; label: string; labourHours: number; lineCount: number; entryCount: number }[]> => []),
     findById: vi.fn(async (): Promise<{ id: bigint; workerId: string | null; createdAt: Date } | null> => ({ id: 1n, workerId: 'w1', createdAt: new Date() })),
     delete: vi.fn(async () => ({})),
   };
@@ -236,7 +240,7 @@ describe('ActivitiesService.list', () => {
     const repo = repoMock();
     const svc = new ActivitiesService(repo as unknown as ActivitiesRepository);
     await svc.list(workerCtx, { workerId: 'someone-else', limit: 5 });
-    expect(repo.list).toHaveBeenCalledWith(expect.objectContaining({ workerId: 'w1' }), 5);
+    expect(repo.list).toHaveBeenCalledWith(expect.objectContaining({ workerId: 'w1' }), 5, undefined);
   });
 
   it('members can filter by date, zone, activity type and worker', async () => {
@@ -252,8 +256,23 @@ describe('ActivitiesService.list', () => {
       zoneId: 7n,
       activityTypeId: 2n,
       workerId: 'w9',
-    }, 50);
-    expect(views[0].enteredByLabel).toBe('Ramesh');
+    }, 50, undefined);
+    expect((views as { enteredByLabel: string }[])[0].enteredByLabel).toBe('Ramesh');
+  });
+
+  it('pages with a cursor when asked (one extra row tells there is more)', async () => {
+    const repo = repoMock();
+    const svc = new ActivitiesService(repo as unknown as ActivitiesRepository);
+    repo.list.mockResolvedValueOnce([record({ id: 5n }), record({ id: 4n }), record({ id: 3n })]);
+    const first = (await svc.list(memberCtx, { limit: 2, paged: true })) as { data: { id: bigint }[]; nextCursor: string };
+    expect(repo.list).toHaveBeenLastCalledWith(expect.anything(), 3, undefined);
+    expect(first.data.map((a) => a.id)).toEqual([5n, 4n]);
+    expect(decodeCursor(first.nextCursor)).toEqual({ date: new Date('2026-11-29'), id: 4n });
+
+    repo.list.mockResolvedValueOnce([record({ id: 3n })]);
+    const last = await svc.list(memberCtx, { limit: 2, paged: true, cursor: first.nextCursor });
+    expect(repo.list).toHaveBeenLastCalledWith(expect.anything(), 3, { date: new Date('2026-11-29'), id: 4n });
+    expect(last).toEqual({ data: [expect.objectContaining({ id: 3n })], nextCursor: null });
   });
 });
 
@@ -262,79 +281,46 @@ describe('ActivitiesService.labourReport', () => {
   let svc: ActivitiesService;
   beforeEach(() => {
     repo = repoMock();
-    repo.list.mockResolvedValue([
-      record(),
-      record({
-        id: 2n,
-        activityDate: new Date('2026-10-05T00:00:00Z'),
-        worker: null,
-        enteredBy: { id: 'u1', fullName: null, email: 'o@x.y' },
-        lines: [
-          { id: 12n, workerCount: 3, hoursEach: '2' as never, activityType: weeding, zone: beds } as never,
-          { id: 13n, workerCount: 1, hoursEach: '1' as never, activityType: weeding, zone: okra } as never,
-        ],
-      }),
-      record({ id: 3n, worker: null, enteredBy: null, lines: [{ id: 14n, workerCount: 1, hoursEach: '0.5' as never, activityType: irrigation, zone: null } as never] }),
-      record({ id: 4n, lines: [] }),
-    ]);
     svc = new ActivitiesService(repo as unknown as ActivitiesRepository);
   });
 
-  const report = (groupBy: LabourReportQueryDto['groupBy'], q = {}) => svc.labourReport(memberCtx, { groupBy, ...q });
-
-  it('by zone, biggest first, with totals', async () => {
-    const r = await report('zone', { from: '2026-10-01', to: '2026-11-30' });
-    expect(r.totals).toEqual({ labourHours: 15, lineCount: 5, entryCount: 4 });
+  it('uses the database sums, biggest first (ties by name), with totals', async () => {
+    repo.labourGroups.mockResolvedValueOnce([
+      { key: 'zone:none', label: 'No zone', labourHours: 2, lineCount: 2, entryCount: 2 },
+      { key: 'zone:7', label: 'Okra Field', labourHours: 7.004, lineCount: 2, entryCount: 2 },
+      { key: 'zone:9', label: 'Arbour', labourHours: 2, lineCount: 1, entryCount: 1 },
+      { key: 'zone:8', label: 'Vegetable Beds', labourHours: '6' as never, lineCount: '1' as never, entryCount: 1 },
+    ]);
+    const r = await svc.labourReport(memberCtx, { groupBy: 'zone', from: '2026-10-01', to: '2026-11-30' });
+    expect(r.totals).toEqual({ labourHours: 17, lineCount: 6, entryCount: 4 });
     expect(r.from).toBe('2026-10-01');
     expect(r.groups).toEqual([
       { key: 'zone:7', label: 'Okra Field', labourHours: 7, lineCount: 2, entryCount: 2 },
       { key: 'zone:8', label: 'Vegetable Beds', labourHours: 6, lineCount: 1, entryCount: 1 },
+      { key: 'zone:9', label: 'Arbour', labourHours: 2, lineCount: 1, entryCount: 1 },
       { key: 'zone:none', label: 'No zone', labourHours: 2, lineCount: 2, entryCount: 2 },
     ]);
-    expect(repo.list).toHaveBeenCalledWith(expect.objectContaining({ farmId: 'f1' }), 20000, 'asc');
+    const filter = { farmId: 'f1', from: new Date('2026-10-01'), to: new Date('2026-11-30'), zoneId: undefined, activityTypeId: undefined, workerId: undefined };
+    expect(repo.labourGroups).toHaveBeenCalledWith(filter, 'zone');
+    expect(repo.count).toHaveBeenCalledWith(filter);
   });
 
-  it('by crop', async () => {
-    const r = await report('crop');
-    expect(r.from).toBeNull();
-    expect(r.groups.map((g) => [g.label, g.labourHours])).toEqual([['No crop', 8], ['Okra', 7]]);
-  });
-
-  it('by activity type (ties sorted by name)', async () => {
-    const r = await report('activityType');
-    expect(r.groups.map((g) => [g.label, g.labourHours])).toEqual([['Weeding', 13], ['Irrigation', 2]]);
-    repo.list.mockResolvedValueOnce([
-      record({ lines: [
-        { id: 1n, workerCount: 1, hoursEach: '1' as never, activityType: weeding, zone: null } as never,
-        { id: 2n, workerCount: 1, hoursEach: '1' as never, activityType: irrigation, zone: null } as never,
-      ] }),
-    ]);
-    expect((await report('activityType')).groups.map((g) => g.label)).toEqual(['Irrigation', 'Weeding']);
-  });
-
-  it('by worker / person who entered it', async () => {
-    const r = await report('worker');
-    expect(r.groups.map((g) => [g.key, g.label, g.labourHours])).toEqual([
-      ['by:w1', 'Ramesh', 7.5],
-      ['by:u1', 'o@x.y', 7],
-      ['by:unknown', 'Unknown', 0.5],
-    ]);
-  });
-
-  it('by month', async () => {
-    const r = await report('month');
-    expect(r.groups.map((g) => [g.label, g.labourHours])).toEqual([['2026-11', 8], ['2026-10', 7]]);
+  it('an empty period is all zeros; workers only count their own', async () => {
+    const r = await svc.labourReport(workerCtx, { groupBy: 'month' });
+    expect(r).toEqual({ groupBy: 'month', from: null, to: null, totals: { labourHours: 0, lineCount: 0, entryCount: 4 }, groups: [] });
+    expect(repo.labourGroups).toHaveBeenCalledWith(expect.objectContaining({ workerId: 'w1' }), 'month');
   });
 });
 
 describe('ActivitiesService.exportCsv', () => {
   it('one row per line, a row for line-less entries, formulas defused', async () => {
     const repo = repoMock();
-    repo.list.mockResolvedValue([
+    repo.exportPage.mockResolvedValueOnce([
       record(),
       record({ id: 2n, lines: [], latitude: null, longitude: null, description: 'Mulched, "guava" beds', photos: [] }),
     ]);
     const csv = await new ActivitiesService(repo as unknown as ActivitiesRepository).exportCsv(memberCtx, {});
+    expect(repo.exportPage).toHaveBeenCalledWith(expect.objectContaining({ farmId: 'f1' }), 2000, undefined);
     const rows = csv.trim().split('\r\n');
     expect(rows[0]).toBe(
       'Date,Entered by,Activity,Zone,Crop,Workers,Hours each,Labour hours,Line notes,Description,Photos,Latitude,Longitude',
@@ -439,18 +425,59 @@ describe('ActivitiesRepository', () => {
       take: 10,
     }));
     const from = new Date('2026-11-01');
-    await repo.list({ farmId: 'f1', from, zoneId: 7n, activityTypeId: 2n, workerId: 'w1' }, 5, 'asc');
+    await repo.list({ farmId: 'f1', from, zoneId: 7n, activityTypeId: 2n, workerId: 'w1' }, 5, { date: from, id: 9n });
     expect(prisma.activity.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
       where: {
         farmId: 'f1', workerId: 'w1',
         activityDate: { gte: from, lte: undefined },
         lines: { some: { zoneId: 7n, activityTypeId: 2n } },
+        OR: [{ activityDate: { lt: from } }, { activityDate: from, id: { lt: 9n } }],
       },
-      orderBy: [{ activityDate: 'asc' }, { id: 'asc' }],
+      orderBy: [{ activityDate: 'desc' }, { id: 'desc' }],
     }));
     const to = new Date('2026-11-30');
     await repo.list({ farmId: 'f1', to }, 5);
     expect(prisma.activity.findMany.mock.calls[2][0].where.activityDate).toEqual({ gte: undefined, lte: to });
+  });
+
+  it('pages exports oldest first after an id, and counts entries', async () => {
+    const prisma = mockPrisma();
+    const repo = new ActivitiesRepository(prisma as unknown as PrismaService);
+    await repo.exportPage({ farmId: 'f1' }, 100);
+    expect(prisma.activity.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      orderBy: [{ activityDate: 'asc' }, { id: 'asc' }], take: 100,
+    }));
+    expect(prisma.activity.findMany.mock.calls[0][0].cursor).toBeUndefined();
+    await repo.exportPage({ farmId: 'f1' }, 100, 42n);
+    expect(prisma.activity.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: { id: 42n }, skip: 1 }));
+    await repo.count({ farmId: 'f1' });
+    expect(prisma.activity.count).toHaveBeenCalledWith({ where: expect.objectContaining({ farmId: 'f1' }) });
+  });
+
+  it('adds up labour in the database, one fixed SQL fragment per grouping', async () => {
+    const prisma = mockPrisma();
+    prisma.$queryRaw.mockResolvedValue([]);
+    const repo = new ActivitiesRepository(prisma as unknown as PrismaService);
+    const sqlOf = () => {
+      const [strings, ...values] = (prisma.$queryRaw as unknown as { mock: { lastCall: unknown } }).mock.lastCall as [TemplateStringsArray, ...unknown[]];
+      return Prisma.sql(strings, ...values);
+    };
+    await repo.labourGroups({ farmId: 'f1' }, 'zone');
+    expect(sqlOf().sql).toContain("'zone:' || COALESCE(z.id::text, 'none')");
+    expect(sqlOf().sql).toContain('SUM(l.worker_count * l.hours_each)');
+    expect(sqlOf().values).toEqual(['f1']);
+    for (const [g, text] of [
+      ['crop', "COALESCE(c.name, 'No crop')"],
+      ['activityType', "'type:' || t.id::text"],
+      ['worker', "COALESCE(w.name, p.full_name, p.email, 'Unknown')"],
+      ['month', "to_char(a.activity_date, 'YYYY-MM')"],
+    ] as const) {
+      await repo.labourGroups({ farmId: 'f1' }, g);
+      expect(sqlOf().sql).toContain(text);
+    }
+    await repo.labourGroups({ farmId: 'f1', workerId: 'w1', from: new Date('2026-10-01'), to: new Date('2026-10-31') }, 'zone');
+    expect(sqlOf().values).toEqual(['f1', 'w1', '2026-10-01', '2026-10-31']);
+    expect(sqlOf().sql).toMatch(/a\.activity_date >= (\$3|\?)::date/);
   });
 });
 

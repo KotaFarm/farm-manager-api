@@ -5,6 +5,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 /** Everything a harvest is shown with. */
 import { PERSON } from '../../common/utils/audit';
 import { photoColumns, type PhotoRow } from '../../common/utils/photos';
+import { afterCursor, type PageCursor } from '../../common/utils/query.dto';
+import { sqlDay } from '../../common/utils/report-sql';
+import type { HarvestGroup } from './dto/harvest.dto';
 
 export const HARVEST_INCLUDE = {
   crop: { select: { id: true, name: true, localName: true } },
@@ -44,6 +47,29 @@ export interface HarvestFilter {
   to?: Date;
   cropId?: bigint;
   workerId?: string;
+}
+
+/** SQL key and label per report grouping (fixed fragments, never user text). */
+const HARVEST_GROUP_SQL: Record<HarvestGroup, { key: Prisma.Sql; label: Prisma.Sql }> = {
+  crop: { key: Prisma.sql`'crop:' || c.id::text`, label: Prisma.sql`c.name` },
+  month: { key: Prisma.sql`'month:' || to_char(h.harvest_date, 'YYYY-MM')`, label: Prisma.sql`to_char(h.harvest_date, 'YYYY-MM')` },
+  grade: {
+    key: Prisma.sql`'grade:' || COALESCE(h.quality::text, 'none')`,
+    label: Prisma.sql`CASE h.quality::text WHEN 'HIGH' THEN 'High' WHEN 'MEDIUM' THEN 'Medium' WHEN 'LOW' THEN 'Low' ELSE 'Not graded' END`,
+  },
+  worker: {
+    key: Prisma.sql`'by:' || COALESCE(w.id::text, p.id::text, 'unknown')`,
+    label: Prisma.sql`COALESCE(w.name, p.full_name, p.email, 'Unknown')`,
+  },
+};
+
+function harvestSqlWhere(f: HarvestFilter): Prisma.Sql {
+  const parts = [Prisma.sql`h.farm_id = ${f.farmId}::uuid`];
+  if (f.cropId !== undefined) parts.push(Prisma.sql`h.crop_id = ${f.cropId}`);
+  if (f.workerId !== undefined) parts.push(Prisma.sql`h.worker_id = ${f.workerId}::uuid`);
+  if (f.from) parts.push(Prisma.sql`h.harvest_date >= ${sqlDay(f.from)}::date`);
+  if (f.to) parts.push(Prisma.sql`h.harvest_date <= ${sqlDay(f.to)}::date`);
+  return Prisma.join(parts, ' AND ');
 }
 
 /** Data access for harvests. No rules here. */
@@ -104,17 +130,52 @@ export class HarvestsRepository {
     return this.prisma.harvest.delete({ where: { id } });
   }
 
-  list(filter: HarvestFilter, take: number, order: 'asc' | 'desc' = 'desc') {
+  /** Newest first; `after` continues a page (keyset on date, id). */
+  list(filter: HarvestFilter, take: number, after?: PageCursor) {
     return this.prisma.harvest.findMany({
-      where: {
-        farmId: filter.farmId,
-        cropId: filter.cropId,
-        workerId: filter.workerId,
-        harvestDate: filter.from || filter.to ? { gte: filter.from, lte: filter.to } : undefined,
-      },
-      orderBy: [{ harvestDate: order }, { id: order }],
+      where: { ...this.where(filter), ...afterCursor('harvestDate', after) },
+      orderBy: [{ harvestDate: 'desc' }, { id: 'desc' }],
       take,
       include: HARVEST_INCLUDE,
     });
+  }
+
+  /** Oldest first, `take` rows after harvest id `afterId` (exports page through everything). */
+  exportPage(filter: HarvestFilter, take: number, afterId?: bigint) {
+    return this.prisma.harvest.findMany({
+      where: this.where(filter),
+      orderBy: [{ harvestDate: 'asc' }, { id: 'asc' }],
+      take,
+      ...(afterId === undefined ? {} : { cursor: { id: afterId }, skip: 1 }),
+      include: HARVEST_INCLUDE,
+    });
+  }
+
+  /**
+   * Kilograms and counts per group, added up by the database (one small
+   * answer however many harvests there are). Keys and labels are the same
+   * as the report always used: `crop:<id>`, `month:YYYY-MM`,
+   * `grade:HIGH|…|none`, `by:<worker or profile id>`.
+   */
+  reportGroups(filter: HarvestFilter, groupBy: HarvestGroup) {
+    const g = HARVEST_GROUP_SQL[groupBy];
+    return this.prisma.$queryRaw<{ key: string; label: string; weightKg: number; count: number }[]>`
+      SELECT ${g.key} AS key, ${g.label} AS label,
+             SUM(h.weight_kg)::float8 AS "weightKg", COUNT(*)::int AS count
+      FROM harvests h
+      JOIN crops c ON c.id = h.crop_id
+      LEFT JOIN workers w ON w.id = h.worker_id
+      LEFT JOIN profiles p ON p.id = h.created_by
+      WHERE ${harvestSqlWhere(filter)}
+      GROUP BY 1, 2`;
+  }
+
+  private where(filter: HarvestFilter): Prisma.HarvestWhereInput {
+    return {
+      farmId: filter.farmId,
+      cropId: filter.cropId,
+      workerId: filter.workerId,
+      harvestDate: filter.from || filter.to ? { gte: filter.from, lte: filter.to } : undefined,
+    };
   }
 }

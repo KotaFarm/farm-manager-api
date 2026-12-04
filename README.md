@@ -61,6 +61,8 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 
 `message` is one readable string; validation errors add `details` (one entry per problem, code `VALIDATION`). Branch on `code`, never on the wording: the status's default (`BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `INTERNAL`…) or a specific one from `ERROR_CODES` in `src/common/http/api-error.ts`.
 
+**Lists** (`/activities`, `/harvests`, `/sales`) are newest first, `limit` 1–500 (default 50). By default they answer a bare array; add `paged=true` to get `{ data, nextCursor }` and pass `nextCursor` back as `cursor` for the next page (null = no more). Reports are added up by the database over every matching row, and CSV exports include every row: neither has a cap.
+
 **Which farm:** members send `X-Farm-Id`. It may be left out by someone in exactly one farm; someone in several gets 400 `PICK_FARM`.
 
 ### Public API (websites and partners)

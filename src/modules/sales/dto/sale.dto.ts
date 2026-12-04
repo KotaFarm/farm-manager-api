@@ -1,9 +1,7 @@
-import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsDateString,
   IsIn,
-  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -15,6 +13,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { ID_MESSAGE, ID_PATTERN, IdString } from '../../../common/utils/id.dto';
+import { DateRangeDto, PagedListDto } from '../../../common/utils/query.dto';
 
 const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const CLIENT_ID_MESSAGE = 'clientId must be 8–64 letters, digits, - or _';
@@ -99,26 +98,8 @@ export class UpdateSaleDto {
   notes?: string | null;
 }
 
-class DateRangeDto {
-  /** Inclusive, ISO date. */
-  @IsOptional()
-  @IsDateString()
-  from?: string;
 
-  /** Inclusive, ISO date. */
-  @IsOptional()
-  @IsDateString()
-  to?: string;
-}
-
-export class SaleQueryDto extends DateRangeDto {
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(500)
-  limit?: number;
-
+export class SaleQueryDto extends PagedListDto {
   @IsOptional()
   @Matches(ID_PATTERN, { message: `cropId ${ID_MESSAGE}` })
   cropId?: string;
