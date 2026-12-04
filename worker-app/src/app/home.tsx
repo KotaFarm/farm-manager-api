@@ -8,6 +8,7 @@ import { TOUCH, colors, radius } from '../components/theme';
 import { api } from '../lib/api';
 import { bi, useLang } from '../lib/lang';
 import { LangChooser } from '../components/LangChooser';
+import { MyName } from '../components/MyName';
 import { pullToRefresh, useSavedNotice } from '../components/records';
 import { takeJustSaved } from '../lib/justSaved';
 import { todayISO } from '../lib/draft';
@@ -222,6 +223,9 @@ export default function HomeScreen() {
             <TextLink label={bi('Link Google', 'Google जोड़ें')} icon="google" onPress={linkGoogle} />
           </View>
         ) : null}
+        <View style={styles.link}>
+          <MyName />
+        </View>
         <View style={styles.link}>
           <LangChooser />
         </View>

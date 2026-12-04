@@ -91,6 +91,14 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
     finds the same record). They become a member at their next sign-in.
   - Because a Worker's Gmail is never a member, Google sign-in finds the
     worker before the app would ever offer farm setup.
+  - **Worker names:** `JwtAuthGuard` reads the Google name from the
+    Supabase token (`user_metadata.full_name` / `name`, `googleName`) into
+    `AuthUser.name`. At `POST /v1/worker-auth/google` and `/link-google`, a
+    worker whose name is still only their Gmail (`nameIsEmail`: the address
+    or the part before @) gets that name; a typed name is never replaced,
+    and a name another worker has is skipped. Owners rename with
+    `PATCH /v1/workers/:id`; a worker renames themselves with
+    `PATCH /v1/worker-auth/me` (`renameSelf`, 409 if taken).
 - **Staying signed in (like any app):** sign in once. Owners: the app opens
   at once with the saved farm and name (`KEYS.ownerFarm`, `KEYS.ownerName`)
   and checks Google behind it; `ownerAccessToken()` throws an offline
@@ -231,6 +239,13 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    `ShowHiddenDto` (`?all=true`, old `includeInactive` still read) and
    `showHidden(q)`. Fixes are PATCH with "send only what changes; null
    clears".
+
+- **Temporary hires ("Other"):** a member's work entry may carry
+  `otherWorker` (`activities.other_worker`, the name typed, up to 60
+  characters) instead of `workerId`, for someone who isn't a registered
+  worker (both at once is 400; workers can't send it). `enteredByLabel` and
+  the labour report's `by:` grouping use it (`by:other:<lower-case name>`),
+  so a temp hire's hours don't count as the owner's.
 
 ## Security rules
 

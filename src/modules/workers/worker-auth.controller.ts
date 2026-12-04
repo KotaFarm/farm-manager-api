@@ -1,10 +1,10 @@
-import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
 import { FarmAccessGuard } from '../access/farm-access.guard';
 import { WorkersService } from './workers.service';
-import { DeviceSetupDto, LinkGoogleDto, WorkerLoginDto } from './dto/worker.dto';
+import { DeviceSetupDto, LinkGoogleDto, RenameSelfDto, WorkerLoginDto } from './dto/worker.dto';
 import { JwtAuthGuard, type AuthUser } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
@@ -71,5 +71,13 @@ export class WorkerAuthController {
   @UseGuards(FarmAccessGuard)
   me(@CurrentFarm() farm: FarmContext) {
     return farm;
+  }
+
+  /** A worker changes their own name: answers `{ id, name }`. 409 if another worker has it. */
+  @Patch('me')
+  @ApiBearerAuth()
+  @UseGuards(FarmAccessGuard)
+  renameSelf(@CurrentFarm() farm: FarmContext, @Body() dto: RenameSelfDto) {
+    return this.workers.renameSelf(farm, dto.name);
   }
 }

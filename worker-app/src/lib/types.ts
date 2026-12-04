@@ -94,6 +94,8 @@ export interface CreateActivityPayload {
   photos?: { url: string; source: 'SUPABASE'; caption?: string }[];
   /** Owners only: the worker who did it. */
   workerId?: string;
+  /** Owners only: a temporary hire who isn't a registered worker ("Other"), by name. */
+  otherWorker?: string;
 }
 
 export interface ActivityLineView {

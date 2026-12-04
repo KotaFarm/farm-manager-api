@@ -263,11 +263,14 @@ describe('api client', () => {
     await api.workerGoogleLogin('gtok');
     await api.linkGoogle('gtok', 'wtok');
     await api.renewLogin('wtok');
+    await api.renameMe('wtok', 'Yogi');
     expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
       'POST http://localhost:3000/v1/worker-auth/google',
       'POST http://localhost:3000/v1/worker-auth/link-google',
       'POST http://localhost:3000/v1/worker-auth/renew',
+      'PATCH http://localhost:3000/v1/worker-auth/me',
     ]);
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ name: 'Yogi' });
     expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe('Bearer wtok');
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer gtok');
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ workerToken: 'wtok' });

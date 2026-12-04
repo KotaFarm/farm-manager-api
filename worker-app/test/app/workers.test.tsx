@@ -284,6 +284,21 @@ test('adds, changes and removes a worker\'s Gmail', async () => {
   expect(screen.queryByLabelText('Gmail for Ramesh')).not.toBeOnTheScreen();
 });
 
+test('renames a worker (shown as their Gmail until now)', async () => {
+  const user = userEvent.setup();
+  await render(<WorkersScreen />);
+  await open(user, 'Ramesh');
+  await user.press(screen.getByRole('button', { name: 'Rename Ramesh' }));
+  expect(screen.getByLabelText('New name for Ramesh')).toHaveDisplayValue('Ramesh');
+  await user.clear(screen.getByLabelText('New name for Ramesh'));
+  await user.type(screen.getByLabelText('New name for Ramesh'), ' Ramesh Kumar ');
+  await user.press(screen.getByRole('button', { name: 'Save name' }));
+  expect(mockData.updateWorker).toHaveBeenCalledWith('w1', { name: 'Ramesh Kumar' });
+  await user.press(screen.getByRole('button', { name: 'Rename Ramesh' }));
+  await user.press(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByLabelText('New name for Ramesh')).not.toBeOnTheScreen();
+});
+
 test('a failed PIN reset keeps the form open with the error; cancel closes it', async () => {
   mockData.updateWorker.mockResolvedValue('Worker not found');
   const user = userEvent.setup();

@@ -353,6 +353,8 @@ model Activity {
   // Set by the phone so a retried offline upload is saved only once.
   clientId     String?  @map("client_id")
   workerId     String?  @map("worker_id") @db.Uuid
+  // A temporary hire who isn't a registered worker ("Other" on Add work): the name typed.
+  otherWorker  String?  @map("other_worker")
   createdBy    String?  @map("created_by") @db.Uuid
   latitude     Decimal? @db.Decimal(9, 6)
   longitude    Decimal? @db.Decimal(9, 6)

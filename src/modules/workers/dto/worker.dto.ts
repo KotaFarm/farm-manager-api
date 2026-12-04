@@ -111,3 +111,11 @@ export class LinkGoogleDto {
   @IsJWT()
   workerToken!: string;
 }
+
+/** A worker sets their own name. */
+export class RenameSelfDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  name!: string;
+}

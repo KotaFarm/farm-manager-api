@@ -49,14 +49,15 @@ export function useOwnerWork() {
 
   /**
    * Save the entry on the phone and send it (now, or when there is signal).
+   * `by`: a worker's id, `{ otherWorker }` for a temporary hire, or null (the owner's own).
    * Resolves to an error message only when the server refused it.
    */
   const add = useCallback(
-    async (d: WorkDraft, date: string, workerId: string | null): Promise<string | null> => {
+    async (d: WorkDraft, date: string, by: string | { otherWorker: string } | null): Promise<string | null> => {
       const payload = buildPayload({ clientId: newClientId(), date, lines: d.lines, note: d.note, location: null });
       const error = await saveOwnerEntry(token, farmId, {
         kind: 'activity',
-        payload: { ...payload, ...(workerId ? { workerId } : {}) },
+        payload: { ...payload, ...(typeof by === 'string' ? { workerId: by } : by ?? {}) },
         photos: d.photos,
         ...(d.label ? { label: d.label } : {}),
       });
