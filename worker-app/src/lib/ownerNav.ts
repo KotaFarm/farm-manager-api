@@ -45,7 +45,9 @@ export function setupSections(farm: MemberFarm | null): NavLink[] {
   const owner = farmCan(farm, 'setup:write');
   return links([
     owner ? { key: 'farm-profile', label: 'Farm profile', icon: 'home-variant', path: '/farm-profile', note: 'Name, area and where the farm is' } : null,
-    owner ? { key: 'fields', label: 'Fields', icon: 'shovel', path: '/fields', note: 'Parts of the farm and their size' } : null,
+    owner ? { key: 'zones', label: 'Zones', icon: 'shovel', path: '/fields', note: 'Areas of the farm: Native forest, Food forest…' } : null,
+    owner ? { key: 'infrastructure', label: 'Infrastructure', icon: 'wrench', path: '/infrastructure', note: 'Tubewells, tanks, drip lines, shade nets…' } : null,
+    owner ? { key: 'documents', label: 'Documents', icon: 'folder', path: '/documents', note: 'Land records, leases, certificates' } : null,
     owner ? { key: 'work-types', label: 'Work types', icon: 'hammer', path: '/work-types', note: 'Kinds of work workers log' } : null,
     farmCan(farm, 'field:read') ? { key: 'crops', label: 'Crops', icon: 'sprout', path: '/crops', note: 'Add, rename or remove crops' } : null,
     canSeePlantings(farm) ? { key: 'plantings', label: 'Plantings', icon: 'sprout', path: '/plantings', note: 'What is planted in each field' } : null,

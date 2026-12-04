@@ -9,5 +9,6 @@ import { UploadsService } from './uploads.service';
   imports: [AccessModule],
   controllers: [UploadsController, PhotosController],
   providers: [UploadsService, PhotoSizesService],
+  exports: [UploadsService],
 })
 export class UploadsModule {}

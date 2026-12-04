@@ -493,12 +493,68 @@ export interface ManagedZone extends Zone {
   active: boolean;
   /** In the farm's area unit. */
   area: number | null;
+  /** What this zone is, e.g. "Native trees left to grow wild". */
+  description?: string | null;
 }
 
 export interface ZoneInput {
   name?: string;
   area?: number | null;
+  description?: string;
   active?: boolean;
+}
+
+/** Infrastructure: a tubewell, tank, drip line, shade net… (GET /farm-assets). */
+export interface FarmAsset {
+  id: string;
+  kind: string;
+  name: string;
+  zoneId: string | null;
+  sourceId: string | null;
+  zone: { id: string; name: string } | null;
+  /** The water source feeding an irrigation system. */
+  source: { id: string; name: string; kind: string } | null;
+  details: string | null;
+  working: boolean;
+  installedOn: string | null;
+  active: boolean;
+}
+
+export interface AssetInput {
+  kind?: string;
+  name?: string;
+  zoneId?: string | null;
+  sourceId?: string | null;
+  details?: string | null;
+  working?: boolean;
+  active?: boolean;
+}
+
+/** A farm paper (Owners only, GET /farm-documents). `url` is a signed link that opens the file. */
+export interface FarmDocument {
+  id: string;
+  title: string;
+  kind: string;
+  url: string;
+  contentType: string;
+  expiresOn: string | null;
+  zoneId: string | null;
+  assetId: string | null;
+  zone: { id: string; name: string } | null;
+  asset: { id: string; name: string; kind: string } | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface DocumentInput {
+  title?: string;
+  kind?: string;
+  url?: string;
+  contentType?: string;
+  expiresOn?: string | null;
+  zoneId?: string | null;
+  assetId?: string | null;
+  notes?: string | null;
 }
 
 /** A work type as the Work types screen sees it (hidden ones too). */

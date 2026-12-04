@@ -202,7 +202,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `{ kind: 'new' }` and `useAfterSignIn` opens **Set up your farm**
   (`new-farm.tsx`): `NOT_AN_OWNER` explains how workers and managers get in,
   then one form (farm name, area with Acres / Hectares (`AreaInput` in
-  `src/components/FarmSetup.tsx`), place, state, fields and crops one per
+  `src/components/FarmSetup.tsx`), place, state, zones and crops one per
   line (`splitNames`)) → `api.createFarm` (straight to the API) →
   `owner.adopt(farm)` saves it like a sign-in and opens Today. "Not now" /
   Back signs out. Google stays optional for
@@ -345,11 +345,25 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   - **More** (`more.tsx`; old `/team` redirects here): who is signed in,
     Reports (Hours), Farm setup (Owners only (`setup:write`): Farm profile
     (`farm-profile.tsx`: name, area + unit, place, state; a new name goes
-    to `owner.adopt` so the header follows), Fields (`fields.tsx`: add,
-    rename, size in the farm's unit, hide / show again) and Work types
-    (`work-types.tsx`: English + Hindi name, hide / show again), all from
-    `useFarmSetup` (profile, fields and work types in one `Promise.all`,
-    saved copy first, straight to the API like Crops); then Crops, Plantings, Customers
+    to `owner.adopt` so the header follows; a "This farm" list links to
+    the rest of the farm's definition with counts), Zones (`fields.tsx`,
+    route `/fields`, formerly "Fields": the named areas inside the farm,
+    e.g. Native forest, Food forest; name, description, size in the farm's
+    unit, hide / show again), Infrastructure (`infrastructure.tsx`:
+    tubewells, tanks, drip, shade nets…, kind / name / zone, "Fed by" water
+    source for irrigation kinds (`IRRIGATION`, `WATER_SOURCES`), working or
+    not, details, hide / show again), Documents (`documents.tsx`, Owners
+    only: land records, leases, certificates…, a file plus kind, expiry
+    (flagged within 60 days), zone, item, notes; open / edit / delete;
+    `useFarmDocuments`, never saved on the phone because it carries signed
+    links; files picked with `documentFile.ts` (phones: a photo, camera or
+    gallery) / `documentFile.web.ts` (web: PDF or photo; a phone document
+    picker would need a native module and a new build)) and Work types
+    (`work-types.tsx`: English + Hindi name, hide / show again), all but
+    Documents from `useFarmSetup` (profile, zones, work types and
+    infrastructure in one `Promise.all`, saved copy first, straight to the
+    API like Crops). Kind labels live in `src/lib/farmKinds.ts`, in step
+    with the API's `farm-definition/kinds.ts`; then Crops, Plantings, Customers
     (`customers.tsx`), Tag a new tree → `/trees?add=1`), Team (Workers,
     People & roles), Sign out, Delete my account (asks once,
     `api.deleteAccount`, then signs out; a farm's only Owner sees why it was

@@ -43,6 +43,10 @@ import type {
   ZoneInput,
   ManagedActivityType,
   ActivityTypeInput,
+  FarmAsset,
+  AssetInput,
+  FarmDocument,
+  DocumentInput,
 } from './types';
 
 type Body = Record<string, unknown>;
@@ -224,6 +228,31 @@ export const api = {
 
   updateZone: (token: string, farmId: string, id: string, input: ZoneInput) =>
     request<ManagedZone>(`/zones/${id}`, { method: 'PATCH', body: { ...input }, token, farmId }),
+
+  /** Infrastructure (tubewells, tanks, irrigation systems…), hidden ones too. */
+  allAssets: (token: string, farmId: string) => request<FarmAsset[]>('/farm-assets?includeInactive=true', { token, farmId }),
+
+  addAsset: (token: string, farmId: string, input: AssetInput) =>
+    request<FarmAsset>('/farm-assets', { method: 'POST', body: { ...input }, token, farmId }),
+
+  updateAsset: (token: string, farmId: string, id: string, input: AssetInput) =>
+    request<FarmAsset>(`/farm-assets/${id}`, { method: 'PATCH', body: { ...input }, token, farmId }),
+
+  /** The farm's documents (Owners only). */
+  documents: (token: string, farmId: string) => request<FarmDocument[]>('/farm-documents', { token, farmId }),
+
+  /** Where to upload one document file (then addDocument with its publicUrl). */
+  documentUpload: (token: string, farmId: string, contentType: string) =>
+    request<SignedUpload>('/farm-documents/upload', { method: 'POST', body: { contentType }, token, farmId }),
+
+  addDocument: (token: string, farmId: string, input: DocumentInput) =>
+    request<FarmDocument>('/farm-documents', { method: 'POST', body: { ...input }, token, farmId }),
+
+  updateDocument: (token: string, farmId: string, id: string, input: DocumentInput) =>
+    request<FarmDocument>(`/farm-documents/${id}`, { method: 'PATCH', body: { ...input }, token, farmId }),
+
+  deleteDocument: (token: string, farmId: string, id: string) =>
+    request<{ deleted: boolean }>(`/farm-documents/${id}`, { method: 'DELETE', token, farmId }),
 
   /** Every work type, hidden ones too. */
   allActivityTypes: (token: string, farmId: string) =>

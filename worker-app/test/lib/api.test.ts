@@ -193,6 +193,30 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[2][1].headers['X-Farm-Id']).toBe('f1');
   });
 
+  test('farm definition endpoints (infrastructure, documents)', async () => {
+    fetchMock.mockResolvedValue(reply(200, {}));
+    await api.allAssets('gtok', 'f1');
+    await api.addAsset('gtok', 'f1', { kind: 'tubewell', name: 'Tubewell 1' });
+    await api.updateAsset('gtok', 'f1', '7', { working: false });
+    await api.documents('gtok', 'f1');
+    await api.documentUpload('gtok', 'f1', 'application/pdf');
+    await api.addDocument('gtok', 'f1', { title: 'Khasra', kind: 'land_record' });
+    await api.updateDocument('gtok', 'f1', '1', { title: 'Khasra 2026' });
+    await api.deleteDocument('gtok', 'f1', '1');
+    expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
+      'GET http://localhost:3000/v1/farm-assets?includeInactive=true',
+      'POST http://localhost:3000/v1/farm-assets',
+      'PATCH http://localhost:3000/v1/farm-assets/7',
+      'GET http://localhost:3000/v1/farm-documents',
+      'POST http://localhost:3000/v1/farm-documents/upload',
+      'POST http://localhost:3000/v1/farm-documents',
+      'PATCH http://localhost:3000/v1/farm-documents/1',
+      'DELETE http://localhost:3000/v1/farm-documents/1',
+    ]);
+    expect(JSON.parse(fetchMock.mock.calls[4][1].body)).toEqual({ contentType: 'application/pdf' });
+    expect(fetchMock.mock.calls[7][1].headers['X-Farm-Id']).toBe('f1');
+  });
+
   test('harvest endpoints', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     await api.crops('tok');

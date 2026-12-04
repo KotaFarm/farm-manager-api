@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { ApiError, api } from '../../src/lib/api';
 import { areaText, parseArea, splitNames, useFarmSetup } from '../../src/lib/useFarmSetup';
+import { save } from '../../src/lib/storage';
 import { ownerFarm, ownerState } from '../mocks/owner';
 
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
@@ -15,13 +16,19 @@ jest.mock('../../src/lib/api', () => ({
     allActivityTypes: jest.fn(),
     addActivityType: jest.fn(),
     updateActivityType: jest.fn(),
+    allAssets: jest.fn(),
+    addAsset: jest.fn(),
+    updateAsset: jest.fn(),
   },
 }));
-type Fn = 'farmProfile' | 'updateFarmProfile' | 'allZones' | 'addZone' | 'updateZone' | 'allActivityTypes' | 'addActivityType' | 'updateActivityType';
+type Fn =
+  | 'farmProfile' | 'updateFarmProfile' | 'allZones' | 'addZone' | 'updateZone' | 'allActivityTypes' | 'addActivityType' | 'updateActivityType'
+  | 'allAssets' | 'addAsset' | 'updateAsset';
 const mockApi = api as unknown as Record<Fn, jest.Mock>;
 
 const profile = { id: 'f1', name: 'Kovana', slug: 'kovana', timezone: 'Asia/Kolkata', area: 4, areaUnit: 'acre' };
 const orchard = { id: '3', name: 'Orchard', crop: null, active: true, area: 1 };
+const tubewell = { id: '7', kind: 'tubewell', name: 'Tubewell 1', active: true };
 const weeding = { id: '4', name: 'Weeding', localName: 'निराई', icon: 'weeding', active: true };
 
 beforeEach(() => {
@@ -31,6 +38,7 @@ beforeEach(() => {
   mockApi.farmProfile.mockResolvedValue(profile);
   mockApi.allZones.mockResolvedValue([orchard]);
   mockApi.allActivityTypes.mockResolvedValue([weeding]);
+  mockApi.allAssets.mockResolvedValue([tubewell]);
 });
 
 test('loads the profile, fields and work types together', async () => {
@@ -38,6 +46,7 @@ test('loads the profile, fields and work types together', async () => {
   await waitFor(() => expect(result.current.profile).toEqual(profile));
   expect(result.current.zones).toEqual([orchard]);
   expect(result.current.types).toEqual([weeding]);
+  expect(result.current.assets).toEqual([tubewell]);
   expect(mockApi.allZones).toHaveBeenCalledWith('gtok', 'f1');
 });
 
@@ -48,6 +57,7 @@ test('does nothing while signed out', async () => {
   expect(result.current.profile).toBeNull();
   expect(result.current.zones).toBeNull();
   expect(result.current.types).toBeNull();
+  expect(result.current.assets).toBeNull();
 });
 
 test('no signal is "offline", not an error; a refused read is an error', async () => {
@@ -70,6 +80,8 @@ test('every change goes to the API, then reloads; a refusal comes back as a mess
     [() => result.current.updateZone('3', { area: 2 }), 'updateZone', ['gtok', 'f1', '3', { area: 2 }]],
     [() => result.current.addType({ name: 'Mulching' }), 'addActivityType', ['gtok', 'f1', { name: 'Mulching' }]],
     [() => result.current.updateType('4', { active: false }), 'updateActivityType', ['gtok', 'f1', '4', { active: false }]],
+    [() => result.current.addAsset({ kind: 'pond', name: 'Pond' }), 'addAsset', ['gtok', 'f1', { kind: 'pond', name: 'Pond' }]],
+    [() => result.current.updateAsset('7', { working: false }), 'updateAsset', ['gtok', 'f1', '7', { working: false }]],
   ];
   for (const [run, fn, args] of calls) {
     let message: string | null = 'x';
@@ -79,13 +91,21 @@ test('every change goes to the API, then reloads; a refusal comes back as a mess
     expect(message).toBeNull();
     expect(mockApi[fn]).toHaveBeenCalledWith(...args);
   }
-  expect(mockApi.farmProfile).toHaveBeenCalledTimes(6);
+  expect(mockApi.farmProfile).toHaveBeenCalledTimes(8);
   mockApi.addZone.mockRejectedValueOnce(new ApiError('A zone with this name already exists', 409));
   let message: string | null = null;
   await act(async () => {
     message = await result.current.addZone({ name: 'Orchard' });
   });
   expect(message).toBe('A zone with this name already exists');
+});
+
+test('a saved copy from an older app version has no infrastructure yet', async () => {
+  mockApi.allAssets.mockReturnValueOnce(new Promise(() => undefined));
+  await save('farmwork.read.setup.f1', { profile, zones: [orchard], types: [weeding] });
+  const { result } = await renderHook(() => useFarmSetup());
+  await waitFor(() => expect(result.current.zones).toEqual([orchard]));
+  expect(result.current.assets).toBeNull();
 });
 
 test('area words and parsing', () => {

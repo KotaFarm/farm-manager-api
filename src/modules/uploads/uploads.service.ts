@@ -14,6 +14,10 @@ export const PHOTO_TYPES = {
 } as const;
 export type PhotoContentType = keyof typeof PHOTO_TYPES;
 
+/** Farm documents: a PDF, or a photo / scan of the paper. */
+export const DOCUMENT_TYPES = { 'application/pdf': 'pdf', ...PHOTO_TYPES } as const;
+export type DocumentContentType = keyof typeof DOCUMENT_TYPES;
+
 /** How long the storage link behind a /v1/photos redirect works. */
 export const VIEW_SECONDS = 600;
 
@@ -24,16 +28,23 @@ export const VIEW_SECONDS = 600;
  */
 @Injectable()
 export class UploadsService {
-  async createPhotoUpload(farmId: string, contentType: PhotoContentType) {
+  createPhotoUpload(farmId: string, contentType: PhotoContentType) {
+    const month = new Date().toISOString().slice(0, 7);
+    return this.signUpload(`${farmId}/activities/${month}/${randomUUID()}.${PHOTO_TYPES[contentType]}`, contentType);
+  }
+
+  /** The same for a farm document (Owners): kept under `<farmId>/documents/`. */
+  createDocumentUpload(farmId: string, contentType: DocumentContentType) {
+    return this.signUpload(`${farmId}/documents/${randomUUID()}.${DOCUMENT_TYPES[contentType]}`, contentType);
+  }
+
+  private async signUpload(path: string, contentType: string) {
     const base = (process.env.SUPABASE_URL ?? '').replace(/\/+$/, '');
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
     const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'farm-photos';
     if (!base || !key) {
       throw new ServiceUnavailableException('Photo upload is not set up on the server yet');
     }
-
-    const month = new Date().toISOString().slice(0, 7);
-    const path = `${farmId}/activities/${month}/${randomUUID()}.${PHOTO_TYPES[contentType]}`;
 
     let res: Response;
     try {
@@ -50,14 +61,35 @@ export class UploadsService {
     if (!data.url) throw new BadGatewayException('Photo storage gave no upload URL');
 
     return {
-      /** PUT the image bytes here, with the headers below. Valid for a short time. */
+      /** PUT the file's bytes here, with the headers below. Valid for a short time. */
       uploadUrl: `${base}/storage/v1${data.url}`,
       method: 'PUT' as const,
       headers: { 'Content-Type': contentType, 'x-upsert': 'false' },
-      /** Save this URL on the activity's photos once the upload succeeds. */
+      /** Save this URL on the record once the upload succeeds. */
       publicUrl: `${base}/storage/v1/object/public/${bucket}/${path}`,
       path,
     };
+  }
+
+  /**
+   * Delete one stored file (a removed farm document). Best effort: a file
+   * left behind is private and harmless, so failures are only reported.
+   */
+  async removeFile(path: string): Promise<boolean> {
+    const base = (process.env.SUPABASE_URL ?? '').replace(/\/+$/, '');
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
+    const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'farm-photos';
+    if (!base || !key) return false;
+    try {
+      const res = await fetch(`${base}/storage/v1/object/${bucket}`, {
+        method: 'DELETE',
+        headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefixes: [path] }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
   }
 
   /**

@@ -2,9 +2,9 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text } from 'react-native-paper';
-import { AreaInput } from '../components/FarmSetup';
+import { AreaInput, SetupRow } from '../components/FarmSetup';
 import { OfflineLine } from '../components/records';
-import { Banner, Button, Header, Screen, TextField } from '../components/ui';
+import { Banner, Button, Header, Heading, Screen, TextField } from '../components/ui';
 import { ownerColors as colors } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { farmCan } from '../lib/permissions';
@@ -14,8 +14,9 @@ import type { AreaUnit, FarmProfile } from '../lib/types';
 
 /**
  * More → Farm setup → Farm profile (Owners): the farm's name, total area
- * (acres or hectares, also the unit for each field's size) and where it is.
- * Saved straight to the API.
+ * (acres or hectares, also the unit for each zone's size) and where it is,
+ * then links to the rest of the farm's definition (zones, infrastructure,
+ * work types, documents). Saved straight to the API.
  */
 export default function FarmProfileScreen() {
   const router = useRouter();
@@ -48,9 +49,31 @@ export default function FarmProfileScreen() {
             }}
           />
         )}
+        {data.zones ? (
+          <View style={styles.links}>
+            <Heading en="This farm" />
+            {definitionLinks(data).map((l) => (
+              <SetupRow key={l.path} id={`open-${l.path.slice(1)}`} name={l.name} sub={l.sub} active onPress={() => router.push(l.path as never)} />
+            ))}
+          </View>
+        ) : null}
       </ScrollView>
     </Screen>
   );
+}
+
+/** The parts of the farm's definition, each with a count. */
+function definitionLinks(data: ReturnType<typeof useFarmSetup>) {
+  const count = (xs: { active: boolean }[] | null, one: string, many: string) => {
+    const n = (xs ?? []).filter((x) => x.active).length;
+    return n ? `${n} ${n === 1 ? one : many}` : `No ${many} yet`;
+  };
+  return [
+    { path: '/fields', name: 'Zones', sub: count(data.zones, 'zone', 'zones') },
+    { path: '/infrastructure', name: 'Infrastructure', sub: count(data.assets, 'item', 'items') },
+    { path: '/work-types', name: 'Work types', sub: count(data.types, 'work type', 'work types') },
+    { path: '/documents', name: 'Documents', sub: 'Land records, leases, certificates' },
+  ];
 }
 
 function ProfileForm(props: {
@@ -99,5 +122,6 @@ function ProfileForm(props: {
 const styles = StyleSheet.create({
   body: { padding: 16, gap: 16, paddingBottom: 48 },
   gap: { gap: 12 },
+  links: { gap: 8 },
   muted: { fontSize: 14, color: colors.muted },
 });

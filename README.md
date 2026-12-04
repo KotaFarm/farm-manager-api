@@ -115,7 +115,14 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/workers/join-code` | `team:write` | replace the farm code (the old one stops working) |
 | **Work log** | | | |
 | GET | `/zones`, `/activity-types` | worker, member | pick-lists (`?includeInactive=true`) |
-| POST, PATCH | `/zones`, `/activity-types` | `setup:write` | edit pick-lists (zones take an optional `area` in the farm's unit) |
+| POST, PATCH | `/zones`, `/activity-types` | `setup:write` | edit pick-lists (zones take an optional `area` in the farm's unit and a `description`) |
+| **Farm definition** | | | |
+| GET | `/farm-assets/kinds` | worker, member | the infrastructure, water-source, irrigation and document kinds with labels |
+| GET | `/farm-assets` | worker, member | infrastructure (tubewells, tanks, drip, shade nets…) with zone and water source (`?includeInactive=true`) |
+| POST, PATCH | `/farm-assets`, `/farm-assets/:id` | `setup:write`, members | add / edit / hide an item (`kind`, `name`, `zoneId`, `sourceId` for what feeds an irrigation system, `working`, `details`) |
+| POST | `/farm-documents/upload` | `setup:write`, members | signed upload URL for a document file (PDF or photo) |
+| GET, POST | `/farm-documents` | `setup:write`, members | Owners' documents (land records, leases, certificates…): `title`, `kind`, `url` from the upload, `expiresOn`, `zoneId`, `assetId`, `notes`; file links are signed |
+| PATCH, DELETE | `/farm-documents/:id` | `setup:write`, members | edit; delete removes the record and its file |
 | POST | `/activities` | `field:write` | record work: `description` and/or `lines`; members may set `workerId` (a worker on the farm) |
 | GET | `/activities` | `field:read` | recent entries (workers see only their own) |
 | GET | `/activities/export.csv` | `field:read` | spreadsheet, one row per line |
@@ -140,7 +147,7 @@ tick list. A role is a short list of abilities on five areas, Read or Write
 - `sales`: sales and customers
 - `team`: workers (add, PINs, farm code)
 - `hours`: the labour-hours report
-- `setup`: people and roles, fields (zones), work types
+- `setup`: people and roles, farm profile, zones, infrastructure, documents, work types
 
 | Role | Field | Sales | Workers | Hours | Setup |
 |---|---|---|---|---|---|
