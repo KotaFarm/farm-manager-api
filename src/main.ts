@@ -11,6 +11,7 @@ import { createPhotoBodyHook, createPhotoLinksHook } from './common/http/photo-l
 import { corsOptionsFor, isProduction } from './common/http/cors';
 import { PublicModule } from './modules/public/public.module';
 import { startErrorReporting } from './common/monitoring/errors';
+import { ReplayHeaderInterceptor } from './common/http/replay';
 
 // BigInt ids (login_events, harvests) aren't valid JSON by default.
 // Serialize them as strings so responses don't crash.
@@ -39,6 +40,8 @@ async function bootstrap() {
   app.setGlobalPrefix('v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new AllExceptionsFilter());
+  // Offline retries answered with the already-saved row say so in a header.
+  app.useGlobalInterceptors(new ReplayHeaderInterceptor());
   // Per request: /v1/public is open to any website, the rest only to the app.
   // @fastify/cors takes a per-request `delegator`; Nest's type doesn't list
   // it (a bare function would be read by Fastify as a plugin-options factory).

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards, HttpCode } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { Can, MembersOnly } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
@@ -47,6 +47,7 @@ export class PlantingsController {
   }
 
   @Delete(':id')
+  @HttpCode(204)
   @Can('field:write')
   @MembersOnly()
   remove(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string) {

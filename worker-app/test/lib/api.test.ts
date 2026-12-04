@@ -204,7 +204,7 @@ describe('api client', () => {
     await api.updateDocument('gtok', 'f1', '1', { title: 'Khasra 2026' });
     await api.deleteDocument('gtok', 'f1', '1');
     expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
-      'GET http://localhost:3000/v1/farm-assets?includeInactive=true',
+      'GET http://localhost:3000/v1/farm-assets?all=true',
       'POST http://localhost:3000/v1/farm-assets',
       'PATCH http://localhost:3000/v1/farm-assets/7',
       'GET http://localhost:3000/v1/farm-documents',

@@ -230,7 +230,7 @@ export const api = {
     request<ManagedZone>(`/zones/${id}`, { method: 'PATCH', body: { ...input }, token, farmId }),
 
   /** Infrastructure (tubewells, tanks, irrigation systems…), hidden ones too. */
-  allAssets: (token: string, farmId: string) => request<FarmAsset[]>('/farm-assets?includeInactive=true', { token, farmId }),
+  allAssets: (token: string, farmId: string) => request<FarmAsset[]>('/farm-assets?all=true', { token, farmId }),
 
   addAsset: (token: string, farmId: string, input: AssetInput) =>
     request<FarmAsset>('/farm-assets', { method: 'POST', body: { ...input }, token, farmId }),
@@ -252,7 +252,7 @@ export const api = {
     request<FarmDocument>(`/farm-documents/${id}`, { method: 'PATCH', body: { ...input }, token, farmId }),
 
   deleteDocument: (token: string, farmId: string, id: string) =>
-    request<{ deleted: boolean }>(`/farm-documents/${id}`, { method: 'DELETE', token, farmId }),
+    request<void>(`/farm-documents/${id}`, { method: 'DELETE', token, farmId }),
 
   /** Every work type, hidden ones too. */
   allActivityTypes: (token: string, farmId: string) =>

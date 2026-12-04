@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, Param, ParseBoolPipe, Patch, Post, Query, UseGuards, DefaultValuePipe } from '@nestjs/common';
-import { ApiBearerAuth, ApiHeader, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards, HttpCode } from '@nestjs/common';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { Can, MembersOnly } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
@@ -14,6 +14,7 @@ import {
   UpdateCustomerDto,
   UpdateSaleDto,
 } from './dto/sale.dto';
+import { ShowHiddenDto, showHidden } from '../../common/utils/show-hidden.dto';
 import { FARM_HEADER } from '../../common/http/farm-header';
 
 
@@ -46,6 +47,7 @@ export class SalesController {
 
   @MembersOnly()
   @Delete(':id')
+  @HttpCode(204)
   remove(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string) {
     return this.sales.remove(farm, id);
   }
@@ -64,9 +66,8 @@ export class CustomersController {
   /** Active customers, A–Z. `all=true` includes turned-off ones. */
   @Can('sales:read')
   @Get()
-  @ApiQuery({ name: 'all', required: false, type: Boolean })
-  list(@CurrentFarm() farm: FarmContext, @Query('all', new DefaultValuePipe(false), ParseBoolPipe) all: boolean) {
-    return this.sales.listCustomers(farm, all);
+  list(@CurrentFarm() farm: FarmContext, @Query() q: ShowHiddenDto) {
+    return this.sales.listCustomers(farm, showHidden(q));
   }
 
   @Post()

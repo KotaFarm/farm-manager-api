@@ -148,10 +148,10 @@ describe('NotificationsService', () => {
 
   it('forgets only this person’s phone', async () => {
     const { repo, svc } = make();
-    expect(await svc.removeDevice('u1', TOKEN)).toEqual({ deleted: true });
+    expect(await svc.removeDevice('u1', TOKEN)).toBeUndefined();
     expect(repo.deleteDevice).toHaveBeenCalledWith('u1', TOKEN);
     repo.deleteDevice.mockResolvedValueOnce({ count: 0 });
-    expect(await svc.removeDevice('u1', TOKEN)).toEqual({ deleted: false });
+    expect(await svc.removeDevice('u1', TOKEN)).toBeUndefined();
   });
 
   it('tells Owners and Managers about a harvest, never the person who added it, and drops dead phones', async () => {

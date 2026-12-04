@@ -188,7 +188,7 @@ describe('SalesService reads, fixes and totals', () => {
 
   it('deletes a sale of this farm only', async () => {
     const { svc, repo } = makeService();
-    expect(await svc.remove(ownerCtx, '1')).toEqual({ deleted: true });
+    expect(await svc.remove(ownerCtx, '1')).toBeUndefined();
     expect(repo.delete).toHaveBeenCalledWith(1n);
     repo.findById.mockResolvedValueOnce(null);
     await expect(svc.remove(ownerCtx, '2')).rejects.toThrow(NotFoundException);
@@ -345,7 +345,7 @@ describe('sales controllers', () => {
     expect(await sales.update(ownerCtx, '1', {})).toBe('u');
     expect(await sales.remove(ownerCtx, '1')).toBe('d');
     const customers = new CustomersController(svc);
-    expect(await customers.list(ownerCtx, true)).toBe('lc');
+    expect(await customers.list(ownerCtx, { all: true })).toBe('lc');
     expect(s.listCustomers).toHaveBeenCalledWith(ownerCtx, true);
     expect(await customers.create(ownerCtx, { name: 'S' })).toBe('cc');
     expect(await customers.update(ownerCtx, '5', {})).toBe('uc');

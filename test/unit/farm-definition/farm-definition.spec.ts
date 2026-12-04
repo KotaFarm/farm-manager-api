@@ -5,7 +5,6 @@ import { FarmDefinitionService } from '../../../src/modules/farm-definition/farm
 import { FarmDefinitionRepository } from '../../../src/modules/farm-definition/farm-definition.repository';
 import { FarmAssetsController, FarmDocumentsController } from '../../../src/modules/farm-definition/farm-definition.controllers';
 import {
-  AssetQueryDto,
   CreateAssetDto,
   CreateDocumentDto,
   DocumentUploadDto,
@@ -155,11 +154,13 @@ describe('FarmDefinitionService: documents', () => {
   });
 
   it('deletes the record and then its file', async () => {
-    expect(await svc.deleteDocument('f1', '9')).toEqual({ deleted: true, fileRemoved: true });
+    expect(await svc.deleteDocument('f1', '9')).toBeUndefined();
     expect(repo.deleteDocument).toHaveBeenCalledWith(9n);
     expect(uploads.removeFile).toHaveBeenCalledWith('f1/documents/a.pdf');
+    uploads.removeFile.mockClear();
     repo.findDocument.mockResolvedValueOnce({ id: 9n, url: 'odd' });
-    expect(await svc.deleteDocument('f1', '9')).toEqual({ deleted: true, fileRemoved: false });
+    await svc.deleteDocument('f1', '9');
+    expect(uploads.removeFile).not.toHaveBeenCalled();
     repo.findDocument.mockResolvedValueOnce(null);
     await expect(svc.deleteDocument('f1', '9')).rejects.toBeInstanceOf(NotFoundException);
   });
@@ -216,7 +217,7 @@ describe('controllers', () => {
   it('infrastructure: anyone on the farm reads, Owners edit', async () => {
     const ctl = new FarmAssetsController(svc as unknown as FarmDefinitionService);
     expect(ctl.kinds()).toBe('kinds');
-    expect(await ctl.list(farm, { includeInactive: 'true' })).toBe('assets');
+    expect(await ctl.list(farm, { all: true })).toBe('assets');
     expect(svc.listAssets).toHaveBeenLastCalledWith('f1', true);
     await ctl.list(farm, {});
     expect(svc.listAssets).toHaveBeenLastCalledWith('f1', false);
@@ -240,7 +241,8 @@ describe('controllers', () => {
     await ctl.create({ farmId: 'f1', principal: { kind: 'worker', workerId: 'w', name: 'W' } } as FarmContext, { title: 'T', kind: 'other', url: 'u', contentType: 'image/jpeg' });
     expect(svc.createDocument).toHaveBeenLastCalledWith('f1', undefined, expect.anything());
     expect(await ctl.update(farm, '9', { title: 'X' })).toBe('d~');
-    expect(await ctl.remove(farm, '9')).toBe('d-');
+    expect(await ctl.remove(farm, '9')).toBeUndefined();
+    expect(svc.deleteDocument).toHaveBeenCalledWith('f1', '9');
     const r = new Reflector();
     expect(r.get(PERMISSIONS_KEY, FarmDocumentsController)).toEqual(['setup:write']);
     expect(r.get(MEMBERS_ONLY_KEY, FarmDocumentsController)).toBe(true);
@@ -253,7 +255,6 @@ describe('DTOs', () => {
     expect((await check(CreateAssetDto, { kind: 'rocket', name: '', zoneId: 'x', installedOn: 'soon' })).properties.sort()).toEqual(['installedOn', 'kind', 'name', 'zoneId']);
     expect((await check(UpdateAssetDto, { zoneId: null, sourceId: null, details: null, installedOn: null, active: false })).errors).toEqual([]);
     expect((await check(UpdateAssetDto, { working: 'yes' })).properties).toEqual(['working']);
-    expect((await check(AssetQueryDto, { includeInactive: 'maybe' })).properties).toEqual(['includeInactive']);
   });
 
   it('documents', async () => {

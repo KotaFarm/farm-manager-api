@@ -15,6 +15,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { PhotoSource } from '@prisma/client';
@@ -121,6 +122,30 @@ export class CreateActivityDto {
   photos?: ActivityPhotoInput[];
 }
 
+/**
+ * Fix a work entry. Send only what changes. `lines`, when sent, replace all
+ * of the entry's lines (send the full list); an empty list removes them.
+ * `description: null` clears it.
+ */
+export class UpdateActivityDto {
+  /** ISO date, e.g. "2026-11-29". */
+  @IsOptional()
+  @IsDateString()
+  activityDate?: string;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @MaxLength(2000)
+  description?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => ActivityLineInput)
+  lines?: ActivityLineInput[];
+}
 
 export class ActivityQueryDto extends PagedListDto {
   @IsOptional()

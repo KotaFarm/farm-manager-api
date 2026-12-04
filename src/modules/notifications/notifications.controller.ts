@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Param, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Param, Put, UseGuards, HttpCode } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard, type AuthUser } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -25,6 +25,7 @@ export class NotificationsController {
 
   /** Stop notifications to this phone (sign-out). */
   @Delete(':token')
+  @HttpCode(204)
   remove(@CurrentUser() user: AuthUser, @Param('token') token: string) {
     return this.notifications.removeDevice(user.id, token);
   }

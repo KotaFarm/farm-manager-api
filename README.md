@@ -63,6 +63,8 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 
 **Lists** (`/activities`, `/harvests`, `/sales`) are newest first, `limit` 1–500 (default 50). By default they answer a bare array; add `paged=true` to get `{ data, nextCursor }` and pass `nextCursor` back as `cursor` for the next page (null = no more). Reports are added up by the database over every matching row, and CSV exports include every row: neither has a cap.
 
+**Deletes** answer 204 with no body (crops answer 200 `{ removed: 'deleted' | 'hidden' }`, since that tells you which happened). **Hidden entries:** every list that hides turned-off entries (crops, customers, fields, work types) takes `?all=true`. **Offline retries:** a create that repeats a saved `clientId` answers the saved row with the header `Idempotent-Replayed: true`; a worker repeating someone else's `clientId` gets 409 `CLIENT_ID_TAKEN`.
+
 **Which farm:** members send `X-Farm-Id`. It may be left out by someone in exactly one farm; someone in several gets 400 `PICK_FARM`.
 
 ### Public API (websites and partners)
@@ -126,18 +128,19 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET | `/workers/join-code` | `team:read` | the farm code phones are set up with (`code` null if none yet) |
 | POST | `/workers/join-code` | `team:write` | replace the farm code (the old one stops working) |
 | **Work log** | | | |
-| GET | `/zones`, `/activity-types` | worker, member | pick-lists (`?includeInactive=true`) |
+| GET | `/zones`, `/activity-types` | worker, member | pick-lists (`?all=true` includes hidden ones; the older `?includeInactive=true` still works) |
 | POST, PATCH | `/zones`, `/activity-types` | `setup:write` | edit pick-lists (zones take an optional `area` in the farm's unit and a `description`) |
 | **Farm definition** | | | |
 | GET | `/farm-assets/kinds` | worker, member | the infrastructure, water-source, irrigation and document kinds with labels |
-| GET | `/farm-assets` | worker, member | infrastructure (tubewells, tanks, drip, shade nets…) with zone and water source (`?includeInactive=true`) |
+| GET | `/farm-assets` | worker, member | infrastructure (tubewells, tanks, drip, shade nets…) with zone and water source (`?all=true` includes hidden ones) |
 | POST, PATCH | `/farm-assets`, `/farm-assets/:id` | `setup:write`, members | add / edit / hide an item (`kind`, `name`, `zoneId`, `sourceId` for what feeds an irrigation system, `working`, `details`) |
 | POST | `/farm-documents/upload` | `setup:write`, members | signed upload URL for a document file (PDF or photo) |
 | GET, POST | `/farm-documents` | `setup:write`, members | Owners' documents (land records, leases, certificates…): `title`, `kind`, `url` from the upload, `expiresOn`, `zoneId`, `assetId`, `notes`; file links are signed |
-| PATCH, DELETE | `/farm-documents/:id` | `setup:write`, members | edit; delete removes the record and its file |
+| PATCH, DELETE | `/farm-documents/:id` | `setup:write`, members | edit; delete removes the record and its file (204) |
 | POST | `/activities` | `field:write` | record work: `description` and/or `lines`; members may set `workerId` (a worker on the farm) |
 | GET | `/activities` | `field:read` | recent entries (workers see only their own) |
 | GET | `/activities/export.csv` | `field:read` | spreadsheet, one row per line |
+| PATCH | `/activities/:id` | `field:write` (workers: own entry, 24 h after saving) | fix a work entry: `activityDate`, `description` (null clears), `lines` (replace all); it must keep a description, a line or a photo |
 | DELETE | `/activities/:id` | `field:write` (workers: own entry, 24 h after saving) | delete a wrong work entry (lines and photos go with it) |
 | GET | `/reports/labour?groupBy=` | `hours:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
 | POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |

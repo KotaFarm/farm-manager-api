@@ -191,10 +191,3 @@ export class DocumentUploadDto {
   @IsIn(Object.keys(DOCUMENT_TYPES))
   contentType!: DocumentContentType;
 }
-
-export class AssetQueryDto {
-  /** ?includeInactive=true also returns hidden items (owner screens). */
-  @IsOptional()
-  @IsIn(['true', 'false'])
-  includeInactive?: string;
-}

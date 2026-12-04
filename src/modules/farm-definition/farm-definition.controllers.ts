@@ -1,5 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
+import { FARM_HEADER } from '../../common/http/farm-header';
+import { ShowHiddenDto, showHidden } from '../../common/utils/show-hidden.dto';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import { Can, MembersOnly } from '../../common/decorators/can.decorator';
 import type { FarmContext } from '../../common/auth/principal';
@@ -7,7 +9,6 @@ import { IdParamPipe } from '../../common/utils/id-param.pipe';
 import { FarmAccessGuard } from '../access/farm-access.guard';
 import { UploadsService } from '../uploads/uploads.service';
 import {
-  AssetQueryDto,
   CreateAssetDto,
   CreateDocumentDto,
   DocumentUploadDto,
@@ -19,6 +20,7 @@ import { FarmDefinitionService } from './farm-definition.service';
 /** Infrastructure: tubewells, tanks, irrigation systems, shade nets… Everyone on the farm reads; Owners edit. */
 @ApiTags('farm-assets')
 @ApiBearerAuth()
+@ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
 @Controller('farm-assets')
 export class FarmAssetsController {
@@ -31,8 +33,8 @@ export class FarmAssetsController {
   }
 
   @Get()
-  list(@CurrentFarm() farm: FarmContext, @Query() q: AssetQueryDto) {
-    return this.svc.listAssets(farm.farmId, q.includeInactive === 'true');
+  list(@CurrentFarm() farm: FarmContext, @Query() q: ShowHiddenDto) {
+    return this.svc.listAssets(farm.farmId, showHidden(q));
   }
 
   @Post()
@@ -53,6 +55,7 @@ export class FarmAssetsController {
 /** The farm's papers (land records, leases, certificates…). Owners only, read and write. */
 @ApiTags('farm-documents')
 @ApiBearerAuth()
+@ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
 @Can('setup:write')
 @MembersOnly()
@@ -87,9 +90,10 @@ export class FarmDocumentsController {
     return this.svc.updateDocument(farm.farmId, id, dto);
   }
 
-  /** Delete the document and its file. */
+  /** Delete the document and its file (204). */
   @Delete(':id')
-  remove(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string) {
-    return this.svc.deleteDocument(farm.farmId, id);
+  @HttpCode(204)
+  async remove(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string) {
+    await this.svc.deleteDocument(farm.farmId, id);
   }
 }

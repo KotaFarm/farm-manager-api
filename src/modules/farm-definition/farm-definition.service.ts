@@ -115,14 +115,14 @@ export class FarmDefinitionService {
   }
 
   /** Deletes the record, then its file (best effort: a file left behind stays private). */
-  async deleteDocument(farmId: string, id: string) {
+  /** Deletes the record, then its file (a file left behind is only wasted space, so that isn't an error). */
+  async deleteDocument(farmId: string, id: string): Promise<void> {
     const doc = await this.repo.findDocument(farmId, BigInt(id));
     if (!doc) throw new NotFoundException('Document not found');
     await this.repo.deleteDocument(doc.id);
     // ".../object/public/<bucket>/<farmId>/documents/x.pdf" → "<farmId>/documents/x.pdf"
     const path = doc.url.split('/object/public/')[1]?.split('/').slice(1).join('/');
-    const fileRemoved = path ? await this.uploads.removeFile(path) : false;
-    return { deleted: true, fileRemoved };
+    if (path) await this.uploads.removeFile(path);
   }
 
   /** undefined: not sent; null: clear; else the zone's id after checking it is this farm's. */

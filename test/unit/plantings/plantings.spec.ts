@@ -158,7 +158,7 @@ describe('plantings', () => {
 
   it('owners delete a planting of this farm only', async () => {
     const { svc, repo } = makeService();
-    expect(await svc.removePlanting(ownerCtx, '1')).toEqual({ deleted: true });
+    expect(await svc.removePlanting(ownerCtx, '1')).toBeUndefined();
     expect(repo.deletePlanting).toHaveBeenCalledWith(1n);
     repo.findPlanting.mockResolvedValueOnce(null);
     await expect(svc.removePlanting(ownerCtx, '2')).rejects.toThrow(NotFoundException);

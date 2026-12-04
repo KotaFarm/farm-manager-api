@@ -10,6 +10,7 @@ const nest = vi.hoisted(() => {
     setGlobalPrefix: vi.fn(),
     useGlobalPipes: vi.fn(),
     useGlobalFilters: vi.fn(),
+    useGlobalInterceptors: vi.fn(),
     enableCors: vi.fn(),
     addHook: vi.fn(),
     getHttpAdapter() {
@@ -53,6 +54,7 @@ describe('main.ts bootstrap', () => {
     expect(nest.app.setGlobalPrefix).toHaveBeenCalledWith('v1');
     expect(nest.app.useGlobalPipes).toHaveBeenCalled();
     expect(nest.app.useGlobalFilters).toHaveBeenCalled();
+    expect(nest.app.useGlobalInterceptors).toHaveBeenCalled();
     expect(corsFor('/v1/farms')).toEqual(expect.objectContaining({
       origin: ['https://a.com', 'https://b.com'],
       maxAge: 86400, // browsers skip the preflight round trip for a day

@@ -1,4 +1,4 @@
-import { Transform } from 'class-transformer';
+import { ShowHiddenDto } from '../../../common/utils/show-hidden.dto';
 import {
   IsBoolean,
   IsInt,
@@ -135,10 +135,5 @@ export class UpdateActivityTypeDto {
   sortOrder?: number;
 }
 
-export class CatalogQueryDto {
-  /** ?includeInactive=true also returns hidden entries (owner screens). */
-  @IsOptional()
-  @Transform(({ value }) => value === true || value === 'true')
-  @IsBoolean()
-  includeInactive?: boolean;
-}
+/** `all=true` (or the older `includeInactive=true`) also returns hidden entries. */
+export class CatalogQueryDto extends ShowHiddenDto {}
