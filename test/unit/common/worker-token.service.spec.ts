@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InternalServerErrorException, UnauthorizedException } from '@nestjs/common';
 import { SignJWT } from 'jose';
 import {
+  PREVIEW_TTL_MINUTES,
   WORKER_TOKEN_AUDIENCE,
   WORKER_TOKEN_ISSUER,
   WorkerTokenService,
@@ -18,11 +19,21 @@ describe('WorkerTokenService', () => {
     const svc = new WorkerTokenService();
     const { token, expiresAt } = await svc.sign(worker);
     expect(svc.isWorkerToken(token)).toBe(true);
-    expect(await svc.verify(token)).toEqual({ workerId: 'w-1', farmId: 'f-1', version: 3 });
+    expect(await svc.verify(token)).toEqual({ workerId: 'w-1', farmId: 'f-1', version: 3, preview: false });
     // default lifetime: 30 days
     const days = (expiresAt.getTime() - Date.now()) / 86400000;
     expect(days).toBeGreaterThan(29.9);
     expect(days).toBeLessThanOrEqual(30);
+  });
+
+  it('signs an Owner\'s "View as" preview login that says so and lasts an hour', async () => {
+    vi.stubEnv('WORKER_JWT_SECRET', SECRET);
+    const svc = new WorkerTokenService();
+    const { token, expiresAt } = await svc.sign(worker, { preview: true });
+    expect(await svc.verify(token)).toEqual({ workerId: 'w-1', farmId: 'f-1', version: 3, preview: true });
+    const minutes = (expiresAt.getTime() - Date.now()) / 60000;
+    expect(minutes).toBeGreaterThan(PREVIEW_TTL_MINUTES - 1);
+    expect(minutes).toBeLessThanOrEqual(PREVIEW_TTL_MINUTES);
   });
 
   it('honours WORKER_TOKEN_TTL_DAYS', async () => {

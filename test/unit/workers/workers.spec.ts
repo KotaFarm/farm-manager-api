@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Reflector } from '@nestjs/core';
-import { PERMISSIONS_KEY } from '../../../src/common/decorators/can.decorator';
+import { MEMBERS_ONLY_KEY, PERMISSIONS_KEY } from '../../../src/common/decorators/can.decorator';
 import {
   BadRequestException,
   ConflictException,
@@ -485,6 +485,15 @@ describe('WorkersService — Google sign-in for workers', () => {
     expect(repo.linkGoogle).not.toHaveBeenCalled();
   });
 
+  it('Link Google refuses an Owner\'s "View as" preview login', async () => {
+    tokens.verify.mockResolvedValueOnce({ workerId: WORKER_ID, farmId: 'f1', version: 2, preview: true });
+    await expect(svc.linkGoogle({ id: 'u1' }, 'worker-jwt')).rejects.toMatchObject({
+      response: { code: 'PREVIEW_ONLY' },
+    });
+    expect(repo.findById).not.toHaveBeenCalled();
+    expect(repo.linkGoogle).not.toHaveBeenCalled();
+  });
+
   it('Link Google: an account already on another worker, and other errors', async () => {
     repo.findById.mockResolvedValue(ramesh);
     repo.linkGoogle.mockRejectedValueOnce(unique);
@@ -587,7 +596,7 @@ describe('WorkersService — renewing a worker login', () => {
       farm: { id: 'f1', name: 'Kovana', slug: 'kovana' }, permissions: ['field:read'],
     });
     expect(repo.findWithFarm).toHaveBeenCalledWith(WORKER_ID);
-    expect(tokens.sign).toHaveBeenCalledWith(worker);
+    expect(tokens.sign).toHaveBeenCalledWith(worker, {});
   });
 
   it('refuses members, and workers removed, turned off or on a closed farm', async () => {
@@ -596,6 +605,41 @@ describe('WorkersService — renewing a worker login', () => {
     for (const w of [null, { ...worker, active: false }, { ...worker, farm: { ...worker.farm, isActive: false } }]) {
       repo.findWithFarm.mockResolvedValueOnce(w);
       await expect(svc.renew(ctx)).rejects.toBeInstanceOf(UnauthorizedException);
+    }
+    expect(tokens.sign).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkersService — Owner previews the app as a worker ("View as")', () => {
+  const worker = { id: WORKER_ID, name: 'Ramesh', active: true, farmId: 'f1', tokenVersion: 2, permissions: null, farm: { ...farm, isActive: true } };
+  const owner = { farmId: 'f1', role: 'owner', permissions: [], principal: { kind: 'member', userId: 'u1' } } as unknown as FarmContext;
+  let repo: ReturnType<typeof repoMock>;
+  let tokens: { sign: ReturnType<typeof vi.fn> };
+  let svc: WorkersService;
+
+  beforeEach(() => {
+    repo = repoMock();
+    tokens = { sign: vi.fn(async () => ({ token: 'peek', expiresAt: new Date(2) })) };
+    svc = new WorkersService(repo as unknown as WorkersRepository, tokens as unknown as WorkerTokenService);
+  });
+
+  it('gives a read-only preview login for one of the farm\'s workers, changing nothing', async () => {
+    repo.findWithFarm.mockResolvedValue(worker);
+    expect(await svc.preview(owner, WORKER_ID)).toEqual({
+      token: 'peek', expiresAt: new Date(2), worker: { id: WORKER_ID, name: 'Ramesh' },
+      farm: { id: 'f1', name: 'Kovana', slug: 'kovana' }, permissions: ['field:write'], preview: true,
+    });
+    expect(tokens.sign).toHaveBeenCalledWith(worker, { preview: true });
+    // No login counted, no PIN try, nothing written.
+    expect(repo.recordLogin).not.toHaveBeenCalled();
+    expect(repo.reservePinTry).not.toHaveBeenCalled();
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a missing, turned-off or other farm\'s worker', async () => {
+    for (const w of [null, { ...worker, active: false }, { ...worker, farmId: 'f2' }]) {
+      repo.findWithFarm.mockResolvedValueOnce(w);
+      await expect(svc.preview(owner, WORKER_ID)).rejects.toBeInstanceOf(NotFoundException);
     }
     expect(tokens.sign).not.toHaveBeenCalled();
   });
@@ -744,6 +788,7 @@ describe('worker controllers', () => {
     linkGoogle: vi.fn(async () => 'linked'),
     renew: vi.fn(async () => 'renewed'),
     renameSelf: vi.fn(async () => 'renamed'),
+    preview: vi.fn(async () => 'preview'),
   };
 
   it('owner endpoints use the guarded farm', async () => {
@@ -756,6 +801,8 @@ describe('worker controllers', () => {
     expect(await ctl.regenerateJoinCode(ctx)).toBe('code');
     expect(await ctl.getJoinCode(ctx)).toBe('current');
     expect(svc.update).toHaveBeenCalledWith('f1', WORKER_ID, { active: false });
+    expect(await ctl.preview(ctx, WORKER_ID)).toBe('preview');
+    expect(svc.preview).toHaveBeenCalledWith(ctx, WORKER_ID);
   });
 
   it('team:read sees workers and the farm code; team:write changes them', () => {
@@ -771,6 +818,9 @@ describe('worker controllers', () => {
     expect(roles('invite')).toEqual(['team:write']);
     expect(roles('getJoinCode')).toEqual(['team:read']);
     expect(roles('regenerateJoinCode')).toEqual(['team:write']);
+    // "View as Worker" is the Owner's alone, and only with Google.
+    expect(roles('preview')).toEqual(['setup:write']);
+    expect(reflector.get(MEMBERS_ONLY_KEY, WorkersController.prototype.preview)).toBe(true);
   });
 
   it('worker-auth endpoints', async () => {

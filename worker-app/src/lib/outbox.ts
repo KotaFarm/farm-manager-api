@@ -1,5 +1,6 @@
 import { ApiError, PhotoMissingError, api, uploadPhoto } from './api';
 import { forgetPhoto } from './photoFiles';
+import { PREVIEW_ONLY, previewing } from './preview';
 import { KEYS, load, save } from './storage';
 import type { CreateActivityPayload, CreateHarvestPayload, HarvestFix } from './types';
 import { trackAction } from './usage';
@@ -101,6 +102,8 @@ export async function listPending(by?: string): Promise<PendingEntry[]> {
 }
 
 export async function enqueue(entry: PendingEntry): Promise<void> {
+  // "View as" preview: nothing is saved, not even on the phone.
+  if (previewing()) throw new ApiError(PREVIEW_ONLY, 403);
   await save(KEYS.outbox, [...(await listPending()), entry]);
   trackAction(entryAction(entry));
 }
@@ -123,6 +126,7 @@ export function entryAction(entry: PendingEntry): string {
 
 /** Drop an entry the server will never accept (e.g. its zone was deleted). */
 export async function discard(clientId: string): Promise<void> {
+  if (previewing()) return; // a preview never drops what waits on this phone
   const all = await listPending();
   await save(KEYS.outbox, all.filter((e) => e.payload.clientId !== clientId));
   await forgetPhotos(all.find((e) => e.payload.clientId === clientId)?.photos ?? []);
@@ -140,6 +144,8 @@ let running: Promise<SyncResult> | null = null;
  * wait for their own login). Concurrent calls share one run.
  */
 export function syncOutbox(token: string, by?: string): Promise<SyncResult> {
+  // "View as" preview: what waits on this phone stays for its real login.
+  if (previewing()) return Promise.resolve({ sent: 0, remaining: 0, needsLogin: false });
   running ??= runSync(token, by).finally(() => {
     running = null;
   });

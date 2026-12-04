@@ -8,7 +8,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { WorkerTokenService } from '../../common/auth/worker-token.service';
+import { PREVIEW_ONLY_MESSAGE, WorkerTokenService } from '../../common/auth/worker-token.service';
 import {
   generateJoinCode,
   hashJoinCode,
@@ -370,6 +370,7 @@ export class WorkersService {
    */
   async linkGoogle(user: AuthUser, workerToken: string) {
     const claims = await this.tokens.verify(workerToken);
+    if (claims.preview) throw coded(ForbiddenException, 'PREVIEW_ONLY', PREVIEW_ONLY_MESSAGE);
     const worker = await this.repo.findById(claims.workerId);
     if (!worker || !worker.active || worker.farmId !== claims.farmId || worker.tokenVersion !== claims.version) {
       throw coded(UnauthorizedException, 'LOGIN_EXPIRED', 'Login expired — please log in again');
@@ -400,11 +401,25 @@ export class WorkersService {
     return this.session(worker, worker.farm);
   }
 
+  /**
+   * An Owner's "View as Worker": a read-only login as one of the farm's
+   * workers, for an hour, so the Owner sees exactly what that worker sees.
+   * FarmAccessGuard refuses every change made with it (403 PREVIEW_ONLY), it
+   * can't be renewed or linked to Google, and it changes nothing about the
+   * worker or the Owner (no PIN try, no login counted, no role change).
+   */
+  async preview(ctx: FarmContext, workerId: string) {
+    const worker = await this.repo.findWithFarm(workerId);
+    if (!worker || worker.farmId !== ctx.farmId || !worker.active) throw new NotFoundException('Worker not found');
+    return { ...(await this.session(worker, worker.farm, { preview: true })), preview: true };
+  }
+
   private async session(
     worker: { id: string; farmId: string; tokenVersion: number; name: string; permissions: unknown },
     farm: { id: string; name: string; slug: string },
+    options: { preview?: boolean } = {},
   ) {
-    const { token, expiresAt } = await this.tokens.sign(worker);
+    const { token, expiresAt } = await this.tokens.sign(worker, options);
     return {
       token,
       expiresAt,

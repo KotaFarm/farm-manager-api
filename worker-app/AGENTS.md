@@ -246,6 +246,32 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the PIN or turns the worker off (401 → name list). `SessionProvider` renews a
   login with less than `RENEW_WHEN_LEFT_MS` (25 days) left through
   `api.renewLogin` in the background (errors ignored, tried on the next open).
+- **"View as" (Owners only, for testing):** More → View as (`ViewAsCard`,
+  `src/components/ViewAs.tsx`, shown when `owner.canViewAs`, i.e. the
+  person's real role has `setup:write`): Manager, Admin, Viewer or Worker
+  (pick an active worker). It never changes a role. A member role is
+  in-memory only: `OwnerProvider` (`viewAs`, `viewAsRole`, `stopViewAs`)
+  hands screens `farm` with `role` replaced, so every `farmCan` check,
+  tab and badge follows it, while `realRole` and the saved `KEYS.ownerFarm`
+  keep the real one (More's "who is signed in" line shows the real role).
+  Worker: `viewAsWorker(id)` gets a read-only one-hour login
+  (`api.previewWorker`, API refuses its changes) and provides it through
+  `PreviewSessionContext` (`src/lib/preview.ts`); `useSession` returns it in
+  place of the phone's worker login (its `setSession` / `setDevice` only end
+  the preview, never touch the phone's own login), `/` routes to `/home`,
+  and the preview ends when the login expires. `ViewAsFrame` (in
+  `_layout.tsx`, same tree with or without a preview so navigation never
+  resets) shows an amber strip "Viewing as … · nothing is saved" with Exit
+  on every screen and gives screens below it a zero top inset.
+  **Nothing is saved while previewing** (`previewing()` / `PREVIEW_ONLY`):
+  `api.ts` refuses every non-GET call, `enqueue` throws, `syncOutbox` and
+  the records store send nothing and `discard` drops nothing (what already
+  waits on the phone stays for the real login), worker forms and owner
+  forms (`saveOwnerEntry`) answer with the message, records `change()` is
+  ignored, `useRecords` doesn't retry, Link Google is refused, and
+  `UsageTracker` records nothing (a preview is the Owner looking, not the
+  role using the app). Sign-out ends a preview. A new write path must check
+  `previewing()` the same way.
 - **Owners stay signed in too:** `OwnerProvider` opens on the saved farm and
   name at once and checks Google behind it. No signal (or a slow refresh)
   must never sign anyone out: `ownerAccessToken()` throws `ApiError` status 0

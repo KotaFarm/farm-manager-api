@@ -8,6 +8,7 @@ import { useCatalog } from '../../src/lib/useCatalog';
 import { router } from '../mocks/expo-router';
 import { session, state } from '../mocks/session';
 import AddWorkScreen from '../../src/app/add-work';
+import { PREVIEW_ONLY, setPreviewing } from '../../src/lib/preview';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
@@ -260,4 +261,18 @@ test('in English only, the steps and title drop the Hindi', async () => {
   expect(screen.getByText('काम जोड़ें')).toBeOnTheScreen();
   expect(screen.getByText('क्या काम किया?')).toBeOnTheScreen();
   setCurrentLang('both');
+});
+
+test('an Owner viewing as a worker is told nothing is saved', async () => {
+  setPreviewing(true);
+  try {
+    const user = userEvent.setup();
+    await render(<AddWorkScreen />);
+    await user.press(screen.getByRole('button', { name: 'Weeding' }));
+    await user.press(screen.getByTestId('save'));
+    expect(await screen.findByText(PREVIEW_ONLY)).toBeOnTheScreen();
+    expect(mockEnqueue).not.toHaveBeenCalled();
+  } finally {
+    setPreviewing(false);
+  }
 });

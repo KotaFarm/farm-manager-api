@@ -77,3 +77,17 @@ test('nothing is kept or sent while nobody is signed in', async () => {
   expect(await waiting()).toEqual([]);
   expect(mockApi.sendUsage).not.toHaveBeenCalled();
 });
+
+test('nothing is noted while an Owner views the app as someone else', async () => {
+  ownerState.farm = ownerFarm;
+  ownerState.viewAs = { role: 'worker', session };
+  try {
+    segments.push('home');
+    await render(<UsageTracker />);
+    trackAction('save:work');
+    expect(await waiting()).toEqual([]);
+    expect(mockApi.sendUsage).not.toHaveBeenCalled();
+  } finally {
+    ownerState.viewAs = null;
+  }
+});

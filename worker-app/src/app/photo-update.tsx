@@ -9,6 +9,7 @@ import { buildPayload, todayISO } from '../lib/draft';
 import { currentLocation, newClientId } from '../lib/device';
 import { bi, biParts } from '../lib/lang';
 import { enqueue, forgetPhotos, type PendingPhoto } from '../lib/outbox';
+import { PREVIEW_ONLY, previewing } from '../lib/preview';
 import { useSession } from '../lib/session';
 import { useCatalog } from '../lib/useCatalog';
 
@@ -41,6 +42,10 @@ export default function PhotoUpdateScreen() {
   async function send() {
     if (!photos.length) {
       setHint(bi('Take at least one photo', 'कम से कम एक फोटो लें'));
+      return;
+    }
+    if (previewing()) {
+      setHint(PREVIEW_ONLY);
       return;
     }
     setSaving(true);

@@ -58,6 +58,17 @@ describe('start screen', () => {
     expect(screen.queryByText(/redirect:/)).not.toBeOnTheScreen();
   });
 
+  test('an Owner viewing as a worker goes to that worker\'s home', async () => {
+    ownerState.farm = ownerFarm;
+    ownerState.viewAs = { role: 'worker', session };
+    try {
+      await render(<Index />);
+      expect(screen.getByText('redirect:/home')).toBeOnTheScreen();
+    } finally {
+      ownerState.viewAs = null;
+    }
+  });
+
   test('a signed-in owner goes to the owner home', async () => {
     ownerState.farm = ownerFarm;
     state.session = session;

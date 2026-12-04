@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import { ApiError, api } from '../../src/lib/api';
 import { KEYS } from '../../src/lib/storage';
 import { NOT_AN_OWNER, OwnerProvider, firstName, useOwner } from '../../src/lib/owner';
+import { PREVIEW_ONLY, PreviewSessionContext, previewing, setPreviewing } from '../../src/lib/preview';
+import { useContext } from 'react';
 import * as sb from '../../src/lib/supabase';
 
 const mockFlags = { enabled: true };
@@ -21,7 +23,7 @@ jest.mock('../../src/lib/supabase', () => ({
 }));
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { myFarms: jest.fn(), recordLogin: jest.fn(), workerGoogleLogin: jest.fn(), linkGoogle: jest.fn() },
+  api: { myFarms: jest.fn(), recordLogin: jest.fn(), workerGoogleLogin: jest.fn(), linkGoogle: jest.fn(), previewWorker: jest.fn() },
 }));
 
 const mocked = sb as unknown as {
@@ -37,6 +39,7 @@ const myFarms = api.myFarms as jest.Mock;
 const recordLogin = api.recordLogin as jest.Mock;
 const workerGoogleLogin = api.workerGoogleLogin as jest.Mock;
 const linkGoogle = api.linkGoogle as jest.Mock;
+const previewWorker = api.previewWorker as jest.Mock;
 const workerSession = { token: 'wtok', expiresAt: '2099-01-01', worker: { id: 'w1', name: 'Ramesh' }, farm: kovana };
 
 const wrapper = ({ children }: { children: ReactNode }) => <OwnerProvider>{children}</OwnerProvider>;
@@ -56,7 +59,7 @@ beforeEach(async () => {
     return { remove: removeListener } as unknown as ReturnType<typeof AppState.addEventListener>;
   });
   mockFlags.enabled = true;
-  [mocked.signInWithGoogle, mocked.finishGoogleSignIn, mocked.ownerAccessToken, mocked.signOutOwner, myFarms, recordLogin, workerGoogleLogin, linkGoogle, mocked.autoRefresh].forEach((f) =>
+  [mocked.signInWithGoogle, mocked.finishGoogleSignIn, mocked.ownerAccessToken, mocked.signOutOwner, myFarms, recordLogin, workerGoogleLogin, linkGoogle, previewWorker, mocked.autoRefresh].forEach((f) =>
     f.mockReset(),
   );
   recordLogin.mockResolvedValue(undefined);
@@ -383,4 +386,107 @@ test('firstName picks the first word of a full name', () => {
 test('useOwner outside the provider is a programming error', async () => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   await expect(renderHook(() => useOwner())).rejects.toThrow('inside <OwnerProvider>');
+});
+
+describe('View as (Owner previews another role)', () => {
+  const peek = { ...workerSession, token: 'peek', expiresAt: '2999-01-01T00:00:00Z', preview: true };
+  async function signedIn(farm = kovana) {
+    await AsyncStorage.setItem(KEYS.ownerFarm, JSON.stringify(farm));
+    mocked.ownerAccessToken.mockResolvedValue('gtok');
+    myFarms.mockResolvedValue([farm]);
+    return renderHook(() => ({ owner: useOwner(), peek: useContext(PreviewSessionContext) }), { wrapper });
+  }
+  afterEach(() => setPreviewing(false));
+
+  test('an Owner sees the screens as a Manager, Admin or Viewer; their own role and saved farm stay', async () => {
+    const { result } = await signedIn();
+    expect(result.current.owner).toMatchObject({ canViewAs: true, viewAs: null, realRole: 'owner' });
+    for (const role of ['manager', 'office', 'viewer'] as const) {
+      await act(async () => result.current.owner.viewAsRole(role));
+      expect(result.current.owner.farm).toMatchObject({ id: 'f1', role });
+      expect(result.current.owner).toMatchObject({ viewAs: { role }, realRole: 'owner' });
+      expect(previewing()).toBe(true);
+    }
+    expect(JSON.parse((await AsyncStorage.getItem(KEYS.ownerFarm)) as string)).toEqual(kovana);
+    expect(result.current.peek).toBeNull();
+    await act(async () => result.current.owner.stopViewAs());
+    expect(result.current.owner.farm).toEqual(kovana);
+    expect(previewing()).toBe(false);
+  });
+
+  test('only an Owner can (a Manager, or nobody signed in, gets nothing)', async () => {
+    const { result } = await signedIn({ ...kovana, role: 'manager' });
+    expect(result.current.owner.canViewAs).toBe(false);
+    await act(async () => result.current.owner.viewAsRole('viewer'));
+    await act(async () => result.current.owner.viewAsWorker('w1'));
+    expect(result.current.owner.viewAs).toBeNull();
+    expect(previewWorker).not.toHaveBeenCalled();
+    expect(previewing()).toBe(false);
+  });
+
+  test('nobody signed in: nothing to preview', async () => {
+    const { result } = await mount();
+    expect(result.current).toMatchObject({ canViewAs: false, realRole: null });
+    await act(async () => result.current.viewAsWorker('w1'));
+    expect(previewWorker).not.toHaveBeenCalled();
+  });
+
+  test('as a worker: a read-only login from the API, given to the worker screens', async () => {
+    previewWorker.mockResolvedValue(peek);
+    const { result } = await signedIn();
+    await act(async () => result.current.owner.viewAsRole('manager'));
+    // Switching from another preview still reaches the API for the login.
+    previewWorker.mockImplementationOnce(async () => {
+      expect(previewing()).toBe(false);
+      return peek;
+    });
+    await act(async () => result.current.owner.viewAsWorker('w1'));
+    expect(previewWorker).toHaveBeenCalledWith('gtok', 'f1', 'w1');
+    expect(result.current.owner.viewAs).toEqual({ role: 'worker', session: peek });
+    expect(result.current.owner.farm).toEqual(kovana);
+    expect(result.current.peek?.session).toEqual(peek);
+    expect(previewing()).toBe(true);
+    await act(async () => result.current.peek?.end());
+    expect(result.current.owner.viewAs).toBeNull();
+  });
+
+  test('a refused worker preview leaves things as they were', async () => {
+    previewWorker.mockRejectedValue(new ApiError('Worker not found', 404));
+    const { result } = await signedIn();
+    await act(async () => result.current.owner.viewAsRole('viewer'));
+    await act(async () => {
+      await expect(result.current.owner.viewAsWorker('gone')).rejects.toThrow('Worker not found');
+    });
+    expect(result.current.owner.viewAs).toEqual({ role: 'viewer' });
+    expect(previewing()).toBe(true);
+  });
+
+  test("the worker preview ends when its login does", async () => {
+    jest.useFakeTimers();
+    try {
+      previewWorker.mockResolvedValue({ ...peek, expiresAt: new Date(Date.now() + 60_000).toISOString() });
+      const { result } = await signedIn();
+      await act(async () => result.current.owner.viewAsWorker('w1'));
+      expect(result.current.owner.viewAs?.role).toBe('worker');
+      await act(async () => {
+        jest.advanceTimersByTime(60_001);
+      });
+      expect(result.current.owner.viewAs).toBeNull();
+      expect(previewing()).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('Link Google is refused while previewing, and signing out ends the preview', async () => {
+    const { result } = await signedIn();
+    await act(async () => result.current.owner.viewAsRole('manager'));
+    await expect(result.current.owner.linkGoogle('wtok')).rejects.toThrow(PREVIEW_ONLY);
+    expect(mocked.signInWithGoogle).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.owner.signOut();
+    });
+    expect(result.current.owner.viewAs).toBeNull();
+    expect(previewing()).toBe(false);
+  });
 });

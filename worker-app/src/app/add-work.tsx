@@ -9,6 +9,7 @@ import { buildPayload, todayISO, type LastWork } from '../lib/draft';
 import { currentLocation, newClientId } from '../lib/device';
 import { markJustSaved } from '../lib/justSaved';
 import { enqueue } from '../lib/outbox';
+import { PREVIEW_ONLY, previewing } from '../lib/preview';
 import { formatDate } from '../lib/records/format';
 import { useSession } from '../lib/session';
 import { KEYS } from '../lib/storage';
@@ -32,6 +33,7 @@ export default function AddWorkScreen() {
   const subtitle = name.second ? `${name.second} · ${formatDate(todayISO())}` : formatDate(todayISO());
 
   async function save(d: WorkDraft) {
+    if (previewing()) return PREVIEW_ONLY;
     const location = await currentLocation();
     const date = todayISO();
     const clientId = newClientId();

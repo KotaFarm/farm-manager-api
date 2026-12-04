@@ -9,6 +9,7 @@ import { newClientId } from '../lib/device';
 import { buildHarvestPayload, formatKg } from '../lib/harvest';
 import { markJustSaved } from '../lib/justSaved';
 import { enqueue } from '../lib/outbox';
+import { PREVIEW_ONLY, previewing } from '../lib/preview';
 import { KEYS } from '../lib/storage';
 import { useSaved } from '../lib/useSaved';
 import type { HarvestView } from '../lib/types';
@@ -31,6 +32,7 @@ export default function AddHarvestScreen() {
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'));
 
   async function save(d: HarvestDraft) {
+    if (previewing()) return PREVIEW_ONLY;
     const crop = catalog?.crops.find((c) => c.id === d.cropId)?.name;
     const clientId = newClientId();
     const label = `${crop} · ${formatKg(d.kg)}`;

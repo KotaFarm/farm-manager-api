@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRetryWhileOffline } from './offline';
 import { discard, enqueue, listPending, ownerMark, syncOutbox, type PendingChange, type PendingEntry } from './outbox';
+import { PREVIEW_ONLY, previewing } from './preview';
 import type { HarvestFix } from './types';
 
 /**
@@ -28,6 +29,7 @@ type NewOwnerEntry = PendingEntry extends infer E ? (E extends PendingEntry ? Om
  * within `OWNER_SEND_WAIT_MS` and the entry waits / keeps sending.
  */
 export async function saveOwnerEntry(token: () => Promise<string>, farmId: string, entry: NewOwnerEntry): Promise<string | null> {
+  if (previewing()) return PREVIEW_ONLY;
   const by = ownerMark(farmId);
   await enqueue({ ...entry, by, farmId, queuedAt: new Date().toISOString() } as PendingEntry);
   let timer: ReturnType<typeof setTimeout> | undefined;
