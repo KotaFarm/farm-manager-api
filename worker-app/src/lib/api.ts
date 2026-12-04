@@ -252,6 +252,9 @@ export const api = {
   // ── Farm setup (Owners: setup:write) ──
 
   /** Set up a new farm; the signed-in person becomes its Owner. Answers like one entry of myFarms. */
+  /** Whether new farms can be set up right now (the server can close it). */
+  farmSignup: (token: string) => request<{ open: boolean }>('/farms/signup', { token }),
+
   createFarm: (token: string, input: NewFarmInput) =>
     request<MemberFarm>('/farms', { method: 'POST', body: { ...input }, token }),
 

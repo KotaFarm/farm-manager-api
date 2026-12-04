@@ -184,6 +184,12 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[2][1].headers['X-Farm-Id']).toBe('f1');
   });
 
+  test('asks whether new farms can be set up', async () => {
+    fetchMock.mockResolvedValue(reply(200, { open: false }));
+    expect(await api.farmSignup('gtok')).toEqual({ open: false });
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3000/v1/farms/signup');
+  });
+
   test('farm setup endpoints (new farm, profile, fields, work types)', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     await api.createFarm('gtok', { name: 'Green Acres', fields: ['Orchard'] });

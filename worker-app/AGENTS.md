@@ -213,7 +213,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `src/components/FarmSetup.tsx`), place, state, fields and crops one per
   line (`splitNames`)) → `api.createFarm` (straight to the API) →
   `owner.adopt(farm)` saves it like a sign-in and opens Today. "Not now" /
-  Back signs out. Google stays optional for
+  Back signs out. It first asks `api.farmSignup` ("Checking…"); when the
+  server has closed new farms (`{ open: false }`, production while the iOS
+  app is invite-only) it shows only how to get invited and "Back to sign
+  in"; if it can't ask, it shows the form (the server still refuses). Google stays optional for
   workers: farm code + name + PIN must always work. New PINs are 6 digits
   (`validPin`); the Workers list marks old short PINs (`shortPin`) with "old PIN" on the row, and the worker's sheet says to reset it.
   A worker added by Gmail with no PIN (`hasPin: false`) shows "no PIN" on the

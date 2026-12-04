@@ -70,6 +70,9 @@ jobs:
       backup: ${{ github.event_name != 'schedule' }}   # backup.yml already dumps nightly
       # Sentry projects kovana-api / kovana-app (DSNs are public: they only let
       # someone send errors). Set on Vercel by the deploy; repo variables win.
+      # Off while the App Store sees the app as invite-only (Sign in with Apple
+      # isn't added yet, docs/STORE.md). Repo variable FARM_SIGNUP=on reopens it.
+      farm_signup: ${{ vars.FARM_SIGNUP || 'off' }}
       sentry_dsn_api: ${{ vars.SENTRY_DSN_API || 'https://aeb7cb417445e6943e29efb4329a03dc@o4512530121162752.ingest.us.sentry.io/4512530128896000' }}
       sentry_dsn_app: ${{ vars.SENTRY_DSN_APP || 'https://6ed7ed02cea29f32b124d0cd36d1f791@o4512530121162752.ingest.us.sentry.io/4512530137546752' }}
       # Same public values as worker-app/eas.json (Google sign-in).

@@ -1,5 +1,5 @@
 import { Redirect, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { AreaInput } from '../components/FarmSetup';
@@ -16,7 +16,8 @@ import type { AreaUnit } from '../lib/types';
  * line, both optional, more can be added later). The person becomes the
  * farm's Owner; it starts with the usual work types, then opens Today.
  * Workers who land here by mistake are told how to get in, and "Not now"
- * signs them out.
+ * signs them out. When the server has closed new farms (FARM_SIGNUP=off),
+ * only the "how to get in" note is shown.
  */
 export default function NewFarmScreen() {
   const router = useRouter();
@@ -30,6 +31,25 @@ export default function NewFarmScreen() {
   const [crops, setCrops] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // null while asking; a failed question shows the form (the server still decides).
+  const [open, setOpen] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!owner.ready || owner.farm) return;
+    let live = true;
+    (async () => {
+      let answer = true;
+      try {
+        answer = (await api.farmSignup(await owner.token())).open;
+      } catch {
+        // keep the form
+      }
+      if (live) setOpen(answer);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [owner]);
 
   if (!owner.ready) return null;
   if (owner.farm) return <Redirect href="/owner" />;
@@ -60,6 +80,18 @@ export default function NewFarmScreen() {
     router.replace('/');
   }
 
+  if (open !== true) {
+    return (
+      <Screen mode="owner">
+        <Header title="Not part of a farm yet" onBack={() => void notNow()} />
+        <View style={styles.body}>
+          {open === false ? <Banner tone="info">{CLOSED}</Banner> : <Text style={styles.muted}>Checking…</Text>}
+          <Button label="Back to sign in" variant="secondary" onPress={() => void notNow()} />
+        </View>
+      </Screen>
+    );
+  }
+
   return (
     <Screen mode="owner">
       <Header title="Set up your farm" onBack={() => void notNow()} />
@@ -84,6 +116,9 @@ export default function NewFarmScreen() {
     </Screen>
   );
 }
+
+const CLOSED =
+  "This Google account isn't part of a farm yet. Workers: ask the owner to add your Gmail, or use your farm code and PIN. Managers and Viewers: ask the farm's Owner to invite this Gmail address.";
 
 const styles = StyleSheet.create({
   body: { padding: 16, gap: 14, paddingBottom: 48 },

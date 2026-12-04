@@ -133,8 +133,7 @@ workers or records, so give them a separate demo farm:
    > `123456`. Workers can add daily work, harvests and photo updates.
    >
    > Owner and manager accounts are Google accounts that a farm owner invites
-   > by email. A Google account in no farm can set up its own farm (it becomes
-   > that farm's Owner). Account deletion: More → Delete my
+   > by email; there is no public sign-up. Account deletion: More → Delete my
    > account (owners and managers). Worker accounts are created and removed by
    > the farm owner.
 
@@ -149,9 +148,12 @@ account an organisation set up for them. Our case: there is no public sign-up,
 a farm owner invites each Google address, and workers use a farm code and PIN.
 That usually passes as a business app. **Since Dec 2026 any Google account
 can set up its own farm in the app** ("Set up your farm"), which is a public
-sign-up and makes the business-app argument weaker. Options: add Sign in
-with Apple before the next iOS review (safest), or set `FARM_SIGNUP=off` on
-the API during review (the screen then says new farms can't be set up).
+sign-up and makes the business-app argument weaker. **Gagan chose (Dec 4)
+to turn new-farm signup off** until Sign in with Apple is added: the
+production deploy sets `FARM_SIGNUP=off` on the API (`deploy.yml`, repo
+variable `FARM_SIGNUP=on` reopens it), and a Google account in no farm
+then sees only "ask your farm's Owner to invite you", no farm form
+(`GET /v1/farms/signup`).
 If review rejects it under 4.8, the fix
 is to add Sign in with Apple through Supabase (an Apple Services ID and key,
 and `expo-apple-authentication`, which needs a new phone build).

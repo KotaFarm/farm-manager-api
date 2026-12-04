@@ -753,7 +753,10 @@ staging copy of each on a staging Supabase project.
   name (`slug`) comes from the name (`slugify`, `-2`, `-3`… when taken, one
   retry on a race) and never changes: the public API and the demo farm use
   it. Limits: `MAX_FARMS_PER_PERSON` (3, counted by `farms.created_by`) and
-  `FARM_SIGNUP=off` closes it (403). A new farm is never public: only
+  `FARM_SIGNUP=off` closes it (403; `GET /v1/farms/signup` says so, and the
+  app's new-farm screen then shows only how to get invited). Production
+  sets it off from `deploy.yml` (repo variable `FARM_SIGNUP=on` reopens)
+  until Sign in with Apple is added (`docs/STORE.md`). A new farm is never public: only
   `PUBLIC_FARMS` slugs answer the public API. `GET/PATCH /v1/farms/profile`
   (`FarmAccessGuard`; read: members, write: `setup:write`) keeps the farm's
   profile: `area` + `area_unit` (`acre` | `hectare`), `place` (village or

@@ -108,6 +108,14 @@ describe('FarmSetupService.create', () => {
     expect(repo.createFarm).not.toHaveBeenCalled();
   });
 
+  it('says whether new farms can be set up', () => {
+    expect(svc.signup()).toEqual({ open: true });
+    vi.stubEnv('FARM_SIGNUP', 'on');
+    expect(svc.signup()).toEqual({ open: true });
+    vi.stubEnv('FARM_SIGNUP', 'off');
+    expect(svc.signup()).toEqual({ open: false });
+  });
+
   it('can be switched off on the server', async () => {
     vi.stubEnv('FARM_SIGNUP', 'off');
     await expect(svc.create(user, { name: 'X' })).rejects.toThrow("New farms can't be set up right now");
@@ -211,7 +219,7 @@ describe('FarmSetupRepository', () => {
 
 describe('FarmSetupController', () => {
   it('passes calls to the service with the signed-in user or the request farm', async () => {
-    const svc = { create: vi.fn(async () => 'made'), profile: vi.fn(async () => 'p'), updateProfile: vi.fn(async () => 'p2') };
+    const svc = { create: vi.fn(async () => 'made'), profile: vi.fn(async () => 'p'), updateProfile: vi.fn(async () => 'p2'), signup: vi.fn(() => ({ open: false })) };
     const ctl = new FarmSetupController(svc as unknown as FarmSetupService);
     expect(await ctl.create(user, { name: 'B' })).toBe('made');
     expect(svc.create).toHaveBeenCalledWith(user, { name: 'B' });
@@ -219,6 +227,7 @@ describe('FarmSetupController', () => {
     expect(svc.profile).toHaveBeenCalledWith('f1');
     expect(await ctl.updateProfile(farmCtx, { area: 2 })).toBe('p2');
     expect(svc.updateProfile).toHaveBeenCalledWith('f1', { area: 2 });
+    expect(ctl.signup()).toEqual({ open: false });
   });
 });
 
