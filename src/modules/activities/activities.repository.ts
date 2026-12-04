@@ -89,6 +89,33 @@ export class ActivitiesRepository {
     });
   }
 
+  /**
+   * Changes an entry in one statement: `lines`, when given, replace all of
+   * its lines (old ones deleted, new ones created in order).
+   */
+  update(id: bigint, data: { activityDate?: Date; description?: string | null; lines?: CreateActivityInput['lines'] }) {
+    return this.prisma.activity.update({
+      where: { id },
+      data: {
+        activityDate: data.activityDate,
+        description: data.description,
+        lines: data.lines && {
+          deleteMany: {},
+          create: data.lines.map((l, i) => ({ ...l, sortOrder: i })),
+        },
+      },
+      include: ACTIVITY_INCLUDE,
+    });
+  }
+
+  /** What an entry holds now: its description and how many lines and photos. */
+  contents(id: bigint) {
+    return this.prisma.activity.findUnique({
+      where: { id },
+      select: { description: true, _count: { select: { lines: true, photos: true } } },
+    });
+  }
+
   findById(farmId: string, id: bigint) {
     return this.prisma.activity.findFirst({ where: { id, farmId }, select: { id: true, workerId: true, createdAt: true } });
   }

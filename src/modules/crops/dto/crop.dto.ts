@@ -1,4 +1,4 @@
-import { Transform } from 'class-transformer';
+import { ShowHiddenDto } from '../../../common/utils/show-hidden.dto';
 import { IsBoolean, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { CropCategory } from '@prisma/client';
 
@@ -56,10 +56,5 @@ export class UpdateCropDto {
   active?: boolean;
 }
 
-export class CropQueryDto {
-  /** ?all=true: hidden crops too, with how many records use each (the Crops screen). */
-  @IsOptional()
-  @Transform(({ value }) => value === true || value === 'true')
-  @IsBoolean()
-  all?: boolean;
-}
+/** `all=true`: hidden crops too, with how many records use each (the Crops screen). */
+export class CropQueryDto extends ShowHiddenDto {}

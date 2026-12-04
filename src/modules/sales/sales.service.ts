@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import type { FarmContext } from '../../common/auth/principal';
 import { editor, personLabel } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { replayed } from '../../common/http/replay';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SalesRepository, type CustomerRecord, type SaleFilter, type SaleRecord } from './sales.repository';
 import { decodeCursor, pageOf } from '../../common/utils/query.dto';
@@ -69,7 +70,7 @@ export class SalesService {
       dto.cropId ? this.repo.findCrop(ctx.farmId, BigInt(dto.cropId)) : undefined,
       dto.customerId ? this.repo.findCustomer(ctx.farmId, BigInt(dto.customerId)) : undefined,
     ]);
-    if (existing) return toSaleView(existing);
+    if (existing) return replayed(toSaleView(existing));
     if (crop === null) throw new BadRequestException('Unknown crop');
     if (customer === null) throw new BadRequestException('Unknown customer');
 
@@ -93,7 +94,7 @@ export class SalesService {
       // Two copies of the same offline sale arrived at once: keep the first.
       if (dto.clientId && isUniqueViolation(e)) {
         const again = await this.repo.findByClientId(ctx.farmId, dto.clientId);
-        if (again) return toSaleView(again);
+        if (again) return replayed(toSaleView(again));
       }
       throw e;
     }
@@ -137,7 +138,6 @@ export class SalesService {
     const sale = await this.repo.findById(ctx.farmId, BigInt(id));
     if (!sale) throw new NotFoundException('Sale not found');
     await this.repo.delete(sale.id);
-    return { deleted: true };
   }
 
   /** Rupees and kilograms by crop, month or customer. */
@@ -174,7 +174,7 @@ export class SalesService {
   async createCustomer(ctx: FarmContext, dto: CreateCustomerDto) {
     if (dto.clientId) {
       const existing = await this.repo.findCustomerByClientId(ctx.farmId, dto.clientId);
-      if (existing) return toCustomerView(existing);
+      if (existing) return replayed(toCustomerView(existing));
     }
     try {
       return toCustomerView(
@@ -190,7 +190,7 @@ export class SalesService {
     } catch (e) {
       if (dto.clientId && isUniqueViolation(e)) {
         const again = await this.repo.findCustomerByClientId(ctx.farmId, dto.clientId);
-        if (again) return toCustomerView(again);
+        if (again) return replayed(toCustomerView(again));
       }
       throw e;
     }
