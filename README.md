@@ -69,17 +69,21 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 
 **Syncing the records copy:** `GET /records` answers `at`; send it back as `?since=<at>` to get only what was saved, changed or deleted since (`full: false`, `deleted: { sales: [ids], plantings: [ids] }`). Replace rows by id and drop the deleted ones. When the answer says `full: true` (no `since`, one older than 60 days, or too many changes), replace the whole copy.
 
+**App version:** the app sends `X-App-Version` (from `worker-app/app.json`) and `X-App-Platform`. With `MIN_APP_VERSION` set on the API, older apps get 426 `APP_TOO_OLD` ("please update"); calls without the header are never refused.
+
 **Which farm:** members send `X-Farm-Id`. It may be left out by someone in exactly one farm; someone in several gets 400 `PICK_FARM`.
 
 ### Public API (websites and partners)
 
-Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached 5 minutes. Only farms in `PUBLIC_FARMS` (default `kovana`) answer; any other slug is 404. Display fields only: never notes, people, customers, prices or settings. Its own docs are always served: https://kovana-farm-api.vercel.app/v1/public/docs (JSON: `/v1/public/docs-json`).
+Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached 5 minutes. Only farms in `PUBLIC_FARMS` (default `kovana`) answer; any other slug is 404. Display fields only: never notes, people, customers, prices or settings. Its own docs, with every answer's shape and the error envelope, are always served: https://kovana-farm-api.vercel.app/v1/public/docs (JSON: `/v1/public/docs-json`; the committed copy is `docs/public-openapi.json`, which CI keeps in step and only lets grow).
+
+**Partner keys (optional):** a partner site can send `X-Api-Key: <key>` to get its own, higher rate limit (3,000 a minute instead of 300 per address); a key never unlocks more data. A wrong, revoked or other farm's key is 401 `BAD_API_KEY`. Make one with `npm run partner:key -- --farm kovana --name <site>` (printed once; only its hash is stored), list with `--list`, stop with `--revoke <id>`.
 
 | Method | Path | Returns |
 |--------|------|---------|
 | GET | `/public/farms/:slug` | `{ slug, name, timezone, trackingSince }` (first logged harvest date) |
 | GET | `/public/farms/:slug/harvest-summary?groupBy=crop\|month&from&to` | `{ groupBy, from, to, totals: { weightKg, count, baselineKg }, groups: [{ key, label, weightKg, count }] }`; all time (no `from`) includes the pre-tracking baseline (Kovana: 365.9 kg) |
-| GET | `/public/farms/:slug/harvests?from&to&limit&cursor` | `{ data: [{ id, date, crop: { id, name, category }, weightKg, grade, photos: [{ url, caption }] }], nextCursor }`, newest first; `limit` 1–200 (default 50); pass `nextCursor` back as `cursor` |
+| GET | `/public/farms/:slug/harvests?from&to&limit&cursor` | `{ data: [{ id, date, crop: { id, name, category }, weightKg, grade, photos: [{ url, caption }] }], nextCursor }`, newest first; `limit` 1–200 (default 50); pass `nextCursor` back as `cursor` (opaque; an old bare-id cursor still works) |
 | GET | `/public/farms/:slug/crops` | `{ data: [{ id, name, localName, category }] }` (crops in use) |
 
 ### App endpoints (sign-in required)

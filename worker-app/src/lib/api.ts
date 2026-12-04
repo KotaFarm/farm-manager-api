@@ -1,3 +1,5 @@
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 import { API_URL } from './config';
 import { readPhoto } from './photoFiles';
 import type {
@@ -78,6 +80,15 @@ export class ApiError extends Error {
   get retryable(): boolean {
     return this.status === 0 || this.status >= 500;
   }
+
+  /**
+   * A queued change that got this stays queued and goes later: no signal,
+   * a server hiccup, a login to renew (401) or an app too old for the API
+   * (426: it goes once the app is updated). Anything else is a refusal.
+   */
+  get keepQueued(): boolean {
+    return this.retryable || this.status === 401 || this.status === 426;
+  }
 }
 
 /** Pull a readable message out of the API's error body. */
@@ -88,11 +99,21 @@ export function errorMessage(body: unknown): string | undefined {
   return typeof raw === 'string' ? raw : undefined;
 }
 
+/**
+ * Which app is calling, on every request: the API answers 426 ("please
+ * update") to apps older than its MIN_APP_VERSION. Bump `version` in
+ * app.json when the app must have a change the API relies on.
+ */
+export function appHeaders(): Record<string, string> {
+  const version = Constants.expoConfig?.version;
+  return { ...(version ? { 'X-App-Version': version } : {}), 'X-App-Platform': Platform.OS };
+}
+
 async function request<T>(
   path: string,
   options: { method?: string; body?: unknown; token?: string; farmId?: string; version?: number },
 ): Promise<T> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = appHeaders();
   // Edit only the version we saw; the server answers 409 if someone changed it since.
   if (options.version !== undefined) headers['If-Match'] = String(options.version);
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';

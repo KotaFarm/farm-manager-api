@@ -57,6 +57,7 @@ model Farm {
   deletions      Deletion[]
   photoNotes     PhotoNote[]
   healthReports  FarmHealthReport[]
+  partnerKeys    PartnerKey[]
 
   @@index([createdById])
   @@map("farms")
@@ -741,4 +742,24 @@ model FarmHealthReport {
 
   @@unique([farmId, weekStart])
   @@map("farm_health_reports")
+}
+
+/// A key a partner site sends to the public API (X-Api-Key) to be known:
+/// its own, higher rate limit and a last-used time. Keys never unlock more
+/// data (the public API is public). Only the sha256 of the key is kept;
+/// `npm run partner:key` makes one and prints it once.
+model PartnerKey {
+  id         BigInt    @id @default(autoincrement())
+  farmId     String    @map("farm_id") @db.Uuid
+  /// Who it is for, e.g. "kotaearth.com".
+  name       String
+  keyHash    String    @unique @map("key_hash")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  revokedAt  DateTime? @map("revoked_at")
+  lastUsedAt DateTime? @map("last_used_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId])
+  @@map("partner_keys")
 }

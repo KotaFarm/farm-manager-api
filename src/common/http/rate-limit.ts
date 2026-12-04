@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { decodeJwt } from 'jose';
 import { errorBody, requestIdOf } from './api-error';
+import { PUBLIC_PATH } from './cors';
 
 /**
  * A small request limit. The API runs as many short-lived serverless
@@ -14,6 +16,9 @@ import { errorBody, requestIdOf } from './api-error';
  *   signature: the guards check it right after).
  * - Calls without a token count per address, `limit`.
  * - Sign-in endpoints count per address, `signInLimit`, much lower.
+ * - Public API calls with a partner key (`X-Api-Key`) count per key and per
+ *   address, `partnerLimit` each (the key is checked right after, by
+ *   `PartnerKeyGuard`; a wrong one is 401).
  *
  * The address comes from Vercel's x-real-ip / x-forwarded-for, which
  * Vercel sets itself (a caller can't fake them there).
@@ -25,12 +30,14 @@ export interface RateLimitOptions {
   addressLimit: number;
   /** Requests per window for sign-in endpoints. */
   signInLimit: number;
+  /** Requests per window per partner key on the public API (and per address for keyed calls). */
+  partnerLimit: number;
   windowMs: number;
   /** For tests. */
   now?: () => number;
 }
 
-export const DEFAULT_RATE_LIMIT: RateLimitOptions = { limit: 300, addressLimit: 1500, signInLimit: 30, windowMs: 60_000 };
+export const DEFAULT_RATE_LIMIT: RateLimitOptions = { limit: 300, addressLimit: 1500, signInLimit: 30, partnerLimit: 3000, windowMs: 60_000 };
 
 /** Endpoints where guessing would pay: farm codes, PINs, Google sign-in. */
 const SIGN_IN = /^\/v1\/(worker-auth\/(device|login|google|link-google)|auth\/login-event)\b/;
@@ -71,6 +78,12 @@ export function tokenSubject(req: Req): string | undefined {
   }
 }
 
+/** The partner key sent to the public API, as a short fingerprint (never the key itself), or undefined. */
+export function partnerKeyOf(req: Req): string | undefined {
+  const key = PUBLIC_PATH.test(req.url) ? first(req.headers['x-api-key']) : undefined;
+  return key ? createHash('sha256').update(key).digest('hex').slice(0, 32) : undefined;
+}
+
 export function createRateLimitHook(opts: RateLimitOptions = DEFAULT_RATE_LIMIT) {
   const now = opts.now ?? Date.now;
   const windows = new Map<string, { count: number; resetAt: number }>();
@@ -94,11 +107,14 @@ export function createRateLimitHook(opts: RateLimitOptions = DEFAULT_RATE_LIMIT)
     }
     const ip = clientIp(req);
     const subject = SIGN_IN.test(req.url) ? undefined : tokenSubject(req);
+    const partner = partnerKeyOf(req);
     const hit = SIGN_IN.test(req.url)
       ? over(`s:${ip}`, opts.signInLimit, t)
-      : subject
-        ? (over(`u:${subject}`, opts.limit, t) ?? over(`n:${ip}`, opts.addressLimit, t))
-        : over(`a:${ip}`, opts.limit, t);
+      : partner
+        ? (over(`p:${partner}`, opts.partnerLimit, t) ?? over(`pn:${ip}`, opts.partnerLimit, t))
+        : subject
+          ? (over(`u:${subject}`, opts.limit, t) ?? over(`n:${ip}`, opts.addressLimit, t))
+          : over(`a:${ip}`, opts.limit, t);
     if (!hit) return undefined;
     const wait = Math.max(1, Math.ceil((hit.resetAt - t) / 1000));
     return reply

@@ -1,0 +1,726 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/v1/public/farms/{slug}": {
+      "get": {
+        "operationId": "PublicController_farm",
+        "parameters": [
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Optional partner key (ask the farm for one): a higher rate limit. It never unlocks more data.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicFarmDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A query value is not valid (code VALIDATION).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-Api-Key was sent but is unknown, revoked or for another farm (code BAD_API_KEY).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No public farm with this short name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many calls; wait for Retry-After seconds (code RATE_LIMITED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The farm's name and since when harvests are logged.",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/v1/public/farms/{slug}/harvest-summary": {
+      "get": {
+        "operationId": "PublicController_harvestSummary",
+        "parameters": [
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Optional partner key (ask the farm for one): a higher rate limit. It never unlocks more data.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupBy",
+            "required": false,
+            "in": "query",
+            "description": "Group by crop (default) or by month (YYYY-MM).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "crop",
+                "month"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day to include (YYYY-MM-DD).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last day to include (YYYY-MM-DD).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicHarvestSummaryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A query value is not valid (code VALIDATION).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-Api-Key was sent but is unknown, revoked or for another farm (code BAD_API_KEY).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No public farm with this short name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many calls; wait for Retry-After seconds (code RATE_LIMITED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Harvest totals by crop or month; all-time totals include the pre-tracking baseline.",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/v1/public/farms/{slug}/harvests": {
+      "get": {
+        "operationId": "PublicController_harvests",
+        "parameters": [
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Optional partner key (ask the farm for one): a higher rate limit. It never unlocks more data.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Harvests per page (default 50, at most 200).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` from the previous page (opaque; an old bare harvest id still works).",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day to include (YYYY-MM-DD).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last day to include (YYYY-MM-DD).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicHarvestPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A query value is not valid (code VALIDATION).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-Api-Key was sent but is unknown, revoked or for another farm (code BAD_API_KEY).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No public farm with this short name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many calls; wait for Retry-After seconds (code RATE_LIMITED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Harvests, newest first: `{ data, nextCursor }`.",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/v1/public/farms/{slug}/crops": {
+      "get": {
+        "operationId": "PublicController_crops",
+        "parameters": [
+          {
+            "name": "X-Api-Key",
+            "in": "header",
+            "description": "Optional partner key (ask the farm for one): a higher rate limit. It never unlocks more data.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCropListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A query value is not valid (code VALIDATION).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-Api-Key was sent but is unknown, revoked or for another farm (code BAD_API_KEY).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No public farm with this short name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many calls; wait for Retry-After seconds (code RATE_LIMITED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The farm's crops in use.",
+        "tags": [
+          "public"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Kovana public API",
+    "description": "Read-only farm data for websites and partners. No sign-in; any website may call it. Answers are cached for 5 minutes. Photo links expire after about a week: fetch again rather than storing them. Lists page with `nextCursor`. Errors answer `ApiErrorDto`: branch on `error.code`. Fields are only ever added, never renamed or removed.",
+    "version": "1.1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "schemas": {
+      "ApiErrorInfoDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable code to branch on, e.g. NOT_FOUND, VALIDATION, RATE_LIMITED. Never renamed."
+          },
+          "message": {
+            "type": "string",
+            "description": "One readable sentence."
+          },
+          "details": {
+            "description": "Validation problems, one sentence each.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "ApiErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ApiErrorInfoDto"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Quote it when reporting a problem."
+          }
+        },
+        "required": [
+          "statusCode",
+          "error"
+        ]
+      },
+      "PublicFarmDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The farm's short name, as in the URL."
+          },
+          "name": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone of the farm, e.g. Asia/Kolkata."
+          },
+          "trackingSince": {
+            "type": "string",
+            "nullable": true,
+            "description": "Day of the first logged harvest (YYYY-MM-DD), or null before any."
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "timezone",
+          "trackingSince"
+        ]
+      },
+      "PublicSummaryTotalsDto": {
+        "type": "object",
+        "properties": {
+          "weightKg": {
+            "type": "number",
+            "description": "All kilograms, the pre-tracking baseline included (all-time summaries only)."
+          },
+          "count": {
+            "type": "number"
+          },
+          "baselineKg": {
+            "type": "number",
+            "description": "Kilograms harvested before entries were logged one by one (0 for dated summaries)."
+          }
+        },
+        "required": [
+          "weightKg",
+          "count",
+          "baselineKg"
+        ]
+      },
+      "PublicSummaryGroupDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Crop id, or the month (YYYY-MM)."
+          },
+          "label": {
+            "type": "string",
+            "description": "Crop name, or the month (YYYY-MM)."
+          },
+          "weightKg": {
+            "type": "number"
+          },
+          "count": {
+            "type": "number",
+            "description": "Logged harvests (the baseline adds kilograms, not harvests)."
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "weightKg",
+          "count"
+        ]
+      },
+      "PublicHarvestSummaryDto": {
+        "type": "object",
+        "properties": {
+          "groupBy": {
+            "enum": [
+              "crop",
+              "month"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "nullable": true
+          },
+          "to": {
+            "type": "string",
+            "nullable": true
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PublicSummaryTotalsDto"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSummaryGroupDto"
+            }
+          }
+        },
+        "required": [
+          "groupBy",
+          "from",
+          "to",
+          "totals",
+          "groups"
+        ]
+      },
+      "HarvestQuality": {
+        "type": "string",
+        "enum": [
+          "HIGH",
+          "MEDIUM",
+          "LOW"
+        ]
+      },
+      "CropCategory": {
+        "type": "string",
+        "enum": [
+          "VEGETABLE",
+          "FRUIT",
+          "GRAIN",
+          "LEGUME",
+          "HERB",
+          "SPICE",
+          "TREE",
+          "OTHER"
+        ]
+      },
+      "PublicCropRefDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CropCategory"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Crop id (digits, as a string)."
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "id",
+          "name"
+        ]
+      },
+      "PublicPhotoDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Signed link; expires after about a week, so fetch again rather than storing it."
+          },
+          "caption": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "url",
+          "caption"
+        ]
+      },
+      "PublicHarvestDto": {
+        "type": "object",
+        "properties": {
+          "grade": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HarvestQuality"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Harvest id (digits, as a string)."
+          },
+          "date": {
+            "type": "string",
+            "description": "Harvest day (YYYY-MM-DD)."
+          },
+          "crop": {
+            "$ref": "#/components/schemas/PublicCropRefDto"
+          },
+          "weightKg": {
+            "type": "number"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicPhotoDto"
+            }
+          }
+        },
+        "required": [
+          "grade",
+          "id",
+          "date",
+          "crop",
+          "weightKg",
+          "photos"
+        ]
+      },
+      "PublicHarvestPageDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicHarvestDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass back as `cursor` for the next page; null when there is none."
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "PublicCropDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CropCategory"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "localName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Local (Hindi) name, if any."
+          }
+        },
+        "required": [
+          "category",
+          "id",
+          "name",
+          "localName"
+        ]
+      },
+      "PublicCropListDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicCropDto"
+            }
+          }
+        },
+        "required": [
+          "data"
+        ]
+      }
+    }
+  }
+}

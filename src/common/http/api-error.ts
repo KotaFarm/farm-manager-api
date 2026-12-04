@@ -41,6 +41,10 @@ export const ERROR_CODES = {
   CLIENT_ID_TAKEN: 'CLIENT_ID_TAKEN',
   /** PATCH with If-Match: the record changed since that version. */
   EDIT_CONFLICT: 'EDIT_CONFLICT',
+  /** 426: the app is older than MIN_APP_VERSION; it must be updated. */
+  APP_TOO_OLD: 'APP_TOO_OLD',
+  /** 401 on the public API: the X-Api-Key is unknown, revoked or for another farm. */
+  BAD_API_KEY: 'BAD_API_KEY',
 } as const;
 export type ErrorCode = keyof typeof ERROR_CODES;
 

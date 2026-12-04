@@ -20,6 +20,8 @@
     "prisma:deploy": "prisma migrate deploy",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "worker:add": "ts-node scripts/add-worker.ts",
+    "partner:key": "ts-node scripts/partner-key.ts",
+    "spec:public": "npm run build && node scripts/ci/public-spec.mjs --write",
     "import:harvests": "ts-node scripts/import-appsheet-harvests.ts",
     "import:daily-work": "ts-node scripts/import-appsheet-daily-work.ts",
     "import:sales": "ts-node scripts/import-appsheet-sales.ts",

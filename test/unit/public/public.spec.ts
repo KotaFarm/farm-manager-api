@@ -10,6 +10,8 @@ import {
 } from '../../../src/modules/public/dto/public.dto';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
 import { mockPrisma, type PrismaMock } from '../../helpers/mocks';
+import { Prisma } from '@prisma/client';
+import { encodeCursor } from '../../../src/common/utils/query.dto';
 import { check } from '../../helpers/validate';
 
 const farm = { id: 'f1', slug: 'kovana', name: 'Kovana Natural Farm', timezone: 'Asia/Kolkata' };
@@ -31,7 +33,7 @@ function makeService() {
     findFarm: vi.fn(async (): Promise<typeof farm | null> => farm),
     firstHarvest: vi.fn(async (): Promise<{ harvestDate: Date } | null> => ({ harvestDate: new Date('2026-02-03') })),
     listHarvests: vi.fn(async (): Promise<PublicHarvestRow[]> => []),
-    harvestAmounts: vi.fn(async (): Promise<{ harvestDate: Date; weightKg: unknown; crop: { id: bigint; name: string } }[]> => []),
+    harvestGroups: vi.fn(async (): Promise<{ key: string; label: string; weightKg: number; count: number }[]> => []),
     cropBaselines: vi.fn(async (): Promise<{ id: bigint; name: string; baselineKg: unknown }[]> => []),
     listCrops: vi.fn(async () => [{ id: 17n, name: 'Okra', localName: 'भिंडी', category: 'VEGETABLE' }]),
   };
@@ -78,12 +80,20 @@ describe('PublicService', () => {
       { farmId: 'f1', from: new Date('2026-11-01'), to: new Date('2026-11-30') }, 3, undefined,
     );
     expect(page.data.map((h) => h.id)).toEqual([9n, 8n]);
-    expect(page.nextCursor).toBe('8');
+    // Opaque (date, id) keyset: a deleted harvest can't end the walk early.
+    expect(page.nextCursor).toBe(encodeCursor(new Date('2026-11-29'), 8n));
 
     s.repo.listHarvests.mockResolvedValueOnce([row(7n, '2026-11-28')]);
-    const last = await s.svc.harvests('kovana', { cursor: '8' });
-    expect(s.repo.listHarvests).toHaveBeenLastCalledWith({ farmId: 'f1', from: undefined, to: undefined }, 51, 8n);
+    const last = await s.svc.harvests('kovana', { cursor: page.nextCursor! });
+    expect(s.repo.listHarvests).toHaveBeenLastCalledWith(
+      { farmId: 'f1', from: undefined, to: undefined }, 51, { date: new Date('2026-11-29'), id: 8n },
+    );
     expect(last.nextCursor).toBeNull();
+
+    // The old cursor (a bare harvest id) still works for sites that kept one.
+    await s.svc.harvests('kovana', { cursor: '8' });
+    expect(s.repo.listHarvests).toHaveBeenLastCalledWith({ farmId: 'f1', from: undefined, to: undefined }, 51, 8n);
+    await expect(s.svc.harvests('kovana', { cursor: 'nonsense' })).rejects.toThrow('cursor is not valid');
   });
 
   it('shows a harvest with display fields only', () => {
@@ -95,10 +105,9 @@ describe('PublicService', () => {
   });
 
   it('all-time totals by crop include the pre-tracking baseline', async () => {
-    s.repo.harvestAmounts.mockResolvedValueOnce([
-      { harvestDate: new Date('2026-03-01'), weightKg: 1.1, crop: { id: 17n, name: 'Okra' } },
-      { harvestDate: new Date('2026-03-02'), weightKg: 2.2, crop: { id: 17n, name: 'Okra' } },
-      { harvestDate: new Date('2026-04-01'), weightKg: 0.5, crop: { id: 3n, name: 'Beans' } },
+    s.repo.harvestGroups.mockResolvedValueOnce([
+      { key: '17', label: 'Okra', weightKg: 3.3000000000000003, count: 2 },
+      { key: '3', label: 'Beans', weightKg: 0.5, count: 1 },
     ]);
     s.repo.cropBaselines.mockResolvedValueOnce([
       { id: 17n, name: 'Okra', baselineKg: '10' },
@@ -114,15 +123,15 @@ describe('PublicService', () => {
         { key: '4', label: 'Garlic', weightKg: 0.5, count: 0 },
       ],
     });
-    expect(s.repo.harvestAmounts).toHaveBeenCalledWith({ farmId: 'f1', from: undefined, to: undefined }, 20000);
+    expect(s.repo.harvestGroups).toHaveBeenCalledWith({ farmId: 'f1', from: undefined, to: undefined }, 'crop');
   });
 
   it('by month: baseline only in the total; dated periods never include it', async () => {
     const rows = [
-      { harvestDate: new Date('2026-04-01'), weightKg: 1, crop: { id: 17n, name: 'Okra' } },
-      { harvestDate: new Date('2026-03-31'), weightKg: 2, crop: { id: 17n, name: 'Okra' } },
+      { key: '2026-04', label: '2026-04', weightKg: 1, count: 1 },
+      { key: '2026-03', label: '2026-03', weightKg: 2, count: 1 },
     ];
-    s.repo.harvestAmounts.mockResolvedValueOnce(rows);
+    s.repo.harvestGroups.mockResolvedValueOnce(rows);
     s.repo.cropBaselines.mockResolvedValueOnce([{ id: 17n, name: 'Okra', baselineKg: '10' }]);
     const all = await s.svc.harvestSummary('kovana', { groupBy: 'month', to: '2026-04-30' });
     expect(all.totals).toEqual({ weightKg: 13, count: 2, baselineKg: 10 });
@@ -131,7 +140,8 @@ describe('PublicService', () => {
       { key: '2026-04', label: '2026-04', weightKg: 1, count: 1 },
     ]);
 
-    s.repo.harvestAmounts.mockResolvedValueOnce(rows);
+    expect(s.repo.harvestGroups).toHaveBeenLastCalledWith(expect.anything(), 'month');
+    s.repo.harvestGroups.mockResolvedValueOnce(rows);
     const dated = await s.svc.harvestSummary('kovana', { from: '2026-03-01' });
     expect(s.repo.cropBaselines).toHaveBeenCalledTimes(1);
     expect(dated.totals).toEqual({ weightKg: 3, count: 2, baselineKg: 0 });
@@ -167,6 +177,12 @@ describe('PublicRepository', () => {
     const select = first.select as Record<string, unknown>;
     for (const key of ['notes', 'worker', 'workerId', 'enteredBy', 'createdBy', 'clientId']) expect(select).not.toHaveProperty(key);
 
+    await repo.listHarvests({ farmId: 'f1' }, 3, { date: new Date('2026-11-29'), id: 8n });
+    expect(prisma.harvest.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { farmId: 'f1', harvestDate: undefined, OR: [{ harvestDate: { lt: new Date('2026-11-29') } }, { harvestDate: new Date('2026-11-29'), id: { lt: 8n } }] },
+    }));
+    expect(vi.mocked(prisma.harvest.findMany).mock.lastCall![0]).not.toHaveProperty('cursor');
+
     await repo.listHarvests({ farmId: 'f1', from: new Date('2026-01-01') }, 3, 8n);
     expect(prisma.harvest.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
       where: { farmId: 'f1', harvestDate: { gte: new Date('2026-01-01'), lte: undefined } },
@@ -175,9 +191,23 @@ describe('PublicRepository', () => {
     }));
   });
 
-  it('reads amounts, baselines and active crops', async () => {
-    await repo.harvestAmounts({ farmId: 'f1', to: new Date('2026-01-01') }, 10);
-    expect(prisma.harvest.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ take: 10 }));
+  it('adds up kilograms in the database, reads baselines, active crops and partner keys', async () => {
+    prisma.$queryRaw.mockResolvedValue([]);
+    const sqlOf = () => {
+      const [strings, ...values] = (prisma.$queryRaw as unknown as { mock: { lastCall: unknown } }).mock.lastCall as [TemplateStringsArray, ...unknown[]];
+      return Prisma.sql(strings, ...values);
+    };
+    await repo.harvestGroups({ farmId: 'f1' }, 'crop');
+    expect(sqlOf().sql).toContain('c.id::text');
+    expect(sqlOf().values).toEqual(['f1']);
+    await repo.harvestGroups({ farmId: 'f1', from: new Date('2026-01-01'), to: new Date('2026-01-31') }, 'month');
+    expect(sqlOf().sql).toContain("to_char(h.harvest_date, 'YYYY-MM')");
+    expect(sqlOf().values).toEqual(['f1', '2026-01-01', '2026-01-31']);
+    await repo.findPartnerKey('abc');
+    expect(prisma.partnerKey.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { keyHash: 'abc' } }));
+    const at = new Date();
+    await repo.touchPartnerKey(3n, at);
+    expect(prisma.partnerKey.update).toHaveBeenCalledWith({ where: { id: 3n }, data: { lastUsedAt: at } });
     await repo.cropBaselines('f1');
     expect(prisma.crop.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: 'f1', baselineKg: { gt: 0 } } }));
     await repo.listCrops('f1');
@@ -208,7 +238,8 @@ describe('public validation', () => {
     const ok = await check(PublicHarvestListQueryDto, { limit: '20', cursor: '42', from: '2026-01-01' });
     expect(ok.errors).toHaveLength(0);
     expect(ok.instance.limit).toBe(20);
-    expect((await check(PublicHarvestListQueryDto, { limit: '201', cursor: 'x', to: 'nope' })).properties.sort())
+    expect((await check(PublicHarvestListQueryDto, { cursor: encodeCursor(new Date('2026-11-29'), 8n) })).errors).toHaveLength(0);
+    expect((await check(PublicHarvestListQueryDto, { limit: '201', cursor: 'x y', to: 'nope' })).properties.sort())
       .toEqual(['cursor', 'limit', 'to']);
     expect((await check(PublicHarvestSummaryQueryDto, { groupBy: 'month' })).errors).toHaveLength(0);
     expect((await check(PublicHarvestSummaryQueryDto, { groupBy: 'worker' })).properties).toEqual(['groupBy']);
