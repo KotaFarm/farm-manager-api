@@ -15,6 +15,7 @@ import type {
   HarvestView,
   JoinCode,
   LabourGroup,
+  FarmHealthView,
   LabourReport,
   ManagedWorker,
   MemberFarm,
@@ -184,6 +185,10 @@ export const api = {
   /** People × hours, grouped (owners only). */
   labourReport: (token: string, farmId: string, groupBy: LabourGroup, from?: string) =>
     request<LabourReport>(`/reports/labour?groupBy=${groupBy}${from ? `&from=${from}` : ''}`, { token, farmId }),
+
+  /** The weekly farm health report from the photos (members only). No week = the latest. */
+  farmHealth: (token: string, farmId: string, week?: string) =>
+    request<FarmHealthView>(`/farm-health${week ? `?week=${week}` : ''}`, { token, farmId }),
 
   // ── Owner screens (Google sign-in token) ──
 

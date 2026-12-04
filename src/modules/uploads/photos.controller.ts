@@ -21,7 +21,7 @@ export class PhotoLinkQueryDto {
   @MaxLength(64)
   s!: string;
 
-  /** Smaller copy: 400 (tiles) or 1600 (full screen) pixels. Leave out for the original. */
+  /** Smaller copy: 400 (tiles), 1024 (the weekly farm report) or 1600 (full screen) pixels. Leave out for the original. */
   @IsOptional()
   @IsIn(PHOTO_SIZES)
   w?: PhotoSize;

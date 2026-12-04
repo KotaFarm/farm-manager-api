@@ -133,9 +133,11 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET | `/activities/export.csv` | `field:read` | spreadsheet, one row per line |
 | DELETE | `/activities/:id` | `field:write` (workers: own entry, 24 h after saving) | delete a wrong work entry (lines and photos go with it) |
 | GET | `/reports/labour?groupBy=` | `hours:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
+| GET | `/farm-health?week=` | `field:read`, members | the weekly farm health report Claude writes from the photos (latest, or the week starting that Monday) and the weeks that have one |
+| GET | `/cron/farm-health` | Vercel Cron (`CRON_SECRET`) | daily job: collect photo answers, write Monday's report, send new photos (off unless `FARM_HEALTH_FARMS` + `ANTHROPIC_API_KEY`) |
 | POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |
 | GET | `/photo-feed?from&to&kind&zoneId` | field:read (workers: own photos) | latest photos from work entries (incl. photo updates), harvests, plantings and tree checks, newest day first; default the last 30 days, at most 200 (`more` when there are older ones in the range); each photo has `takenAt` / `latitude` / `longitude` when known. Every create that takes `photos` accepts these per photo too |
-| GET | `/photos?p&e&s[&w]` | anyone with a signed link | opens one private farm photo: 302 to a 10-minute storage link, or with `w=400` / `w=1600` the image itself, shrunk to that size (cached until the link expires); API answers carry these links |
+| GET | `/photos?p&e&s[&w]` | anyone with a signed link | opens one private farm photo: 302 to a 10-minute storage link, or with `w=400` / `w=1024` / `w=1600` the image itself, shrunk to that size (cached until the link expires); API answers carry these links |
 | **People (Google sign-in)** | | | |
 | GET | `/people` | `setup:write` | everyone with Google access and their role, unused invites, the roles and what each may do |
 | POST | `/people/invites` | `setup:write` | invite a Google email to this farm with a role; role `worker` (+ optional `name`) gives the Gmail to a worker instead |

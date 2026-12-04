@@ -492,6 +492,45 @@ staging copy of each on a staging Supabase project.
   `created_by` / `updated_by` (profiles) and `updated_at`; views carry
   `enteredByLabel` / `editedByLabel`. Set `updatedBy: editor(principal)`
   (`src/common/utils/audit.ts`) on every update.
+- **Farm health report** (`src/modules/farm-health`, agreed with the owner
+  Dec 2026): Claude looks at the photos workers already upload and writes a
+  short weekly report per field / place / crop ("improving", "steady",
+  "attention", "new"), with things to check and harvest photos whose scale
+  reading differs from the weight typed in. **No new input on any form**
+  (the owner refused a field picker on harvests): harvest photos are grouped
+  by crop, work photos by the line's field, a photo update by its caption,
+  else "Whole farm". Read with `GET /v1/farm-health[?week=YYYY-MM-DD]`
+  (`field:read`, `@MembersOnly`); app: More → Reports → Farm health
+  (`worker-app/src/app/farm-health.tsx`).
+  - **Off unless** `FARM_HEALTH_FARMS` (slugs, e.g. `kovana`) and
+    `ANTHROPIC_API_KEY` are set on the API; Vercel Cron calls
+    `GET /v1/cron/farm-health` at 06:00 and 09:00 India time (`vercel.json`
+    `crons`) with `Authorization: Bearer $CRON_SECRET` (404 without
+    `CRON_SECRET`, 401 on a wrong one). Each run: (1) saves answers of
+    finished batches, (2) on Monday writes last week's report (waits while
+    answers are still coming; from Tuesday writes with what there is),
+    (3) sends new photos in one Message Batch (half price).
+  - **Token limits (the owner asked: don't waste tokens):** one photo per
+    entry; at most `FARM_HEALTH_PER_GROUP` (3) per group a week and
+    `FARM_HEALTH_PER_WEEK` (30) per farm; Claude gets a 1024 px copy
+    (`&w=1024` signed link, fetched by Anthropic, never base64 from us);
+    short prompts, `max_tokens` 400 per photo / 2500 per report, effort
+    low, JSON schema output; a week with no useful photos saves a $0 report
+    with no call; `FARM_HEALTH_MONTHLY_USD` (default 2) is a hard cap for
+    all farms: the estimated cost is reserved before sending, the real cost
+    (from `usage`) replaces it when answers arrive (`photo_notes.cost_usd`,
+    `farm_health_reports.cost_usd`). Kovana: about $0.30 a month.
+    Model `FARM_HEALTH_MODEL` (default `claude-sonnet-5-5`); prices in
+    `PRICES` (`farm-health.logic.ts`): update them when adding a model.
+  - Tables `photo_notes` (one row per photo looked at: kind + photo id
+    unique, so a photo is never paid for twice; status
+    pending / done / failed) and `farm_health_reports` (one per farm and
+    week). Report photos are stored as canonical addresses and signed on
+    the way out like every other photo.
+  - Photos go to Anthropic for this: the privacy policy and `docs/STORE.md`
+    say so. Never send names, worker ids or phone numbers in a prompt:
+    only the entry's date, kind, field / crop, note (200 characters) and
+    the weight typed in.
 - **Photo feed** (`src/modules/photo-feed`): `GET /v1/photo-feed` merges
   photos from `activity_photos`, `harvest_photos` and `photos` (plantings,
   tree checks) in one `Promise.all`, newest day first, 30 days by default.

@@ -3,5 +3,9 @@
     "deploymentEnabled": false
   },
   "outputDirectory": "dist",
-  "regions": ["bom1"]
+  "regions": ["bom1"],
+  "crons": [
+    { "path": "/v1/cron/farm-health", "schedule": "30 0 * * *" },
+    { "path": "/v1/cron/farm-health?again=1", "schedule": "30 3 * * *" }
+  ]
 }
