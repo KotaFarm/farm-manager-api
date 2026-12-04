@@ -116,6 +116,52 @@ Later releases: every change on main reaches installed apps over the air
 (both channels), so a new `.aab` is needed only when native parts change
 (the "Phone apps" run says so).
 
+## Apple: unlisted distribution (Gagan chose Dec 4 2026)
+
+The iPhone app goes out **unlisted**: it passes the normal App Review, but it
+is never in App Store search, charts or categories. Only people with the
+direct link can install it. Apple's page:
+https://developer.apple.com/support/unlisted-app-distribution . Apple declines
+the request if the app hasn't been sent to App Review yet, or if it looks
+like a beta. It applies to every later version too.
+
+Steps, all in App Store Connect except step 5 (only Gagan can do them, and
+**nothing is sent to Apple without his OK**):
+
+1. App Store tab → the 1.0 version: fill in the listing, App Privacy and age
+   rating from this file, upload the iPhone 6.9" screenshots, and pick the
+   newest TestFlight build.
+2. **Version Release: "Manually release this version"**, so an approval
+   never makes it live on its own.
+3. App Review information: the review notes below, with this line added at
+   the top:
+   > This app is intended for unlisted distribution. It is used only by the
+   > workers, managers and owners of farms that use it; accounts are set up
+   > by each farm's owner and there is no public sign-up.
+4. Add for Review → Submit to App Review.
+5. Right after, send the request form
+   https://developer.apple.com/contact/request/unlisted-app/ (signed in as
+   the account holder). Answers:
+   - App name: Kovana Farm. Apple ID: the number under App Information.
+   - Who it is for: the staff of Kovana Natural Farm, a natural farm in
+     India (about 5–10 people now: workers, managers and the owner), and
+     later other small farms that the owner sets up. It is not for the
+     general public.
+   - What it does: workers record daily farm work, harvests and photo
+     updates (works offline); the owner and managers see labour, harvests,
+     sales and photos.
+   - How people get it: the farm owner sends the link to their own team;
+     workers sign in with their farm's code and PIN, managers with a Google
+     account the owner invited. There is no public sign-up, so the app is no
+     use to anyone outside a farm.
+6. When both are approved, Pricing and Availability shows "Unlisted App"
+   with the link. Press **Release this version**, then send the link to the
+   team (Android stays on the Play closed test).
+
+Apple warns that anyone with the link can install an unlisted app. That's
+fine here: without a farm code and PIN, or an invite, the app shows only
+the sign-in screen.
+
 ## Review notes (paste into App Review / Play "App access")
 
 The app needs a farm to sign in to. Reviewers must never see the real farm's
