@@ -15,7 +15,7 @@ const ctx: FarmContext = {
 };
 
 function setup() {
-  const sales = { list: vi.fn(async () => ['sale']), listCustomers: vi.fn(async () => ['customer']) };
+  const sales = { recent: vi.fn(async () => ['sale']), listCustomers: vi.fn(async () => ['customer']) };
   const plantings = {
     listPlantings: vi.fn(async () => ['planting']),
     listTrees: vi.fn(async () => ['tree']),
@@ -40,7 +40,7 @@ describe('RecordsService', () => {
       at: expect.any(String),
       sales: ['sale'], customers: ['customer'], plantings: ['planting'], trees: ['tree'], checks: ['check'], crops: ['crop'], zones: ['zone'],
     });
-    expect(sales.list).toHaveBeenCalledWith(ctx, { limit: SNAPSHOT_LIMIT });
+    expect(sales.recent).toHaveBeenCalledWith(ctx, SNAPSHOT_LIMIT);
     expect(sales.listCustomers).toHaveBeenCalledWith(ctx, true);
     expect(plantings.listPlantings).toHaveBeenCalledWith(ctx, { limit: SNAPSHOT_LIMIT });
     expect(plantings.listTrees).toHaveBeenCalledWith(ctx, {});
@@ -53,7 +53,7 @@ describe('RecordsService', () => {
     const { svc, sales, plantings } = setup();
     const out = await svc.snapshot({ ...ctx, permissions: ['field:read'] });
     expect(out).toMatchObject({ sales: [], customers: [], plantings: ['planting'], trees: ['tree'], checks: ['check'], crops: ['crop'], zones: ['zone'] });
-    expect(sales.list).not.toHaveBeenCalled();
+    expect(sales.recent).not.toHaveBeenCalled();
     expect(sales.listCustomers).not.toHaveBeenCalled();
     expect(plantings.listPlantings).toHaveBeenCalled();
 

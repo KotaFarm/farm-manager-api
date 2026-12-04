@@ -6,8 +6,9 @@ import { ownFarmPhotos } from '../../common/utils/photos';
 import {
   ActivitiesRepository,
   type ActivityFilter,
-  type ActivityRecord,
 } from './activities.repository';
+import { decodeCursor, pageOf } from '../../common/utils/query.dto';
+import { EXPORT_PAGE, forEachPage } from '../../common/utils/report-sql';
 import { enteredByLabel, round2, toActivityView } from './activity.view';
 import { toCsv } from './csv';
 import type {
@@ -16,12 +17,9 @@ import type {
   CreateActivityDto,
   ExportQueryDto,
   LabourReportQueryDto,
-  ReportGroup,
 } from './dto/activity.dto';
 
 const DEFAULT_LIST_LIMIT = 50;
-/** Reports and exports read at most this many entries (years for one farm). */
-const MAX_ANALYSIS_ROWS = 20000;
 
 /** Rules for the work log: recording entries, listing, labour analysis. */
 @Injectable()
@@ -94,8 +92,10 @@ export class ActivitiesService {
   }
 
   async list(ctx: FarmContext, q: ActivityQueryDto) {
-    const rows = await this.repo.list(this.filter(ctx, q), q.limit ?? DEFAULT_LIST_LIMIT);
-    return rows.map(toActivityView);
+    const limit = q.limit ?? DEFAULT_LIST_LIMIT;
+    const after = q.paged && q.cursor ? decodeCursor(q.cursor) : undefined;
+    const rows = await this.repo.list(this.filter(ctx, q), q.paged ? limit + 1 : limit, after);
+    return pageOf(rows, limit, q.paged, toActivityView, (a) => ({ date: a.activityDate, id: a.id }));
   }
 
   /**
@@ -103,55 +103,43 @@ export class ActivitiesService {
    * worker or month — the owner's main analysis.
    */
   async labourReport(ctx: FarmContext, q: LabourReportQueryDto) {
-    const rows = await this.repo.list(this.filter(ctx, q), MAX_ANALYSIS_ROWS, 'asc');
-    const groups = new Map<
-      string,
-      { key: string; label: string; labourHours: number; lineCount: number; entries: Set<string> }
-    >();
+    const filter = this.filter(ctx, q);
+    const [rows, entryCount] = await Promise.all([this.repo.labourGroups(filter, q.groupBy), this.repo.count(filter)]);
     let total = 0;
     let lineCount = 0;
-    for (const a of rows) {
-      for (const line of a.lines) {
-        const { key, label } = groupKey(q.groupBy, a, line);
-        const hours = line.workerCount * Number(line.hoursEach);
-        let g = groups.get(key);
-        if (!g) {
-          g = { key, label, labourHours: 0, lineCount: 0, entries: new Set() };
-          groups.set(key, g);
-        }
-        g.labourHours += hours;
-        g.lineCount += 1;
-        g.entries.add(String(a.id));
-        total += hours;
-        lineCount += 1;
-      }
-    }
+    const groups = rows.map((r) => {
+      const g = {
+        key: r.key,
+        label: r.label,
+        labourHours: Number(r.labourHours),
+        lineCount: Number(r.lineCount),
+        entryCount: Number(r.entryCount),
+      };
+      total += g.labourHours;
+      lineCount += g.lineCount;
+      return g;
+    });
     return {
       groupBy: q.groupBy,
       from: q.from ?? null,
       to: q.to ?? null,
-      totals: { labourHours: round2(total), lineCount, entryCount: rows.length },
-      groups: [...groups.values()]
-        .map((g) => ({
-          key: g.key,
-          label: g.label,
-          labourHours: round2(g.labourHours),
-          lineCount: g.lineCount,
-          entryCount: g.entries.size,
-        }))
+      totals: { labourHours: round2(total), lineCount, entryCount },
+      groups: groups
+        .map((g) => ({ ...g, labourHours: round2(g.labourHours) }))
         .sort((x, y) => y.labourHours - x.labourHours || x.label.localeCompare(y.label)),
     };
   }
 
   /** One spreadsheet row per line of work (entries without lines get one row). */
   async exportCsv(ctx: FarmContext, q: ExportQueryDto): Promise<string> {
-    const rows = await this.repo.list(this.filter(ctx, q), MAX_ANALYSIS_ROWS, 'asc');
+    const filter = this.filter(ctx, q);
     const header = [
       'Date', 'Entered by', 'Activity', 'Zone', 'Crop', 'Workers', 'Hours each',
       'Labour hours', 'Line notes', 'Description', 'Photos', 'Latitude', 'Longitude',
     ];
     const out: (string | number | null)[][] = [header];
-    for (const a of rows) {
+    // Every matching entry (no cap), a page at a time.
+    await forEachPage((after) => this.repo.exportPage(filter, EXPORT_PAGE, after), (a) => {
       const date = a.activityDate.toISOString().slice(0, 10);
       const common = {
         by: enteredByLabel(a),
@@ -172,7 +160,7 @@ export class ActivitiesService {
           common.description, common.photos, common.lat, common.lng,
         ]);
       }
-    }
+    });
     return toCsv(out);
   }
 
@@ -211,27 +199,3 @@ function unique(values: string[]): string[] {
   return [...new Set(values)];
 }
 
-type Line = ActivityRecord['lines'][number];
-
-function groupKey(groupBy: ReportGroup, a: ActivityRecord, line: Line): { key: string; label: string } {
-  switch (groupBy) {
-    case 'zone':
-      return line.zone
-        ? { key: `zone:${line.zone.id}`, label: line.zone.name }
-        : { key: 'zone:none', label: 'No zone' };
-    case 'crop':
-      return line.zone?.crop
-        ? { key: `crop:${line.zone.crop.id}`, label: line.zone.crop.name }
-        : { key: 'crop:none', label: 'No crop' };
-    case 'activityType':
-      return { key: `type:${line.activityType.id}`, label: line.activityType.name };
-    case 'worker': {
-      const label = enteredByLabel(a);
-      return { key: `by:${a.worker?.id ?? a.enteredBy?.id ?? 'unknown'}`, label };
-    }
-    case 'month': {
-      const month = a.activityDate.toISOString().slice(0, 7);
-      return { key: `month:${month}`, label: month };
-    }
-  }
-}

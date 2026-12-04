@@ -114,6 +114,18 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   `Promise.all` (see `WorkersService.login`, `ActivitiesService.create`);
   never loop over rows issuing a query each. Fetch what a screen needs in
   one request.
+- **Add up in the database, never in a loop.** Reports
+  (`/reports/labour|harvest|sales`) are one `GROUP BY` query each
+  (`labourGroups` / `reportGroups` in the repositories: `$queryRaw` with
+  fixed `Prisma.sql` fragments per grouping, never user text), so a report
+  costs the same after ten years of entries and never stops counting at a
+  cap. Group keys and labels are the API's contract (`zone:<id>|none`,
+  `by:<worker or profile id>`, `month:YYYY-MM`…): keep them when changing
+  the SQL. Exports walk every row a page at a time (`forEachPage`,
+  `EXPORT_PAGE`, `src/common/utils/report-sql.ts`). Lists page with a
+  keyset cursor (`PagedListDto`, `pageOf`, `afterCursor` in
+  `src/common/utils/query.dto.ts`: `paged=true` → `{ data, nextCursor }`;
+  without it the old bare array, so older apps keep working).
 - **Browsers cache what they can.** Preflights are remembered for a day
   (`maxAge` in `main.ts`); every GET answer carries an ETag and
   `private, no-cache` (`src/common/http/etag.ts`), so an unchanged answer is

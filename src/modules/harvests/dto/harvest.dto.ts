@@ -5,7 +5,6 @@ import {
   IsDateString,
   IsEnum,
   IsIn,
-  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -21,6 +20,7 @@ import {
 import { HarvestQuality, PhotoSource } from '@prisma/client';
 import { ID_MESSAGE, ID_PATTERN, IdString } from '../../../common/utils/id.dto';
 import { PhotoMetaInput } from '../../../common/utils/photo-meta.dto';
+import { DateRangeDto, PagedListDto } from '../../../common/utils/query.dto';
 
 export class HarvestPhotoInput extends PhotoMetaInput {
   @IsUrl({ require_tld: false })
@@ -119,26 +119,8 @@ export class UpdateHarvestDto {
   notes?: string | null;
 }
 
-class DateRangeDto {
-  /** Inclusive, ISO date. */
-  @IsOptional()
-  @IsDateString()
-  from?: string;
 
-  /** Inclusive, ISO date. */
-  @IsOptional()
-  @IsDateString()
-  to?: string;
-}
-
-export class HarvestQueryDto extends DateRangeDto {
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(500)
-  limit?: number;
-
+export class HarvestQueryDto extends PagedListDto {
   @IsOptional()
   @Matches(ID_PATTERN, { message: `cropId ${ID_MESSAGE}` })
   cropId?: string;

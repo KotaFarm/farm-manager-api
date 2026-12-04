@@ -2,6 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PERSON } from '../../common/utils/audit';
+import { afterCursor, type PageCursor } from '../../common/utils/query.dto';
+import { sqlDay } from '../../common/utils/report-sql';
+import type { SaleGroup } from './dto/sale.dto';
 
 /** Everything a sale is shown with. */
 export const SALE_INCLUDE = {
@@ -57,6 +60,16 @@ const CUSTOMER_SELECT = {
 
 export type CustomerRecord = Prisma.CustomerGetPayload<{ select: typeof CUSTOMER_SELECT }>;
 
+/** SQL key and label per report grouping (fixed fragments, never user text). */
+const SALE_GROUP_SQL: Record<SaleGroup, { key: Prisma.Sql; label: Prisma.Sql }> = {
+  crop: { key: Prisma.sql`'crop:' || COALESCE(c.id::text, 'none')`, label: Prisma.sql`COALESCE(c.name, 'Other goods')` },
+  month: { key: Prisma.sql`'month:' || to_char(s.sale_date, 'YYYY-MM')`, label: Prisma.sql`to_char(s.sale_date, 'YYYY-MM')` },
+  customer: {
+    key: Prisma.sql`'customer:' || COALESCE(cu.id::text, 'none')`,
+    label: Prisma.sql`COALESCE(cu.name, 'Walk-in')`,
+  },
+};
+
 /** Data access for sales and customers. No rules here. */
 @Injectable()
 export class SalesRepository {
@@ -87,18 +100,44 @@ export class SalesRepository {
     return this.prisma.sale.delete({ where: { id } });
   }
 
-  list(filter: SaleFilter, take: number, order: 'asc' | 'desc' = 'desc') {
+  /** Newest first; `after` continues a page (keyset on date, id). */
+  list(filter: SaleFilter, take: number, after?: PageCursor) {
     return this.prisma.sale.findMany({
       where: {
         farmId: filter.farmId,
         cropId: filter.cropId,
         customerId: filter.customerId,
         saleDate: filter.from || filter.to ? { gte: filter.from, lte: filter.to } : undefined,
+        ...afterCursor('saleDate', after),
       },
-      orderBy: [{ saleDate: order }, { id: order }],
+      orderBy: [{ saleDate: 'desc' }, { id: 'desc' }],
       take,
       include: SALE_INCLUDE,
     });
+  }
+
+  /**
+   * Rupees, kilograms and counts per group, added up by the database. Keys
+   * and labels as the report always used: `crop:<id>` (`crop:none` "Other
+   * goods"), `month:YYYY-MM`, `customer:<id>` (`customer:none` "Walk-in").
+   */
+  reportGroups(filter: SaleFilter, groupBy: SaleGroup) {
+    const g = SALE_GROUP_SQL[groupBy];
+    const where = [Prisma.sql`s.farm_id = ${filter.farmId}::uuid`];
+    if (filter.cropId !== undefined) where.push(Prisma.sql`s.crop_id = ${filter.cropId}`);
+    if (filter.customerId !== undefined) where.push(Prisma.sql`s.customer_id = ${filter.customerId}`);
+    if (filter.from) where.push(Prisma.sql`s.sale_date >= ${sqlDay(filter.from)}::date`);
+    if (filter.to) where.push(Prisma.sql`s.sale_date <= ${sqlDay(filter.to)}::date`);
+    return this.prisma.$queryRaw<{ key: string; label: string; amountInr: number; quantityKg: number; count: number }[]>`
+      SELECT ${g.key} AS key, ${g.label} AS label,
+             SUM(s.amount_inr)::float8 AS "amountInr",
+             COALESCE(SUM(s.quantity_kg), 0)::float8 AS "quantityKg",
+             COUNT(*)::int AS count
+      FROM sales s
+      LEFT JOIN crops c ON c.id = s.crop_id
+      LEFT JOIN customers cu ON cu.id = s.customer_id
+      WHERE ${Prisma.join(where, ' AND ')}
+      GROUP BY 1, 2`;
   }
 
   // ── Customers ──

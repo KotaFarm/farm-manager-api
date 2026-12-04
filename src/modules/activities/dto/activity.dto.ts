@@ -20,6 +20,7 @@ import {
 import { PhotoSource } from '@prisma/client';
 import { ID_MESSAGE, ID_PATTERN, IdString } from '../../../common/utils/id.dto';
 import { PhotoMetaInput } from '../../../common/utils/photo-meta.dto';
+import { DateRangeDto, PagedListDto } from '../../../common/utils/query.dto';
 
 /** One line: what was done, where, by how many people, how many hours each. */
 export class ActivityLineInput {
@@ -120,26 +121,8 @@ export class CreateActivityDto {
   photos?: ActivityPhotoInput[];
 }
 
-class DateRangeDto {
-  /** Inclusive, ISO date. */
-  @IsOptional()
-  @IsDateString()
-  from?: string;
 
-  /** Inclusive, ISO date. */
-  @IsOptional()
-  @IsDateString()
-  to?: string;
-}
-
-export class ActivityQueryDto extends DateRangeDto {
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(500)
-  limit?: number;
-
+export class ActivityQueryDto extends PagedListDto {
   @IsOptional()
   @Matches(ID_PATTERN, { message: `zoneId ${ID_MESSAGE}` })
   zoneId?: string;
