@@ -169,6 +169,33 @@ export interface LabourReport {
   groups: { key: string; label: string; labourHours: number; lineCount: number; entryCount: number }[];
 }
 
+/** One part of the farm in the weekly farm health report (a field, a place, a crop or the whole farm). */
+export interface FarmHealthGroup {
+  key: string;
+  label: string;
+  /** Compared with the week before; 'new' when there was no report for it then. */
+  verdict: 'improving' | 'steady' | 'attention' | 'new';
+  summary: string;
+  /** Things to look at in the field this week. */
+  checks: string[];
+  /** A few of the photos it was judged on (signed links), with what was seen in each. */
+  photos: { url: string; date: string; seen: string }[];
+}
+
+/** GET /v1/farm-health: the week's report (null before the first one) and the weeks that have one, newest first. */
+export interface FarmHealthView {
+  report: {
+    weekStart: string;
+    photos: number;
+    createdAt: string;
+    overall: string;
+    groups: FarmHealthGroup[];
+    /** Harvest photos whose scale reading differs from the weight typed in. */
+    mismatches: string[];
+  } | null;
+  weeks: string[];
+}
+
 export interface SignedUpload {
   uploadUrl: string;
   method: 'PUT';

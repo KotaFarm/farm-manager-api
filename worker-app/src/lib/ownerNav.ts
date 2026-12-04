@@ -65,6 +65,7 @@ export function teamSections(farm: MemberFarm | null): NavLink[] {
 /** More → Reports. */
 export function reportSections(farm: MemberFarm | null): NavLink[] {
   return links([
+    farmCan(farm, 'field:read') ? { key: 'farm-health', label: 'Farm health', icon: 'sprout', path: '/farm-health', note: 'Weekly report from the farm photos' } : null,
     farmCan(farm, 'hours:read') ? { key: 'reports', label: 'Hours', icon: 'clock-outline', path: '/reports', note: 'Labour hours by worker, work and field' } : null,
   ]);
 }

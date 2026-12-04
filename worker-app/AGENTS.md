@@ -343,7 +343,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     come from `treeStats` / `groupTrees` in `src/lib/records/summary.ts`,
     worked out on the phone from the records copy (no extra request).
   - **More** (`more.tsx`; old `/team` redirects here): who is signed in,
-    Reports (Hours), Farm setup (Owners only (`setup:write`): Farm profile
+    Reports (Farm health: `farm-health.tsx`, the weekly AI report from
+    the photos via `useFarmHealth`, week chips, read only; Hours), Farm setup (Owners only (`setup:write`): Farm profile
     (`farm-profile.tsx`: name, area + unit, place, state; a new name goes
     to `owner.adopt` so the header follows), Fields (`fields.tsx`: add,
     rename, size in the farm's unit, hide / show again) and Work types

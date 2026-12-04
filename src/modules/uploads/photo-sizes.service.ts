@@ -5,14 +5,15 @@ import { runLater } from '../notifications/background';
  * Smaller copies of farm photos, so a screen of tiles doesn't download
  * full camera photos (imported AppSheet photos average ~3 MB each).
  *
- * `GET /v1/photos?…&w=400` asks for one. The first time, the API reads the
+ * `GET /v1/photos?…&w=400` asks for one (400 tiles, 1600 full screen,
+ * 1024 for the farm health report's AI look, see `farm-health`). The first time, the API reads the
  * original from the private bucket, shrinks it with sharp and keeps the
  * copy in the same bucket under `sizes/<w>/<path>` (outside every farm's
  * folder, so no photo link can ever name it directly). Later asks read that
  * copy. The answer is the image itself, not a redirect, so its address stays
  * the same all day and phones keep it in their image cache.
  */
-export const PHOTO_SIZES = ['400', '1600'] as const;
+export const PHOTO_SIZES = ['400', '1024', '1600'] as const;
 export type PhotoSize = (typeof PHOTO_SIZES)[number];
 export const SIZES_FOLDER = 'sizes';
 

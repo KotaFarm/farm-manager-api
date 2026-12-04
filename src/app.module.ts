@@ -18,6 +18,7 @@ import { PhotoFeedModule } from './modules/photo-feed/photo-feed.module';
 import { PublicModule } from './modules/public/public.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { FarmSetupModule } from './modules/farm-setup/farm-setup.module';
+import { FarmHealthModule } from './modules/farm-health/farm-health.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { FarmSetupModule } from './modules/farm-setup/farm-setup.module';
     PhotoFeedModule,
     PublicModule,
     NotificationsModule,
+    FarmHealthModule,
     HealthModule,
   ],
 })
