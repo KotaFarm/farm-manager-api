@@ -163,6 +163,10 @@ export const api = {
   /** A fresh worker login for one that still works, so a phone in use stays signed in. */
   renewLogin: (token: string) => request<Session>('/worker-auth/renew', { method: 'POST', body: {}, token }),
 
+  /** A worker changes their own name. 409 if another worker on the farm has it. */
+  renameMe: (token: string, name: string) =>
+    request<{ id: string; name: string }>('/worker-auth/me', { method: 'PATCH', body: { name }, token }),
+
   /** "Link Google" after a PIN login. */
   linkGoogle: (googleToken: string, workerToken: string) =>
     request<ManagedWorker>('/worker-auth/link-google', { method: 'POST', body: { workerToken }, token: googleToken }),

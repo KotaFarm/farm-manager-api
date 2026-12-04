@@ -9,6 +9,15 @@ import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify } from 'jose';
 export interface AuthUser {
   id: string;
   email?: string;
+  /** The name on the Google account (Supabase `user_metadata.full_name` / `name`), if any. */
+  name?: string;
+}
+
+/** The person's name from Supabase's copy of their Google profile; undefined when there is none. */
+export function googleName(payload: { user_metadata?: unknown }): string | undefined {
+  const meta = (payload.user_metadata ?? {}) as { full_name?: unknown; name?: unknown };
+  const name = [meta.full_name, meta.name].find((v): v is string => typeof v === 'string' && v.trim() !== '');
+  return name?.trim().slice(0, 60);
 }
 
 /**
@@ -69,6 +78,7 @@ export class JwtAuthGuard implements CanActivate {
     req.user = {
       id: payload.sub as string,
       email: (payload as { email?: string }).email,
+      name: googleName(payload),
     } satisfies AuthUser;
     return true;
   }

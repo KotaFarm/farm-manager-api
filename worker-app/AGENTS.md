@@ -75,7 +75,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `delete-harvest` outbox entry with `farmId`: hidden from the list at once
   and while it waits (`pendingHarvestDeletes`). A worker's sync never sends
   owner entries. What still goes straight to the API (needs an answer at
-  once): Workers, People & roles, Crops / "+ New crop", Delete my account.
+  once): Workers, a worker's "Change my name", People & roles, Crops / "+ New crop", Delete my account.
 - **Network calls have time limits** (`REQUEST_TIMEOUT_MS` 20 s,
   `UPLOAD_TIMEOUT_MS` 90 s in `api.ts`); a timeout counts as no signal, so
   one stuck call on weak signal never holds up the outbox. A waiting photo
@@ -286,8 +286,17 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   drops the entry if still on the phone or queues `delete-work` /
   `delete-harvest` if it was already sent.
   The form is `src/components/WorkForm.tsx`, shared with the owner's
-  `owner-add-work.tsx` (+ Add → Work: pick the day and which worker did it,
-  sent straight to the API with `workerId`; data from `useOwnerWork`).
+  `owner-add-work.tsx` (+ Add → Work: pick the day and who did it: Me, a
+  worker (`workerId`), or **Other** for a temporary hire who isn't
+  registered: one optional name box (empty = "Temp worker"), sent as
+  `otherWorker`; how many people goes in the form's People count, so no
+  headcount box (the owner wants few fields). Data from `useOwnerWork`,
+  whose `add(draft, date, by)` takes a worker id, `{ otherWorker }` or null).
+- **Worker names:** a worker added by Gmail is named after the email until
+  their first Google sign-in, when the API takes the Google account's name.
+  Owners rename workers on Workers (worker sheet → Rename); a worker renames
+  themselves on Today → "Change my name" (`src/components/MyName.tsx`,
+  `api.renameMe`, straight to the API, then saved in the session).
 - **Which app is calling:** every API call carries `X-App-Version`
   (`version` in `app.json`, read through `expo-constants`; also inside OTA
   updates) and `X-App-Platform` (`appHeaders()` in `src/lib/api.ts`). The

@@ -86,13 +86,29 @@ test('their own entry by default; a refusal stays on the screen; tapping "Me" ke
   expect(router.replace).toHaveBeenCalledWith('/owner');
 });
 
-test('no worker list: no "Who did it?"; "Same as" in English', async () => {
+test('no worker list: still Me or Other; "Same as" in English', async () => {
   Object.assign(mockData, { workers: [], last: { date: '2026-11-28', lines: [{ activityTypeId: '2', workerCount: 1, hoursEach: 1 }] } });
   await render(<OwnerAddWorkScreen />);
   expect(screen.getByText('Same as yesterday')).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByTestId('same-as-last'));
-  expect(screen.queryByText('Who did it?')).not.toBeOnTheScreen();
+  expect(screen.getByText('Other')).toBeOnTheScreen();
+  expect(screen.queryByText('Ramesh')).not.toBeOnTheScreen();
   mockData.workers = [{ id: 'w1', name: 'Ramesh', active: true, lastLoginAt: null, locked: false }];
+});
+
+test('"Other": a temporary hire by the name typed, or "Temp worker" when left empty', async () => {
+  mockData.add.mockResolvedValueOnce('Try again');
+  const user = userEvent.setup();
+  await render(<OwnerAddWorkScreen />);
+  await user.press(screen.getByRole('button', { name: 'Weeding' }));
+  expect(screen.queryByLabelText('Name (optional)')).not.toBeOnTheScreen();
+  await user.press(screen.getByText('Other'));
+  await user.press(screen.getByRole('button', { name: 'Save' }));
+  expect(mockData.add).toHaveBeenLastCalledWith(expect.anything(), '2026-11-29', { otherWorker: 'Temp worker' });
+  expect(await screen.findByText('Try again')).toBeOnTheScreen();
+  await user.type(screen.getByLabelText('Name (optional)'), ' Suresh ');
+  await user.press(screen.getByRole('button', { name: 'Save' }));
+  expect(mockData.add).toHaveBeenLastCalledWith(expect.anything(), '2026-11-29', { otherWorker: 'Suresh' });
 });
 
 test('loading, offline and errors before the work types arrive', async () => {

@@ -30,6 +30,7 @@ export interface CreateActivityInput {
   description?: string;
   clientId?: string;
   workerId?: string;
+  otherWorker?: string;
   createdBy?: string;
   latitude?: number;
   longitude?: number;
@@ -58,8 +59,9 @@ const LABOUR_GROUP_SQL: Record<ReportGroup, { key: Prisma.Sql; label: Prisma.Sql
   crop: { key: Prisma.sql`'crop:' || COALESCE(c.id::text, 'none')`, label: Prisma.sql`COALESCE(c.name, 'No crop')` },
   activityType: { key: Prisma.sql`'type:' || t.id::text`, label: Prisma.sql`t.name` },
   worker: {
-    key: Prisma.sql`'by:' || COALESCE(w.id::text, p.id::text, 'unknown')`,
-    label: Prisma.sql`COALESCE(w.name, p.full_name, p.email, 'Unknown')`,
+    // A temporary hire ("Other") is grouped by the name typed, not as the member who entered it.
+    key: Prisma.sql`'by:' || COALESCE(w.id::text, 'other:' || lower(trim(a.other_worker)), p.id::text, 'unknown')`,
+    label: Prisma.sql`COALESCE(w.name, trim(a.other_worker), p.full_name, p.email, 'Unknown')`,
   },
   month: { key: Prisma.sql`'month:' || to_char(a.activity_date, 'YYYY-MM')`, label: Prisma.sql`to_char(a.activity_date, 'YYYY-MM')` },
 };
@@ -77,6 +79,7 @@ export class ActivitiesRepository {
         description: input.description,
         clientId: input.clientId,
         workerId: input.workerId,
+        otherWorker: input.otherWorker,
         createdBy: input.createdBy,
         latitude: input.latitude,
         longitude: input.longitude,

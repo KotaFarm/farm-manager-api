@@ -10,9 +10,9 @@ function num(value: unknown): number | null {
   return value === null || value === undefined ? null : Number(value);
 }
 
-/** Who entered it: the worker's name, else the member's name or email. */
+/** Who did it: the worker's name, else the temporary hire's ("Other"), else the member's name or email. */
 export function enteredByLabel(a: ActivityRecord): string {
-  return a.worker?.name ?? a.enteredBy?.fullName ?? a.enteredBy?.email ?? 'Unknown';
+  return a.worker?.name ?? a.otherWorker ?? a.enteredBy?.fullName ?? a.enteredBy?.email ?? 'Unknown';
 }
 
 /** API shape of a work-log entry. Keeps the fields the web app already reads. */
@@ -35,6 +35,8 @@ export function toActivityView(a: ActivityRecord) {
     description: a.description,
     clientId: a.clientId,
     worker: a.worker,
+    /** A temporary hire's name ("Other" on Add work); null otherwise. */
+    otherWorker: a.otherWorker,
     enteredBy: a.enteredBy,
     enteredByLabel: enteredByLabel(a),
     latitude: num(a.latitude),

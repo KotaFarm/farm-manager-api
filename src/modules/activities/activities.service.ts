@@ -56,6 +56,8 @@ export class ActivitiesService {
       return replayed(toActivityView(existing));
     }
     if (problem) throw new BadRequestException(problem);
+    const otherWorker = p.kind === 'member' ? dto.otherWorker?.trim() || undefined : undefined;
+    if (otherWorker && dto.workerId) throw new BadRequestException('Pick a worker or Other, not both');
 
     try {
       const created = await this.repo.create({
@@ -64,6 +66,7 @@ export class ActivitiesService {
         description,
         clientId: dto.clientId,
         workerId: forWorker,
+        otherWorker,
         createdBy: p.kind === 'member' ? p.userId : undefined,
         latitude: dto.latitude,
         longitude: dto.longitude,

@@ -6,6 +6,7 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
@@ -94,6 +95,17 @@ export class CreateActivityDto {
   @IsOptional()
   @IsUUID()
   workerId?: string;
+
+  /**
+   * Members only: work done by someone who isn't a registered worker (a
+   * temporary hire), by the name typed, e.g. "Ramesh" or "Day labourers".
+   * Not with `workerId`. Ignored when a worker sends it.
+   */
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  otherWorker?: string;
 
   @IsOptional()
   @IsNumber()

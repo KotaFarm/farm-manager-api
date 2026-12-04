@@ -294,6 +294,8 @@ function WorkerRow(props: {
   const note = limited(w.permissions);
   const [resetting, setResetting] = useState(false);
   const [editingEmail, setEditingEmail] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(w.name);
   const [email, setEmail] = useState(w.email ?? '');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
@@ -307,6 +309,7 @@ function WorkerRow(props: {
     if (!message) {
       setResetting(false);
       setEditingEmail(false);
+      setRenaming(false);
       setPin('');
     }
   }
@@ -322,7 +325,13 @@ function WorkerRow(props: {
         </Text>
       ) : null}
       {error ? <Banner tone="error">{error}</Banner> : null}
-      {editingEmail ? (
+      {renaming ? (
+        <View style={styles.gap}>
+          <TextField label="Name · नाम" accessibilityLabel={`New name for ${w.name}`} value={name} onChangeText={setName} maxLength={60} />
+          <Button label="Save name" onPress={() => update({ name: name.trim() })} busy={busy} disabled={!name.trim() || name.trim() === w.name} />
+          <Button label="Cancel" variant="secondary" onPress={() => setRenaming(false)} />
+        </View>
+      ) : editingEmail ? (
         <View style={styles.gap}>
           <TextField
             label="Gmail · जीमेल"
@@ -354,6 +363,18 @@ function WorkerRow(props: {
         </View>
       ) : !props.canChange ? null : (
         <View style={styles.row}>
+          <View style={styles.flex}>
+            <Button
+              label="Rename"
+              accessibilityLabel={`Rename ${w.name}`}
+              icon="pencil"
+              variant="secondary"
+              onPress={() => {
+                setName(w.name);
+                setRenaming(true);
+              }}
+            />
+          </View>
           <View style={styles.flex}>
             <Button
               label={w.hasPin === false ? 'Set PIN' : 'Reset PIN'}

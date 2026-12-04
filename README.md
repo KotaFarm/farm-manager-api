@@ -127,6 +127,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/worker-auth/device` | anyone | farm join code → farm name + workers to pick from |
 | POST | `/worker-auth/login` | anyone | join code + worker + PIN → worker token |
 | GET | `/worker-auth/me` | worker, member | who this token is |
+| PATCH | `/worker-auth/me` | worker | `{ name }`: the worker changes their own name (409 if another worker has it) |
 | POST | `/worker-auth/google` | Google token | Google sign-in for a worker whose Gmail an owner added (or who linked it) → worker token; 403 if not linked |
 | POST | `/worker-auth/link-google` | Google token + `workerToken` | "Link Google" after a PIN login |
 | POST | `/worker-auth/renew` | worker | a fresh worker token (same shape as login) for one that still works; the app calls it in the background so workers stay signed in |
@@ -138,7 +139,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | **Work log** | | | |
 | GET | `/zones`, `/activity-types` | worker, member | pick-lists (`?all=true` includes hidden ones; the older `?includeInactive=true` still works) |
 | POST, PATCH | `/zones`, `/activity-types` | `setup:write` | edit pick-lists (zones take an optional `area` in the farm's unit) |
-| POST | `/activities` | `field:write` | record work: `description` and/or `lines`; members may set `workerId` (a worker on the farm) |
+| POST | `/activities` | `field:write` | record work: `description` and/or `lines`; members may set `workerId` (a worker on the farm) or `otherWorker` (a temporary hire's name, not a registered worker) |
 | GET | `/activities` | `field:read` | recent entries (workers see only their own) |
 | GET | `/activities/export.csv` | `field:read` | spreadsheet, one row per line |
 | PATCH | `/activities/:id` | `field:write` (workers: own entry, 24 h after saving) | fix a work entry: `activityDate`, `description` (null clears), `lines` (replace all); it must keep a description, a line or a photo |

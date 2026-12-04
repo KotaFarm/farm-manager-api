@@ -49,6 +49,7 @@ function record(over: Partial<ActivityRecord> = {}): ActivityRecord {
     description: 'Okra weeds done',
     clientId: 'client-123',
     workerId: 'w1',
+    otherWorker: null,
     createdBy: null,
     latitude: '25.18' as never,
     longitude: '75.83' as never,
@@ -156,6 +157,7 @@ describe('ActivitiesService.create', () => {
       description: 'Okra weeds done',
       clientId: 'client-123',
       workerId: 'w1',
+      otherWorker: undefined,
       createdBy: undefined,
       latitude: 25.18,
       longitude: 75.83,
@@ -192,6 +194,16 @@ describe('ActivitiesService.create', () => {
     await svc.create(workerCtx, { activityDate: '2026-11-28', workerId: 'someone-else', lines: [line()] });
     expect(repo.workerInFarm).toHaveBeenCalledTimes(1);
     expect(repo.create.mock.calls[0][0]).toEqual(expect.objectContaining({ workerId: 'w1' }));
+  });
+
+  it('a member can record work by a temporary hire ("Other"); workers cannot', async () => {
+    await svc.create(memberCtx, { activityDate: '2026-11-28', otherWorker: ' Day labourers ', lines: [line()] });
+    expect(repo.create.mock.calls[0][0]).toEqual(expect.objectContaining({ workerId: undefined, otherWorker: 'Day labourers', createdBy: 'u1' }));
+    await svc.create(workerCtx, { activityDate: '2026-11-28', otherWorker: 'Someone', lines: [line()] });
+    expect(repo.create.mock.calls[1][0]).toEqual(expect.objectContaining({ workerId: 'w1', otherWorker: undefined }));
+    await expect(
+      svc.create(memberCtx, { activityDate: '2026-11-28', otherWorker: 'X', workerId: '0b8e3c1e-1111-4a4a-8a8a-222222222222', lines: [line()] }),
+    ).rejects.toThrow('not both');
   });
 
   it('skips the zone check when no line has a zone', async () => {
@@ -419,6 +431,7 @@ describe('view + csv helpers', () => {
     expect(enteredByLabel(record({ worker: null, enteredBy: { id: 'u', fullName: null, email: 'g@x' } }))).toBe('g@x');
     expect(enteredByLabel(record({ worker: null, enteredBy: { id: 'u', fullName: null, email: null } }))).toBe('Unknown');
     expect(enteredByLabel(record({ worker: null, enteredBy: null }))).toBe('Unknown');
+    expect(enteredByLabel(record({ worker: null, otherWorker: 'Day labourers', enteredBy: { id: 'u', fullName: 'Gagan', email: 'g@x' } }))).toBe('Day labourers');
   });
 
   it('toActivityView converts decimals and keeps the web-app fields', () => {
@@ -575,7 +588,7 @@ describe('ActivitiesRepository', () => {
     for (const [g, text] of [
       ['crop', "COALESCE(c.name, 'No crop')"],
       ['activityType', "'type:' || t.id::text"],
-      ['worker', "COALESCE(w.name, p.full_name, p.email, 'Unknown')"],
+      ['worker', "COALESCE(w.name, trim(a.other_worker), p.full_name, p.email, 'Unknown')"],
       ['month', "to_char(a.activity_date, 'YYYY-MM')"],
     ] as const) {
       await repo.labourGroups({ farmId: 'f1' }, g);
@@ -634,9 +647,9 @@ describe('activity DTOs', () => {
   it('rejects bad values', async () => {
     const { properties } = await check(CreateActivityDto, {
       activityDate: 'yesterday', clientId: 'x', latitude: 200, longitude: -200,
-      lines: [{ activityTypeId: 'two', hoursEach: 30 }],
+      lines: [{ activityTypeId: 'two', hoursEach: 30 }], otherWorker: 'x'.repeat(61),
     });
-    expect(properties.sort()).toEqual(['activityDate', 'clientId', 'latitude', 'lines', 'longitude']);
+    expect(properties.sort()).toEqual(['activityDate', 'clientId', 'latitude', 'lines', 'longitude', 'otherWorker']);
   });
 
   it('query and report params', async () => {
