@@ -45,6 +45,8 @@ export const ERROR_CODES = {
   APP_TOO_OLD: 'APP_TOO_OLD',
   /** 401 on the public API: the X-Api-Key is unknown, revoked or for another farm. */
   BAD_API_KEY: 'BAD_API_KEY',
+  /** An Owner's "View as" preview login: it can look but never save. */
+  PREVIEW_ONLY: 'PREVIEW_ONLY',
 } as const;
 export type ErrorCode = keyof typeof ERROR_CODES;
 

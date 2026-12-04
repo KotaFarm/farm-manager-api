@@ -7,6 +7,7 @@ import { CrashScreen } from '../components/CrashScreen';
 import { PushSetup, useOpenFromNotification } from '../components/Notifications';
 import { UsageTracker } from '../components/UsageTracker';
 import { FarmIcons } from '../components/FarmIcons';
+import { ViewAsFrame } from '../components/ViewAs';
 import { paperThemes } from '../components/theme';
 import { useUpdateOnForeground } from '../lib/appUpdates';
 import { startErrorReporting } from '../lib/errors';
@@ -40,7 +41,9 @@ export default function RootLayout() {
         <SessionProvider>
           <OwnerProvider>
             <StatusBar style="light" />
-            <Stack screenOptions={screenOptions} />
+            <ViewAsFrame>
+              <Stack screenOptions={screenOptions} />
+            </ViewAsFrame>
             <UpdateBanner />
             <PushSetup />
             <UsageTracker />

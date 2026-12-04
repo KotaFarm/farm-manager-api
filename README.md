@@ -135,6 +135,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/workers/invite` | `team:write` | People & roles → Worker: give a worker a Gmail for Google sign-in (`email` + existing `workerId` or `name`; a new name adds a worker with no PIN). Never duplicates a worker; 409 if the Gmail has a member role on the farm |
 | PATCH | `/workers/:id` | `team:write` | rename, reset PIN, deactivate (logs them out) |
 | GET | `/workers/join-code` | `team:read` | the farm code phones are set up with (`code` null if none yet) |
+| POST | `/workers/:id/preview` | `setup:write`, members only | Owner's "View as Worker": a read-only one-hour login as this worker (`preview: true`); every change made with it is 403 `PREVIEW_ONLY` |
 | POST | `/workers/join-code` | `team:write` | replace the farm code (the old one stops working) |
 | **Work log** | | | |
 | GET | `/zones`, `/activity-types` | worker, member | pick-lists (`?all=true` includes hidden ones; the older `?includeInactive=true` still works) |

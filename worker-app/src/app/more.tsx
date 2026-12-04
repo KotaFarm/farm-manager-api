@@ -6,6 +6,7 @@ import { ownerColors as c, radius } from '../components/theme';
 import { AppVersion } from '../components/AppUpdate';
 import { NotificationSwitches } from '../components/Notifications';
 import { AddMenu } from '../components/ownerNav';
+import { ViewAsCard } from '../components/ViewAs';
 import { Banner, Button, Header, Screen } from '../components/ui';
 import { api } from '../lib/api';
 import { useOwner } from '../lib/owner';
@@ -48,7 +49,7 @@ export default function MoreScreen() {
               {name}
             </Text>
             <Text style={styles.meSub}>
-              {ROLE_LABELS[roleOf(owner.farm.role)].en} · {owner.farm.name}
+              {ROLE_LABELS[roleOf(owner.realRole ?? owner.farm.role)].en} · {owner.farm.name}
             </Text>
           </View>
         </Surface>
@@ -56,6 +57,8 @@ export default function MoreScreen() {
         {groups.map((g) => (
           <LinkGroup key={g.key} title={g.title} links={g.links} onOpen={(path) => router.push(path as never)} />
         ))}
+
+        <ViewAsCard />
 
         <NotificationSwitches farm={owner.farm} token={owner.token} />
 

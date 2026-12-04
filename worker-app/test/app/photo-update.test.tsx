@@ -6,6 +6,7 @@ import { enqueue, forgetPhotos } from '../../src/lib/outbox';
 import { useCatalog } from '../../src/lib/useCatalog';
 import { router } from '../mocks/expo-router';
 import { session, state } from '../mocks/session';
+import { PREVIEW_ONLY, setPreviewing } from '../../src/lib/preview';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
@@ -100,4 +101,19 @@ test('several photos from the gallery at once; cancel adds none', async () => {
   await userEvent.press(screen.getByTestId('add-photo'));
   await userEvent.press(screen.getByTestId('from-gallery'));
   expect(screen.getAllByLabelText('Photo')).toHaveLength(2);
+});
+
+test('an Owner viewing as a worker is told nothing is saved', async () => {
+  setPreviewing(true);
+  try {
+    mockPick.mockResolvedValueOnce({ uri: 'file:///1.jpg', mimeType: 'image/jpeg' });
+    await render(<PhotoUpdateScreen />);
+    await userEvent.press(screen.getByTestId('add-photo'));
+    await userEvent.press(screen.getByTestId('take-photo'));
+    await userEvent.press(screen.getByTestId('send-photo-update'));
+    expect(await screen.findByText(PREVIEW_ONLY)).toBeOnTheScreen();
+    expect(enqueue).not.toHaveBeenCalled();
+  } finally {
+    setPreviewing(false);
+  }
 });

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from './api';
+import { PreviewSessionContext } from './preview';
 import { KEYS, load, remove, save } from './storage';
 import type { Device, Session } from './types';
 
@@ -70,8 +71,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
+/**
+ * The phone's worker login, or during an Owner's "View as Worker" preview
+ * the preview's read-only login. A preview never touches what the phone
+ * keeps: signing out of it only ends the preview.
+ */
 export function useSession(): SessionState {
   const value = useContext(SessionContext);
+  const peek = useContext(PreviewSessionContext);
   if (!value) throw new Error('useSession must be used inside <SessionProvider>');
-  return value;
+  if (!peek) return value;
+  const end = async () => peek.end();
+  return { ...value, session: peek.session, setSession: end, setDevice: end };
 }

@@ -20,6 +20,7 @@ import {
   type Op,
   type Shown,
 } from './ops';
+import { previewing } from '../preview';
 import { trackAction } from '../usage';
 
 /** App-use verbs for record changes (`save:sale`, `edit:tree`, `delete:planting`…). */
@@ -122,6 +123,8 @@ export class RecordsStore {
 
   /** Make a change: shown at once, saved on the phone, sent when possible. */
   async change(change: Change, by: string | null): Promise<void> {
+    // "View as" preview: nothing is saved (the strip on every screen says so).
+    if (previewing()) return;
     await this.load();
     // An edit builds on the version the phone has: the server refuses it if someone changed the record since.
     const version = change.type === 'update' ? versionOf(this.saved.base, change.kind, change.id) : undefined;
@@ -141,6 +144,7 @@ export class RecordsStore {
 
   /** Throw away a change the server refused. */
   async discard(key: string): Promise<void> {
+    if (previewing()) return; // a preview never drops what waits on this phone
     this.saved = { ...this.saved, ops: this.saved.ops.filter((o) => o.key !== key) };
     this.emit();
     await this.persist();
@@ -209,6 +213,8 @@ export class RecordsStore {
 
   /** Send changes oldest first. False if it had to stop (no signal). */
   private async push(token: string): Promise<boolean> {
+    // "View as" preview: what waits stays for the Owner's own view; reads still come.
+    if (previewing()) return true;
     for (const op of [...this.saved.ops]) {
       const current = this.saved.ops.find((o) => o.key === op.key);
       // Edited away while we were sending, refused before, or waiting on a parent.

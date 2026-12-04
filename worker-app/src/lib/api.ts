@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { API_URL } from './config';
 import { readPhoto } from './photoFiles';
+import { PREVIEW_ONLY, previewing } from './preview';
 import type { UsageBatch } from './usage';
 import type {
   AccessInput,
@@ -115,6 +116,8 @@ async function request<T>(
   path: string,
   options: { method?: string; body?: unknown; token?: string; farmId?: string; version?: number },
 ): Promise<T> {
+  // "View as" preview: look only, never save (the API refuses a preview login's changes too).
+  if (previewing() && !['GET', 'HEAD'].includes(options.method ?? 'GET')) throw new ApiError(PREVIEW_ONLY, 403);
   const headers: Record<string, string> = appHeaders();
   // Edit only the version we saw; the server answers 409 if someone changed it since.
   if (options.version !== undefined) headers['If-Match'] = String(options.version);
@@ -291,6 +294,10 @@ export const api = {
 
   updateWorker: (token: string, farmId: string, id: string, patch: WorkerPatch) =>
     request<ManagedWorker>(`/workers/${id}`, { method: 'PATCH', body: patch, token, farmId }),
+
+  /** Owner's "View as Worker": a read-only one-hour login as this worker (the API refuses its changes). */
+  previewWorker: (token: string, farmId: string, workerId: string) =>
+    request<Session>(`/workers/${workerId}/preview`, { method: 'POST', body: {}, token, farmId }),
 
   joinCode: (token: string, farmId: string) => request<JoinCode>('/workers/join-code', { token, farmId }),
 

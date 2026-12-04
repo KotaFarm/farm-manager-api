@@ -195,7 +195,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    `coded(XException, 'CODE', message)` (list in `ERROR_CODES`: `ROLE_CANT`,
    `MEMBERS_ONLY`, `NOT_YOURS`, `LOGIN_EXPIRED`, `PICK_FARM`, `NO_PIN`,
    `WRONG_PIN`, `PIN_LOCKED`, `EDIT_CONFLICT`, `APP_TOO_OLD`,
-   `BAD_API_KEY`…). Never rename a code; add new ones.
+   `BAD_API_KEY`, `PREVIEW_ONLY`…). Never rename a code; add new ones.
 7. **Validate every input** with class-validator DTOs. The global
    ValidationPipe uses `whitelist: true`, so undecorated fields are dropped.
 8. **Swagger is generated** from DTOs by the `@nestjs/swagger` plugin
@@ -240,6 +240,22 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    `showHidden(q)`. Fixes are PATCH with "send only what changes; null
    clears".
 
+- **"View as" (Owner previews other roles, for testing; agreed with the
+  owner Dec 2026).** It never changes anyone's role. Member roles (Manager,
+  Admin, Viewer) are shown only on the Owner's phone (the API still sees
+  the Owner; see `worker-app/AGENTS.md`). "View as Worker" needs the
+  worker's own data, so `POST /v1/workers/:id/preview` (`setup:write` +
+  `@MembersOnly`: Owners only; active worker of the caller's farm, else
+  404) answers a normal worker session plus `preview: true`, signed with
+  a `preview` claim and a 1-hour life (`PREVIEW_TTL_MINUTES`,
+  `WorkerTokenService.sign(worker, { preview: true })`). Rules for such a
+  login: `FarmAccessGuard` lets it `GET`/`HEAD` only and refuses anything
+  else with 403 `PREVIEW_ONLY` (`PREVIEW_ONLY_MESSAGE`) before any rule
+  runs, so it can't save, fix, delete, rename, renew or send app-use
+  events; `link-google` refuses it too; minting it counts no login, no PIN
+  try and writes nothing. Its `FarmContext` carries `preview: true`:
+  anything that counts usage or logins must skip those requests (the app
+  also records no app-use events while previewing).
 - **Temporary hires ("Other"):** a member's work entry may carry
   `otherWorker` (`activities.other_worker`, the name typed, up to 60
   characters) instead of `workerId`, for someone who isn't a registered

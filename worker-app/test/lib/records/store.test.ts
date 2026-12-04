@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, api } from '../../../src/lib/api';
 import { uploadPhotos } from '../../../src/lib/outbox';
 import { FULL_COPY_MS, RecordsStore, recordsKey, recordsStore, resetStores, STALE_MS } from '../../../src/lib/records/store';
+import { setPreviewing } from '../../../src/lib/preview';
 import { base, check, customer, planting, sale, tree } from './fixtures';
 
 jest.mock('../../../src/lib/outbox', () => ({ uploadPhotos: jest.fn(), forgetPhotos: jest.fn(async () => undefined) }));
@@ -343,4 +344,28 @@ test('one store per farm', () => {
   const first = recordsStore('a');
   resetStores();
   expect(recordsStore('a')).not.toBe(first);
+});
+
+test('"View as" preview: no change is made or sent, nothing waiting is dropped, reads still come', async () => {
+  const s = makeStore();
+  await s.sync(true);
+  mockApi.updateSale.mockRejectedValueOnce(new ApiError('No internet connection', 0));
+  await s.change({ type: 'update', kind: 'sale', id: '5', body: { notes: 'real' } }, 'G');
+  await s.sync();
+  const waiting = s.getState().ops;
+  expect(waiting).toHaveLength(1);
+  setPreviewing(true);
+  try {
+    await s.change({ type: 'update', kind: 'sale', id: '5', body: { notes: 'test' } }, 'G');
+    await s.discard(waiting[0].key);
+    expect(s.getState().ops).toEqual(waiting);
+    mockApi.records.mockClear();
+    mockApi.updateSale.mockClear();
+    await s.sync(true);
+    expect(mockApi.updateSale).not.toHaveBeenCalled();
+    expect(mockApi.records).toHaveBeenCalled();
+    expect(s.getState().ops).toEqual(waiting);
+  } finally {
+    setPreviewing(false);
+  }
 });

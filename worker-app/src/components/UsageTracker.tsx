@@ -19,7 +19,8 @@ export function UsageTracker() {
   const { session } = useSession();
   const farmId = owner.farm?.id;
   const workerToken = session?.token;
-  const who = farmId ? `owner:${farmId}` : session ? `worker:${session.worker.id}` : null;
+  // A "View as" preview is the Owner looking, not the role or worker using the app: nothing is noted.
+  const who = owner.viewAs ? null : farmId ? `owner:${farmId}` : session ? `worker:${session.worker.id}` : null;
 
   useEffect(() => {
     setUsageWho(who);
