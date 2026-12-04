@@ -67,6 +67,9 @@ describe('main.ts bootstrap', () => {
     expect(nest.app.addHook).toHaveBeenCalledWith('onSend', expect.objectContaining({ name: etagHook.name }));
     expect(nest.app.addHook).toHaveBeenCalledWith('onSend', expect.objectContaining({ name: securityHeadersHook.name }));
     expect(nest.app.addHook).toHaveBeenCalledWith('onRequest', expect.objectContaining({ name: 'rateLimitHook' }));
+    expect(nest.app.addHook).toHaveBeenCalledWith('onRequest', expect.objectContaining({ name: 'appVersionHook' }));
+    // Both documents list the error envelope.
+    expect(nest.createDocument).toHaveBeenCalledWith(nest.app, expect.anything(), expect.objectContaining({ extraModels: [expect.any(Function)] }));
     expect(nest.app.addHook).toHaveBeenCalledWith('preHandler', expect.objectContaining({ name: 'photoBodyHook' }));
     // Photo links are signed before the ETag fingerprints the answer.
     const onSend = nest.app.addHook.mock.calls.filter((c) => c[0] === 'onSend').map((c) => (c[1] as { name: string }).name);

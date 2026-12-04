@@ -212,7 +212,7 @@ export class RecordsStore {
         await this.send(token, current);
       } catch (e) {
         const err = e instanceof ApiError ? e : new ApiError(String(e), 0);
-        if (err.retryable || err.status === 401) throw err;
+        if (err.keepQueued) throw err;
         if (err.status === 409) this.refetch = true;
         this.saved = {
           ...this.saved,

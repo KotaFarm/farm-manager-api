@@ -29,6 +29,10 @@ jobs:
       - name: Built app loads without require(esm)
         run: node --no-experimental-require-module -e "require('./dist/app.module'); require('@nestjs/platform-fastify'); require('@fastify/middie'); require('@fastify/static'); require('@nestjs/swagger')"
       - run: npm run test:cov    # fails below 100% line/branch/function coverage
+      # Outside sites build on the public API: its document may only grow,
+      # and docs/public-openapi.json must match it (npm run spec:public).
+      - name: Public API document only grows
+        run: node scripts/ci/public-spec.mjs
 
   # Proves every migration applies cleanly to a real, empty Postgres, matches
   # schema.prisma, is additive, and that old migrations were not edited.

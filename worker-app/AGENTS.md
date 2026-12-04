@@ -288,6 +288,14 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   The form is `src/components/WorkForm.tsx`, shared with the owner's
   `owner-add-work.tsx` (+ Add → Work: pick the day and which worker did it,
   sent straight to the API with `workerId`; data from `useOwnerWork`).
+- **Which app is calling:** every API call carries `X-App-Version`
+  (`version` in `app.json`, read through `expo-constants`; also inside OTA
+  updates) and `X-App-Platform` (`appHeaders()` in `src/lib/api.ts`). The
+  API answers 426 `APP_TOO_OLD` to versions below its `MIN_APP_VERSION`.
+  Bump `version` here when the API is about to rely on an app change, ship
+  the app, then raise `MIN_APP_VERSION`. Queued changes (outbox, records
+  store) treat 426 like 401 or no signal (`ApiError.keepQueued`): they stay
+  and go after the update; screens show the "update the app" message.
 - **Owner reads never shout about signal:** a retryable failure (no signal,
   5xx) sets `offline` (`src/lib/offline.ts`), the screen keeps its saved
   copy and shows a grey `OfflineLine` ("Offline, will update") and retries

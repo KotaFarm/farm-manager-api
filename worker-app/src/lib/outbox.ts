@@ -160,9 +160,9 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError(String(e), 0);
       if (err.status === 401) needsLogin = true;
-      // Offline / server trouble / logged out: stop and try again later.
+      // Offline / server trouble / logged out / app too old: stop and try again later.
       // Anything else is this entry's problem: keep it and move on.
-      const temporary = err.status === 401 || err.retryable;
+      const temporary = err.keepQueued;
       if (temporary) stop = true;
       error = err.message;
       keep.push({ ...entry, lastError: err.message, stuck: !temporary });

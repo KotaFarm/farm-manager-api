@@ -186,11 +186,17 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    `VALIDATION`, `RATE_LIMITED`, `INTERNAL`…) or a specific one thrown with
    `coded(XException, 'CODE', message)` (list in `ERROR_CODES`: `ROLE_CANT`,
    `MEMBERS_ONLY`, `NOT_YOURS`, `LOGIN_EXPIRED`, `PICK_FARM`, `NO_PIN`,
-   `WRONG_PIN`, `PIN_LOCKED`…). Never rename a code; add new ones.
+   `WRONG_PIN`, `PIN_LOCKED`, `EDIT_CONFLICT`, `APP_TOO_OLD`,
+   `BAD_API_KEY`…). Never rename a code; add new ones.
 7. **Validate every input** with class-validator DTOs. The global
    ValidationPipe uses `whitelist: true`, so undecorated fields are dropped.
 8. **Swagger is generated** from DTOs by the `@nestjs/swagger` plugin
    (`nest-cli.json`). A JSDoc comment on a DTO field becomes its description.
+   The plugin only reads files named `*.dto.ts`, so answer shapes live
+   there too (`public-responses.dto.ts`, error envelope `ApiErrorDto` in
+   `src/common/http/api-error.dto.ts`) and endpoints say what they answer
+   with `@ApiOkResponse({ type })`. Both documents are built in
+   `src/common/http/openapi.ts`.
 9. **Migrations are additive.** Never edit a migration that's in
    `prisma/migrations/`; add a new one. Don't add columns to existing tables
    that old code reads unless the migration ships first.
@@ -295,6 +301,8 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   without a token: 300 a minute per address (IP from Vercel's
   `x-real-ip`). Sign-in endpoints: 30 a minute per address
   (`worker-auth/device|login|google|link-google`, `auth/login-event`).
+  Public API calls with a partner key: 3,000 a minute per key and per
+  address (`partnerLimit`).
   Each serverless copy counts on its own, so it slows a flood rather than
   capping it exactly.
 - **CORS** (`src/common/http/cors.ts`, `corsOptionsFor`, set per request in
@@ -304,6 +312,14 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   local dev allows any page. Phone apps send no Origin and are never affected.
   A new request header the web app sends must be added to `allowedHeaders`
   there, or browsers refuse the call at the preflight (`If-Match` is listed).
+- **App version** (`src/common/http/app-version.ts`): the app sends
+  `X-App-Version` (its `app.json` version, also inside OTA updates) and
+  `X-App-Platform`. `MIN_APP_VERSION` on the API (unset = off) makes calls
+  from older apps 426 `APP_TOO_OLD` with an "update the app" message; no
+  header is never refused. Before a change older apps can't handle: bump
+  `version` in `worker-app/app.json`, ship it, then raise
+  `MIN_APP_VERSION`. The app treats 426 as "try later", so queued entries
+  wait for the update instead of being refused.
 - **/docs is hidden in production** (`VERCEL_ENV`/`NODE_ENV` = production)
   unless `API_DOCS=on`; it is served locally. The smoke test expects 404.
   The public API's own docs (`/v1/public/docs`) are always served.
@@ -327,9 +343,25 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
     stale-while-revalidate=600` (`PUBLIC_CACHE`), so Vercel's edge serves
     repeats. Photo links in answers are signed and expire (about a week).
   - Its own OpenAPI docs are always served at `/v1/public/docs`
-    (`-json` for the spec); they list only `PublicModule`. Changing a public
-    answer's shape breaks outside sites: add fields, don't rename or
-    remove them; a breaking change needs a new path.
+    (`-json` for the spec); they list only `PublicModule`, with every
+    answer's shape (`dto/public-responses.dto.ts`) and the error envelope.
+    Changing a public answer's shape breaks outside sites: add fields,
+    don't rename or remove them; a breaking change needs a new path. CI
+    enforces it: `scripts/ci/public-spec.mjs` builds the document from
+    `dist/` (Nest `preview` mode, no database) and compares it with the
+    committed `docs/public-openapi.json`. Anything removed or retyped fails
+    as BREAKING; anything new fails until you run `npm run spec:public`
+    and commit the file in the same change.
+  - The harvest list's `nextCursor` is an opaque `(harvestDate, id)`
+    keyset (`encodeCursor`), so a harvest deleted between pages can't end a
+    partner's walk early. A bare harvest id (the old cursor) still works.
+    Summaries are one `GROUP BY` query (`harvestGroups`).
+  - **Partner keys** (optional `X-Api-Key`, table `partner_keys`, only the
+    sha256 stored, `npm run partner:key`): `PartnerKeyGuard` checks the key
+    belongs to the farm in the URL and isn't revoked (else 401
+    `BAD_API_KEY`), remembers lookups 5 minutes per server copy and writes
+    `last_used_at` at most hourly. A key only buys its own rate limit; it
+    never unlocks more data, so never put anything behind one.
 - **Account deletion** (stores require it): `DELETE /v1/auth/me` deletes the
   person's invite, unlinks workers' Google, deletes the profile (memberships
   cascade; `created_by` on records becomes null) and their Supabase sign-in

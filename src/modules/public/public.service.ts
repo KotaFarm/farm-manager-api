@@ -5,10 +5,9 @@ import type {
   PublicHarvestSummaryQueryDto,
 } from './dto/public.dto';
 import { PublicRepository, type PublicHarvestRow, type PublicRange } from './public.repository';
+import { decodeCursor, encodeCursor } from '../../common/utils/query.dto';
 
 const DEFAULT_PAGE = 50;
-/** Totals read at most this many harvests (years for one farm). */
-const MAX_SUMMARY_ROWS = 20000;
 
 /** Slugs of farms that chose to share data publicly (comma-separated env, default Kovana's). */
 export function publicFarms(env: NodeJS.ProcessEnv = process.env): string[] {
@@ -61,15 +60,14 @@ export class PublicService {
     const farm = await this.findFarm(slug);
     const limit = q.limit ?? DEFAULT_PAGE;
     // One extra row tells whether another page exists.
-    const rows = await this.repo.listHarvests(
-      this.range(farm.id, q),
-      limit + 1,
-      q.cursor ? BigInt(q.cursor) : undefined,
-    );
+    // A bare id is the old cursor, still accepted; new ones are opaque.
+    const after = !q.cursor ? undefined : /^\d+$/.test(q.cursor) ? BigInt(q.cursor) : decodeCursor(q.cursor);
+    const rows = await this.repo.listHarvests(this.range(farm.id, q), limit + 1, after);
     const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
     return {
       data: page.map(toPublicHarvest),
-      nextCursor: rows.length > limit ? String(page[page.length - 1].id) : null,
+      nextCursor: rows.length > limit ? encodeCursor(last.harvestDate, last.id) : null,
     };
   }
 
@@ -83,7 +81,7 @@ export class PublicService {
     const farm = await this.findFarm(slug);
     const groupBy = q.groupBy ?? 'crop';
     const [rows, baselines] = await Promise.all([
-      this.repo.harvestAmounts(this.range(farm.id, q), MAX_SUMMARY_ROWS),
+      this.repo.harvestGroups(this.range(farm.id, q), groupBy),
       q.from ? [] : this.repo.cropBaselines(farm.id),
     ]);
     const groups = new Map<string, { key: string; label: string; weightKg: number; count: number }>();
@@ -94,11 +92,12 @@ export class PublicService {
       groups.set(key, g);
     };
     let logged = 0;
-    for (const h of rows) {
-      const kg = Number(h.weightKg);
+    let count = 0;
+    for (const r of rows) {
+      const kg = Number(r.weightKg);
       logged += kg;
-      if (groupBy === 'crop') add(String(h.crop.id), h.crop.name, kg, 1);
-      else add(day(h.harvestDate).slice(0, 7), day(h.harvestDate).slice(0, 7), kg, 1);
+      count += Number(r.count);
+      add(r.key, r.label, kg, Number(r.count));
     }
     let baselineKg = 0;
     for (const c of baselines) {
@@ -114,7 +113,7 @@ export class PublicService {
       groupBy,
       from: q.from ?? null,
       to: q.to ?? null,
-      totals: { weightKg: round2(logged + baselineKg), count: rows.length, baselineKg: round2(baselineKg) },
+      totals: { weightKg: round2(logged + baselineKg), count, baselineKg: round2(baselineKg) },
       groups: list,
     };
   }

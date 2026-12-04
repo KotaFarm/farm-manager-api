@@ -1,6 +1,5 @@
 import { Type } from 'class-transformer';
 import { IsDateString, IsIn, IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
-import { ID_MESSAGE, ID_PATTERN } from '../../../common/utils/id.dto';
 
 class PublicDateRangeDto {
   /** First day to include (YYYY-MM-DD). */
@@ -24,9 +23,9 @@ export class PublicHarvestListQueryDto extends PublicDateRangeDto {
   @Max(200)
   limit?: number;
 
-  /** `nextCursor` from the previous page. */
+  /** `nextCursor` from the previous page (opaque; an old bare harvest id still works). */
   @IsOptional()
-  @Matches(ID_PATTERN, { message: `cursor ${ID_MESSAGE}` })
+  @Matches(/^[A-Za-z0-9_-]{1,64}$/, { message: 'cursor must be the nextCursor of a previous page' })
   cursor?: string;
 }
 
