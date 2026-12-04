@@ -19,13 +19,15 @@ import {
   type Permission,
 } from '../../common/auth/permissions';
 import { FarmsService } from '../farms/farms.service';
+import { coded } from '../../common/http/api-error';
 import { AccessRepository } from './access.repository';
 
 /**
  * One guard for endpoints that both workers and members use.
  *  1. Authenticate: a worker PIN-login token, or a member's Google token.
  *  2. Resolve the farm: a worker's farm is fixed by their login; a member's
- *     comes from X-Farm-Id (must be a member) or their primary farm.
+ *     comes from X-Farm-Id (must be a member), or their only farm
+ *     (several farms and no header: 400 PICK_FARM).
  *  3. Enforce @Can(...): the caller needs one of the listed permissions
  *     (their role's list; Write includes Read), and @MembersOnly() keeps
  *     workers out.
@@ -58,14 +60,14 @@ export class FarmAccessGuard implements CanActivate {
       context.getClass(),
     ]);
     if (required?.length && !required.some((p) => farmContext.permissions.includes(p))) {
-      throw new ForbiddenException("Your role can't do this. Ask an Owner if you need it.");
+      throw coded(ForbiddenException, 'ROLE_CANT', "Your role can't do this. Ask an Owner if you need it.");
     }
     const membersOnly = this.reflector.getAllAndOverride<boolean>(MEMBERS_ONLY_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
     if (membersOnly && farmContext.principal.kind === 'worker') {
-      throw new ForbiddenException('Only someone who signs in with Google can change or delete entries');
+      throw coded(ForbiddenException, 'MEMBERS_ONLY', 'Only someone who signs in with Google can change or delete entries');
     }
 
     req.farmContext = farmContext;
@@ -76,10 +78,10 @@ export class FarmAccessGuard implements CanActivate {
     const claims = await this.workerTokens.verify(token);
     const worker = await this.access.findActiveWorker(claims.workerId);
     if (!worker || worker.farmId !== claims.farmId || worker.tokenVersion !== claims.version) {
-      throw new UnauthorizedException('Login expired — please log in again');
+      throw coded(UnauthorizedException, 'LOGIN_EXPIRED', 'Login expired — please log in again');
     }
     if (requestedFarmId && requestedFarmId !== worker.farmId) {
-      throw new ForbiddenException('Workers can only use their own farm');
+      throw coded(ForbiddenException, 'NOT_FARM_MEMBER', 'Workers can only use their own farm');
     }
     return {
       farmId: worker.farmId,

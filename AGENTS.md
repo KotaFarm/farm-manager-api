@@ -114,6 +114,18 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   `Promise.all` (see `WorkersService.login`, `ActivitiesService.create`);
   never loop over rows issuing a query each. Fetch what a screen needs in
   one request.
+- **Add up in the database, never in a loop.** Reports
+  (`/reports/labour|harvest|sales`) are one `GROUP BY` query each
+  (`labourGroups` / `reportGroups` in the repositories: `$queryRaw` with
+  fixed `Prisma.sql` fragments per grouping, never user text), so a report
+  costs the same after ten years of entries and never stops counting at a
+  cap. Group keys and labels are the API's contract (`zone:<id>|none`,
+  `by:<worker or profile id>`, `month:YYYY-MM`…): keep them when changing
+  the SQL. Exports walk every row a page at a time (`forEachPage`,
+  `EXPORT_PAGE`, `src/common/utils/report-sql.ts`). Lists page with a
+  keyset cursor (`PagedListDto`, `pageOf`, `afterCursor` in
+  `src/common/utils/query.dto.ts`: `paged=true` → `{ data, nextCursor }`;
+  without it the old bare array, so older apps keep working).
 - **Browsers cache what they can.** Preflights are remembered for a day
   (`maxAge` in `main.ts`); every GET answer carries an ETag and
   `private, no-cache` (`src/common/http/etag.ts`), so an unchanged answer is
@@ -141,6 +153,11 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    (`src/modules/access`) and reads the farm with `@CurrentFarm()`. Never take
    a farm id from the body. Every query filters by `farmId`. Ids sent by a
    client (zone, activity type…) must be checked to belong to that farm.
+   Members say which farm with the `X-Farm-Id` header (`FARM_HEADER` in
+   `src/common/http/farm-header.ts` documents it). Without it the member's
+   only farm is used; a member of several farms gets 400 `PICK_FARM`
+   instead of a guess (`FarmsService.resolveFarmForUser`), so nothing is
+   ever saved in the wrong farm. Worker logins are tied to one farm.
 4. **Two kinds of caller:** members (Google/Supabase JWT, fixed roles
    `owner`, `manager`, `office` (shown as "Admin": workers and hours only),
    `viewer`; old stored `admin` = Owner) and workers (PIN login, API-issued
@@ -160,18 +177,28 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 5. **Ids are BigInt** in the database and strings in JSON (`main.ts` patches
    `BigInt.prototype.toJSON`). Accept ids as digit strings (`ID_PATTERN`,
    `IdString()`, `IdParamPipe` in `src/common/utils`).
-6. **Validate every input** with class-validator DTOs. The global
+6. **One error shape** (`src/common/http/api-error.ts`, sent by
+   `AllExceptionsFilter` and the rate limiter):
+   `{ statusCode, error: { code, message, details? }, requestId? }`.
+   `message` is always one readable string (the app shows it), `details`
+   lists validation problems, `requestId` is Vercel's `x-vercel-id`. `code`
+   is stable for clients to branch on: the status's default (`NOT_FOUND`,
+   `VALIDATION`, `RATE_LIMITED`, `INTERNAL`…) or a specific one thrown with
+   `coded(XException, 'CODE', message)` (list in `ERROR_CODES`: `ROLE_CANT`,
+   `MEMBERS_ONLY`, `NOT_YOURS`, `LOGIN_EXPIRED`, `PICK_FARM`, `NO_PIN`,
+   `WRONG_PIN`, `PIN_LOCKED`…). Never rename a code; add new ones.
+7. **Validate every input** with class-validator DTOs. The global
    ValidationPipe uses `whitelist: true`, so undecorated fields are dropped.
-7. **Swagger is generated** from DTOs by the `@nestjs/swagger` plugin
+8. **Swagger is generated** from DTOs by the `@nestjs/swagger` plugin
    (`nest-cli.json`). A JSDoc comment on a DTO field becomes its description.
-8. **Migrations are additive.** Never edit a migration that's in
+9. **Migrations are additive.** Never edit a migration that's in
    `prisma/migrations/`; add a new one. Don't add columns to existing tables
    that old code reads unless the migration ships first.
    Give every new foreign key column an `@@index` (Supabase's performance
    advisor flags unindexed ones; `20261208090000_foreign_key_indexes` added
    the 17 it found, including `created_by` / `updated_by`, which deleting a
    profile scans).
-9. **Offline-safe writes:** creates that phones send carry a `clientId`;
+10. **Offline-safe writes:** creates that phones send carry a `clientId`;
    retries must return the existing row, never duplicate (see
    `ActivitiesService.create`).
 

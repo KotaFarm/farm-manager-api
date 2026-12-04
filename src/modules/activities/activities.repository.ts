@@ -2,6 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { photoColumns, type PhotoRow } from '../../common/utils/photos';
+import { afterCursor, type PageCursor } from '../../common/utils/query.dto';
+import { sqlDay } from '../../common/utils/report-sql';
+import type { ReportGroup } from './dto/activity.dto';
 
 /** Everything an activity is shown with. */
 export const ACTIVITY_INCLUDE = {
@@ -46,6 +49,18 @@ export interface ActivityFilter {
   activityTypeId?: bigint;
   workerId?: string;
 }
+
+/** SQL key and label per report grouping (fixed fragments, never user text). */
+const LABOUR_GROUP_SQL: Record<ReportGroup, { key: Prisma.Sql; label: Prisma.Sql }> = {
+  zone: { key: Prisma.sql`'zone:' || COALESCE(z.id::text, 'none')`, label: Prisma.sql`COALESCE(z.name, 'No zone')` },
+  crop: { key: Prisma.sql`'crop:' || COALESCE(c.id::text, 'none')`, label: Prisma.sql`COALESCE(c.name, 'No crop')` },
+  activityType: { key: Prisma.sql`'type:' || t.id::text`, label: Prisma.sql`t.name` },
+  worker: {
+    key: Prisma.sql`'by:' || COALESCE(w.id::text, p.id::text, 'unknown')`,
+    label: Prisma.sql`COALESCE(w.name, p.full_name, p.email, 'Unknown')`,
+  },
+  month: { key: Prisma.sql`'month:' || to_char(a.activity_date, 'YYYY-MM')`, label: Prisma.sql`to_char(a.activity_date, 'YYYY-MM')` },
+};
 
 /** Data access for the work log. No rules here. */
 @Injectable()
@@ -114,13 +129,59 @@ export class ActivitiesRepository {
     return row !== null;
   }
 
-  list(filter: ActivityFilter, take: number, order: 'asc' | 'desc' = 'desc') {
+  /** Newest first; `after` continues a page (keyset on date, id). */
+  list(filter: ActivityFilter, take: number, after?: PageCursor) {
     return this.prisma.activity.findMany({
-      where: this.where(filter),
-      orderBy: [{ activityDate: order }, { id: order }],
+      where: { ...this.where(filter), ...afterCursor('activityDate', after) },
+      orderBy: [{ activityDate: 'desc' }, { id: 'desc' }],
       take,
       include: ACTIVITY_INCLUDE,
     });
+  }
+
+  /** Oldest first, `take` entries after entry id `afterId` (exports page through everything). */
+  exportPage(filter: ActivityFilter, take: number, afterId?: bigint) {
+    return this.prisma.activity.findMany({
+      where: this.where(filter),
+      orderBy: [{ activityDate: 'asc' }, { id: 'asc' }],
+      take,
+      ...(afterId === undefined ? {} : { cursor: { id: afterId }, skip: 1 }),
+      include: ACTIVITY_INCLUDE,
+    });
+  }
+
+  /** How many entries match (entries without lines count too). */
+  count(filter: ActivityFilter) {
+    return this.prisma.activity.count({ where: this.where(filter) });
+  }
+
+  /**
+   * Labour-hours (people × hours), lines and distinct entries per group,
+   * added up by the database over `activity_lines`. Keys and labels as the
+   * report always used: `zone:<id>|none`, `crop:<id>|none`, `type:<id>`,
+   * `by:<worker or profile id>`, `month:YYYY-MM`. Takes the date and worker
+   * filters (the labour report has no zone or type filter).
+   */
+  labourGroups(filter: ActivityFilter, groupBy: ReportGroup) {
+    const g = LABOUR_GROUP_SQL[groupBy];
+    const where = [Prisma.sql`a.farm_id = ${filter.farmId}::uuid`];
+    if (filter.workerId !== undefined) where.push(Prisma.sql`a.worker_id = ${filter.workerId}::uuid`);
+    if (filter.from) where.push(Prisma.sql`a.activity_date >= ${sqlDay(filter.from)}::date`);
+    if (filter.to) where.push(Prisma.sql`a.activity_date <= ${sqlDay(filter.to)}::date`);
+    return this.prisma.$queryRaw<{ key: string; label: string; labourHours: number; lineCount: number; entryCount: number }[]>`
+      SELECT ${g.key} AS key, ${g.label} AS label,
+             SUM(l.worker_count * l.hours_each)::float8 AS "labourHours",
+             COUNT(*)::int AS "lineCount",
+             COUNT(DISTINCT a.id)::int AS "entryCount"
+      FROM activity_lines l
+      JOIN activities a ON a.id = l.activity_id
+      JOIN activity_types t ON t.id = l.activity_type_id
+      LEFT JOIN zones z ON z.id = l.zone_id
+      LEFT JOIN crops c ON c.id = z.crop_id
+      LEFT JOIN workers w ON w.id = a.worker_id
+      LEFT JOIN profiles p ON p.id = a.created_by
+      WHERE ${Prisma.join(where, ' AND ')}
+      GROUP BY 1, 2`;
   }
 
   private where(f: ActivityFilter): Prisma.ActivityWhereInput {

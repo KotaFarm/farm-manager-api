@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { FarmsService } from '../../../src/modules/farms/farms.service';
 import { FarmsRepository } from '../../../src/modules/farms/farms.repository';
 import { FarmsController } from '../../../src/modules/farms/farms.controller';
@@ -13,7 +13,7 @@ const membership = { farmId: 'f1', role: 'admin', farm: { id: 'f1', name: 'Kovan
 
 describe('FarmsService', () => {
   const repo = {
-    findMembershipByUser: vi.fn(),
+    firstMemberships: vi.fn(),
     listMembershipsByUser: vi.fn(async () => [membership]),
     findMembership: vi.fn(),
   };
@@ -26,16 +26,28 @@ describe('FarmsService', () => {
     await expect(svc.resolveFarmForUser('u1', 'f2')).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('falls back to the primary farm', async () => {
-    repo.findMembershipByUser.mockResolvedValueOnce(membership);
+  it('uses the only farm when no farm is named', async () => {
+    repo.firstMemberships.mockResolvedValueOnce([membership]);
     expect(await svc.resolveFarmForUser('u1')).toBe(membership);
-    repo.findMembershipByUser.mockResolvedValueOnce(null);
+    expect(repo.firstMemberships).toHaveBeenCalledWith('u1', 2);
+    repo.firstMemberships.mockResolvedValueOnce([]);
     await expect(svc.resolveFarmForUser('u1')).rejects.toThrow('User has no farm membership');
   });
 
+  it('refuses to guess for someone in several farms (PICK_FARM)', async () => {
+    repo.firstMemberships.mockResolvedValueOnce([membership, { ...membership, farmId: 'f2' }]);
+    const err = await svc.resolveFarmForUser('u1').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect((err as BadRequestException).getResponse()).toMatchObject({ code: 'PICK_FARM' });
+  });
+
+  it('names the refusal for a farm the person is not in', async () => {
+    repo.findMembership.mockResolvedValueOnce(null);
+    const err = await svc.resolveFarmForUser('u1', 'f9').catch((e: unknown) => e);
+    expect((err as ForbiddenException).getResponse()).toMatchObject({ code: 'NOT_FARM_MEMBER' });
+  });
+
   it('passes simple reads through', async () => {
-    repo.findMembershipByUser.mockResolvedValueOnce(membership);
-    expect(await svc.getPrimaryFarm('u1')).toBe(membership);
     expect(await svc.listMyFarms('u1')).toEqual([membership]);
   });
 });
@@ -49,16 +61,17 @@ describe('FarmsRepository', () => {
   });
 
   it('only ever looks at active farms', async () => {
-    await repo.findMembershipByUser('u1');
+    await repo.firstMemberships('u1', 2);
     await repo.listMembershipsByUser('u1');
     await repo.findMembership('u1', 'f1');
+    expect(prisma.farmMembership.findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      where: { userId: 'u1', farm: { isActive: true } },
+      take: 2,
+    }));
+    expect(prisma.farmMembership.findMany).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      where: { userId: 'u1', farm: { isActive: true } },
+    }));
     expect(prisma.farmMembership.findFirst).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      where: { userId: 'u1', farm: { isActive: true } },
-    }));
-    expect(prisma.farmMembership.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { userId: 'u1', farm: { isActive: true } },
-    }));
-    expect(prisma.farmMembership.findFirst).toHaveBeenNthCalledWith(2, expect.objectContaining({
       where: { userId: 'u1', farmId: 'f1', farm: { isActive: true } },
     }));
   });

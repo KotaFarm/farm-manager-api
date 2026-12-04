@@ -7,11 +7,12 @@ import { IdParamPipe } from '../../common/utils/id-param.pipe';
 import { FarmAccessGuard } from '../access/farm-access.guard';
 import { PeopleService } from './people.service';
 import { InviteDto, SetAccessDto, SetWorkerRoleDto } from './dto/people.dto';
+import { FARM_HEADER } from '../../common/http/farm-header';
 
 /** People who sign in with Google: invites and roles. Owners only (setup:write). */
 @ApiTags('people')
 @ApiBearerAuth()
-@ApiHeader({ name: 'X-Farm-Id', required: false, description: 'Farm this request is for (defaults to your primary farm).' })
+@ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
 @Can('setup:write')
 @Controller('people')

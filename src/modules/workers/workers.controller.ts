@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
+import { FARM_HEADER } from '../../common/http/farm-header';
 import { Can } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
@@ -14,6 +15,7 @@ import { CreateWorkerDto, InviteWorkerDto, UpdateWorkerDto } from './dto/worker.
  */
 @ApiTags('workers')
 @ApiBearerAuth()
+@ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
 @Can('team:write')
 @Controller('workers')

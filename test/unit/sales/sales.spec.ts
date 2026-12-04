@@ -20,6 +20,8 @@ import type { FarmContext } from '../../../src/common/auth/principal';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
 import { mockPrisma } from '../../helpers/mocks';
 import { check } from '../../helpers/validate';
+import { Prisma } from '@prisma/client';
+import { decodeCursor } from '../../../src/common/utils/query.dto';
 
 const ownerCtx: FarmContext = { farmId: 'f1', role: 'admin', permissions: [], principal: { kind: 'member', userId: 'u1', email: 'o@x.y' } };
 const workerCtx: FarmContext = { farmId: 'f1', role: 'worker', permissions: ['field:write', 'field:read'], principal: { kind: 'worker', workerId: 'w1', name: 'R' } };
@@ -68,6 +70,7 @@ function makeService() {
     update: vi.fn(async () => sale()),
     delete: vi.fn(async () => ({})),
     list: vi.fn(async (): Promise<SaleRecord[]> => [sale()]),
+    reportGroups: vi.fn(async (): Promise<{ key: string; label: string; amountInr: number; quantityKg: number; count: number }[]> => []),
     findCustomerByClientId: vi.fn(async (): Promise<typeof customer | null> => null),
     listCustomers: vi.fn(async () => [customer]),
     createCustomer: vi.fn(async () => customer),
@@ -141,9 +144,22 @@ describe('SalesService reads, fixes and totals', () => {
     expect(repo.list).toHaveBeenCalledWith(
       { farmId: 'f1', from: new Date('2026-08-01'), to: new Date('2026-08-31'), cropId: 9n, customerId: 5n },
       50,
+      undefined,
     );
     await svc.list(ownerCtx, { limit: 5 });
-    expect(repo.list).toHaveBeenLastCalledWith({ farmId: 'f1', from: undefined, to: undefined, cropId: undefined, customerId: undefined }, 5);
+    expect(repo.list).toHaveBeenLastCalledWith({ farmId: 'f1', from: undefined, to: undefined, cropId: undefined, customerId: undefined }, 5, undefined);
+  });
+
+  it('pages with a cursor when asked, and gives the records copy a plain list', async () => {
+    const { svc, repo } = makeService();
+    repo.list.mockResolvedValueOnce([sale({ id: 2n }), sale({ id: 1n })]);
+    const page = (await svc.list(ownerCtx, { limit: 1, paged: true })) as { data: unknown[]; nextCursor: string };
+    expect(page.data).toHaveLength(1);
+    expect(decodeCursor(page.nextCursor).id).toBe(2n);
+    await svc.list(ownerCtx, { limit: 1, paged: true, cursor: page.nextCursor });
+    expect(repo.list).toHaveBeenLastCalledWith(expect.anything(), 2, { date: new Date('2026-08-03'), id: 2n });
+    expect(await svc.recent(ownerCtx, 2000)).toHaveLength(1);
+    expect(repo.list).toHaveBeenLastCalledWith(expect.objectContaining({ farmId: 'f1' }), 2000);
   });
 
   it('fixes a sale, clearing fields with null', async () => {
@@ -178,14 +194,12 @@ describe('SalesService reads, fixes and totals', () => {
     await expect(svc.remove(ownerCtx, '2')).rejects.toThrow(NotFoundException);
   });
 
-  it('totals rupees and kilograms by crop, month and customer', async () => {
+  it('totals rupees and kilograms from the database, biggest first (ties by name)', async () => {
     const { svc, repo } = makeService();
-    const rows = [
-      sale(),
-      sale({ id: 2n, amountInr: '0.1' as never, quantityKg: '0.2' as never }),
-      sale({ id: 3n, crop: null, customer: null, quantityKg: null, amountInr: '500' as never, saleDate: new Date('2026-09-01T00:00:00Z') }),
-    ];
-    repo.list.mockResolvedValue(rows);
+    repo.reportGroups.mockResolvedValueOnce([
+      { key: 'crop:9', label: 'Cowpea', amountInr: 120.1, quantityKg: '3.2' as never, count: 2 },
+      { key: 'crop:none', label: 'Other goods', amountInr: '500' as never, quantityKg: 0, count: '1' as never },
+    ]);
     const byCrop = await svc.report(ownerCtx, { groupBy: 'crop', from: '2026-08-01' });
     expect(byCrop).toEqual({
       groupBy: 'crop', from: '2026-08-01', to: null,
@@ -195,12 +209,11 @@ describe('SalesService reads, fixes and totals', () => {
         { key: 'crop:9', label: 'Cowpea', amountInr: 120.1, quantityKg: 3.2, count: 2 },
       ],
     });
-    expect(repo.list).toHaveBeenCalledWith(expect.objectContaining({ farmId: 'f1' }), 20000, 'asc');
-    const byMonth = await svc.report(ownerCtx, { groupBy: 'month' });
-    expect(byMonth.groups.map((g) => g.label)).toEqual(['2026-09', '2026-08']);
-    const byCustomer = await svc.report(ownerCtx, { groupBy: 'customer' });
-    expect(byCustomer.groups.map((g) => g.label)).toEqual(['Walk-in', 'Ravi']);
-    repo.list.mockResolvedValue([sale({ id: 4n, customer: { id: 6n, name: 'Asha' } }), sale()]);
+    expect(repo.reportGroups).toHaveBeenCalledWith(expect.objectContaining({ farmId: 'f1', from: new Date('2026-08-01') }), 'crop');
+    repo.reportGroups.mockResolvedValueOnce([
+      { key: 'customer:5', label: 'Ravi', amountInr: 10, quantityKg: 0, count: 1 },
+      { key: 'customer:6', label: 'Asha', amountInr: 10, quantityKg: 0, count: 1 },
+    ]);
     expect((await svc.report(ownerCtx, { groupBy: 'customer' })).groups.map((g) => g.label)).toEqual(['Asha', 'Ravi']);
   });
 
@@ -280,8 +293,28 @@ describe('SalesRepository', () => {
       orderBy: [{ saleDate: 'desc' }, { id: 'desc' }], take: 10,
     }));
     const from = new Date('2026-08-01');
-    await repo.list({ farmId: 'f1', from }, 10, 'asc');
-    expect(prisma.sale.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ saleDate: { gte: from, lte: undefined } }) }));
+    await repo.list({ farmId: 'f1', from }, 10, { date: from, id: 3n });
+    expect(prisma.sale.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({
+      saleDate: { gte: from, lte: undefined },
+      OR: [{ saleDate: { lt: from } }, { saleDate: from, id: { lt: 3n } }],
+    }) }));
+
+    prisma.$queryRaw.mockResolvedValue([]);
+    const sqlOf = () => {
+      const [strings, ...values] = (prisma.$queryRaw as unknown as { mock: { lastCall: unknown } }).mock.lastCall as [TemplateStringsArray, ...unknown[]];
+      return Prisma.sql(strings, ...values);
+    };
+    for (const [g, text] of [
+      ['crop', "COALESCE(c.name, 'Other goods')"],
+      ['month', "to_char(s.sale_date, 'YYYY-MM')"],
+      ['customer', "COALESCE(cu.name, 'Walk-in')"],
+    ] as const) {
+      await repo.reportGroups({ farmId: 'f1' }, g);
+      expect(sqlOf().sql).toContain(text);
+      expect(sqlOf().values).toEqual(['f1']);
+    }
+    await repo.reportGroups({ farmId: 'f1', cropId: 9n, customerId: 5n, from, to: new Date('2026-08-31') }, 'crop');
+    expect(sqlOf().values).toEqual(['f1', 9n, 5n, '2026-08-01', '2026-08-31']);
 
     await repo.findCustomer('f1', 5n);
     expect(prisma.customer.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 5n, farmId: 'f1' } }));

@@ -1,7 +1,8 @@
 import type { NotificationsService } from '../../../src/modules/notifications/notifications.service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
-import { HarvestQuality, PhotoSource } from '@prisma/client';
+import { HarvestQuality, PhotoSource, Prisma } from '@prisma/client';
+import { decodeCursor } from '../../../src/common/utils/query.dto';
 import { HarvestsService } from '../../../src/modules/harvests/harvests.service';
 import {
   HarvestsRepository,
@@ -75,6 +76,8 @@ function makeService() {
     update: vi.fn(async () => record()),
     delete: vi.fn(async () => ({})),
     list: vi.fn(async (): Promise<HarvestRecord[]> => [record()]),
+    exportPage: vi.fn(async (): Promise<HarvestRecord[]> => []),
+    reportGroups: vi.fn(async (): Promise<{ key: string; label: string; weightKg: number; count: number }[]> => []),
     cropBaselines: vi.fn(async (): Promise<{ id: bigint; name: string; baselineKg: unknown }[]> => []),
   };
   const crops = { resolveOrCreate: vi.fn(async () => ({ id: 99n })) };
@@ -188,12 +191,27 @@ describe('HarvestsService reads, fixes and totals', () => {
     expect(s.repo.list).toHaveBeenCalledWith(
       { farmId: 'f1', cropId: 17n, from: new Date('2026-11-01'), to: new Date('2026-11-30'), workerId: 'w1' },
       50,
+      undefined,
     );
     await s.svc.list(memberCtx, { limit: 5 });
     expect(s.repo.list).toHaveBeenLastCalledWith(
       { farmId: 'f1', cropId: undefined, from: undefined, to: undefined, workerId: undefined },
       5,
+      undefined,
     );
+  });
+
+  it('pages with a cursor when asked', async () => {
+    s.repo.list.mockResolvedValueOnce([record({ id: 3n }), record({ id: 2n })]);
+    const page = (await s.svc.list(memberCtx, { limit: 1, paged: true })) as { data: unknown[]; nextCursor: string };
+    expect(page.data).toHaveLength(1);
+    expect(decodeCursor(page.nextCursor)).toEqual({ date: new Date('2026-11-29'), id: 3n });
+    s.repo.list.mockResolvedValueOnce([record({ id: 2n })]);
+    expect(await s.svc.list(memberCtx, { limit: 1, paged: true, cursor: page.nextCursor })).toEqual({
+      data: [expect.objectContaining({ id: 2n })],
+      nextCursor: null,
+    });
+    expect(s.repo.list).toHaveBeenLastCalledWith(expect.anything(), 2, { date: new Date('2026-11-29'), id: 3n });
   });
 
   it('updates only what was sent; null clears grade and notes', async () => {
@@ -240,21 +258,17 @@ describe('HarvestsService reads, fixes and totals', () => {
     await expect(s.svc.remove(memberCtx, '2')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  const rows = () => [
-    record({ id: 1n, weightKg: '0.1' as never }),
-    record({ id: 2n, weightKg: '0.2' as never, quality: HarvestQuality.MEDIUM }),
-    record({
-      id: 3n, crop: guava, cropId: 15n, weightKg: '5' as never, quality: null,
-      harvestDate: new Date('2026-10-02T00:00:00Z'), worker: null, workerId: null,
-      enteredBy: { id: 'u1', fullName: 'Gagan', email: 'g@x.y' },
-    }),
-    record({ id: 4n, crop: guava, cropId: 15n, weightKg: '1' as never, quality: HarvestQuality.LOW, worker: null, workerId: null }),
+  // What the database adds up for these harvests: Okra 0.1 + 0.2 (w1),
+  // Guava 5 (entered by u1, ungraded, October) + 1 (unknown, LOW).
+  const byCrop = () => [
+    { key: 'crop:17', label: 'Okra', weightKg: 0.30000000000000004, count: 2 },
+    { key: 'crop:15', label: 'Guava', weightKg: '6' as never, count: '2' as never },
   ];
 
-  it('totals kilograms by crop, biggest first', async () => {
-    s.repo.list.mockResolvedValueOnce(rows());
+  it('totals kilograms by crop from the database, biggest first', async () => {
+    s.repo.reportGroups.mockResolvedValueOnce(byCrop());
     const out = await s.svc.report(memberCtx, { groupBy: 'crop' });
-    expect(s.repo.list).toHaveBeenCalledWith(expect.objectContaining({ farmId: 'f1' }), 20000, 'asc');
+    expect(s.repo.reportGroups).toHaveBeenCalledWith(expect.objectContaining({ farmId: 'f1' }), 'crop');
     expect(out).toEqual({
       groupBy: 'crop',
       from: null,
@@ -267,23 +281,8 @@ describe('HarvestsService reads, fixes and totals', () => {
     });
   });
 
-  it('totals by month, grade and worker', async () => {
-    s.repo.list.mockResolvedValue(rows());
-    const month = await s.svc.report(memberCtx, { groupBy: 'month', from: '2026-10-01', to: '2026-11-30' });
-    expect(month.from).toBe('2026-10-01');
-    expect(month.groups.map((g) => g.label)).toEqual(['2026-10', '2026-11']);
-    const grade = await s.svc.report(memberCtx, { groupBy: 'grade' });
-    expect(grade.groups.map((g) => g.label)).toEqual(['Not graded', 'Low', 'Medium', 'High']);
-    const worker = await s.svc.report(memberCtx, { groupBy: 'worker' });
-    expect(worker.groups).toEqual([
-      { key: 'by:u1', label: 'Gagan', weightKg: 5, count: 1 },
-      { key: 'by:unknown', label: 'Unknown', weightKg: 1, count: 1 },
-      { key: 'by:w1', label: 'Ramesh', weightKg: 0.3, count: 2 },
-    ]);
-  });
-
   it('adds pre-tracking baselines to an all-time report for members, like the Harvest Meter', async () => {
-    s.repo.list.mockResolvedValueOnce(rows());
+    s.repo.reportGroups.mockResolvedValueOnce(byCrop());
     s.repo.cropBaselines.mockResolvedValueOnce([
       { id: 15n, name: 'Guava', baselineKg: '1.5' },
       { id: 1n, name: 'Tomato', baselineKg: '91.95' },
@@ -299,7 +298,10 @@ describe('HarvestsService reads, fixes and totals', () => {
   });
 
   it('counts baselines in the total only when grouped another way', async () => {
-    s.repo.list.mockResolvedValueOnce(rows());
+    s.repo.reportGroups.mockResolvedValueOnce([
+      { key: 'month:2026-11', label: '2026-11', weightKg: 1.3, count: 3 },
+      { key: 'month:2026-10', label: '2026-10', weightKg: 5, count: 1 },
+    ]);
     s.repo.cropBaselines.mockResolvedValueOnce([{ id: 1n, name: 'Tomato', baselineKg: '10' }]);
     const out = await s.svc.report(memberCtx, { groupBy: 'month' });
     expect(out.totals).toEqual({ weightKg: 16.3, count: 4, baselineKg: 10 });
@@ -307,26 +309,32 @@ describe('HarvestsService reads, fixes and totals', () => {
   });
 
   it('leaves baselines out of dated periods and workers\' reports', async () => {
-    s.repo.list.mockResolvedValue(rows());
+    s.repo.reportGroups.mockResolvedValue(byCrop());
     const dated = await s.svc.report(memberCtx, { groupBy: 'crop', from: '2026-10-01' });
     const worker = await s.svc.report(workerCtx, { groupBy: 'crop' });
     expect(s.repo.cropBaselines).not.toHaveBeenCalled();
+    expect(dated.from).toBe('2026-10-01');
     expect(dated.totals.baselineKg).toBe(0);
     expect(worker.totals).toEqual({ weightKg: 6.3, count: 4, baselineKg: 0 });
+    expect(s.repo.reportGroups).toHaveBeenLastCalledWith(expect.objectContaining({ workerId: 'w1' }), 'crop');
   });
 
   it('orders equal totals by name', async () => {
-    s.repo.list.mockResolvedValueOnce([record({ crop: okra }), record({ crop: guava, cropId: 15n })]);
+    s.repo.reportGroups.mockResolvedValueOnce([
+      { key: 'crop:17', label: 'Okra', weightKg: 1, count: 1 },
+      { key: 'crop:15', label: 'Guava', weightKg: 1, count: 1 },
+    ]);
     const out = await s.svc.report(memberCtx, { groupBy: 'crop' });
     expect(out.groups.map((g) => g.label)).toEqual(['Guava', 'Okra']);
   });
 
   it('exports one CSV row per harvest', async () => {
-    s.repo.list.mockResolvedValueOnce([
+    s.repo.exportPage.mockResolvedValueOnce([
       record({ notes: '=HACK()', photos: [] }),
       record({ quality: null, notes: null }),
     ]);
     const csv = await s.svc.exportCsv(memberCtx, {});
+    expect(s.repo.exportPage).toHaveBeenCalledWith(expect.objectContaining({ farmId: 'f1' }), 2000, undefined);
     expect(csv.split('\r\n')).toEqual([
       'Date,Crop,Weight (kg),Grade,Entered by,Notes,Photos',
       "2026-11-29,Okra,2.5,HIGH,Ramesh,'=HACK(),",
@@ -399,11 +407,44 @@ describe('HarvestsRepository', () => {
       take: 10,
     }));
     const from = new Date('2026-11-01');
-    await repo.list({ farmId: 'f1', from, cropId: 1n, workerId: 'w1' }, 5, 'asc');
+    await repo.list({ farmId: 'f1', from, cropId: 1n, workerId: 'w1' }, 5, { date: from, id: 4n });
     expect(prisma.harvest.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
-      where: { farmId: 'f1', cropId: 1n, workerId: 'w1', harvestDate: { gte: from, lte: undefined } },
-      orderBy: [{ harvestDate: 'asc' }, { id: 'asc' }],
+      where: {
+        farmId: 'f1', cropId: 1n, workerId: 'w1', harvestDate: { gte: from, lte: undefined },
+        OR: [{ harvestDate: { lt: from } }, { harvestDate: from, id: { lt: 4n } }],
+      },
+      orderBy: [{ harvestDate: 'desc' }, { id: 'desc' }],
     }));
+  });
+
+  it('pages exports oldest first after an id', async () => {
+    await repo.exportPage({ farmId: 'f1' }, 100);
+    expect(prisma.harvest.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      orderBy: [{ harvestDate: 'asc' }, { id: 'asc' }], take: 100,
+    }));
+    expect(prisma.harvest.findMany.mock.lastCall?.[0].cursor).toBeUndefined();
+    await repo.exportPage({ farmId: 'f1' }, 100, 42n);
+    expect(prisma.harvest.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: { id: 42n }, skip: 1 }));
+  });
+
+  it('adds up kilograms in the database, one fixed SQL fragment per grouping', async () => {
+    prisma.$queryRaw.mockResolvedValue([]);
+    const sqlOf = () => {
+      const [strings, ...values] = (prisma.$queryRaw as unknown as { mock: { lastCall: unknown } }).mock.lastCall as [TemplateStringsArray, ...unknown[]];
+      return Prisma.sql(strings, ...values);
+    };
+    for (const [g, text] of [
+      ['crop', "'crop:' || c.id::text"],
+      ['month', "to_char(h.harvest_date, 'YYYY-MM')"],
+      ['grade', "ELSE 'Not graded'"],
+      ['worker', "COALESCE(w.name, p.full_name, p.email, 'Unknown')"],
+    ] as const) {
+      await repo.reportGroups({ farmId: 'f1' }, g);
+      expect(sqlOf().sql).toContain(text);
+      expect(sqlOf().values).toEqual(['f1']);
+    }
+    await repo.reportGroups({ farmId: 'f1', cropId: 3n, workerId: 'w1', from: new Date('2026-10-01'), to: new Date('2026-10-31') }, 'crop');
+    expect(sqlOf().values).toEqual(['f1', 3n, 'w1', '2026-10-01', '2026-10-31']);
   });
 });
 

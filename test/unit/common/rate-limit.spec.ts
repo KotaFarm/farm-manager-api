@@ -24,7 +24,10 @@ describe('rate limit', () => {
     await hook(req('/v1/activities'), r);
     expect(r.status).toBe(429);
     expect(r.headers['Retry-After']).toBe('60');
-    expect(r.body).toEqual({ statusCode: 429, error: 'Too many requests from this device. Try again in 60 seconds.' });
+    expect(r.body).toEqual({
+      statusCode: 429,
+      error: { code: 'RATE_LIMITED', message: 'Too many requests from this device. Try again in 60 seconds.' },
+    });
     // Another device is not affected; preflights are never counted.
     expect(await hook(req('/v1/activities', '5.6.7.8'), reply())).toBeUndefined();
     expect(await hook(req('/v1/activities', '1.2.3.4', 'OPTIONS'), reply())).toBeUndefined();

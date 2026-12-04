@@ -13,12 +13,8 @@ import {
   HarvestReportQueryDto,
   UpdateHarvestDto,
 } from './dto/harvest.dto';
+import { FARM_HEADER } from '../../common/http/farm-header';
 
-const FARM_HEADER = {
-  name: 'X-Farm-Id',
-  required: false,
-  description: 'Members: farm this request is for (defaults to your primary farm). Ignored for workers.',
-};
 
 /** Harvests. Workers and members both record them; owners fix and analyse. */
 @ApiTags('harvests')

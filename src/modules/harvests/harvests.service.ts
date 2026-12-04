@@ -10,21 +10,19 @@ import { NotificationsService } from '../notifications/notifications.service';
 import {
   HarvestsRepository,
   type HarvestFilter,
-  type HarvestRecord,
 } from './harvests.repository';
+import { decodeCursor, pageOf } from '../../common/utils/query.dto';
+import { EXPORT_PAGE, forEachPage } from '../../common/utils/report-sql';
 import { enteredByLabel, round2, toHarvestView } from './harvest.view';
 import type {
   CreateHarvestDto,
   HarvestExportQueryDto,
-  HarvestGroup,
   HarvestQueryDto,
   HarvestReportQueryDto,
   UpdateHarvestDto,
 } from './dto/harvest.dto';
 
 const DEFAULT_LIST_LIMIT = 50;
-/** Reports and exports read at most this many harvests (years for one farm). */
-const MAX_ANALYSIS_ROWS = 20000;
 
 /** Rules for harvests: recording, listing, fixing mistakes, totals. */
 @Injectable()
@@ -83,8 +81,10 @@ export class HarvestsService {
 
   /** Recent harvests, newest first. Workers only ever see their own. */
   async list(ctx: FarmContext, q: HarvestQueryDto) {
-    const rows = await this.repo.list(this.filter(ctx, q), q.limit ?? DEFAULT_LIST_LIMIT);
-    return rows.map(toHarvestView);
+    const limit = q.limit ?? DEFAULT_LIST_LIMIT;
+    const after = q.paged && q.cursor ? decodeCursor(q.cursor) : undefined;
+    const rows = await this.repo.list(this.filter(ctx, q), q.paged ? limit + 1 : limit, after);
+    return pageOf(rows, limit, q.paged, toHarvestView, (h) => ({ date: h.harvestDate, id: h.id }));
   }
 
   /** Members with Field write fix a wrong entry; workers their own, for 24 hours. */
@@ -127,22 +127,17 @@ export class HarvestsService {
   async report(ctx: FarmContext, q: HarvestReportQueryDto) {
     const withBaseline = !q.from && ctx.principal.kind === 'member';
     const [rows, baselines] = await Promise.all([
-      this.repo.list(this.filter(ctx, q), MAX_ANALYSIS_ROWS, 'asc'),
+      this.repo.reportGroups(this.filter(ctx, q), q.groupBy),
       withBaseline ? this.repo.cropBaselines(ctx.farmId) : [],
     ]);
     const groups = new Map<string, { key: string; label: string; weightKg: number; count: number }>();
     let total = 0;
-    for (const h of rows) {
-      const { key, label } = groupKey(q.groupBy, h);
-      const kg = Number(h.weightKg);
-      let g = groups.get(key);
-      if (!g) {
-        g = { key, label, weightKg: 0, count: 0 };
-        groups.set(key, g);
-      }
-      g.weightKg += kg;
-      g.count += 1;
-      total += kg;
+    let count = 0;
+    for (const r of rows) {
+      const g = { key: r.key, label: r.label, weightKg: Number(r.weightKg), count: Number(r.count) };
+      groups.set(g.key, g);
+      total += g.weightKg;
+      count += g.count;
     }
     let baselineKg = 0;
     for (const c of baselines) {
@@ -159,7 +154,7 @@ export class HarvestsService {
       from: q.from ?? null,
       to: q.to ?? null,
       // weightKg includes baselineKg; count is logged entries only.
-      totals: { weightKg: round2(total + baselineKg), count: rows.length, baselineKg: round2(baselineKg) },
+      totals: { weightKg: round2(total + baselineKg), count, baselineKg: round2(baselineKg) },
       groups: [...groups.values()]
         .map((g) => ({ ...g, weightKg: round2(g.weightKg) }))
         .sort((x, y) => y.weightKg - x.weightKg || x.label.localeCompare(y.label)),
@@ -168,11 +163,12 @@ export class HarvestsService {
 
   /** Spreadsheet download: one row per harvest. */
   async exportCsv(ctx: FarmContext, q: HarvestExportQueryDto): Promise<string> {
-    const rows = await this.repo.list(this.filter(ctx, q), MAX_ANALYSIS_ROWS, 'asc');
     const out: (string | number | null)[][] = [
       ['Date', 'Crop', 'Weight (kg)', 'Grade', 'Entered by', 'Notes', 'Photos'],
     ];
-    for (const h of rows) {
+    const filter = this.filter(ctx, q);
+    // Every matching harvest (no cap), a page at a time.
+    await forEachPage((after) => this.repo.exportPage(filter, EXPORT_PAGE, after), (h) => {
       out.push([
         h.harvestDate.toISOString().slice(0, 10),
         h.crop.name,
@@ -182,7 +178,7 @@ export class HarvestsService {
         h.notes,
         h.photos.map((p) => p.url).join(' '),
       ]);
-    }
+    });
     return toCsv(out);
   }
 
@@ -204,21 +200,3 @@ export class HarvestsService {
   }
 }
 
-const GRADE_LABELS: Record<string, string> = { HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' };
-
-function groupKey(groupBy: HarvestGroup, h: HarvestRecord): { key: string; label: string } {
-  switch (groupBy) {
-    case 'crop':
-      return { key: `crop:${h.crop.id}`, label: h.crop.name };
-    case 'month': {
-      const month = h.harvestDate.toISOString().slice(0, 7);
-      return { key: `month:${month}`, label: month };
-    }
-    case 'grade':
-      return h.quality
-        ? { key: `grade:${h.quality}`, label: GRADE_LABELS[h.quality] }
-        : { key: 'grade:none', label: 'Not graded' };
-    case 'worker':
-      return { key: `by:${h.worker?.id ?? h.enteredBy?.id ?? 'unknown'}`, label: enteredByLabel(h) };
-  }
-}
