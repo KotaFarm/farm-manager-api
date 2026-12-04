@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clientIp, createRateLimitHook } from '../../../src/common/http/rate-limit';
+import { clientIp, createRateLimitHook, tokenSubject } from '../../../src/common/http/rate-limit';
 import { APP_ORIGIN, corsOptionsFor, corsOrigin, isProduction } from '../../../src/common/http/cors';
 
 function reply() {
@@ -13,12 +13,14 @@ function reply() {
   };
   return r;
 }
-const req = (url: string, ip = '1.2.3.4', method = 'GET') => ({ method, url, headers: { 'x-real-ip': ip } });
+const req = (url: string, ip = '1.2.3.4', method = 'GET') => ({ method, url, headers: { 'x-real-ip': ip } as Record<string, string | undefined> });
+/** An unsigned token with this subject (the limiter never checks signatures). */
+const jwt = (sub: string) => `e30.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.x`;
 
 describe('rate limit', () => {
   it('lets a device make `limit` calls per window, then answers 429 with Retry-After', async () => {
     let t = 1_000;
-    const hook = createRateLimitHook({ limit: 3, signInLimit: 1, windowMs: 60_000, now: () => t });
+    const hook = createRateLimitHook({ limit: 3, addressLimit: 10, signInLimit: 1, windowMs: 60_000, now: () => t });
     for (let i = 0; i < 3; i++) expect(await hook(req('/v1/activities'), reply())).toBeUndefined();
     const r = reply();
     await hook(req('/v1/activities'), r);
@@ -36,7 +38,7 @@ describe('rate limit', () => {
   });
 
   it('sign-in endpoints have their own, lower limit', async () => {
-    const hook = createRateLimitHook({ limit: 100, signInLimit: 2, windowMs: 60_000, now: () => 0 });
+    const hook = createRateLimitHook({ limit: 100, addressLimit: 100, signInLimit: 2, windowMs: 60_000, now: () => 0 });
     for (const url of ['/v1/worker-auth/login', '/v1/worker-auth/device']) expect(await hook(req(url), reply())).toBeUndefined();
     const r = reply();
     await hook(req('/v1/auth/login-event'), r);
@@ -45,9 +47,41 @@ describe('rate limit', () => {
     expect(await hook(req('/v1/worker-auth/me'), reply())).toBeUndefined(); // not a sign-in
   });
 
+  it('counts signed-in calls per login, with a larger cap for the whole address', async () => {
+    const hook = createRateLimitHook({ limit: 2, addressLimit: 3, signInLimit: 1, windowMs: 60_000, now: () => 0 });
+    const as = (sub: string) => ({ ...req('/v1/harvests'), headers: { 'x-real-ip': '9.9.9.9', authorization: `Bearer ${jwt(sub)}` } });
+    // Two workers on one farm Wi-Fi each get their own allowance…
+    expect(await hook(as('w1'), reply())).toBeUndefined();
+    expect(await hook(as('w1'), reply())).toBeUndefined();
+    expect(await hook(as('w2'), reply())).toBeUndefined();
+    const own = reply();
+    await hook(as('w1'), own);
+    expect(own.status).toBe(429);
+    // …but the address as a whole still has a cap (made-up tokens can't multiply a flood).
+    const shared = reply();
+    await hook(as('w3'), shared);
+    await hook(as('w4'), shared);
+    expect(shared.status).toBe(429);
+    // Sign-in endpoints ignore the token and count the address.
+    const signIn = { ...as('w9'), url: '/v1/worker-auth/login' };
+    expect(await hook(signIn, reply())).toBeUndefined();
+    const r = reply();
+    await hook(signIn, r);
+    expect(r.status).toBe(429);
+  });
+
+  it('reads the subject of a bearer token, and nothing else', () => {
+    const h = (authorization?: string) => ({ ...req('/v1/x'), headers: { authorization } });
+    expect(tokenSubject(h(`Bearer ${jwt('abc')}`))).toBe('abc');
+    expect(tokenSubject(h(`Bearer ${jwt('')}`))).toBeUndefined();
+    expect(tokenSubject(h('Bearer not-a-jwt'))).toBeUndefined();
+    expect(tokenSubject(h('Basic x'))).toBeUndefined();
+    expect(tokenSubject(h())).toBeUndefined();
+  });
+
   it('forgets finished windows when it tracks too many devices', async () => {
     let t = 0;
-    const hook = createRateLimitHook({ limit: 1, signInLimit: 1, windowMs: 10, now: () => t });
+    const hook = createRateLimitHook({ limit: 1, addressLimit: 1, signInLimit: 1, windowMs: 10, now: () => t });
     for (let i = 0; i <= 10_001; i++) await hook(req('/v1/x', `ip${i}`), reply());
     t = 20;
     expect(await hook(req('/v1/x', 'ip0'), reply())).toBeUndefined();

@@ -66,9 +66,9 @@ export class NotificationsService {
     return this.repo.upsertDevice({ userId, ...dto });
   }
 
-  async removeDevice(userId: string, token: string): Promise<{ deleted: boolean }> {
-    const { count } = await this.repo.deleteDevice(userId, token);
-    return { deleted: count > 0 };
+  /** Idempotent: a phone already gone is fine (204 either way). */
+  async removeDevice(userId: string, token: string): Promise<void> {
+    await this.repo.deleteDevice(userId, token);
   }
 
   /** Tell the farm's Owners and Managers (not whoever added it) about a new harvest. */

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, Post, Query, UseGuards, HttpCode, Patch } from '@nestjs/common';
 import { IdParamPipe } from '../../common/utils/id-param.pipe';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { Can } from '../../common/decorators/can.decorator';
@@ -9,6 +9,7 @@ import { ActivitiesService } from './activities.service';
 import {
   ActivityQueryDto,
   CreateActivityDto,
+  UpdateActivityDto,
   ExportQueryDto,
   LabourReportQueryDto,
 } from './dto/activity.dto';
@@ -45,8 +46,16 @@ export class ActivitiesController {
     return this.activities.exportCsv(farm, q);
   }
 
+  /** Fix an entry (date, description, lines). Members: any; a worker: only their own, for 24 hours after saving. */
+  @Patch(':id')
+  @Can('field:write')
+  update(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: UpdateActivityDto) {
+    return this.activities.update(farm, id, dto);
+  }
+
   /** Delete a wrong entry. Members: any; a worker: only their own, for 24 hours after saving. */
   @Delete(':id')
+  @HttpCode(204)
   @Can('field:write')
   remove(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string) {
     return this.activities.remove(farm, id);

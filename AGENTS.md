@@ -200,7 +200,17 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    profile scans).
 10. **Offline-safe writes:** creates that phones send carry a `clientId`;
    retries must return the existing row, never duplicate (see
-   `ActivitiesService.create`).
+   `ActivitiesService.create`). Wrap that returned row in `replayed(view)`
+   (`src/common/http/replay.ts`) so the answer carries
+   `Idempotent-Replayed: true`, and for entries workers save call
+   `assertOwnReplay(principal, row)` first (409 `CLIENT_ID_TAKEN` for
+   someone else's row).
+11. **REST conventions:** DELETE answers 204 with no body (`@HttpCode(204)`,
+   service returns nothing) unless the body says something the caller
+   needs (crops: deleted or hidden). Lists that hide turned-off entries take
+   `ShowHiddenDto` (`?all=true`, old `includeInactive` still read) and
+   `showHidden(q)`. Fixes are PATCH with "send only what changes; null
+   clears".
 
 ## Security rules
 
@@ -263,8 +273,13 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 - The phone outbox marks each entry with the worker who saved it (`by`);
   on a shared phone it is sent only with that worker's login.
 - CSV output goes through `csvCell` (defuses spreadsheet formulas).
-- **Rate limit** (`src/common/http/rate-limit.ts`): per device (IP from
-  Vercel's `x-real-ip`), 300 calls a minute, 30 on sign-in endpoints
+- **Rate limit** (`src/common/http/rate-limit.ts`): signed-in calls count
+  per login (the bearer token's `sub`, read without verifying: the guards
+  verify it), 300 a minute each, plus 1,500 a minute per address for all
+  logins together (a farm's workers often share one Wi-Fi or a carrier's
+  shared address, so per-address alone throttled the whole farm). Calls
+  without a token: 300 a minute per address (IP from Vercel's
+  `x-real-ip`). Sign-in endpoints: 30 a minute per address
   (`worker-auth/device|login|google|link-google`, `auth/login-event`).
   Each serverless copy counts on its own, so it slows a flood rather than
   capping it exactly.

@@ -37,6 +37,8 @@ export const ERROR_CODES = {
   NO_PIN: 'NO_PIN',
   WRONG_PIN: 'WRONG_PIN',
   PIN_LOCKED: 'PIN_LOCKED',
+  /** A retry's clientId names an entry someone else saved. */
+  CLIENT_ID_TAKEN: 'CLIENT_ID_TAKEN',
 } as const;
 export type ErrorCode = keyof typeof ERROR_CODES;
 

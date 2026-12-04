@@ -241,7 +241,7 @@ describe('HarvestsService reads, fixes and totals', () => {
   it('a worker fixes or deletes only their own harvest, for 24 hours', async () => {
     await s.svc.update(workerCtx, '1', { weightKg: 4 });
     expect(s.repo.update).toHaveBeenCalledWith(1n, expect.objectContaining({ weightKg: 4, updatedBy: undefined }));
-    expect(await s.svc.remove(workerCtx, '1')).toEqual({ deleted: true });
+    expect(await s.svc.remove(workerCtx, '1')).toBeUndefined();
     s.repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w2', createdAt: new Date() });
     await expect(s.svc.update(workerCtx, '1', { weightKg: 4 })).rejects.toBeInstanceOf(ForbiddenException);
     s.repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w1', createdAt: new Date(Date.now() - 25 * 3600_000) });
@@ -251,7 +251,7 @@ describe('HarvestsService reads, fixes and totals', () => {
   });
 
   it('deletes within the farm only', async () => {
-    expect(await s.svc.remove(memberCtx, '1')).toEqual({ deleted: true });
+    expect(await s.svc.remove(memberCtx, '1')).toBeUndefined();
     expect(s.repo.findById).toHaveBeenCalledWith('f1', 1n);
     expect(s.repo.delete).toHaveBeenCalledWith(1n);
     s.repo.findById.mockResolvedValueOnce(null);

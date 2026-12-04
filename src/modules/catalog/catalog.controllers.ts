@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { FARM_HEADER } from '../../common/http/farm-header';
+import { showHidden } from '../../common/utils/show-hidden.dto';
 import { Can } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
@@ -26,7 +27,7 @@ export class ZonesController {
 
   @Get()
   list(@CurrentFarm() farm: FarmContext, @Query() q: CatalogQueryDto) {
-    return this.catalog.listZones(farm.farmId, q.includeInactive);
+    return this.catalog.listZones(farm.farmId, showHidden(q));
   }
 
   @Post()
@@ -57,7 +58,7 @@ export class ActivityTypesController {
 
   @Get()
   list(@CurrentFarm() farm: FarmContext, @Query() q: CatalogQueryDto) {
-    return this.catalog.listActivityTypes(farm.farmId, q.includeInactive);
+    return this.catalog.listActivityTypes(farm.farmId, showHidden(q));
   }
 
   @Post()

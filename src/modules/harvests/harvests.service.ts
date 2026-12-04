@@ -3,6 +3,7 @@ import type { FarmContext } from '../../common/auth/principal';
 import { assertMayChange } from '../../common/auth/own-entry';
 import { editor } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { assertOwnReplay, replayed } from '../../common/http/replay';
 import { ownFarmPhotos } from '../../common/utils/photos';
 import { toCsv } from '../activities/csv';
 import { CropsService } from '../crops/crops.service';
@@ -49,7 +50,10 @@ export class HarvestsService {
       dto.clientId ? this.repo.findByClientId(ctx.farmId, dto.clientId) : null,
       this.cropIdFor(ctx.farmId, dto),
     ]);
-    if (existing) return toHarvestView(existing);
+    if (existing) {
+      assertOwnReplay(ctx.principal, existing);
+      return replayed(toHarvestView(existing));
+    }
     if (cropId === null) throw new BadRequestException('Unknown crop');
 
     try {
@@ -73,7 +77,10 @@ export class HarvestsService {
       // Two copies of the same offline harvest arrived at once: keep the first.
       if (dto.clientId && isUniqueViolation(e)) {
         const again = await this.repo.findByClientId(ctx.farmId, dto.clientId);
-        if (again) return toHarvestView(again);
+        if (again) {
+          assertOwnReplay(ctx.principal, again);
+          return replayed(toHarvestView(again));
+        }
       }
       throw e;
     }
@@ -113,7 +120,6 @@ export class HarvestsService {
     if (!harvest) throw new NotFoundException('Harvest not found');
     assertMayChange(ctx.principal, harvest);
     await this.repo.delete(harvest.id);
-    return { deleted: true };
   }
 
   /**

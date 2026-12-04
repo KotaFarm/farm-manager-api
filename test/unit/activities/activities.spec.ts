@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PhotoSource, Prisma } from '@prisma/client';
 import { decodeCursor } from '../../../src/common/utils/query.dto';
 import { ActivitiesService } from '../../../src/modules/activities/activities.service';
@@ -78,6 +78,10 @@ function repoMock() {
     labourGroups: vi.fn(async (): Promise<{ key: string; label: string; labourHours: number; lineCount: number; entryCount: number }[]> => []),
     findById: vi.fn(async (): Promise<{ id: bigint; workerId: string | null; createdAt: Date } | null> => ({ id: 1n, workerId: 'w1', createdAt: new Date() })),
     delete: vi.fn(async () => ({})),
+    update: vi.fn(async (_id: bigint, _data: unknown) => record()),
+    contents: vi.fn(async (): Promise<{ description: string | null; _count: { lines: number; photos: number } } | null> => ({
+      description: 'x', _count: { lines: 1, photos: 0 },
+    })),
   };
 }
 
@@ -91,7 +95,7 @@ describe('ActivitiesService.remove', () => {
 
   it('members delete any entry on the farm; a missing one is 404', async () => {
     repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w9', createdAt: new Date('2020-01-01') });
-    expect(await svc.remove(memberCtx, '1')).toEqual({ deleted: true });
+    expect(await svc.remove(memberCtx, '1')).toBeUndefined();
     expect(repo.findById).toHaveBeenCalledWith('f1', 1n);
     expect(repo.delete).toHaveBeenCalledWith(1n);
     repo.findById.mockResolvedValueOnce(null);
@@ -99,7 +103,7 @@ describe('ActivitiesService.remove', () => {
   });
 
   it('a worker deletes only their own entry, for 24 hours after saving', async () => {
-    expect(await svc.remove(workerCtx, '1')).toEqual({ deleted: true });
+    expect(await svc.remove(workerCtx, '1')).toBeUndefined();
     repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w2', createdAt: new Date() });
     await expect(svc.remove(workerCtx, '1')).rejects.toThrow('only your own entries');
     repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w1', createdAt: new Date(Date.now() - 25 * 3600_000) });
@@ -232,6 +236,75 @@ describe('ActivitiesService.create', () => {
     await expect(
       svc.create(workerCtx, { activityDate: '2026-11-29', clientId: 'client-123', lines: [line()] }),
     ).rejects.toBe(clash);
+  });
+});
+
+describe('ActivitiesService.update', () => {
+  let repo: ReturnType<typeof repoMock>;
+  let svc: ActivitiesService;
+  beforeEach(() => {
+    repo = repoMock();
+    svc = new ActivitiesService(repo as unknown as ActivitiesRepository);
+  });
+
+  it('changes the date and description and replaces the lines', async () => {
+    const view = await svc.update(memberCtx, '1', {
+      activityDate: '2026-11-30',
+      description: '  done ',
+      lines: [{ activityTypeId: '2', zoneId: '7', workerCount: 3, hoursEach: 2, notes: ' wet ' }, { activityTypeId: '1', hoursEach: 1 }],
+    });
+    expect(repo.update).toHaveBeenCalledWith(1n, {
+      activityDate: new Date('2026-11-30'),
+      description: 'done',
+      lines: [
+        { activityTypeId: 2n, zoneId: 7n, workerCount: 3, hoursEach: 2, notes: 'wet' },
+        { activityTypeId: 1n, zoneId: undefined, workerCount: 1, hoursEach: 1, notes: undefined },
+      ],
+    });
+    expect(view.id).toBe(1n);
+    expect(repo.contents).not.toHaveBeenCalled();
+  });
+
+  it('sends only what changed', async () => {
+    await svc.update(memberCtx, '1', {});
+    expect(repo.update).toHaveBeenCalledWith(1n, { activityDate: undefined, description: undefined, lines: undefined });
+  });
+
+  it('404 for a missing entry; workers only their own, within 24 hours', async () => {
+    repo.findById.mockResolvedValueOnce(null);
+    await expect(svc.update(memberCtx, '9', {})).rejects.toBeInstanceOf(NotFoundException);
+    repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w2', createdAt: new Date() });
+    await expect(svc.update(workerCtx, '1', {})).rejects.toBeInstanceOf(ForbiddenException);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses another farm's work types or fields", async () => {
+    repo.existingZoneIds.mockResolvedValueOnce([]);
+    await expect(svc.update(memberCtx, '1', { lines: [{ activityTypeId: '2', zoneId: '99', hoursEach: 1 }] })).rejects.toThrow('Unknown zone');
+  });
+
+  it('never leaves an entry with no description, line or photo', async () => {
+    const empty = 'Add a description, a photo or at least one line of work';
+    // Clearing the description of an entry with no lines and no photos.
+    repo.contents.mockResolvedValueOnce({ description: 'x', _count: { lines: 0, photos: 0 } });
+    await expect(svc.update(memberCtx, '1', { description: null })).rejects.toThrow(empty);
+    // Removing the lines of an entry with no description.
+    repo.contents.mockResolvedValueOnce({ description: null, _count: { lines: 2, photos: 0 } });
+    await expect(svc.update(memberCtx, '1', { lines: [] })).rejects.toThrow(empty);
+    repo.contents.mockResolvedValueOnce(null);
+    await expect(svc.update(memberCtx, '1', { description: '  ', lines: [] })).rejects.toThrow(empty);
+    repo.contents.mockResolvedValueOnce(null);
+    await expect(svc.update(memberCtx, '1', { description: null })).rejects.toThrow(empty);
+    // Fine when something stays: lines, the old description, a new one, or photos.
+    repo.contents.mockResolvedValueOnce({ description: null, _count: { lines: 1, photos: 0 } });
+    await svc.update(memberCtx, '1', { description: null });
+    repo.contents.mockResolvedValueOnce({ description: 'kept', _count: { lines: 1, photos: 0 } });
+    await svc.update(memberCtx, '1', { lines: [] });
+    repo.contents.mockResolvedValueOnce({ description: null, _count: { lines: 1, photos: 0 } });
+    await svc.update(memberCtx, '1', { description: 'new', lines: [] });
+    repo.contents.mockResolvedValueOnce({ description: null, _count: { lines: 0, photos: 2 } });
+    await svc.update(memberCtx, '1', { description: null, lines: [] });
+    expect(repo.update).toHaveBeenCalledTimes(4);
   });
 });
 
@@ -368,6 +441,27 @@ describe('view + csv helpers', () => {
 });
 
 describe('ActivitiesRepository', () => {
+  it('fixes an entry in one statement, replacing its lines', async () => {
+    const prisma = mockPrisma();
+    const repo = new ActivitiesRepository(prisma as unknown as PrismaService);
+    await repo.update(5n, { description: null, lines: [{ activityTypeId: 2n, workerCount: 1, hoursEach: 2 }] });
+    expect(prisma.activity.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 5n },
+      data: {
+        activityDate: undefined,
+        description: null,
+        lines: { deleteMany: {}, create: [{ activityTypeId: 2n, workerCount: 1, hoursEach: 2, sortOrder: 0 }] },
+      },
+    }));
+    await repo.update(5n, { activityDate: new Date('2026-01-01') });
+    expect(prisma.activity.update.mock.calls[1][0].data.lines).toBeUndefined();
+    await repo.contents(5n);
+    expect(prisma.activity.findUnique).toHaveBeenCalledWith({
+      where: { id: 5n },
+      select: { description: true, _count: { select: { lines: true, photos: true } } },
+    });
+  });
+
   it('creates entries with ordered lines and photos', async () => {
     const prisma = mockPrisma();
     const repo = new ActivitiesRepository(prisma as unknown as PrismaService);
@@ -489,8 +583,11 @@ describe('activities controllers', () => {
       exportCsv: vi.fn(async () => 'csv'),
       labourReport: vi.fn(async () => 'report'),
       remove: vi.fn(async () => 'deleted'),
+      update: vi.fn(async () => 'updated'),
     };
     const ctl = new ActivitiesController(svc as unknown as ActivitiesService);
+    expect(await ctl.update(workerCtx, '1', { description: 'x' })).toBe('updated');
+    expect(svc.update).toHaveBeenCalledWith(workerCtx, '1', { description: 'x' });
     expect(await ctl.create(workerCtx, { activityDate: '2026-11-29' })).toBe('created');
     expect(await ctl.list(workerCtx, {})).toBe('list');
     expect(await ctl.export(memberCtx, {})).toBe('csv');

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { FarmContext } from '../../common/auth/principal';
 import { editor, personLabel } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { replayed } from '../../common/http/replay';
 import { ownFarmPhotos } from '../../common/utils/photos';
 import {
   PlantingsRepository,
@@ -96,7 +97,7 @@ export class PlantingsService {
       dto.clientId ? this.repo.findPlantingByClientId(ctx.farmId, dto.clientId) : null,
       this.checkRefs(ctx.farmId, dto.cropId, dto.zoneId),
     ]);
-    if (existing) return toPlantingView(existing);
+    if (existing) return replayed(toPlantingView(existing));
     try {
       const created = await this.repo.createPlanting({
         farmId: ctx.farmId,
@@ -115,7 +116,7 @@ export class PlantingsService {
     } catch (e) {
       if (dto.clientId && isUniqueViolation(e)) {
         const again = await this.repo.findPlantingByClientId(ctx.farmId, dto.clientId);
-        if (again) return toPlantingView(again);
+        if (again) return replayed(toPlantingView(again));
       }
       throw e;
     }
@@ -163,7 +164,6 @@ export class PlantingsService {
     const planting = await this.repo.findPlanting(ctx.farmId, BigInt(id));
     if (!planting) throw new NotFoundException('Planting not found');
     await this.repo.deletePlanting(planting.id);
-    return { deleted: true };
   }
 
   // ── Trees ──
@@ -185,7 +185,7 @@ export class PlantingsService {
       this.repo.findTreeByTag(ctx.farmId, tag),
       this.checkRefs(ctx.farmId, dto.cropId, dto.zoneId),
     ]);
-    if (existing) return toTreeView(existing);
+    if (existing) return replayed(toTreeView(existing));
     if (taken) throw new ConflictException(`Tag ${tag} is already used`);
     try {
       const tree = await this.repo.createTree(ctx.farmId, {
@@ -202,7 +202,7 @@ export class PlantingsService {
     } catch (e) {
       if (dto.clientId && isUniqueViolation(e)) {
         const again = await this.repo.findTreeByClientId(ctx.farmId, dto.clientId);
-        if (again) return toTreeView(again);
+        if (again) return replayed(toTreeView(again));
       }
       throw e;
     }
@@ -248,7 +248,7 @@ export class PlantingsService {
       this.repo.findTree(ctx.farmId, BigInt(treeId)),
       dto.clientId ? this.repo.findCheckByClientId(ctx.farmId, dto.clientId) : null,
     ]);
-    if (existing) return toCheckView(existing);
+    if (existing) return replayed(toCheckView(existing));
     if (!tree) throw new NotFoundException('Tree not found');
     try {
       const check = await this.repo.createCheck(
@@ -267,7 +267,7 @@ export class PlantingsService {
     } catch (e) {
       if (dto.clientId && isUniqueViolation(e)) {
         const again = await this.repo.findCheckByClientId(ctx.farmId, dto.clientId);
-        if (again) return toCheckView(again);
+        if (again) return replayed(toCheckView(again));
       }
       throw e;
     }

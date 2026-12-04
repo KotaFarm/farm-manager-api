@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { assertMayChange } from '../../common/auth/own-entry';
 import type { FarmContext } from '../../common/auth/principal';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { assertOwnReplay, replayed } from '../../common/http/replay';
 import { ownFarmPhotos } from '../../common/utils/photos';
 import {
   ActivitiesRepository,
@@ -14,6 +15,7 @@ import { toCsv } from './csv';
 import type {
   ActivityLineInput,
   ActivityQueryDto,
+  UpdateActivityDto,
   CreateActivityDto,
   ExportQueryDto,
   LabourReportQueryDto,
@@ -48,7 +50,10 @@ export class ActivitiesService {
       dto.clientId ? this.repo.findByClientId(ctx.farmId, dto.clientId) : null,
       this.findReferenceProblem(ctx.farmId, lines, p.kind === 'member' ? dto.workerId : undefined),
     ]);
-    if (existing) return toActivityView(existing);
+    if (existing) {
+      assertOwnReplay(ctx.principal, existing);
+      return replayed(toActivityView(existing));
+    }
     if (problem) throw new BadRequestException(problem);
 
     try {
@@ -75,10 +80,51 @@ export class ActivitiesService {
       // Two copies of the same offline entry arrived at once: keep the first.
       if (dto.clientId && isUniqueViolation(e)) {
         const existing = await this.repo.findByClientId(ctx.farmId, dto.clientId);
-        if (existing) return toActivityView(existing);
+        if (existing) {
+          assertOwnReplay(ctx.principal, existing);
+          return replayed(toActivityView(existing));
+        }
       }
       throw e;
     }
+  }
+
+  /**
+   * Fix a work entry: its date, description or lines (all lines replaced).
+   * Members with Field write fix any; a worker their own, for 24 hours after
+   * saving. New lines' fields and work types must be this farm's, and the
+   * entry must keep a description, a line or a photo.
+   */
+  async update(ctx: FarmContext, id: string, dto: UpdateActivityDto) {
+    const [entry, problem] = await Promise.all([
+      this.repo.findById(ctx.farmId, BigInt(id)),
+      dto.lines ? this.findReferenceProblem(ctx.farmId, dto.lines) : null,
+    ]);
+    if (!entry) throw new NotFoundException('Work entry not found');
+    assertMayChange(ctx.principal, entry);
+    if (problem) throw new BadRequestException(problem);
+    const description = dto.description === undefined ? undefined : dto.description?.trim() || null;
+    // Only a change that removes something can leave the entry empty.
+    if (description === null || dto.lines?.length === 0) {
+      const now = await this.repo.contents(entry.id);
+      const hasDescription = description === undefined ? Boolean(now?.description) : Boolean(description);
+      const lineCount = dto.lines ? dto.lines.length : (now?._count.lines ?? 0);
+      if (!hasDescription && lineCount === 0 && !now?._count.photos) {
+        throw new BadRequestException('Add a description, a photo or at least one line of work');
+      }
+    }
+    const updated = await this.repo.update(entry.id, {
+      activityDate: dto.activityDate ? new Date(dto.activityDate) : undefined,
+      description,
+      lines: dto.lines?.map((l) => ({
+        activityTypeId: BigInt(l.activityTypeId),
+        zoneId: l.zoneId ? BigInt(l.zoneId) : undefined,
+        workerCount: l.workerCount ?? 1,
+        hoursEach: l.hoursEach,
+        notes: l.notes?.trim() || undefined,
+      })),
+    });
+    return toActivityView(updated);
   }
 
   /** Recent entries, newest first. Workers only ever see their own. */
@@ -88,7 +134,6 @@ export class ActivitiesService {
     if (!activity) throw new NotFoundException('Work entry not found');
     assertMayChange(ctx.principal, activity);
     await this.repo.delete(activity.id);
-    return { deleted: true };
   }
 
   async list(ctx: FarmContext, q: ActivityQueryDto) {

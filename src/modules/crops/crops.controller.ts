@@ -7,6 +7,7 @@ import { IdParamPipe } from '../../common/utils/id-param.pipe';
 import { FarmAccessGuard } from '../access/farm-access.guard';
 import { CropsService } from './crops.service';
 import { CreateCropDto, CropQueryDto, UpdateCropDto } from './dto/crop.dto';
+import { showHidden } from '../../common/utils/show-hidden.dto';
 import { FARM_HEADER } from '../../common/http/farm-header';
 
 /**
@@ -24,7 +25,7 @@ export class CropsController {
   /** Active crops, A–Z, with their Hindi names. `?all=true` (members only): hidden ones too, with `active` and `uses`. */
   @Get()
   list(@CurrentFarm() farm: FarmContext, @Query() q?: CropQueryDto) {
-    return q?.all && farm.principal.kind !== 'worker' ? this.crops.listAll(farm.farmId) : this.crops.list(farm.farmId);
+    return showHidden(q) && farm.principal.kind !== 'worker' ? this.crops.listAll(farm.farmId) : this.crops.list(farm.farmId);
   }
 
   /** Add a crop. 409 if the name (or one of its aliases) is already on the list. */
