@@ -39,6 +39,8 @@ export const ERROR_CODES = {
   PIN_LOCKED: 'PIN_LOCKED',
   /** A retry's clientId names an entry someone else saved. */
   CLIENT_ID_TAKEN: 'CLIENT_ID_TAKEN',
+  /** PATCH with If-Match: the record changed since that version. */
+  EDIT_CONFLICT: 'EDIT_CONFLICT',
 } as const;
 export type ErrorCode = keyof typeof ERROR_CODES;
 

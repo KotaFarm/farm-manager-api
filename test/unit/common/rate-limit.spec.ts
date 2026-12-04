@@ -118,6 +118,7 @@ describe('CORS origins', () => {
     // Look-alikes and everything else keep the app-only rule.
     for (const url of ['/v1/publicity', '/v1/farms', '/public/farms/kovana', undefined]) {
       expect(corsOptionsFor(url, prod)).toEqual(expect.objectContaining({ origin: [APP_ORIGIN], credentials: true }));
+      expect((corsOptionsFor(url, prod) as { allowedHeaders: string[] }).allowedHeaders).toContain('If-Match');
     }
     expect(corsOptionsFor('/v1/farms').origin).toBe(true);
   });

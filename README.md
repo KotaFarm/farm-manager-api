@@ -65,6 +65,10 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 
 **Deletes** answer 204 with no body (crops answer 200 `{ removed: 'deleted' | 'hidden' }`, since that tells you which happened). **Hidden entries:** every list that hides turned-off entries (crops, customers, fields, work types) takes `?all=true`. **Offline retries:** a create that repeats a saved `clientId` answers the saved row with the header `Idempotent-Replayed: true`; a worker repeating someone else's `clientId` gets 409 `CLIENT_ID_TAKEN`.
 
+**Edit conflicts:** work entries, harvests, sales, customers, plantings and trees carry a `version` that goes up on every change. Send it back as `If-Match: <version>` on PATCH; if someone changed the record since, nothing is saved and the answer is 409 `EDIT_CONFLICT`. Without `If-Match` the edit applies as before.
+
+**Syncing the records copy:** `GET /records` answers `at`; send it back as `?since=<at>` to get only what was saved, changed or deleted since (`full: false`, `deleted: { sales: [ids], plantings: [ids] }`). Replace rows by id and drop the deleted ones. When the answer says `full: true` (no `since`, one older than 60 days, or too many changes), replace the whole copy.
+
 **Which farm:** members send `X-Farm-Id`. It may be left out by someone in exactly one farm; someone in several gets 400 `PICK_FARM`.
 
 ### Public API (websites and partners)
@@ -114,7 +118,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/trees` | `field:write` (members only) | tag a tree (e.g. S-048; offline-safe with `clientId`) |
 | PATCH | `/trees/:id` | `field:write` (members only) | change tag, species, zone, health |
 | GET, POST | `/trees/:id/checks` | list: `field:read`; add: `field:write` | a tree's checks / add one (photos, notes, health; offline-safe) |
-| GET | `/records` | `sales:read` or `field:read` | one-trip copy for the phone: sales, customers, plantings, trees, tree checks, crops, zones (sections you can't see come back empty) |
+| GET | `/records` | `sales:read` or `field:read` | one-trip copy for the phone: sales, customers, plantings, trees, tree checks, crops, zones (sections you can't see come back empty); `?since=<at>` answers only changes and deleted ids |
 | **Workers** | | | |
 | POST | `/worker-auth/device` | anyone | farm join code → farm name + workers to pick from |
 | POST | `/worker-auth/login` | anyone | join code + worker + PIN → worker token |

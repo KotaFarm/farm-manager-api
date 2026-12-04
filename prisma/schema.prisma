@@ -54,6 +54,7 @@ model Farm {
   trees          Tree[]
   treeChecks     TreeCheck[]
   photos         Photo[]
+  deletions      Deletion[]
   photoNotes     PhotoNote[]
   healthReports  FarmHealthReport[]
 
@@ -200,6 +201,8 @@ model Harvest {
   updatedBy   String?         @map("updated_by") @db.Uuid
   createdAt   DateTime        @default(now()) @map("created_at")
   updatedAt   DateTime        @updatedAt @map("updated_at")
+  /// Goes up by 1 on every change; PATCH with If-Match: <version> is refused (409) if it moved.
+  version     Int             @default(1)
 
   farm      Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
   crop      Crop           @relation(fields: [cropId], references: [id])
@@ -215,6 +218,7 @@ model Harvest {
   @@index([cropId])
   @@index([createdBy])
   @@index([updatedBy])
+  @@index([farmId, updatedAt])
   @@map("harvests")
 }
 
@@ -353,6 +357,8 @@ model Activity {
   longitude    Decimal? @db.Decimal(9, 6)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
+  /// Goes up by 1 on every change; PATCH with If-Match: <version> is refused (409) if it moved.
+  version      Int      @default(1)
 
   farm      Farm            @relation(fields: [farmId], references: [id], onDelete: Cascade)
   worker    Worker?         @relation(fields: [workerId], references: [id], onDelete: SetNull)
@@ -364,6 +370,7 @@ model Activity {
   @@index([farmId, activityDate(sort: Desc)])
   @@index([workerId])
   @@index([createdBy])
+  @@index([farmId, updatedAt])
   @@map("activities")
 }
 
@@ -422,6 +429,8 @@ model Customer {
   updatedBy String?  @map("updated_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  /// Goes up by 1 on every change; PATCH with If-Match: <version> is refused (409) if it moved.
+  version   Int      @default(1)
 
   farm      Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
   sales     Sale[]
@@ -432,6 +441,7 @@ model Customer {
   @@index([farmId, name])
   @@index([createdBy])
   @@index([updatedBy])
+  @@index([farmId, updatedAt])
   @@map("customers")
 }
 
@@ -453,6 +463,8 @@ model Sale {
   updatedBy  String?  @map("updated_by") @db.Uuid
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
+  /// Goes up by 1 on every change; PATCH with If-Match: <version> is refused (409) if it moved.
+  version    Int      @default(1)
 
   farm      Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
   crop      Crop?     @relation(fields: [cropId], references: [id], onDelete: SetNull)
@@ -466,6 +478,7 @@ model Sale {
   @@index([customerId])
   @@index([createdBy])
   @@index([updatedBy])
+  @@index([farmId, updatedAt])
   @@map("sales")
 }
 
@@ -490,6 +503,8 @@ model Planting {
   updatedBy String?         @map("updated_by") @db.Uuid
   createdAt DateTime        @default(now()) @map("created_at")
   updatedAt DateTime        @updatedAt @map("updated_at")
+  /// Goes up by 1 on every change; PATCH with If-Match: <version> is refused (409) if it moved.
+  version   Int             @default(1)
 
   farm      Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
   crop      Crop     @relation(fields: [cropId], references: [id])
@@ -506,6 +521,7 @@ model Planting {
   @@index([workerId])
   @@index([createdBy])
   @@index([updatedBy])
+  @@index([farmId, updatedAt])
   @@map("plantings")
 }
 
@@ -525,6 +541,8 @@ model Tree {
   updatedBy  String?     @map("updated_by") @db.Uuid
   createdAt  DateTime    @default(now()) @map("created_at")
   updatedAt  DateTime    @default(now()) @updatedAt @map("updated_at")
+  /// Goes up by 1 on every change; PATCH with If-Match: <version> is refused (409) if it moved.
+  version    Int         @default(1)
 
   farm      Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
   crop      Crop        @relation(fields: [cropId], references: [id])
@@ -539,6 +557,7 @@ model Tree {
   @@index([zoneId])
   @@index([createdBy])
   @@index([updatedBy])
+  @@index([farmId, updatedAt])
   @@map("trees")
 }
 
@@ -657,6 +676,23 @@ enum PhotoSource {
   SUPABASE
   GOOGLE_DRIVE
   EXTERNAL
+}
+
+/// One row per deleted record a phone may hold a copy of, so a phone that
+/// asks "what changed since…" (GET /v1/records?since=) learns about deletes.
+/// Written by the delete in the same transaction; kept DELETIONS_KEEP_DAYS.
+model Deletion {
+  id        BigInt   @id @default(autoincrement())
+  farmId    String   @map("farm_id") @db.Uuid
+  /// sale | planting | harvest | activity
+  kind      String
+  recordId  BigInt   @map("record_id")
+  deletedAt DateTime @default(now()) @map("deleted_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId, deletedAt])
+  @@map("deletions")
 }
 
 // ── Weekly farm health report (Claude looks at the week's photos) ──

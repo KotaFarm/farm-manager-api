@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { FarmContext } from '../../common/auth/principal';
 import { editor, personLabel } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { updateOrConflict } from '../../common/http/if-match';
 import { replayed } from '../../common/http/replay';
 import { ownFarmPhotos } from '../../common/utils/photos';
 import {
@@ -44,6 +45,7 @@ export function toPlantingView(p: PlantingRecord) {
     photos: p.photos,
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
+    version: p.version,
   };
 }
 
@@ -60,6 +62,7 @@ export function toTreeView(t: TreeRecord) {
     clientId: t.clientId,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
+    version: t.version,
     enteredByLabel: personLabel(t.enteredBy),
     editedByLabel: personLabel(t.editedBy),
   };
@@ -123,7 +126,7 @@ export class PlantingsService {
   }
 
   /** Newest first. Workers only ever see their own. */
-  async listPlantings(ctx: FarmContext, q: PlantingQueryDto) {
+  async listPlantings(ctx: FarmContext, q: PlantingQueryDto, changedSince?: Date) {
     const p = ctx.principal;
     const rows = await this.repo.listPlantings(
       {
@@ -134,19 +137,20 @@ export class PlantingsService {
         zoneId: q.zoneId ? BigInt(q.zoneId) : undefined,
         status: q.status,
         workerId: p.kind === 'worker' ? p.workerId : undefined,
+        changedSince,
       },
       q.limit ?? DEFAULT_LIST_LIMIT,
     );
     return rows.map(toPlantingView);
   }
 
-  async updatePlanting(ctx: FarmContext, id: string, dto: UpdatePlantingDto) {
+  async updatePlanting(ctx: FarmContext, id: string, dto: UpdatePlantingDto, expected?: number) {
     const [planting] = await Promise.all([
       this.repo.findPlanting(ctx.farmId, BigInt(id)),
       this.checkRefs(ctx.farmId, dto.cropId, dto.zoneId),
     ]);
     if (!planting) throw new NotFoundException('Planting not found');
-    const updated = await this.repo.updatePlanting(planting.id, {
+    const updated = await updateOrConflict(expected, () => this.repo.updatePlanting(planting.id, {
       sowDate: dto.sowDate ? new Date(dto.sowDate) : undefined,
       cropId: dto.cropId ? BigInt(dto.cropId) : undefined,
       zoneId: dto.zoneId === undefined ? undefined : dto.zoneId === null ? null : BigInt(dto.zoneId),
@@ -156,23 +160,24 @@ export class PlantingsService {
       saplings: dto.saplings,
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
       updatedBy: editor(ctx.principal),
-    });
+    }, expected));
     return toPlantingView(updated);
   }
 
   async removePlanting(ctx: FarmContext, id: string) {
     const planting = await this.repo.findPlanting(ctx.farmId, BigInt(id));
     if (!planting) throw new NotFoundException('Planting not found');
-    await this.repo.deletePlanting(planting.id);
+    await this.repo.deletePlanting(ctx.farmId, planting.id);
   }
 
   // ── Trees ──
 
-  async listTrees(ctx: FarmContext, q: TreeQueryDto) {
+  async listTrees(ctx: FarmContext, q: TreeQueryDto, changedSince?: Date) {
     const rows = await this.repo.listTrees(
       ctx.farmId,
       q.cropId ? BigInt(q.cropId) : undefined,
       q.zoneId ? BigInt(q.zoneId) : undefined,
+      changedSince,
     );
     return rows.map(toTreeView);
   }
@@ -208,7 +213,7 @@ export class PlantingsService {
     }
   }
 
-  async updateTree(ctx: FarmContext, id: string, dto: UpdateTreeDto) {
+  async updateTree(ctx: FarmContext, id: string, dto: UpdateTreeDto, expected?: number) {
     const tag = dto.tag?.trim();
     const [tree, taken] = await Promise.all([
       this.repo.findTree(ctx.farmId, BigInt(id)),
@@ -217,7 +222,7 @@ export class PlantingsService {
     ]);
     if (!tree) throw new NotFoundException('Tree not found');
     if (taken && taken.id !== tree.id) throw new ConflictException(`Tag ${tag} is already used`);
-    const updated = await this.repo.updateTree(tree.id, {
+    const updated = await updateOrConflict(expected, () => this.repo.updateTree(tree.id, {
       tag,
       cropId: dto.cropId ? BigInt(dto.cropId) : undefined,
       zoneId: dto.zoneId === undefined ? undefined : dto.zoneId === null ? null : BigInt(dto.zoneId),
@@ -225,7 +230,7 @@ export class PlantingsService {
       health: dto.health,
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
       updatedBy: editor(ctx.principal),
-    });
+    }, expected));
     return toTreeView(updated);
   }
 
@@ -238,8 +243,8 @@ export class PlantingsService {
   }
 
   /** Every check on the farm, newest first, for the owner's offline copy. */
-  async listAllChecks(ctx: FarmContext, take: number) {
-    return (await this.repo.listAllChecks(ctx.farmId, take)).map(toCheckView);
+  async listAllChecks(ctx: FarmContext, take: number, savedSince?: Date) {
+    return (await this.repo.listAllChecks(ctx.farmId, take, savedSince)).map(toCheckView);
   }
 
   /** Record a look at a tree (photos, notes, health). Safe to retry. */

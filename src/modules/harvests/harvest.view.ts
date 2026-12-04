@@ -26,6 +26,7 @@ export function toHarvestView(h: HarvestRecord) {
     enteredByLabel: enteredByLabel(h),
     editedByLabel: personLabel(h.editedBy),
     updatedAt: h.updatedAt,
+    version: h.version,
     photos: h.photos.map((p) => ({ url: p.url, caption: p.caption })),
     createdAt: h.createdAt,
   };

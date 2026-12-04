@@ -5,11 +5,12 @@ import { CropsModule } from '../crops/crops.module';
 import { PlantingsModule } from '../plantings/plantings.module';
 import { SalesModule } from '../sales/sales.module';
 import { RecordsController } from './records.controller';
+import { RecordsRepository } from './records.repository';
 import { RecordsService } from './records.service';
 
 @Module({
   imports: [AccessModule, SalesModule, PlantingsModule, CropsModule, CatalogModule],
   controllers: [RecordsController],
-  providers: [RecordsService],
+  providers: [RecordsService, RecordsRepository],
 })
 export class RecordsModule {}

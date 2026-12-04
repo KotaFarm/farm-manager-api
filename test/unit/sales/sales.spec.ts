@@ -159,7 +159,10 @@ describe('SalesService reads, fixes and totals', () => {
     await svc.list(ownerCtx, { limit: 1, paged: true, cursor: page.nextCursor });
     expect(repo.list).toHaveBeenLastCalledWith(expect.anything(), 2, { date: new Date('2026-08-03'), id: 2n });
     expect(await svc.recent(ownerCtx, 2000)).toHaveLength(1);
-    expect(repo.list).toHaveBeenLastCalledWith(expect.objectContaining({ farmId: 'f1' }), 2000);
+    expect(repo.list).toHaveBeenLastCalledWith(expect.objectContaining({ farmId: 'f1', changedSince: undefined }), 2000);
+    const since = new Date('2026-12-01');
+    await svc.recent(ownerCtx, 2000, since);
+    expect(repo.list).toHaveBeenLastCalledWith(expect.objectContaining({ farmId: 'f1', changedSince: since }), 2000);
   });
 
   it('fixes a sale, clearing fields with null', async () => {
@@ -167,13 +170,17 @@ describe('SalesService reads, fixes and totals', () => {
     await svc.update(ownerCtx, '1', { saleDate: '2026-08-04', cropId: '9', customerId: '5', amountInr: 100, quantityKg: null, notes: ' x ' });
     expect(repo.update).toHaveBeenCalledWith(1n, {
       saleDate: new Date('2026-08-04'), cropId: 9n, quantityKg: null, amountInr: 100, customerId: 5n, notes: 'x', updatedBy: 'u1',
-    });
+    }, undefined);
     await svc.update(ownerCtx, '1', { cropId: null, customerId: null, notes: null });
     expect(repo.update).toHaveBeenLastCalledWith(1n, {
       saleDate: undefined, cropId: null, quantityKg: undefined, amountInr: undefined, customerId: null, notes: null, updatedBy: 'u1',
-    });
+    }, undefined);
     await svc.update(ownerCtx, '1', {});
-    expect(repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ cropId: undefined, customerId: undefined, notes: undefined }));
+    expect(repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ cropId: undefined, customerId: undefined, notes: undefined }), undefined);
+    await svc.update(ownerCtx, '1', { amountInr: 5 }, 2);
+    expect(repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ amountInr: 5 }), 2);
+    repo.update.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'P2025' }));
+    await expect(svc.update(ownerCtx, '1', { amountInr: 5 }, 2)).rejects.toMatchObject({ response: { code: 'EDIT_CONFLICT' } });
   });
 
   it('refuses to fix a missing sale or point it elsewhere', async () => {
@@ -189,7 +196,7 @@ describe('SalesService reads, fixes and totals', () => {
   it('deletes a sale of this farm only', async () => {
     const { svc, repo } = makeService();
     expect(await svc.remove(ownerCtx, '1')).toBeUndefined();
-    expect(repo.delete).toHaveBeenCalledWith(1n);
+    expect(repo.delete).toHaveBeenCalledWith('f1', 1n);
     repo.findById.mockResolvedValueOnce(null);
     await expect(svc.remove(ownerCtx, '2')).rejects.toThrow(NotFoundException);
   });
@@ -232,7 +239,10 @@ describe('SalesService customers', () => {
   it('lists active or all customers', async () => {
     const { svc, repo } = makeService();
     expect(await svc.listCustomers(ownerCtx, false)).toEqual([customerView]);
-    expect(repo.listCustomers).toHaveBeenCalledWith('f1', false);
+    expect(repo.listCustomers).toHaveBeenCalledWith('f1', false, undefined);
+    const since = new Date('2026-12-01');
+    await svc.listCustomers(ownerCtx, true, since);
+    expect(repo.listCustomers).toHaveBeenLastCalledWith('f1', true, since);
   });
 
   it('adds a customer, trimming input, and returns the saved one on retry', async () => {
@@ -261,11 +271,13 @@ describe('SalesService customers', () => {
   it('updates a customer of this farm, null clears', async () => {
     const { svc, repo } = makeService();
     await svc.updateCustomer(ownerCtx, '5', { name: ' S ', phone: null, location: ' Kota ', active: false });
-    expect(repo.updateCustomer).toHaveBeenCalledWith(5n, { name: 'S', phone: null, location: 'Kota', active: false, updatedBy: 'u1' });
+    expect(repo.updateCustomer).toHaveBeenCalledWith(5n, { name: 'S', phone: null, location: 'Kota', active: false, updatedBy: 'u1' }, undefined);
     await svc.updateCustomer(ownerCtx, '5', { phone: ' ', location: null });
-    expect(repo.updateCustomer).toHaveBeenLastCalledWith(5n, { name: undefined, phone: null, location: null, active: undefined, updatedBy: 'u1' });
+    expect(repo.updateCustomer).toHaveBeenLastCalledWith(5n, { name: undefined, phone: null, location: null, active: undefined, updatedBy: 'u1' }, undefined);
     await svc.updateCustomer(ownerCtx, '5', {});
-    expect(repo.updateCustomer).toHaveBeenLastCalledWith(5n, { name: undefined, phone: undefined, location: undefined, active: undefined, updatedBy: 'u1' });
+    expect(repo.updateCustomer).toHaveBeenLastCalledWith(5n, { name: undefined, phone: undefined, location: undefined, active: undefined, updatedBy: 'u1' }, undefined);
+    await svc.updateCustomer(ownerCtx, '5', { active: true }, 8);
+    expect(repo.updateCustomer).toHaveBeenLastCalledWith(5n, expect.objectContaining({ active: true }), 8);
     repo.findCustomer.mockResolvedValueOnce(null);
     await expect(svc.updateCustomer(ownerCtx, '6', {})).rejects.toThrow(NotFoundException);
   });
@@ -284,9 +296,13 @@ describe('SalesRepository', () => {
     await repo.findCrop('f1', 2n);
     expect(prisma.crop.findFirst).toHaveBeenCalledWith({ where: { id: 2n, farmId: 'f1' }, select: { id: true } });
     await repo.update(1n, { amountInr: 5 });
-    expect(prisma.sale.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 1n }, data: { amountInr: 5 } }));
-    await repo.delete(1n);
+    expect(prisma.sale.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 1n }, data: { amountInr: 5, version: { increment: 1 } } }));
+    await repo.update(1n, { amountInr: 5 }, 3);
+    expect(prisma.sale.update).toHaveBeenLastCalledWith(expect.objectContaining({ where: { id: 1n, version: 3 } }));
+    await repo.delete('f1', 1n);
     expect(prisma.sale.delete).toHaveBeenCalledWith({ where: { id: 1n } });
+    expect(prisma.deletion.create).toHaveBeenCalledWith({ data: { farmId: 'f1', kind: 'sale', recordId: 1n } });
+    expect(prisma.deletion.deleteMany).toHaveBeenCalledWith({ where: { farmId: 'f1', deletedAt: { lt: expect.any(Date) } } });
     await repo.list({ farmId: 'f1' }, 10);
     expect(prisma.sale.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
       where: { farmId: 'f1', cropId: undefined, customerId: undefined, saleDate: undefined },
@@ -324,10 +340,17 @@ describe('SalesRepository', () => {
     expect(prisma.customer.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: 'f1', active: true } }));
     await repo.listCustomers('f1', true);
     expect(prisma.customer.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: 'f1', active: undefined } }));
+    const since = new Date('2026-12-01');
+    await repo.listCustomers('f1', true, since);
+    expect(prisma.customer.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: 'f1', active: undefined, updatedAt: { gt: since } } }));
+    await repo.list({ farmId: 'f1', changedSince: since }, 10);
+    expect(prisma.sale.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ updatedAt: { gt: since } }) }));
     await repo.createCustomer({ farmId: 'f1', name: 'S' });
     expect(prisma.customer.create).toHaveBeenCalledWith(expect.objectContaining({ data: { farmId: 'f1', name: 'S' } }));
     await repo.updateCustomer(5n, { active: false });
-    expect(prisma.customer.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 5n }, data: { active: false } }));
+    expect(prisma.customer.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 5n }, data: { active: false, version: { increment: 1 } } }));
+    await repo.updateCustomer(5n, { active: false }, 2);
+    expect(prisma.customer.update).toHaveBeenLastCalledWith(expect.objectContaining({ where: { id: 5n, version: 2 } }));
   });
 });
 
@@ -343,12 +366,16 @@ describe('sales controllers', () => {
     expect(await sales.create(ownerCtx, base)).toBe('c');
     expect(await sales.list(ownerCtx, {})).toBe('l');
     expect(await sales.update(ownerCtx, '1', {})).toBe('u');
+    await sales.update(ownerCtx, '1', {}, '2');
+    expect(s.update).toHaveBeenLastCalledWith(ownerCtx, '1', {}, 2);
     expect(await sales.remove(ownerCtx, '1')).toBe('d');
     const customers = new CustomersController(svc);
     expect(await customers.list(ownerCtx, { all: true })).toBe('lc');
     expect(s.listCustomers).toHaveBeenCalledWith(ownerCtx, true);
     expect(await customers.create(ownerCtx, { name: 'S' })).toBe('cc');
     expect(await customers.update(ownerCtx, '5', {})).toBe('uc');
+    await customers.update(ownerCtx, '5', {}, '"6"');
+    expect(s.updateCustomer).toHaveBeenLastCalledWith(ownerCtx, '5', {}, 6);
     expect(await new SalesReportsController(svc).report(ownerCtx, { groupBy: 'month' })).toBe('r');
   });
 });

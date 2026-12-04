@@ -218,16 +218,25 @@ describe('HarvestsService reads, fixes and totals', () => {
     await s.svc.update(memberCtx, '1', { weightKg: 3, notes: ' fixed ' });
     expect(s.repo.update).toHaveBeenCalledWith(1n, {
       harvestDate: undefined, cropId: undefined, weightKg: 3, quality: undefined, notes: 'fixed', updatedBy: 'u1',
-    });
+    }, undefined);
     expect(s.repo.findCrop).not.toHaveBeenCalled();
     await s.svc.update(memberCtx, '1', { cropId: '17', harvestDate: '2026-11-28', quality: null, notes: null });
     expect(s.repo.update).toHaveBeenLastCalledWith(1n, {
       harvestDate: new Date('2026-11-28'), cropId: 17n, weightKg: undefined, quality: null, notes: null, updatedBy: 'u1',
-    });
+    }, undefined);
     await s.svc.update(memberCtx, '1', { notes: '  ' });
-    expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ notes: null }));
+    expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ notes: null }), undefined);
     await s.svc.update(memberCtx, '1', {});
-    expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ notes: undefined }));
+    expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ notes: undefined }), undefined);
+  });
+
+  it('with If-Match, saves only over the version the phone saw; else 409 EDIT_CONFLICT', async () => {
+    await s.svc.update(memberCtx, '1', { weightKg: 2 }, 5);
+    expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ weightKg: 2 }), 5);
+    s.repo.update.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'P2025' }));
+    await expect(s.svc.update(memberCtx, '1', { weightKg: 2 }, 5)).rejects.toMatchObject({ response: { code: 'EDIT_CONFLICT' } });
+    s.repo.update.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'P2025' }));
+    await expect(s.svc.update(memberCtx, '1', { weightKg: 2 })).rejects.toThrow('gone');
   });
 
   it('refuses to update a missing harvest or move it to an unknown crop', async () => {
@@ -240,7 +249,7 @@ describe('HarvestsService reads, fixes and totals', () => {
 
   it('a worker fixes or deletes only their own harvest, for 24 hours', async () => {
     await s.svc.update(workerCtx, '1', { weightKg: 4 });
-    expect(s.repo.update).toHaveBeenCalledWith(1n, expect.objectContaining({ weightKg: 4, updatedBy: undefined }));
+    expect(s.repo.update).toHaveBeenCalledWith(1n, expect.objectContaining({ weightKg: 4, updatedBy: undefined }), undefined);
     expect(await s.svc.remove(workerCtx, '1')).toBeUndefined();
     s.repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w2', createdAt: new Date() });
     await expect(s.svc.update(workerCtx, '1', { weightKg: 4 })).rejects.toBeInstanceOf(ForbiddenException);
@@ -253,7 +262,7 @@ describe('HarvestsService reads, fixes and totals', () => {
   it('deletes within the farm only', async () => {
     expect(await s.svc.remove(memberCtx, '1')).toBeUndefined();
     expect(s.repo.findById).toHaveBeenCalledWith('f1', 1n);
-    expect(s.repo.delete).toHaveBeenCalledWith(1n);
+    expect(s.repo.delete).toHaveBeenCalledWith('f1', 1n);
     s.repo.findById.mockResolvedValueOnce(null);
     await expect(s.svc.remove(memberCtx, '2')).rejects.toBeInstanceOf(NotFoundException);
   });
@@ -394,9 +403,12 @@ describe('HarvestsRepository', () => {
 
   it('updates and deletes by id', async () => {
     await repo.update(1n, { weightKg: 2 });
-    expect(prisma.harvest.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 1n }, data: { weightKg: 2 } }));
-    await repo.delete(1n);
+    expect(prisma.harvest.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 1n }, data: { weightKg: 2, version: { increment: 1 } } }));
+    await repo.update(1n, { weightKg: 2 }, 7);
+    expect(prisma.harvest.update).toHaveBeenLastCalledWith(expect.objectContaining({ where: { id: 1n, version: 7 } }));
+    await repo.delete('f1', 1n);
     expect(prisma.harvest.delete).toHaveBeenCalledWith({ where: { id: 1n } });
+    expect(prisma.deletion.create).toHaveBeenCalledWith({ data: { farmId: 'f1', kind: 'harvest', recordId: 1n } });
   });
 
   it('lists with filters, newest first by default', async () => {
@@ -465,6 +477,8 @@ describe('controllers', () => {
     expect(await ctl.list(workerCtx, {})).toBe('l');
     expect(await ctl.export(memberCtx, {})).toBe('csv');
     expect(await ctl.update(memberCtx, '1', {})).toBe('u');
+    await ctl.update(memberCtx, '1', {}, '"4"');
+    expect(s.update).toHaveBeenLastCalledWith(memberCtx, '1', {}, 4);
     expect(await ctl.remove(memberCtx, '1')).toBe('d');
     expect(await new HarvestReportsController(svc).harvest(memberCtx, { groupBy: 'crop' })).toBe('r');
   });

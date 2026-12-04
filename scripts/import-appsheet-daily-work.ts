@@ -106,7 +106,7 @@ async function main() {
         if (!dryRun) {
           await prisma.activity.update({
             where: { id: current.id },
-            data: { ...diff, lines: relines ? { deleteMany: {}, create: lines } : undefined },
+            data: { ...diff, version: { increment: 1 }, lines: relines ? { deleteMany: {}, create: lines } : undefined },
           });
         }
       }

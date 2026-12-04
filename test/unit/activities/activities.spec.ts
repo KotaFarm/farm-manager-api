@@ -97,7 +97,7 @@ describe('ActivitiesService.remove', () => {
     repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w9', createdAt: new Date('2020-01-01') });
     expect(await svc.remove(memberCtx, '1')).toBeUndefined();
     expect(repo.findById).toHaveBeenCalledWith('f1', 1n);
-    expect(repo.delete).toHaveBeenCalledWith(1n);
+    expect(repo.delete).toHaveBeenCalledWith('f1', 1n);
     repo.findById.mockResolvedValueOnce(null);
     await expect(svc.remove(memberCtx, '2')).rejects.toThrow('Work entry not found');
   });
@@ -260,14 +260,21 @@ describe('ActivitiesService.update', () => {
         { activityTypeId: 2n, zoneId: 7n, workerCount: 3, hoursEach: 2, notes: 'wet' },
         { activityTypeId: 1n, zoneId: undefined, workerCount: 1, hoursEach: 1, notes: undefined },
       ],
-    });
+    }, undefined);
     expect(view.id).toBe(1n);
     expect(repo.contents).not.toHaveBeenCalled();
   });
 
   it('sends only what changed', async () => {
     await svc.update(memberCtx, '1', {});
-    expect(repo.update).toHaveBeenCalledWith(1n, { activityDate: undefined, description: undefined, lines: undefined });
+    expect(repo.update).toHaveBeenCalledWith(1n, { activityDate: undefined, description: undefined, lines: undefined }, undefined);
+  });
+
+  it('with If-Match, saves only over the version the phone saw; else 409 EDIT_CONFLICT', async () => {
+    await svc.update(memberCtx, '1', { description: 'x' }, 3);
+    expect(repo.update).toHaveBeenLastCalledWith(1n, { activityDate: undefined, description: 'x', lines: undefined }, 3);
+    repo.update.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'P2025' }));
+    await expect(svc.update(memberCtx, '1', { description: 'y' }, 3)).rejects.toMatchObject({ status: 409 });
   });
 
   it('404 for a missing entry; workers only their own, within 24 hours', async () => {
@@ -451,8 +458,11 @@ describe('ActivitiesRepository', () => {
         activityDate: undefined,
         description: null,
         lines: { deleteMany: {}, create: [{ activityTypeId: 2n, workerCount: 1, hoursEach: 2, sortOrder: 0 }] },
+        version: { increment: 1 },
       },
     }));
+    await repo.update(5n, { description: 'x' }, 4);
+    expect(prisma.activity.update).toHaveBeenLastCalledWith(expect.objectContaining({ where: { id: 5n, version: 4 } }));
     await repo.update(5n, { activityDate: new Date('2026-01-01') });
     expect(prisma.activity.update.mock.calls[1][0].data.lines).toBeUndefined();
     await repo.contents(5n);
@@ -505,8 +515,10 @@ describe('ActivitiesRepository', () => {
     const repo = new ActivitiesRepository(prisma as unknown as PrismaService);
     await repo.findById('f1', 3n);
     expect(prisma.activity.findFirst).toHaveBeenCalledWith({ where: { id: 3n, farmId: 'f1' }, select: { id: true, workerId: true, createdAt: true } });
-    await repo.delete(3n);
+    await repo.delete('f1', 3n);
     expect(prisma.activity.delete).toHaveBeenCalledWith({ where: { id: 3n } });
+    expect(prisma.deletion.create).toHaveBeenCalledWith({ data: { farmId: 'f1', kind: 'activity', recordId: 3n } });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
 
   it('builds list filters', async () => {
@@ -587,7 +599,9 @@ describe('activities controllers', () => {
     };
     const ctl = new ActivitiesController(svc as unknown as ActivitiesService);
     expect(await ctl.update(workerCtx, '1', { description: 'x' })).toBe('updated');
-    expect(svc.update).toHaveBeenCalledWith(workerCtx, '1', { description: 'x' });
+    expect(svc.update).toHaveBeenCalledWith(workerCtx, '1', { description: 'x' }, undefined);
+    await ctl.update(workerCtx, '1', { description: 'x' }, 'W/"3"');
+    expect(svc.update).toHaveBeenLastCalledWith(workerCtx, '1', { description: 'x' }, 3);
     expect(await ctl.create(workerCtx, { activityDate: '2026-11-29' })).toBe('created');
     expect(await ctl.list(workerCtx, {})).toBe('list');
     expect(await ctl.export(memberCtx, {})).toBe('csv');

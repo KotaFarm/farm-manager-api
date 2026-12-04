@@ -90,9 +90,11 @@ export function errorMessage(body: unknown): string | undefined {
 
 async function request<T>(
   path: string,
-  options: { method?: string; body?: unknown; token?: string; farmId?: string },
+  options: { method?: string; body?: unknown; token?: string; farmId?: string; version?: number },
 ): Promise<T> {
   const headers: Record<string, string> = {};
+  // Edit only the version we saw; the server answers 409 if someone changed it since.
+  if (options.version !== undefined) headers['If-Match'] = String(options.version);
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
   if (options.farmId) headers['X-Farm-Id'] = options.farmId;
@@ -302,32 +304,33 @@ export const api = {
 
   // ── Owner records (sales, customers, plantings, trees) ──
 
-  /** One trip: everything the Sales, Plantings and Trees screens show. */
-  records: (token: string, farmId: string) => request<RecordsSnapshot>('/records', { token, farmId }),
+  /** One trip: everything the Sales, Plantings and Trees screens show; with `since` (the time a previous copy gave), only what changed. */
+  records: (token: string, farmId: string, since?: string) =>
+    request<RecordsSnapshot>(since ? `/records?since=${encodeURIComponent(since)}` : '/records', { token, farmId }),
 
   createSale: (token: string, farmId: string, body: Body) =>
     request<SaleView>('/sales', { method: 'POST', body, token, farmId }),
-  updateSale: (token: string, farmId: string, id: string, body: Body) =>
-    request<SaleView>(`/sales/${id}`, { method: 'PATCH', body, token, farmId }),
+  updateSale: (token: string, farmId: string, id: string, body: Body, version?: number) =>
+    request<SaleView>(`/sales/${id}`, { method: 'PATCH', body, token, farmId, version }),
   deleteSale: (token: string, farmId: string, id: string) =>
-    request<{ deleted: boolean }>(`/sales/${id}`, { method: 'DELETE', token, farmId }),
+    request<void>(`/sales/${id}`, { method: 'DELETE', token, farmId }),
 
   createCustomer: (token: string, farmId: string, body: Body) =>
     request<CustomerView>('/customers', { method: 'POST', body, token, farmId }),
-  updateCustomer: (token: string, farmId: string, id: string, body: Body) =>
-    request<CustomerView>(`/customers/${id}`, { method: 'PATCH', body, token, farmId }),
+  updateCustomer: (token: string, farmId: string, id: string, body: Body, version?: number) =>
+    request<CustomerView>(`/customers/${id}`, { method: 'PATCH', body, token, farmId, version }),
 
   createPlanting: (token: string, farmId: string, body: Body) =>
     request<PlantingView>('/plantings', { method: 'POST', body, token, farmId }),
-  updatePlanting: (token: string, farmId: string, id: string, body: Body) =>
-    request<PlantingView>(`/plantings/${id}`, { method: 'PATCH', body, token, farmId }),
+  updatePlanting: (token: string, farmId: string, id: string, body: Body, version?: number) =>
+    request<PlantingView>(`/plantings/${id}`, { method: 'PATCH', body, token, farmId, version }),
   deletePlanting: (token: string, farmId: string, id: string) =>
-    request<{ deleted: boolean }>(`/plantings/${id}`, { method: 'DELETE', token, farmId }),
+    request<void>(`/plantings/${id}`, { method: 'DELETE', token, farmId }),
 
   createTree: (token: string, farmId: string, body: Body) =>
     request<TreeView>('/trees', { method: 'POST', body, token, farmId }),
-  updateTree: (token: string, farmId: string, id: string, body: Body) =>
-    request<TreeView>(`/trees/${id}`, { method: 'PATCH', body, token, farmId }),
+  updateTree: (token: string, farmId: string, id: string, body: Body, version?: number) =>
+    request<TreeView>(`/trees/${id}`, { method: 'PATCH', body, token, farmId, version }),
   /** Latest photos from every kind of entry (default: the last 30 days). */
   photoFeed: (token: string, farmId: string, q: { to?: string; from?: string; kind?: PhotoFeedKind } = {}) => {
     const qs = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString();

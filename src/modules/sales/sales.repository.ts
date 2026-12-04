@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { versionedWhere } from '../../common/http/if-match';
 import { PERSON } from '../../common/utils/audit';
 import { afterCursor, type PageCursor } from '../../common/utils/query.dto';
 import { sqlDay } from '../../common/utils/report-sql';
 import type { SaleGroup } from './dto/sale.dto';
+import { noteDeletion } from '../../common/utils/deletions';
 
 /** Everything a sale is shown with. */
 export const SALE_INCLUDE = {
@@ -44,6 +46,8 @@ export interface SaleFilter {
   to?: Date;
   cropId?: bigint;
   customerId?: bigint;
+  /** Only rows saved or changed after this (the phone's "what changed since"). */
+  changedSince?: Date;
 }
 
 const CUSTOMER_SELECT = {
@@ -54,6 +58,7 @@ const CUSTOMER_SELECT = {
   active: true,
   createdAt: true,
   updatedAt: true,
+  version: true,
   enteredBy: PERSON,
   editedBy: PERSON,
 } as const;
@@ -92,12 +97,20 @@ export class SalesRepository {
     return this.prisma.crop.findFirst({ where: { id, farmId }, select: { id: true } });
   }
 
-  update(id: bigint, data: UpdateSaleInput) {
-    return this.prisma.sale.update({ where: { id }, data, include: SALE_INCLUDE });
+  /** `expected`: apply only if the row still has this version (else Prisma's P2025). */
+  update(id: bigint, data: UpdateSaleInput, expected?: number) {
+    return this.prisma.sale.update({
+      where: versionedWhere(id, expected),
+      data: { ...data, version: { increment: 1 } },
+      include: SALE_INCLUDE,
+    });
   }
 
-  delete(id: bigint) {
-    return this.prisma.sale.delete({ where: { id } });
+  delete(farmId: string, id: bigint) {
+    return this.prisma.$transaction([
+      this.prisma.sale.delete({ where: { id } }),
+      ...noteDeletion(this.prisma, farmId, 'sale', id),
+    ]);
   }
 
   /** Newest first; `after` continues a page (keyset on date, id). */
@@ -108,6 +121,7 @@ export class SalesRepository {
         cropId: filter.cropId,
         customerId: filter.customerId,
         saleDate: filter.from || filter.to ? { gte: filter.from, lte: filter.to } : undefined,
+        updatedAt: filter.changedSince ? { gt: filter.changedSince } : undefined,
         ...afterCursor('saleDate', after),
       },
       orderBy: [{ saleDate: 'desc' }, { id: 'desc' }],
@@ -151,9 +165,9 @@ export class SalesRepository {
     return this.prisma.customer.findUnique({ where: { farmId_clientId: { farmId, clientId } }, select: CUSTOMER_SELECT });
   }
 
-  listCustomers(farmId: string, includeInactive: boolean) {
+  listCustomers(farmId: string, includeInactive: boolean, changedSince?: Date) {
     return this.prisma.customer.findMany({
-      where: { farmId, active: includeInactive ? undefined : true },
+      where: { farmId, active: includeInactive ? undefined : true, updatedAt: changedSince ? { gt: changedSince } : undefined },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: CUSTOMER_SELECT,
     });
@@ -173,7 +187,12 @@ export class SalesRepository {
   updateCustomer(
     id: bigint,
     data: { name?: string; phone?: string | null; location?: string | null; active?: boolean; updatedBy?: string },
+    expected?: number,
   ) {
-    return this.prisma.customer.update({ where: { id }, data, select: CUSTOMER_SELECT });
+    return this.prisma.customer.update({
+      where: versionedWhere(id, expected),
+      data: { ...data, version: { increment: 1 } },
+      select: CUSTOMER_SELECT,
+    });
   }
 }
