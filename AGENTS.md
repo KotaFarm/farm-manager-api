@@ -302,6 +302,8 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   every origin (GET/HEAD, no credentials). Everything else: `CORS_ORIGIN` if
   set; otherwise production allows only `https://kovana-farm-app*.vercel.app`,
   local dev allows any page. Phone apps send no Origin and are never affected.
+  A new request header the web app sends must be added to `allowedHeaders`
+  there, or browsers refuse the call at the preflight (`If-Match` is listed).
 - **/docs is hidden in production** (`VERCEL_ENV`/`NODE_ENV` = production)
   unless `API_DOCS=on`; it is served locally. The smoke test expects 404.
   The public API's own docs (`/v1/public/docs`) are always served.

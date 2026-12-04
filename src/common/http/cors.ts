@@ -35,7 +35,8 @@ export function corsOptionsFor(url: string | undefined, env: NodeJS.ProcessEnv =
   return {
     origin: corsOrigin(env),
     credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Farm-Id'],
+    // If-Match: the web app's edits say which version they build on (409 if it moved).
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Farm-Id', 'If-Match'],
     // Every call carries a token, so the browser asks "may I?" (an OPTIONS
     // preflight) before each one: a whole extra round trip on a weak phone
     // signal. Let it remember the answer for a day.
