@@ -272,6 +272,8 @@ export interface Audit {
   enteredByLabel: string | null;
   /** Name of whoever last edited it; null when never edited. */
   editedByLabel: string | null;
+  /** Goes up on every change; sent back as If-Match when editing (absent on the phone's own unsent rows). */
+  version?: number;
 }
 
 export interface CropRef {
@@ -393,6 +395,9 @@ export interface TreeCheckPayload {
 /** GET /records: everything the owner record screens show, in one trip. */
 export interface RecordsSnapshot {
   at: string;
+  /** False when the answer holds only what changed since the `since` asked for; then `deleted` lists removed ids. */
+  full?: boolean;
+  deleted?: { sales: string[]; plantings: string[] };
   sales: SaleView[];
   customers: CustomerView[];
   plantings: PlantingView[];

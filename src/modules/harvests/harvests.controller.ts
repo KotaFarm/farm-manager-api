@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Query, UseGuards, HttpCode } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Query, UseGuards, HttpCode, Headers } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { Can } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
@@ -14,6 +14,7 @@ import {
   UpdateHarvestDto,
 } from './dto/harvest.dto';
 import { FARM_HEADER } from '../../common/http/farm-header';
+import { IF_MATCH_HEADER, parseIfMatch } from '../../common/http/if-match';
 
 
 /** Harvests. Workers and members both record them; owners fix and analyse. */
@@ -49,12 +50,14 @@ export class HarvestsController {
   /** Members fix any harvest; a worker only their own, for 24 hours after saving. */
   @Patch(':id')
   @Can('field:write')
+  @ApiHeader(IF_MATCH_HEADER)
   update(
     @CurrentFarm() farm: FarmContext,
     @Param('id', IdParamPipe) id: string,
     @Body() dto: UpdateHarvestDto,
+    @Headers('if-match') ifMatch?: string,
   ) {
-    return this.harvests.update(farm, id, dto);
+    return this.harvests.update(farm, id, dto, parseIfMatch(ifMatch));
   }
 
   /** Members delete any harvest; a worker only their own, for 24 hours after saving. */

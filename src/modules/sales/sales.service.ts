@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import type { FarmContext } from '../../common/auth/principal';
 import { editor, personLabel } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { updateOrConflict } from '../../common/http/if-match';
 import { replayed } from '../../common/http/replay';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SalesRepository, type CustomerRecord, type SaleFilter, type SaleRecord } from './sales.repository';
@@ -35,6 +36,7 @@ export function toSaleView(s: SaleRecord) {
     clientId: s.clientId,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
+    version: s.version,
     enteredByLabel: personLabel(s.enteredBy) ?? 'Unknown',
     editedByLabel: personLabel(s.editedBy),
   };
@@ -50,6 +52,7 @@ export function toCustomerView(c: CustomerRecord) {
     active: c.active,
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
+    version: c.version,
     enteredByLabel: personLabel(c.enteredBy),
     editedByLabel: personLabel(c.editedBy),
   };
@@ -108,12 +111,12 @@ export class SalesService {
     return pageOf(rows, limit, q.paged, toSaleView, (s) => ({ date: s.saleDate, id: s.id }));
   }
 
-  /** Up to `limit` recent sales as a plain list (the owner phone's records copy). */
-  async recent(ctx: FarmContext, limit: number) {
-    return (await this.repo.list(this.filter(ctx, {}), limit)).map(toSaleView);
+  /** Up to `limit` recent sales as a plain list (the owner phone's records copy); `changedSince` keeps only changes. */
+  async recent(ctx: FarmContext, limit: number, changedSince?: Date) {
+    return (await this.repo.list({ ...this.filter(ctx, {}), changedSince }, limit)).map(toSaleView);
   }
 
-  async update(ctx: FarmContext, id: string, dto: UpdateSaleDto) {
+  async update(ctx: FarmContext, id: string, dto: UpdateSaleDto, expected?: number) {
     const [sale, crop, customer] = await Promise.all([
       this.repo.findById(ctx.farmId, BigInt(id)),
       dto.cropId ? this.repo.findCrop(ctx.farmId, BigInt(dto.cropId)) : undefined,
@@ -122,7 +125,7 @@ export class SalesService {
     if (!sale) throw new NotFoundException('Sale not found');
     if (crop === null) throw new BadRequestException('Unknown crop');
     if (customer === null) throw new BadRequestException('Unknown customer');
-    const updated = await this.repo.update(sale.id, {
+    const updated = await updateOrConflict(expected, () => this.repo.update(sale.id, {
       saleDate: dto.saleDate ? new Date(dto.saleDate) : undefined,
       cropId: dto.cropId === null ? null : crop?.id,
       quantityKg: dto.quantityKg,
@@ -130,14 +133,14 @@ export class SalesService {
       customerId: dto.customerId === null ? null : customer?.id,
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
       updatedBy: editor(ctx.principal),
-    });
+    }, expected));
     return toSaleView(updated);
   }
 
   async remove(ctx: FarmContext, id: string) {
     const sale = await this.repo.findById(ctx.farmId, BigInt(id));
     if (!sale) throw new NotFoundException('Sale not found');
-    await this.repo.delete(sale.id);
+    await this.repo.delete(ctx.farmId, sale.id);
   }
 
   /** Rupees and kilograms by crop, month or customer. */
@@ -166,8 +169,8 @@ export class SalesService {
 
   // ── Customers ──
 
-  async listCustomers(ctx: FarmContext, includeInactive: boolean) {
-    return (await this.repo.listCustomers(ctx.farmId, includeInactive)).map(toCustomerView);
+  async listCustomers(ctx: FarmContext, includeInactive: boolean, changedSince?: Date) {
+    return (await this.repo.listCustomers(ctx.farmId, includeInactive, changedSince)).map(toCustomerView);
   }
 
   /** Add a buyer. Safe to retry with the same clientId. */
@@ -196,16 +199,16 @@ export class SalesService {
     }
   }
 
-  async updateCustomer(ctx: FarmContext, id: string, dto: UpdateCustomerDto) {
+  async updateCustomer(ctx: FarmContext, id: string, dto: UpdateCustomerDto, expected?: number) {
     const customer = await this.repo.findCustomer(ctx.farmId, BigInt(id));
     if (!customer) throw new NotFoundException('Customer not found');
-    const updated = await this.repo.updateCustomer(customer.id, {
+    const updated = await updateOrConflict(expected, () => this.repo.updateCustomer(customer.id, {
       name: dto.name?.trim(),
       phone: dto.phone === undefined ? undefined : dto.phone?.trim() || null,
       location: dto.location === undefined ? undefined : dto.location?.trim() || null,
       active: dto.active,
       updatedBy: editor(ctx.principal),
-    });
+    }, expected));
     return toCustomerView(updated);
   }
 

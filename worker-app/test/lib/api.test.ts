@@ -94,6 +94,8 @@ describe('api client', () => {
     await api.createTree('gtok', 'f1', b);
     await api.updateTree('gtok', 'f1', '6', b);
     await api.createTreeCheck('gtok', 'f1', '6', b);
+    await api.records('gtok', 'f1', '2026-12-04T10:00:00.000Z');
+    await api.updateSale('gtok', 'f1', '3', b, 2);
     const body = JSON.stringify(b);
     expect(fetchMock.mock.calls.map((c) => [c[0].replace('http://localhost:3000/v1', ''), c[1].method, c[1].body])).toEqual([
       ['/records', 'GET', undefined],
@@ -108,7 +110,12 @@ describe('api client', () => {
       ['/trees', 'POST', body],
       ['/trees/6', 'PATCH', body],
       ['/trees/6/checks', 'POST', body],
+      ['/records?since=2026-12-04T10%3A00%3A00.000Z', 'GET', undefined],
+      ['/sales/3', 'PATCH', body],
     ]);
+    // An edit made over a known version says so; others don't.
+    expect(fetchMock.mock.calls[13][1].headers['If-Match']).toBe('2');
+    expect(fetchMock.mock.calls[2][1].headers['If-Match']).toBeUndefined();
     expect(fetchMock.mock.calls.every((c) => c[1].headers['X-Farm-Id'] === 'f1')).toBe(true);
   });
 

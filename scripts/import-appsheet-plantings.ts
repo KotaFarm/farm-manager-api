@@ -133,7 +133,7 @@ async function main() {
     if (isEmpty(diff) || old.updatedBy) stats.trees[2]++;
     else {
       stats.trees[1]++;
-      if (!dryRun) await prisma.tree.update({ where: { id: old.id }, data: diff });
+      if (!dryRun) await prisma.tree.update({ where: { id: old.id }, data: { ...diff, version: { increment: 1 } } });
     }
   }
 
@@ -178,7 +178,7 @@ async function main() {
     if (isEmpty(diff)) stats.plantings[2]++;
     else stats.plantings[1]++;
     if (!dryRun && (!isEmpty(diff) || photos.length)) {
-      await prisma.planting.update({ where: { id: old.id }, data: { ...diff, photos: photos.length ? { create: photos } : undefined } });
+      await prisma.planting.update({ where: { id: old.id }, data: { ...diff, version: { increment: 1 }, photos: photos.length ? { create: photos } : undefined } });
     }
   }
 

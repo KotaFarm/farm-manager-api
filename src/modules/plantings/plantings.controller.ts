@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards, HttpCode } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards, HttpCode, Headers } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { Can, MembersOnly } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
@@ -16,6 +16,7 @@ import {
   UpdateTreeDto,
 } from './dto/planting.dto';
 import { FARM_HEADER } from '../../common/http/farm-header';
+import { IF_MATCH_HEADER, parseIfMatch } from '../../common/http/if-match';
 
 
 /** Sowings and transplantings. Workers and members record; owners fix. */
@@ -42,8 +43,14 @@ export class PlantingsController {
   @Patch(':id')
   @Can('field:write')
   @MembersOnly()
-  update(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: UpdatePlantingDto) {
-    return this.plantings.updatePlanting(farm, id, dto);
+  @ApiHeader(IF_MATCH_HEADER)
+  update(
+    @CurrentFarm() farm: FarmContext,
+    @Param('id', IdParamPipe) id: string,
+    @Body() dto: UpdatePlantingDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return this.plantings.updatePlanting(farm, id, dto, parseIfMatch(ifMatch));
   }
 
   @Delete(':id')
@@ -81,8 +88,14 @@ export class TreesController {
   @Patch(':id')
   @Can('field:write')
   @MembersOnly()
-  update(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: UpdateTreeDto) {
-    return this.plantings.updateTree(farm, id, dto);
+  @ApiHeader(IF_MATCH_HEADER)
+  update(
+    @CurrentFarm() farm: FarmContext,
+    @Param('id', IdParamPipe) id: string,
+    @Body() dto: UpdateTreeDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return this.plantings.updateTree(farm, id, dto, parseIfMatch(ifMatch));
   }
 
   /** A tree's checks, newest first. */

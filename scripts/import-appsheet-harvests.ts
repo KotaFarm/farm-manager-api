@@ -133,7 +133,7 @@ async function main() {
       if (isEmpty(diff)) stats.skipped++;
       else {
         stats.updated++;
-        if (!dryRun) await prisma.harvest.update({ where: { id: old.id }, data: diff });
+        if (!dryRun) await prisma.harvest.update({ where: { id: old.id }, data: { ...diff, version: { increment: 1 } } });
       }
       continue;
     }

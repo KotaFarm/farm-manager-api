@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, api } from '../../../src/lib/api';
 import { uploadPhotos } from '../../../src/lib/outbox';
-import { RecordsStore, recordsKey, recordsStore, resetStores, STALE_MS } from '../../../src/lib/records/store';
+import { FULL_COPY_MS, RecordsStore, recordsKey, recordsStore, resetStores, STALE_MS } from '../../../src/lib/records/store';
 import { base, check, customer, planting, sale, tree } from './fixtures';
 
 jest.mock('../../../src/lib/outbox', () => ({ uploadPhotos: jest.fn(), forgetPhotos: jest.fn(async () => undefined) }));
@@ -57,7 +57,7 @@ test('fetches a fresh copy when stale, or when asked; not when fresh', async () 
   const s = makeStore();
   expect(s.isStale()).toBe(true);
   await s.sync();
-  expect(mockApi.records).toHaveBeenCalledWith('gtok', 'f1');
+  expect(mockApi.records).toHaveBeenCalledWith('gtok', 'f1', undefined);
   expect(s.getState()).toMatchObject({ syncing: false, online: true, lastError: null });
   expect(s.getState().data.sales).toHaveLength(1);
   expect(s.isStale()).toBe(false);
@@ -68,6 +68,71 @@ test('fetches a fresh copy when stale, or when asked; not when fresh', async () 
   expect(mockApi.records).toHaveBeenCalledTimes(2);
   // Saved on the phone for next time.
   expect(JSON.parse((await AsyncStorage.getItem(recordsKey('f1'))) as string).syncedAt).toBeTruthy();
+});
+
+test('after the first copy it asks only for changes, and takes the whole copy again daily', async () => {
+  const s = makeStore();
+  const first = snapshot({ at: '2026-12-04T10:00:00.000Z', full: true });
+  mockApi.records.mockResolvedValueOnce(first);
+  await s.sync(true);
+  expect(mockApi.records).toHaveBeenLastCalledWith('gtok', 'f1', undefined);
+  mockApi.records.mockResolvedValueOnce({
+    at: '2026-12-04T10:05:00.000Z', full: false,
+    sales: [sale({ id: '6', amountInr: 50 })], customers: [customer({ name: 'Ravi K' })], plantings: [], trees: [], checks: [],
+    crops: [], zones: [], deleted: { sales: ['5'], plantings: ['3'] },
+  });
+  await s.sync(true);
+  expect(mockApi.records).toHaveBeenLastCalledWith('gtok', 'f1', '2026-12-04T10:00:00.000Z');
+  const d = s.getState().data;
+  expect(d.sales.map((x) => x.id)).toEqual(['6']);
+  expect(d.customers).toEqual([expect.objectContaining({ id: '7', name: 'Ravi K' })]);
+  expect(d.plantings).toEqual([]);
+  expect(d.trees).toHaveLength(1);
+  expect(d.crops).toEqual([]);
+  expect(s.getState().syncedAt).toBe('2026-12-04T10:05:00.000Z');
+  // A delta answer without a deleted list (older server) still merges.
+  mockApi.records.mockResolvedValueOnce({ ...snapshot({ sales: [], customers: [], trees: [], checks: [], plantings: [] }), at: '2026-12-04T10:06:00.000Z', full: false });
+  await s.sync(true);
+  expect(mockApi.records).toHaveBeenLastCalledWith('gtok', 'f1', '2026-12-04T10:05:00.000Z');
+  expect(s.getState().data.sales.map((x) => x.id)).toEqual(['6']);
+
+  // A day after the last whole copy, the whole copy again.
+  const later = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-04T10:00:00.000Z') + FULL_COPY_MS + 1);
+  mockApi.records.mockResolvedValueOnce(snapshot({ at: '2026-12-05T10:01:00.000Z' }));
+  await s.sync(true);
+  expect(mockApi.records).toHaveBeenLastCalledWith('gtok', 'f1', undefined);
+  expect(s.getState().data.sales.map((x) => x.id)).toEqual(['5']);
+  later.mockRestore();
+  // Saved copies from before this kept no fullAt: the next fetch is whole.
+  await AsyncStorage.setItem(recordsKey('f2'), JSON.stringify({ base: {}, ops: [], syncedAt: '2026-12-04T10:00:00.000Z' }));
+  const old = new RecordsStore('f2');
+  old.setToken(token);
+  await old.sync(true);
+  expect(mockApi.records).toHaveBeenLastCalledWith('gtok', 'f2', undefined);
+});
+
+test('an edit carries the version it was made over; a refused one (409) fetches the latest and can be fixed', async () => {
+  const s = makeStore();
+  mockApi.records.mockResolvedValueOnce(snapshot({ at: '2026-12-04T10:00:00.000Z', sales: [sale({ version: 2 })] }));
+  await s.sync(true);
+  mockApi.updateSale.mockRejectedValueOnce(new ApiError('Someone changed this since you opened it.', 409));
+  mockApi.records.mockResolvedValueOnce({
+    at: '2026-12-04T10:01:00.000Z', full: false, sales: [sale({ version: 3, amountInr: 300 })], customers: [], plantings: [], trees: [], checks: [],
+    crops: [], zones: [], deleted: { sales: [], plantings: [] },
+  });
+  await s.change({ type: 'update', kind: 'sale', id: '5', body: { notes: 'paid' } }, 'G');
+  await s.sync();
+  expect(mockApi.updateSale).toHaveBeenCalledWith('gtok', 'f1', '5', { notes: 'paid' }, 2);
+  expect(mockApi.records).toHaveBeenCalledTimes(2);
+  expect(s.getState().ops[0]).toMatchObject({ stuck: true, version: 2 });
+  expect(s.getState().errors.get('5')).toMatch('Someone changed this');
+  // Editing it again builds on the copy just fetched.
+  mockApi.updateSale.mockResolvedValueOnce(sale({ version: 4, amountInr: 300, notes: 'paid' }));
+  await s.change({ type: 'update', kind: 'sale', id: '5', body: { notes: 'paid' } }, 'G');
+  await s.sync();
+  expect(mockApi.updateSale).toHaveBeenLastCalledWith('gtok', 'f1', '5', { notes: 'paid' }, 3);
+  expect(s.getState().ops).toEqual([]);
+  expect(s.getState().data.sales[0]).toMatchObject({ version: 4, notes: 'paid' });
 });
 
 test('calls during a run share it', async () => {
@@ -125,9 +190,9 @@ test('each kind goes to its endpoint; checks upload photos and move the tree', a
   expect(mockUpload).toHaveBeenCalledWith('gtok', [photo], 'f1');
   expect(mockApi.createTreeCheck).toHaveBeenCalledWith('gtok', 'f1', '9', expect.objectContaining({ clientId: 'ch', photos: [{ url: 'https://s/1.jpg', source: 'SUPABASE' }] }));
   expect(mockApi.createPlanting).toHaveBeenCalledWith('gtok', 'f1', { cropId: '1', sowDate: '2026-12-01', clientId: 'p' });
-  expect(mockApi.updateTree).toHaveBeenCalledWith('gtok', 'f1', '9', { health: 'DEAD' });
+  expect(mockApi.updateTree).toHaveBeenCalledWith('gtok', 'f1', '9', { health: 'DEAD' }, undefined);
   expect(mockApi.deletePlanting).toHaveBeenCalledWith('gtok', 'f1', '4');
-  expect(mockApi.updatePlanting).toHaveBeenCalledWith('gtok', 'f1', '3', { notes: 'x' });
+  expect(mockApi.updatePlanting).toHaveBeenCalledWith('gtok', 'f1', '3', { notes: 'x' }, undefined);
   const st = s.getState();
   expect(st.ops).toEqual([]);
   expect(st.data.sales).toEqual([]);
@@ -232,7 +297,7 @@ describe('changes made while one is on its way', () => {
     ]);
     mockApi.updateCustomer.mockResolvedValue(customer({ name: 'R' }));
     await s.sync();
-    expect(mockApi.updateSale).toHaveBeenCalledWith('gtok', 'f1', '60', { amountInr: 20 });
+    expect(mockApi.updateSale).toHaveBeenCalledWith('gtok', 'f1', '60', { amountInr: 20 }, undefined);
   });
 
   test('an edit merged into an edit on its way stays queued; a thrown-away change is skipped', async () => {

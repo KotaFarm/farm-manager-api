@@ -43,6 +43,9 @@ export function toActivityView(a: ActivityRecord) {
     lines,
     labourHours: round2(lines.reduce((sum, l) => sum + l.labourHours, 0)),
     createdAt: a.createdAt,
+    updatedAt: a.updatedAt,
+    /** Send it back as If-Match when fixing the entry. */
+    version: a.version,
   };
 }
 

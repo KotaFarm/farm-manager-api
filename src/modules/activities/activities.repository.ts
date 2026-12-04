@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { versionedWhere } from '../../common/http/if-match';
 import { photoColumns, type PhotoRow } from '../../common/utils/photos';
 import { afterCursor, type PageCursor } from '../../common/utils/query.dto';
 import { sqlDay } from '../../common/utils/report-sql';
 import type { ReportGroup } from './dto/activity.dto';
+import { noteDeletion } from '../../common/utils/deletions';
 
 /** Everything an activity is shown with. */
 export const ACTIVITY_INCLUDE = {
@@ -93,10 +95,15 @@ export class ActivitiesRepository {
    * Changes an entry in one statement: `lines`, when given, replace all of
    * its lines (old ones deleted, new ones created in order).
    */
-  update(id: bigint, data: { activityDate?: Date; description?: string | null; lines?: CreateActivityInput['lines'] }) {
+  update(
+    id: bigint,
+    data: { activityDate?: Date; description?: string | null; lines?: CreateActivityInput['lines'] },
+    expected?: number,
+  ) {
     return this.prisma.activity.update({
-      where: { id },
+      where: versionedWhere(id, expected),
       data: {
+        version: { increment: 1 },
         activityDate: data.activityDate,
         description: data.description,
         lines: data.lines && {
@@ -121,8 +128,11 @@ export class ActivitiesRepository {
   }
 
   /** Lines and photos go with it (cascade). */
-  delete(id: bigint) {
-    return this.prisma.activity.delete({ where: { id } });
+  delete(farmId: string, id: bigint) {
+    return this.prisma.$transaction([
+      this.prisma.activity.delete({ where: { id } }),
+      ...noteDeletion(this.prisma, farmId, 'activity', id),
+    ]);
   }
 
   findByClientId(farmId: string, clientId: string) {

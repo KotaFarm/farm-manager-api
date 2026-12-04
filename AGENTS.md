@@ -205,6 +205,20 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    `Idempotent-Replayed: true`, and for entries workers save call
    `assertOwnReplay(principal, row)` first (409 `CLIENT_ID_TAKEN` for
    someone else's row).
+   **Edits and deletes phones keep a copy of** (work entries, harvests,
+   sales, customers, plantings, trees) follow three more rules:
+   - Every update sets `version: { increment: 1 }` (the AppSheet imports
+     too) and views carry `version`. PATCH takes `If-Match: <version>`
+     (`parseIfMatch`, `src/common/http/if-match.ts`); the repository puts
+     it in the `where` (`versionedWhere`) and the service wraps the call in
+     `updateOrConflict`, so a stale edit is 409 `EDIT_CONFLICT` and changes
+     nothing. Without the header the edit applies (last write wins).
+   - A delete runs in one `$transaction` with `noteDeletion(...)`
+     (`src/common/utils/deletions.ts`): a `deletions` row (kind + id) that
+     phones learn deletes from. Rows older than `DELETIONS_KEEP_DAYS` (90)
+     are pruned there.
+   - A model the records copy sends needs `updatedAt` and an
+     `@@index([farmId, updatedAt])`: `GET /v1/records?since=` reads it.
 11. **REST conventions:** DELETE answers 204 with no body (`@HttpCode(204)`,
    service returns nothing) unless the body says something the caller
    needs (crops: deleted or hidden). Lists that hide turned-off entries take
@@ -593,6 +607,17 @@ staging copy of each on a staging Supabase project.
   permission as its own list endpoint and is empty otherwise. Planting and
   tree-check photos carry `takenAt` (with `url`, `caption`), so the Trees
   dashboard dates growth photos by when they were taken.
+  **Delta sync:** the answer's `at` (taken before the queries) goes back as
+  `?since=`; then only rows with `updatedAt` after `since` minus
+  `SINCE_OVERLAP_MS` (2 min, for saves still running and clock skew) come
+  back (checks by `createdAt`; trees also when a check was added), with
+  `deleted: { sales, plantings }` ids and `full: false`. Crops and zones
+  are always whole. A `since` older than `FULL_SYNC_AFTER_DAYS` (60, must
+  stay below `DELETIONS_KEEP_DAYS`), none, or a section hitting
+  `SNAPSHOT_LIMIT` gives the whole copy with `full: true` (the phone then
+  replaces what it had). Tree checks have no `updatedAt`, so an AppSheet
+  edit to an old check shows up at the phone's next full copy (the app asks
+  for one at least daily).
 - **Self-serve farm setup** (`src/modules/farm-setup`, the base for offering
   the app to other farms). `POST /v1/farms` (`JwtAuthGuard` only: the caller
   has no farm yet) makes a farm in one transaction: the caller's profile

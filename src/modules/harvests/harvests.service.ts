@@ -3,6 +3,7 @@ import type { FarmContext } from '../../common/auth/principal';
 import { assertMayChange } from '../../common/auth/own-entry';
 import { editor } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { updateOrConflict } from '../../common/http/if-match';
 import { assertOwnReplay, replayed } from '../../common/http/replay';
 import { ownFarmPhotos } from '../../common/utils/photos';
 import { toCsv } from '../activities/csv';
@@ -95,7 +96,7 @@ export class HarvestsService {
   }
 
   /** Members with Field write fix a wrong entry; workers their own, for 24 hours. */
-  async update(ctx: FarmContext, id: string, dto: UpdateHarvestDto) {
+  async update(ctx: FarmContext, id: string, dto: UpdateHarvestDto, expected?: number) {
     const [harvest, crop] = await Promise.all([
       this.repo.findById(ctx.farmId, BigInt(id)),
       dto.cropId ? this.repo.findCrop(ctx.farmId, BigInt(dto.cropId)) : undefined,
@@ -103,14 +104,14 @@ export class HarvestsService {
     if (!harvest) throw new NotFoundException('Harvest not found');
     assertMayChange(ctx.principal, harvest);
     if (crop === null) throw new BadRequestException('Unknown crop');
-    const updated = await this.repo.update(harvest.id, {
+    const updated = await updateOrConflict(expected, () => this.repo.update(harvest.id, {
       harvestDate: dto.harvestDate ? new Date(dto.harvestDate) : undefined,
       cropId: crop?.id,
       weightKg: dto.weightKg,
       quality: dto.quality,
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
       updatedBy: editor(ctx.principal),
-    });
+    }, expected));
     return toHarvestView(updated);
   }
 
@@ -119,7 +120,7 @@ export class HarvestsService {
     const harvest = await this.repo.findById(ctx.farmId, BigInt(id));
     if (!harvest) throw new NotFoundException('Harvest not found');
     assertMayChange(ctx.principal, harvest);
-    await this.repo.delete(harvest.id);
+    await this.repo.delete(ctx.farmId, harvest.id);
   }
 
   /**

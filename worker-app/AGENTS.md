@@ -174,6 +174,14 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   in order when there is signal (local ids are `local:<clientId>`). Screens
   use `useRecords()`; what a person may change comes from `access.ts`
   (`recordsAccess`, `canSee*`), which reads farm permissions via `farmCan`.
+  After the first copy it asks only for changes (`GET /records?since=<the
+  copy's at>`, merged by `mergeChanges` in `ops.ts`: rows replaced by id,
+  `deleted` ids dropped, crops and fields whole); an answer with
+  `full: true`, and any fetch a day after the last whole copy
+  (`FULL_COPY_MS`, `fullAt`), replaces the copy. Each queued edit keeps the
+  `version` of the row it was made over and sends it as `If-Match`; a 409
+  (someone changed it) marks the edit refused, fetches the latest, and
+  editing it again builds on that.
 - **Owners sign in with Google** (Supabase, `src/lib/supabase.ts`,
   `src/lib/owner.tsx`); every Owner, Manager, Admin (`office`) and Viewer
   gets the owner screens. Roles are fixed: `src/lib/permissions.ts` maps

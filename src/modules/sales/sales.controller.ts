@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards, HttpCode } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards, HttpCode, Headers } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { Can, MembersOnly } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
@@ -16,6 +16,7 @@ import {
 } from './dto/sale.dto';
 import { ShowHiddenDto, showHidden } from '../../common/utils/show-hidden.dto';
 import { FARM_HEADER } from '../../common/http/farm-header';
+import { IF_MATCH_HEADER, parseIfMatch } from '../../common/http/if-match';
 
 
 /** Sales. Needs the sales permission; reading the list also allows reports. */
@@ -41,8 +42,14 @@ export class SalesController {
 
   @MembersOnly()
   @Patch(':id')
-  update(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: UpdateSaleDto) {
-    return this.sales.update(farm, id, dto);
+  @ApiHeader(IF_MATCH_HEADER)
+  update(
+    @CurrentFarm() farm: FarmContext,
+    @Param('id', IdParamPipe) id: string,
+    @Body() dto: UpdateSaleDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return this.sales.update(farm, id, dto, parseIfMatch(ifMatch));
   }
 
   @MembersOnly()
@@ -76,8 +83,14 @@ export class CustomersController {
   }
 
   @Patch(':id')
-  update(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: UpdateCustomerDto) {
-    return this.sales.updateCustomer(farm, id, dto);
+  @ApiHeader(IF_MATCH_HEADER)
+  update(
+    @CurrentFarm() farm: FarmContext,
+    @Param('id', IdParamPipe) id: string,
+    @Body() dto: UpdateCustomerDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return this.sales.updateCustomer(farm, id, dto, parseIfMatch(ifMatch));
   }
 }
 

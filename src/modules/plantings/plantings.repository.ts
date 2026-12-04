@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PlantingMethod, PlantingStatus, Prisma, TreeHealth } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { versionedWhere } from '../../common/http/if-match';
 
 import { PERSON } from '../../common/utils/audit';
 import { photoColumns, type PhotoRow } from '../../common/utils/photos';
+import { noteDeletion } from '../../common/utils/deletions';
 
 const PHOTOS = { orderBy: { sortOrder: 'asc' }, select: { url: true, caption: true, takenAt: true } } as const;
 const CROP = { select: { id: true, name: true, localName: true } } as const;
@@ -75,6 +77,8 @@ export interface PlantingFilter {
   zoneId?: bigint;
   status?: PlantingStatus;
   workerId?: string;
+  /** Only rows saved or changed after this. */
+  changedSince?: Date;
 }
 
 export interface TreeInput {
@@ -144,13 +148,21 @@ export class PlantingsRepository {
     return this.prisma.planting.findFirst({ where: { id, farmId }, select: { id: true } });
   }
 
-  updatePlanting(id: bigint, data: UpdatePlantingInput) {
-    return this.prisma.planting.update({ where: { id }, data, include: PLANTING_INCLUDE });
+  /** `expected`: apply only if the row still has this version (else Prisma's P2025). */
+  updatePlanting(id: bigint, data: UpdatePlantingInput, expected?: number) {
+    return this.prisma.planting.update({
+      where: versionedWhere(id, expected),
+      data: { ...data, version: { increment: 1 } },
+      include: PLANTING_INCLUDE,
+    });
   }
 
   /** Photos go with it (cascade). */
-  deletePlanting(id: bigint) {
-    return this.prisma.planting.delete({ where: { id } });
+  deletePlanting(farmId: string, id: bigint) {
+    return this.prisma.$transaction([
+      this.prisma.planting.delete({ where: { id } }),
+      ...noteDeletion(this.prisma, farmId, 'planting', id),
+    ]);
   }
 
   listPlantings(f: PlantingFilter, take: number) {
@@ -162,6 +174,7 @@ export class PlantingsRepository {
         status: f.status,
         workerId: f.workerId,
         sowDate: f.from || f.to ? { gte: f.from, lte: f.to } : undefined,
+        updatedAt: f.changedSince ? { gt: f.changedSince } : undefined,
       },
       orderBy: [{ sowDate: 'desc' }, { id: 'desc' }],
       take,
@@ -171,9 +184,15 @@ export class PlantingsRepository {
 
   // ── Trees ──
 
-  listTrees(farmId: string, cropId?: bigint, zoneId?: bigint) {
+  /** `changedSince`: only trees changed, or checked, after it (a new check moves the last check date). */
+  listTrees(farmId: string, cropId?: bigint, zoneId?: bigint, changedSince?: Date) {
     return this.prisma.tree.findMany({
-      where: { farmId, cropId, zoneId },
+      where: {
+        farmId,
+        cropId,
+        zoneId,
+        OR: changedSince ? [{ updatedAt: { gt: changedSince } }, { checks: { some: { createdAt: { gt: changedSince } } } }] : undefined,
+      },
       orderBy: [{ tag: 'asc' }, { id: 'asc' }],
       include: TREE_INCLUDE,
     });
@@ -195,8 +214,13 @@ export class PlantingsRepository {
     return this.prisma.tree.create({ data: { farmId, ...data }, include: TREE_INCLUDE });
   }
 
-  updateTree(id: bigint, data: TreeInput) {
-    return this.prisma.tree.update({ where: { id }, data, include: TREE_INCLUDE });
+  /** `expected`: apply only if the row still has this version (else Prisma's P2025). */
+  updateTree(id: bigint, data: TreeInput, expected?: number) {
+    return this.prisma.tree.update({
+      where: versionedWhere(id, expected),
+      data: { ...data, version: { increment: 1 } },
+      include: TREE_INCLUDE,
+    });
   }
 
   // ── Tree checks ──
@@ -210,9 +234,9 @@ export class PlantingsRepository {
   }
 
   /** Every check on the farm, newest first (the owner's offline copy). */
-  listAllChecks(farmId: string, take: number) {
+  listAllChecks(farmId: string, take: number, savedSince?: Date) {
     return this.prisma.treeCheck.findMany({
-      where: { farmId },
+      where: { farmId, createdAt: savedSince ? { gt: savedSince } : undefined },
       orderBy: [{ checkDate: 'desc' }, { id: 'desc' }],
       take,
       include: CHECK_INCLUDE,
@@ -232,7 +256,7 @@ export class PlantingsRepository {
     if (!health) return create;
     const [check] = await this.prisma.$transaction([
       create,
-      this.prisma.tree.update({ where: { id: data.treeId }, data: { health } }),
+      this.prisma.tree.update({ where: { id: data.treeId }, data: { health, version: { increment: 1 } } }),
     ]);
     return check;
   }
