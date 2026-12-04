@@ -5,11 +5,12 @@ import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import { Can } from '../../common/decorators/can.decorator';
 import { FarmAccessGuard } from '../access/farm-access.guard';
 import { RecordsService } from './records.service';
+import { FARM_HEADER } from '../../common/http/farm-header';
 
 /** One-trip copy of the owner's records, for phones on slow internet. */
 @ApiTags('records')
 @ApiBearerAuth()
-@ApiHeader({ name: 'X-Farm-Id', required: false, description: 'Farm this request is for (defaults to your primary farm).' })
+@ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
 @Can('sales:read', 'field:read')
 @Controller('records')

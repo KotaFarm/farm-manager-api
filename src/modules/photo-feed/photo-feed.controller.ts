@@ -6,10 +6,11 @@ import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import { FarmAccessGuard } from '../access/farm-access.guard';
 import { PhotoFeedQueryDto } from './dto/photo-feed.dto';
 import { PhotoFeedService } from './photo-feed.service';
+import { FARM_HEADER } from '../../common/http/farm-header';
 
 @ApiTags('photo-feed')
 @ApiBearerAuth()
-@ApiHeader({ name: 'X-Farm-Id', required: false, description: 'Farm this request is for (defaults to your primary farm).' })
+@ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
 @Controller('photo-feed')
 export class PhotoFeedController {

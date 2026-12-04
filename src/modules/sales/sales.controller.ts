@@ -14,12 +14,8 @@ import {
   UpdateCustomerDto,
   UpdateSaleDto,
 } from './dto/sale.dto';
+import { FARM_HEADER } from '../../common/http/farm-header';
 
-const FARM_HEADER = {
-  name: 'X-Farm-Id',
-  required: false,
-  description: 'Members: farm this request is for (defaults to your primary farm).',
-};
 
 /** Sales. Needs the sales permission; reading the list also allows reports. */
 @ApiTags('sales')

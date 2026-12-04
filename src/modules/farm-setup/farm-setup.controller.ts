@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
+import { FARM_HEADER } from '../../common/http/farm-header';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import type { AuthUser } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -29,6 +30,7 @@ export class FarmSetupController {
 
   /** The farm's profile: name, area, place, map pin, time zone. Any member. */
   @Get('profile')
+  @ApiHeader(FARM_HEADER)
   @UseGuards(FarmAccessGuard)
   @MembersOnly()
   profile(@CurrentFarm() farm: FarmContext) {
@@ -37,6 +39,7 @@ export class FarmSetupController {
 
   /** Change the farm's profile (Owners). null clears a field. */
   @Patch('profile')
+  @ApiHeader(FARM_HEADER)
   @UseGuards(FarmAccessGuard)
   @Can('setup:write')
   @MembersOnly()

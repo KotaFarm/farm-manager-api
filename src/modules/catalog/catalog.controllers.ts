@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
+import { FARM_HEADER } from '../../common/http/farm-header';
 import { Can } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
@@ -17,6 +18,7 @@ import {
 /** Zones: where on the farm work happens. Everyone reads; owners edit. */
 @ApiTags('zones')
 @ApiBearerAuth()
+@ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
 @Controller('zones')
 export class ZonesController {
@@ -47,6 +49,7 @@ export class ZonesController {
 /** Activity types: what kind of work. Everyone reads; owners edit. */
 @ApiTags('activity-types')
 @ApiBearerAuth()
+@ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
 @Controller('activity-types')
 export class ActivityTypesController {

@@ -3,7 +3,6 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  HttpException,
   HttpStatus,
   Injectable,
   NotFoundException,
@@ -17,6 +16,7 @@ import {
   verifyPin,
 } from '../../common/auth/secrets';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { coded, codedStatus } from '../../common/http/api-error';
 import { WorkersRepository } from './workers.repository';
 import type { CreateWorkerDto, InviteWorkerDto, UpdateWorkerDto, WorkerLoginDto } from './dto/worker.dto';
 import type { FarmContext } from '../../common/auth/principal';
@@ -275,11 +275,11 @@ export class WorkersService {
       this.repo.findById(dto.workerId),
     ]);
     if (!worker || worker.farmId !== farm.id || !worker.active) {
-      throw new UnauthorizedException('Unknown worker');
+      throw coded(UnauthorizedException, 'UNKNOWN_WORKER', 'Unknown worker');
     }
 
     // Added by Gmail with no PIN yet: say so, and don't count it as a wrong PIN.
-    if (worker.pinDigits === NO_PIN) throw new UnauthorizedException(NO_PIN_MESSAGE);
+    if (worker.pinDigits === NO_PIN) throw coded(UnauthorizedException, 'NO_PIN', NO_PIN_MESSAGE);
 
     if (worker.lockedUntil && worker.lockedUntil.getTime() > Date.now()) {
       throw this.lockedError(worker.lockedUntil);
@@ -298,7 +298,7 @@ export class WorkersService {
         throw this.lockedError(until);
       }
       const left = MAX_FAILED_PINS - updated.failedPinAttempts;
-      throw new UnauthorizedException(`Wrong PIN — ${left} ${left === 1 ? 'try' : 'tries'} left`);
+      throw coded(UnauthorizedException, 'WRONG_PIN', `Wrong PIN — ${left} ${left === 1 ? 'try' : 'tries'} left`);
     }
 
     await this.repo.recordLogin(worker.id, dto.pin.length);
@@ -329,7 +329,7 @@ export class WorkersService {
     const claims = await this.tokens.verify(workerToken);
     const worker = await this.repo.findById(claims.workerId);
     if (!worker || !worker.active || worker.farmId !== claims.farmId || worker.tokenVersion !== claims.version) {
-      throw new UnauthorizedException('Login expired — please log in again');
+      throw coded(UnauthorizedException, 'LOGIN_EXPIRED', 'Login expired — please log in again');
     }
     const email = user.email?.trim().toLowerCase() || null;
     try {
@@ -352,7 +352,7 @@ export class WorkersService {
     if (ctx.principal.kind !== 'worker') throw new ForbiddenException('Only a worker login can be renewed');
     const worker = await this.repo.findWithFarm(ctx.principal.workerId);
     if (!worker || !worker.active || !worker.farm.isActive) {
-      throw new UnauthorizedException('Login expired — please log in again');
+      throw coded(UnauthorizedException, 'LOGIN_EXPIRED', 'Login expired — please log in again');
     }
     return this.session(worker, worker.farm);
   }
@@ -374,15 +374,16 @@ export class WorkersService {
 
   private async farmForCode(joinCode: string) {
     const farm = await this.repo.findFarmByJoinCode(hashJoinCode(joinCode));
-    if (!farm) throw new UnauthorizedException('Unknown farm code');
+    if (!farm) throw coded(UnauthorizedException, 'UNKNOWN_FARM_CODE', 'Unknown farm code');
     return farm;
   }
 
   private lockedError(until: Date) {
     const minutes = Math.max(1, Math.ceil((until.getTime() - Date.now()) / 60000));
-    return new HttpException(
-      `Too many wrong PINs. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+    return codedStatus(
       HttpStatus.TOO_MANY_REQUESTS,
+      'PIN_LOCKED',
+      `Too many wrong PINs. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
     );
   }
 }

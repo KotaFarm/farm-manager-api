@@ -53,6 +53,16 @@ tests and CI workflow, and only talks to this API over HTTP.
 
 All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden on the live API unless `API_DOCS=on`).
 
+**Errors** all look the same:
+
+```json
+{ "statusCode": 403, "error": { "code": "ROLE_CANT", "message": "Your role can't do this. Ask an Owner if you need it." }, "requestId": "bom1::…" }
+```
+
+`message` is one readable string; validation errors add `details` (one entry per problem, code `VALIDATION`). Branch on `code`, never on the wording: the status's default (`BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `INTERNAL`…) or a specific one from `ERROR_CODES` in `src/common/http/api-error.ts`.
+
+**Which farm:** members send `X-Farm-Id`. It may be left out by someone in exactly one farm; someone in several gets 400 `PICK_FARM`.
+
 ### Public API (websites and partners)
 
 Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached 5 minutes. Only farms in `PUBLIC_FARMS` (default `kovana`) answer; any other slug is 404. Display fields only: never notes, people, customers, prices or settings. Its own docs are always served: https://kovana-farm-api.vercel.app/v1/public/docs (JSON: `/v1/public/docs-json`).

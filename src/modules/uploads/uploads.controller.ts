@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
+import { FARM_HEADER } from '../../common/http/farm-header';
 import { IsIn } from 'class-validator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
@@ -14,6 +15,7 @@ export class PhotoUploadDto {
 
 @ApiTags('uploads')
 @ApiBearerAuth()
+@ApiHeader(FARM_HEADER)
 @UseGuards(FarmAccessGuard)
 @Controller('uploads')
 export class UploadsController {
