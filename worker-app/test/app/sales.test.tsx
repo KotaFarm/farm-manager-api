@@ -77,6 +77,11 @@ test("opened from Today's latest sales: that sale is open", async () => {
   await render(<SalesScreen />);
   delete params.sale;
   expect(screen.getByTestId('edit-sheet')).toBeOnTheScreen();
+  // Read only first: day, crop, buyer, kg, amount; the pencil opens the form.
+  expect(within(screen.getByTestId('record-details')).getByText('Ravi')).toBeOnTheScreen();
+  expect(within(screen.getByTestId('record-details')).getByText('4 kg')).toBeOnTheScreen();
+  expect(screen.queryByLabelText('Amount in rupees')).toBeNull();
+  await userEvent.setup().press(screen.getByRole('button', { name: 'Edit' }));
   expect(screen.getByLabelText('Amount in rupees')).toBeOnTheScreen();
 });
 
@@ -154,6 +159,7 @@ test('buyer search finds by name or phone; an exact name offers no add; walk-in 
   });
   await render(<SalesScreen />);
   await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
+  await user.press(screen.getByRole('button', { name: 'Edit' }));
   expect(screen.getByRole('button', { name: 'Ravi', selected: true })).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Old' })).toBeNull();
   await user.type(screen.getByLabelText('Find or add a buyer'), '90000');
@@ -171,9 +177,15 @@ test('edit in place sends only what changed; nothing changed sends nothing; dele
   await render(<SalesScreen />);
   await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
   expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Edit' }));
   await user.press(screen.getByRole('button', { name: 'Save' }));
   expect(recordsState.change).not.toHaveBeenCalled();
   await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
+  await user.press(screen.getByRole('button', { name: 'Edit' }));
+  // Cancel goes back to the read-only view.
+  await user.press(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByTestId('record-details')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Edit' }));
   await user.clear(screen.getByLabelText('Amount in rupees'));
   await user.type(screen.getByLabelText('Amount in rupees'), '300');
   await user.type(screen.getByLabelText('Note'), 'UPI');
@@ -192,6 +204,7 @@ test('edit in place sends only what changed; nothing changed sends nothing; dele
   await user.press(screen.getByRole('button', { name: 'Close' }));
   expect(screen.queryByLabelText('Amount in rupees')).toBeNull();
   await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
+  await user.press(screen.getByRole('button', { name: 'Edit' }));
   await user.press(screen.getByRole('button', { name: 'Delete' }));
   await user.press(screen.getByRole('button', { name: 'Yes, delete' }));
   expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'delete', kind: 'sale', id: '5' });
@@ -222,7 +235,13 @@ test('read only for admins: totals and who added, no editing', async () => {
   expect(screen.getByText(/Adding sales needs Write on Sales/)).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
   expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   expect(screen.queryByLabelText('Amount in rupees')).toBeNull();
+  // A walk-in sale of other goods with no kilograms.
+  await user.press(screen.getByRole('button', { name: 'Close form' }));
+  await user.press(screen.getByRole('button', { name: 'Other goods · Walk-in' }));
+  expect(within(screen.getByTestId('record-details')).getByText('Walk-in')).toBeOnTheScreen();
+  expect(within(screen.getByTestId('record-details')).queryByText('Quantity')).toBeNull();
   await render(<CustomersScreen />);
   expect(screen.queryByTestId('new-customer')).toBeNull();
   await user.press(screen.getByRole('button', { name: 'Ravi' }));
@@ -253,6 +272,8 @@ describe('customers tab', () => {
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'create', kind: 'customer', clientId: 'cid-1', body: { name: 'Meena', location: 'Bundi' } });
 
     await user.press(screen.getByRole('button', { name: 'Ravi' }));
+    expect(screen.getByText('1 · ₹240')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getByRole('button', { name: 'Turned off' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'customer', id: '7', body: { active: false } });
     await user.press(screen.getByRole('button', { name: 'Active' }));
@@ -264,15 +285,20 @@ describe('customers tab', () => {
     await user.press(screen.getByRole('button', { name: 'Undo' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'customer', id: '7', body: { phone: '9876500011' } });
     await user.press(screen.getByRole('button', { name: 'Ravi' }));
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(recordsState.change).toHaveBeenCalledTimes(4);
     await user.press(screen.getByRole('button', { name: 'Asha (off)' }));
+    expect(screen.getByText('None yet')).toBeOnTheScreen();
+    expect(screen.getByText('Turned off')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getByRole('button', { name: 'Active' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'customer', id: '8', body: { active: true } });
     await user.press(screen.getByRole('button', { name: 'Undo' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'customer', id: '8', body: { active: false } });
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByLabelText('Customer name')).toBeNull();
+    await user.press(screen.getByRole('button', { name: 'Close form' }));
     await user.press(screen.getByTestId('new-customer'));
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
     // Back goes to More (Farm setup).

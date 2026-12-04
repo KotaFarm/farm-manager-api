@@ -141,21 +141,26 @@ describe('Plantings', () => {
     recordsState.data = base({ plantings: [planting({ photos: [{ url: 'https://p/1.jpg' }] })] });
     await render(<PlantingsScreen />);
     await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
-    expect(screen.getByLabelText('Photo')).toBeOnTheScreen();
+    // Read only first, photos on top; the pencil opens the form.
+    expect(within(screen.getByTestId('record-details')).getByLabelText('Photo')).toBeOnTheScreen();
     expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(recordsState.change).not.toHaveBeenCalled();
     await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getAllByRole('button', { name: 'Finished' }).at(-1)!);
     await user.press(screen.getByRole('button', { name: 'Own seed' }));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '3', body: { method: null, status: 'FINISHED' } });
     await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
-    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
-    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getAllByRole('button', { name: 'Growing' }).at(-1)!);
+    // Cancel goes back to the read-only view.
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
-    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    expect(screen.getByTestId('record-details')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getByRole('button', { name: 'Delete' }));
     await user.press(screen.getByRole('button', { name: 'Yes, delete' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'delete', kind: 'planting', id: '3' });
@@ -182,6 +187,7 @@ describe('Plantings', () => {
     recordsState.data = base({ plantings: [planting()] });
     // Edit, then Undo puts the old value back.
     await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getByRole('button', { name: 'Own seed' }));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     await user.press(screen.getByRole('button', { name: 'Undo' }));
@@ -193,6 +199,7 @@ describe('Plantings', () => {
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '3', body: { status: planting().status } });
     // Delete, then Undo adds it back.
     await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getByRole('button', { name: 'Delete' }));
     await user.press(screen.getByRole('button', { name: 'Yes, delete' }));
     await user.press(screen.getByRole('button', { name: 'Undo' }));
@@ -201,9 +208,14 @@ describe('Plantings', () => {
 
   test('planting without a status counts as growing', async () => {
     const user = userEvent.setup();
-    recordsState.data = base({ plantings: [planting({ status: null })] });
+    recordsState.data = base({ plantings: [planting({ status: null, saplings: 35 })] });
     await render(<PlantingsScreen />);
     await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    const details = within(screen.getByTestId('record-details'));
+    expect(details.getByText('Growing')).toBeOnTheScreen();
+    expect(details.getByText('35')).toBeOnTheScreen();
+    expect(details.getByText('120 g')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getAllByRole('button', { name: 'Growing', selected: true }).at(-1)).toBeOnTheScreen();
   });
 

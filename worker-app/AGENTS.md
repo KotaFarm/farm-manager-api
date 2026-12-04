@@ -304,9 +304,22 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - **Owner list screens** (Sales, Harvests, Plantings) share one
   layout: filters in one sideways row (`Chips row`), a light total card
   (`recordStyles.summary`), rows by day (`byDay`). Trees is grouped by crop
-  or field under a dashboard instead (see Owner app layout → Field). Tapping a row or "+"
-  opens the form in a bottom sheet (`EditSheet`); every change shows
-  "Saved" with Undo (`useSavedNotice`). Owner screens wait for
+  or field under a dashboard instead (see Owner app layout → Field).
+  **Tapping a row opens it read only; editing is a separate step** (Gagan,
+  Dec 2026: opening a harvest went straight into the form and its photos
+  sat below it, unseen). Harvests, Sales, Customers and Plantings show the
+  record in the bottom sheet (`EditSheet`) as `Details`
+  (`src/components/records.tsx`): photos first (`DetailPhotos`, 104 px,
+  tap for full screen), then one label · value line per filled-in detail,
+  the note, and who added / edited it. People who may change it get a
+  pencil (`onEdit`, label "Edit") in the sheet's header next to the X; it
+  swaps in the form. The form's Cancel goes back to the view, Save and
+  Delete close the sheet. "+" (and `?add=1`) opens an empty form directly.
+  A photo kept only as a Google Drive page (AppSheet harvest photos the
+  import couldn't copy, `isDriveLink`) is not an image: the view shows a
+  "Photo in Google Drive" button that opens it instead of dropping it.
+  Don't add fields to the view that the form doesn't have. Every change
+  shows "Saved" with Undo (`useSavedNotice`). Owner screens wait for
   `owner.ready` before redirecting, so a reload doesn't bounce.
 - Touch targets at least 44px; colours from `src/components/theme.ts`.
 - **UI library: React Native Paper** (MD3). `src/components/ui.tsx`,
@@ -338,11 +351,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     that phone until a new kind of item or a higher count shows up; a count
     that drops while closed is remembered lower), then "This month" numbers, the 7-day
     sales bars (a day without sales is a flat line) and latest sales.
-  - **Harvest** (`harvests.tsx`): tap a harvest to fix it (Owners and
-    Managers: kilograms, day, crop, grade, note, or Delete; only changed
+  - **Harvest** (`harvests.tsx`): tap a harvest to see it with its photos
+    (read only); the pencil lets Owners and Managers fix it
+    (kilograms, day, crop, grade, note, or Delete; only changed
     fields are sent, as a `fix-harvest` outbox entry with the farm id, so it
     works offline and a waiting fix still shows after a reload,
-    `pendingHarvestFixes`); a Viewer sees the details read only.
+    `pendingHarvestFixes`); a Viewer gets no pencil.
   - **Sales** (`sales.tsx`, sales only). `/sales?sale=<id>` opens that sale;
     each "Latest sales" row on Today links there.
   - **Field**: Photos · Trees (`SectionTabs`), where tree checks happen.
