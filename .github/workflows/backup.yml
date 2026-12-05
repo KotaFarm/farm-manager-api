@@ -1,7 +1,10 @@
 name: Backup
 
-# Nightly copy of the live database, and a weekly copy of every photo, kept
-# as encrypted workflow artifacts for 30 days. Deploys also back up first
+# Nightly copy of the live database, and a weekly copy of every photo taken
+# in the app, kept as encrypted workflow artifacts for 30 days. AppSheet
+# imports are left out (they are copies of the farm's AppSheet Google Drive
+# folder, and ~1.7 GB a week would exceed Supabase's free egress) unless a
+# manual run ticks "with_appsheet". Deploys also back up first
 # (deploy-env.yml); this covers days with no deploy and the photos.
 #
 # This repo is public and anyone signed in to GitHub can download its
@@ -25,6 +28,10 @@ on:
     inputs:
       photos:
         description: Also back up photos now
+        type: boolean
+        default: false
+      with_appsheet:
+        description: Include the AppSheet imports (~1.7 GB of Supabase egress; the free plan allows 5.5 GB a month)
         type: boolean
         default: false
 
@@ -82,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$BACKUP_PASSPHRASE" ]; then echo "::error::Set the BACKUP_PASSPHRASE secret."; exit 1; fi
-          node scripts/ci/backup-photos.mjs photos
+          node scripts/ci/backup-photos.mjs photos ${{ inputs.with_appsheet && '--with-appsheet' || '' }}
           tar czf - photos | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o "photos-$(date -u +%F).tar.gz.gpg" 3<<<"$BACKUP_PASSPHRASE"
           rm -rf photos
           ls -lh photos-*.gpg | awk '{print "Backup size:", $5}'
