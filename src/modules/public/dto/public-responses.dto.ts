@@ -120,7 +120,7 @@ export class PublicAvailabilityListDto {
 export class PublicTreePhotoDto {
   /** Signed link; expires after about a week, so fetch again rather than storing it. */
   url!: string;
-  /** What the photo shows, e.g. "Photo Full", "Photo Trunk", "Photo Leaves". */
+  /** What the photo shows: "Full", "Trunk", "Leaves" or "Extra" for the four tree-check photos. */
   caption!: string | null;
   /** When the photo was taken (ISO 8601), if known. */
   takenAt!: string | null;

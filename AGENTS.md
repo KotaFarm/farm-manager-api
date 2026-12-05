@@ -414,7 +414,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
     where ours are empty, so a value set in the app is never replaced.
   - **Trees** (`/trees`, `PUBLIC_TREE_SELECT`; kotaearth.com's trees page):
     tag, species, field name, health, tagged day, checks newest first with
-    their photos (non-Drive, with `caption` "Photo Full"… and `takenAt`).
+    their photos (non-Drive, with `caption` "Full" / "Trunk" / "Leaves" / "Extra" and `takenAt`).
     Never tree or check notes, or who checked.
   - **Partner keys** (optional `X-Api-Key`, table `partner_keys`, only the
     sha256 stored, `npm run partner:key`): `PartnerKeyGuard` checks the key

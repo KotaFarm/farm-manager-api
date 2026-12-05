@@ -993,7 +993,7 @@
           "caption": {
             "type": "string",
             "nullable": true,
-            "description": "What the photo shows, e.g. \"Photo Full\", \"Photo Trunk\", \"Photo Leaves\"."
+            "description": "What the photo shows: \"Full\", \"Trunk\", \"Leaves\" or \"Extra\" for the four tree-check photos."
           },
           "takenAt": {
             "type": "string",
