@@ -7,6 +7,7 @@ import { PinPad } from '../components/PinPad';
 import { Banner, Header, Heading, Screen, Tap, TextLink } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
 import { ApiError, api } from '../lib/api';
+import { introAfterSignIn } from '../lib/intro';
 import { pinLengthFor, rememberPinLength } from '../lib/pinLength';
 import { bi, useLang } from '../lib/lang';
 import { useSession } from '../lib/session';
@@ -32,7 +33,7 @@ export default function LoginScreen() {
     setError(null);
     try {
       const session = await api.login(farmDevice.joinCode, id, value);
-      await Promise.all([setSession(session), rememberPinLength(id, value.length)]);
+      await Promise.all([setSession(session), rememberPinLength(id, value.length), introAfterSignIn('worker')]);
       setPin('');
       router.replace('/home');
     } catch (e) {

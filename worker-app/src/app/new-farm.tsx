@@ -6,6 +6,7 @@ import { AreaInput } from '../components/FarmSetup';
 import { Banner, Button, Header, Heading, Screen, TextField } from '../components/ui';
 import { ownerColors as colors } from '../components/theme';
 import { api } from '../lib/api';
+import { introAfterSignIn } from '../lib/intro';
 import { NOT_AN_OWNER, useOwner } from '../lib/owner';
 import { parseArea, splitNames } from '../lib/useFarmSetup';
 import type { AreaUnit } from '../lib/types';
@@ -67,7 +68,7 @@ export default function NewFarmScreen() {
         fields: splitNames(fields),
         crops: splitNames(crops),
       });
-      await owner.adopt(farm);
+      await Promise.all([owner.adopt(farm), introAfterSignIn('owner')]);
       router.replace('/owner');
     } catch (e) {
       setError((e as Error).message);

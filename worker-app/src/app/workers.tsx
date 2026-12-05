@@ -227,7 +227,7 @@ function WorkerList(props: { workers: ManagedWorker[] | null; offline: boolean; 
   return (
     <View style={styles.list}>
       <Heading en={`Workers (${props.workers.length})`} hi="मज़दूर" />
-      {props.workers.length === 0 ? <Text style={styles.muted}>No workers yet. Tap “+ Worker”.</Text> : null}
+      {props.workers.length === 0 ? <Text style={styles.muted}>No workers yet. Tap “+ Worker”, then give them the farm code and their PIN, or add their Gmail so they can sign in with Google.</Text> : null}
       {props.workers.map((w) => (
         <Tap
           key={w.id}

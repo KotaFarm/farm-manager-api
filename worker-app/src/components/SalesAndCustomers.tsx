@@ -202,7 +202,15 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
               <Muted>You can look, not change. Adding sales needs Write on Sales (ask the Owner).</Muted>
             )}
 
-            {r.ready && inPeriod.length === 0 ? <Muted>No sales in this period.</Muted> : null}
+            {r.ready && inPeriod.length === 0 ? (
+              <Muted>
+                {sales.length > 0
+                  ? 'No sales in this period.'
+                  : r.can.sales
+                    ? 'No sales yet. Tap “+ Sale” to record one; you can add the buyer in the same form.'
+                    : 'No sales yet. They show here as soon as someone records one.'}
+              </Muted>
+            ) : null}
             {byDay(inPeriod.slice(0, limit), (s) => s.saleDate).map((g) => (
               <View key={g.day} style={{ gap: 8 }}>
                 <Text style={rs.dayHeader}>{formatDate(g.day)}</Text>

@@ -92,7 +92,7 @@ describe('Harvests screen', () => {
     Object.assign(mockData, { report: { groupBy: 'crop', totals: { weightKg: 0, count: 0 }, groups: [] }, recent: [], error: 'Oops' });
     await render(<HarvestsScreen />);
     expect(screen.getByText('No harvests in this period.')).toBeOnTheScreen();
-    expect(screen.getByText('Nothing yet.')).toBeOnTheScreen();
+    expect(screen.getByText(/^No harvests yet\. Tap “\+ Harvest”/)).toBeOnTheScreen();
     expect(screen.getByText('Oops')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'All time' }));
     expect(mockUseHarvests).toHaveBeenLastCalledWith('all', false);
@@ -111,6 +111,13 @@ describe('Harvests screen', () => {
     expect(screen.queryByRole('button', { name: 'Delete Okra 29 Nov' })).not.toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Harvest' })).not.toBeOnTheScreen();
     expect(screen.queryByTestId('harvest-summary')).not.toBeOnTheScreen();
+  });
+
+  test('an empty list tells people who can\'t add where harvests come from', async () => {
+    ownerState.farm = { ...ownerFarm, role: 'viewer' };
+    Object.assign(mockData, { recent: [] });
+    await render(<HarvestsScreen />);
+    expect(screen.getByText('No harvests yet. They show here as soon as someone adds one.')).toBeOnTheScreen();
   });
 
   test('Owners and Managers tap a harvest to fix it: only what changed is sent; errors stay on the form', async () => {

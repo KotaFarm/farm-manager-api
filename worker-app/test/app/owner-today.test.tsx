@@ -110,7 +110,7 @@ describe('Today tab', () => {
   test('who worked today: nothing yet', async () => {
     mockToday.value = { harvestKg: 0, hours: 0, day: day({ hours: 0, kg: 0, people: [], missing: [] }) };
     await render(<OwnerHomeScreen />);
-    expect(screen.getByText('No work recorded yet today')).toBeOnTheScreen();
+    expect(screen.getByText(/^No work recorded yet today/)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Today on the farm: 0 people, nothing yet' })).toBeOnTheScreen();
     expect(screen.queryByTestId('today-missing')).not.toBeOnTheScreen();
   });

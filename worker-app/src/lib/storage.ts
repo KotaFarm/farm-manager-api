@@ -25,6 +25,8 @@ export const KEYS = {
   attentionSeen: 'farmwork.attentionSeen',
   /** Screen visits and actions waiting to be sent (`UsageEvent[]`, lib/usage.ts). */
   usage: 'farmwork.usage',
+  /** The first-time intro (`IntroState`, lib/intro.ts): waiting after a sign-in, and who has seen it. */
+  intro: 'farmwork.intro',
 } as const;
 
 export async function load<T>(key: string): Promise<T | null> {

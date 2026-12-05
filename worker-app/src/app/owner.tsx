@@ -242,7 +242,7 @@ function TodayOnFarm({ day, onPress }: { day: TodayWork; onPress: () => void }) 
             </View>
           ))
         ) : (
-          <Text style={styles.statNote}>No work recorded yet today</Text>
+          <Text style={styles.statNote}>No work recorded yet today. Entries show here as soon as workers save them.</Text>
         )}
         {more > 0 ? <Text style={styles.statNote}>+{more} more</Text> : null}
         {day.missing.length ? (
