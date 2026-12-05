@@ -148,9 +148,14 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (`worker-app/AGENTS.md`). Measure with the "Performance" workflow
   (`scripts/perf/measure.mjs`: weak 3G open times, offline open, headers).
 - **Photos load small copies.** Tiles and strips ask for a 400 px copy,
-  the full-screen viewer a 1600 px one (`/v1/photos?…&w=`, see Security
+  the full-screen viewer a 1280 px WebP one (`/v1/photos?…&w=`, see Security
   rules → Farm photos); the Photos grid draws 36 tiles and more as you
-  scroll. Never show an original photo in a list.
+  scroll. Never show an original photo in a list. Opening a photo must
+  feel instant (Gagan, Dec 2026: it took 3-8 s from the US): the viewer
+  copy is made ahead of time, cached at Vercel's edge, fetched on
+  finger-down, and the tile on the phone shows underneath until it lands
+  (`worker-app/AGENTS.md`). Don't make the viewer copy bigger without
+  measuring it from the US.
 - **Phones never wait on the network to save.** Writes go to the outbox
   first (owner forms wait at most 1.5 s for a quick refusal, then close);
   reads show the saved copy first (`useCatalog`). Location uses the
@@ -292,16 +297,25 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   `src/common/http/photo-links.ts`: an onSend hook (before the ETag) swaps
   those addresses in JSON/CSV answers for signed links
   `/v1/photos?p=<path>&e=<expiry>&s=<hmac>` (key derived from
-  `WORKER_JWT_SECRET`; valid until midnight UTC + 7 days, same all day so
-  ETags hold); `PhotosController` checks the signature and redirects to a
-  10-minute Supabase link. With `&w=400` (tiles) or `&w=1600` (full
-  screen) it answers with a small JPEG instead (`PhotoSizesService`, sharp,
-  at most 3 shrinks at once per server copy): made from the original the
+  `WORKER_JWT_SECRET`; valid until the end of the week (Monday 00:00 UTC)
+  + 7 days, the same all week so ETags and image caches hold);
+  `PhotosController` checks the signature and redirects to a
+  10-minute Supabase link. With `&w=` it answers with a small copy instead
+  (`PhotoSizesService`, sharp, at most 3 shrinks at once per server copy;
+  `SIZE_SPECS`): `400` tiles and `1024` (farm health) JPEG short side,
+  `1280` the full-screen viewer, WebP long side (~3× smaller than the old
+  `1600` JPEG, which older apps still ask for). Made from the original the
   first time and kept in the bucket under `sizes/<w>/<path>` (outside every
-  farm folder, so no signed link can name it; the photo backup skips it),
-  sent with `private, max-age=<until the link expires>, immutable` so
-  phones keep it. A photo sharp can't read (HEIC) falls back to the redirect.
-  Imported AppSheet originals average ~3 MB, so tiles must never load the
+  farm folder, so no signed link can name it; the photo backup skips it);
+  making a `400` tile from an original also makes the `1280` copy in the
+  background, so it's ready before anyone taps, and `npm run photos:sizes`
+  (Actions → "Photo sizes", on demand, dry run by default) made both for
+  photos stored before. Sent with `public, max-age=<until the link
+  expires>, s-maxage=…, immutable`, so phones and Vercel's edge keep it (a
+  repeat from the same region never reaches Mumbai; the signed address is
+  the only key, so `public` exposes nothing more than the link does).
+  A photo sharp can't read (HEIC) falls back to the redirect.
+  Imported AppSheet originals are 3-7 MB, so tiles must never load the
   original. A preHandler hook turns signed links sent back in
   a body into the canonical address, so nothing expiring is ever stored.
   Never return or store raw storage addresses some other way. The

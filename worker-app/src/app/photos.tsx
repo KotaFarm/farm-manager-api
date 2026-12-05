@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 import { AddMenu, OwnerScroll, SectionTabs } from '../components/ownerNav';
-import { PhotoImage, PhotoViewer, useBrokenPhotos } from '../components/Photos';
+import { PhotoImage, PhotoViewer, prefetchFull, useBrokenPhotos } from '../components/Photos';
 import { Chips, Muted, OfflineLine, pullToRefresh, recordStyles as rs } from '../components/records';
 import { radius } from '../components/theme';
 import { Banner, Button, Header, Screen } from '../components/ui';
@@ -83,6 +83,7 @@ export default function PhotosScreen() {
                   key={p.id}
                   accessibilityRole="imagebutton"
                   accessibilityLabel={`${p.title}${p.where ? `, ${p.where}` : ''}, by ${p.by}. Open`}
+                  onPressIn={() => prefetchFull(p.url)}
                   onPress={() => setOpen(index.get(p.id) as number)}
                   borderless
                   style={styles.cell}

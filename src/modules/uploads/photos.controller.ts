@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { IsIn, IsNumberString, IsOptional, IsString, MaxLength } from 'class-validator';
 import type { FastifyReply } from 'fastify';
 import { photoLinkConfig, safePath, validSignature } from '../../common/http/photo-links';
-import { PHOTO_SIZES, PhotoSizesService, type PhotoSize } from './photo-sizes.service';
+import { PHOTO_SIZES, PhotoSizesService, SIZE_SPECS, type PhotoSize } from './photo-sizes.service';
 import { UploadsService } from './uploads.service';
 
 export class PhotoLinkQueryDto {
@@ -21,7 +21,7 @@ export class PhotoLinkQueryDto {
   @MaxLength(64)
   s!: string;
 
-  /** Smaller copy: 400 (tiles), 1024 (the weekly farm report) or 1600 (full screen) pixels. Leave out for the original. */
+  /** Smaller copy: 400 (tiles), 1280 (full screen, WebP), 1024 (the weekly farm report) or 1600 (full screen in older apps) pixels. Leave out for the original. */
   @IsOptional()
   @IsIn(PHOTO_SIZES)
   w?: PhotoSize;
@@ -33,7 +33,10 @@ export class PhotoLinkQueryDto {
  * an <img> can't send one: the signature is the permission, and it expires.
  *
  * With `w`, the answer is a small copy of the image itself
- * (PhotoSizesService), cached by the phone until the link expires. Without
+ * (PhotoSizesService), cached until the link expires by the phone and by
+ * Vercel's edge (`public, s-maxage`: the signed address is the only key to
+ * it, and it never shows other content), so a repeat ask, from anyone near
+ * the same edge, never reaches the function in Mumbai. Without
  * it (or if the photo can't be shrunk), a redirect to a 10-minute storage link.
  */
 @ApiTags('uploads')
@@ -55,7 +58,10 @@ export class PhotosController {
     if (small) {
       // The link (and so this address) never shows other content; keep it until it expires.
       const keep = Math.max(0, Math.floor(expiry - now / 1000));
-      return reply.header('Content-Type', 'image/jpeg').header('Cache-Control', `private, max-age=${keep}, immutable`).send(small);
+      return reply
+        .header('Content-Type', SIZE_SPECS[q.w!].type)
+        .header('Cache-Control', `public, max-age=${keep}, s-maxage=${keep}, immutable`)
+        .send(small);
     }
     return reply.header('Cache-Control', 'private, max-age=300').redirect(await this.uploads.viewUrl(q.p), 302);
   }
