@@ -660,7 +660,14 @@ staging copy of each on a staging Supabase project.
   owner Dec 2026: "helpful for managers and owners going forward, without
   cluttering the app"): once a month Claude reads **all-time** records
   (harvests, sales, plantings, trees, work entries as totals per crop /
-  month; never names of people or buyers) plus every photo note, and writes
+  month; never names of people or buyers) plus every photo note and the
+  farm profile's place / state / area and the farm's locality notes
+  (`FARM_REVIEW_CONTEXT`, JSON `{ "<slug>": "notes" }`, ≤ 4,000 characters
+  each: researched climate, soil, water, local crops, with sources). The
+  owner asked: **never assume a region from a state or city name** (Kota's
+  Hadoti region is not Jaipur), so the prompt uses only those notes and
+  says when advice depends on something unknown; and the farm is young
+  and establishing, so low early yields aren't judged as failure. It writes
   a review: headline, sections (crop health, harvests, sales and prices,
   plantings and trees), **one line per crop** (≤ 120 characters, with a
   verdict), field lines, recommendations, what to plant next season, and

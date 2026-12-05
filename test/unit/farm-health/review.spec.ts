@@ -23,14 +23,16 @@ import { check } from '../../helpers/validate';
 
 const FARM = '11111111-2222-3333-4444-555555555555';
 const PREFIX = `https://s.co/storage/v1/object/public/farm-photos/${FARM}/`;
-const cfg: FarmReviewConfig = { farms: ['kovana'], model: 'claude-opus-5-5', monthlyUsd: 1.5, perEntry: 1, apiOrigin: 'https://api.x' };
+const cfg: FarmReviewConfig = { farms: ['kovana'], model: 'claude-opus-5-5', monthlyUsd: 1.5, perEntry: 1, apiOrigin: 'https://api.x', context: { kovana: 'Black clay soil.' } };
 // Saturday 5 Dec 2026, 12:00 India time.
 const NOW = Date.parse('2026-12-05T06:30:00Z');
 const d = (s: string) => new Date(s);
 const PHOTO_USD = 0.0072; // Opus 5.5, batch
 const REVIEW_USD = 0.44;
 
+const PROFILE = { place: 'Jhalipura, Kota', state: 'Rajasthan', country: null, area: 4, areaUnit: 'acre' };
 const STATS: ReviewStats = {
+  farm: PROFILE,
   from: '2026-02-17',
   to: '2026-12-05',
   harvests: [{ cropId: '5', crop: 'Guava', month: '2026-11', kg: 40, pickings: 4, high: 2, low: 0 }],
@@ -118,6 +120,10 @@ describe('farm review logic', () => {
     expect(req).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 32_000, output_config: { effort: 'high', format: { type: 'json_schema' } } });
     expect(req.messages[0].content).toContain('Today is 2026-12-05.');
     expect(req.messages[0].content).toContain('"crop":"Guava"');
+    expect(req.messages[0].content).toContain('"place":"Jhalipura, Kota","state":"Rajasthan"');
+    expect(req.system).toContain('establishing farm');
+    expect(req.messages[0].content).toContain('About the farm: no notes.');
+    expect(reviewRequest('m', '2026-12-05', STATS, [], 'Black clay soil.').messages[0].content).toContain('About the farm:\nBlack clay soil.\n');
     expect(reviewEstimateUsd('claude-opus-5-5')).toBeCloseTo(REVIEW_USD);
   });
 
@@ -150,14 +156,19 @@ describe('farmReviewConfig', () => {
 
   it('reads the settings, with defaults', () => {
     expect(farmReviewConfig({ FARM_REVIEW_FARMS: ' Kovana , ', ANTHROPIC_API_KEY: 'k', VERCEL_PROJECT_PRODUCTION_URL: 'api.x' })).toEqual({
-      farms: ['kovana'], model: 'claude-opus-5-5', monthlyUsd: 1.5, perEntry: 1, apiOrigin: 'https://api.x',
+      farms: ['kovana'], model: 'claude-opus-5-5', monthlyUsd: 1.5, perEntry: 1, apiOrigin: 'https://api.x', context: {},
     });
     expect(
       farmReviewConfig({
         FARM_REVIEW_FARMS: 'a', ANTHROPIC_API_KEY: 'k', FARM_REVIEW_MODEL: 'claude-sonnet-5-5', FARM_REVIEW_MONTHLY_USD: '3',
         FARM_REVIEW_PER_ENTRY: '0', FARM_HEALTH_API_ORIGIN: 'https://o.x/',
+        FARM_REVIEW_CONTEXT: JSON.stringify({ ' A ': ' Kota, black soil ', b: '  ', c: 5 }),
       }),
-    ).toEqual({ farms: ['a'], model: 'claude-sonnet-5-5', monthlyUsd: 3, perEntry: 1, apiOrigin: 'https://o.x' });
+    ).toEqual({ farms: ['a'], model: 'claude-sonnet-5-5', monthlyUsd: 3, perEntry: 1, apiOrigin: 'https://o.x', context: { a: 'Kota, black soil' } });
+    const ctx = (v: string) => farmReviewConfig({ FARM_REVIEW_FARMS: 'a', ANTHROPIC_API_KEY: 'k', FARM_REVIEW_CONTEXT: v })?.context;
+    expect(ctx('not json')).toEqual({});
+    expect(ctx('["x"]')).toEqual({});
+    expect(ctx('null')).toEqual({});
     expect(farmReviewConfig({ FARM_REVIEW_FARMS: 'a', ANTHROPIC_API_KEY: 'k' })?.apiOrigin).toBeNull();
   });
 });
@@ -290,6 +301,7 @@ describe('FarmReviewService.run', () => {
     const [req] = s.claude.submitBatch.mock.calls[0][0] as { customId: string; params: { messages: { content: string }[] } }[];
     expect(req.customId).toBe(`review-${FARM}`);
     expect(req.params.messages[0].content).toContain('"group":"Guava","month":"2026-11","photos":1,"avgHealth":4');
+    expect(req.params.messages[0].content).toContain('About the farm:\nBlack clay soil.');
     expect(s.repo.addReview).toHaveBeenCalledWith({ farmId: FARM, batchId: 'batch_1', photos: 1, model: 'claude-opus-5-5', costUsd: expect.closeTo(REVIEW_USD) });
     expect(out.farms[0].step).toBe('review sent');
     expect(out.budgetLeftUsd).toBeCloseTo(1.5 - REVIEW_USD);
@@ -393,7 +405,8 @@ describe('FarmReviewRepository', () => {
     expect(prisma.photoNote.aggregate).toHaveBeenCalledWith({ where: { purpose: 'review', createdAt: { gte: d('2026-12-01') } }, _sum: { costUsd: true } });
   });
 
-  it('reads the records as totals', async () => {
+  it('reads the records as totals, with where the farm is', async () => {
+    prisma.farm.findUnique.mockResolvedValueOnce(PROFILE).mockResolvedValueOnce(null);
     prisma.$queryRaw
       .mockResolvedValueOnce([{ from: '2026-02-17', to: '2026-12-05' }])
       .mockResolvedValueOnce(STATS.harvests)
@@ -403,7 +416,8 @@ describe('FarmReviewRepository', () => {
       .mockResolvedValueOnce(STATS.work);
     expect(await repo.stats(FARM)).toEqual(STATS);
     prisma.$queryRaw.mockResolvedValue([]);
-    expect(await repo.stats(FARM)).toEqual({ from: null, to: null, harvests: [], sales: [], plantings: [], trees: [], work: [] });
+    expect(prisma.farm.findUnique).toHaveBeenCalledWith({ where: { id: FARM }, select: { place: true, state: true, country: true, area: true, areaUnit: true } });
+    expect(await repo.stats(FARM)).toEqual({ farm: { place: null, state: null, country: null, area: null, areaUnit: null }, from: null, to: null, harvests: [], sales: [], plantings: [], trees: [], work: [] });
   });
 });
 

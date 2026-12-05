@@ -9,6 +9,8 @@ import { answerJson, costUsd, type PhotoContext, type PhotoNoteBody } from './fa
 
 /** The figures sent to Claude: totals only, never names of people or customers. */
 export interface ReviewStats {
+  /** Where the farm is and how big (the farm profile; null when not filled in). */
+  farm: { place: string | null; state: string | null; country: string | null; area: number | null; areaUnit: string | null };
   from: string | null;
   to: string | null;
   /** Per crop and month (YYYY-MM): harvested kg, pickings, grades. */
@@ -86,6 +88,10 @@ export function groupPhotoNotes(notes: { groupLabel: string; context: PhotoConte
 
 const REVIEW_SYSTEM = [
   'You write the farm review for the owner and managers of a small natural farm in India (no chemicals).',
+  'The farm is young and still being built up: records start when tracking began, soil is being built and trees are young.',
+  'Judge trends as an establishing farm: compare like with like, note progress, and do not treat low early yields or small sales as failure.',
+  'Local conditions come only from "About the farm" (the owner\'s notes with public sources) and the farm profile (farm.place, farm.state).',
+  'Do not assume a region\'s climate, soil or water from a state or city name: districts differ a lot. When advice depends on something not given (e.g. the farm\'s water source), say so.',
   'You get all the farm\'s records so far (harvests, sales, plantings, tagged trees, work done) and notes on its photos, grouped by crop or field and month.',
   'Use only what is given. Say plainly when there is too little data to judge, and never invent numbers.',
   'Write for someone reading on a phone: plain, simple English, short sentences, numbers with units (kg, ₹, months).',
@@ -120,7 +126,14 @@ const REVIEW_SCHEMA = obj({
 /** Output room for the review: thinking plus a few thousand words of JSON. */
 export const REVIEW_MAX_TOKENS = 32_000;
 
-export function reviewRequest(model: string, today: string, stats: ReviewStats, photos: ReviewPhotoGroup[]): Anthropic.MessageCreateParamsNonStreaming {
+export function reviewRequest(
+  model: string,
+  today: string,
+  stats: ReviewStats,
+  photos: ReviewPhotoGroup[],
+  about: string | null = null,
+): Anthropic.MessageCreateParamsNonStreaming {
+  const aboutText = about ? `About the farm:\n${about}\n` : 'About the farm: no notes.\n';
   return {
     model,
     max_tokens: REVIEW_MAX_TOKENS,
@@ -129,7 +142,7 @@ export function reviewRequest(model: string, today: string, stats: ReviewStats, 
     messages: [
       {
         role: 'user',
-        content: `Today is ${today}.\nRecords:\n${JSON.stringify(stats)}\nPhoto notes:\n${JSON.stringify(photos)}`,
+        content: `Today is ${today}.\n${aboutText}Records:\n${JSON.stringify(stats)}\nPhoto notes:\n${JSON.stringify(photos)}`,
       },
     ],
   };

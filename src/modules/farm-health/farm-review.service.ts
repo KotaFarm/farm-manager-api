@@ -67,7 +67,7 @@ export class FarmReviewService {
     const farms: ReviewRunSummary['farms'] = [];
     for (const farm of await this.repo.farmsBySlug(cfg.farms)) {
       try {
-        farms.push({ slug: farm.slug, ...(await this.step(farm.id, cfg, perEntry, !!opts.force, today, now, month, budget)) });
+        farms.push({ slug: farm.slug, ...(await this.step(farm.id, cfg.context[farm.slug] ?? null, cfg, perEntry, !!opts.force, today, now, month, budget)) });
       } catch (e) {
         await reportError(e);
         farms.push({ slug: farm.slug, step: 'error' });
@@ -114,6 +114,7 @@ export class FarmReviewService {
 
   private async step(
     farmId: string,
+    about: string | null,
     cfg: FarmReviewConfig,
     perEntry: number,
     force: boolean,
@@ -141,7 +142,7 @@ export class FarmReviewService {
       notes.map((n) => ({ groupLabel: n.groupLabel, context: n.context as unknown as PhotoContext, note: n.note as unknown as PhotoNoteBody })),
     );
     const est = reviewEstimateUsd(cfg.model);
-    const batchId = await this.claude.submitBatch([{ customId: `review-${farmId}`, params: reviewRequest(cfg.model, isoDay(today), stats, photos) }]);
+    const batchId = await this.claude.submitBatch([{ customId: `review-${farmId}`, params: reviewRequest(cfg.model, isoDay(today), stats, photos, about) }]);
     budget.left -= est;
     await this.repo.addReview({ farmId, batchId, photos: notes.length, model: cfg.model, costUsd: est });
     return { step: 'review sent' };
