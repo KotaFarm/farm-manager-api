@@ -400,7 +400,7 @@ describe('controllers', () => {
     expect(await new FarmHealthController(svc as never).view(member, { week: '2026-11-30' })).toBe('v');
     expect(svc.view).toHaveBeenCalledWith(member, '2026-11-30');
 
-    const cron = new FarmHealthCronController(svc as never);
+    const cron = new FarmHealthCronController(svc as never, {} as never);
     expect(() => cron.run('Bearer s')).toThrow(NotFoundException);
     vi.stubEnv('CRON_SECRET', 'sekret');
     expect(() => cron.run('Bearer wrong!')).toThrow(UnauthorizedException);

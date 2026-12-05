@@ -656,6 +656,36 @@ staging copy of each on a staging Supabase project.
     say so. Never send names, worker ids or phone numbers in a prompt:
     only the entry's date, kind, field / crop, note (200 characters) and
     the weight typed in.
+- **Farm review** (`src/modules/farm-health/farm-review.*`, agreed with the
+  owner Dec 2026: "helpful for managers and owners going forward, without
+  cluttering the app"): once a month Claude reads **all-time** records
+  (harvests, sales, plantings, trees, work entries as totals per crop /
+  month; never names of people or buyers) plus every photo note, and writes
+  a review: headline, sections (crop health, harvests, sales and prices,
+  plantings and trees), **one line per crop** (≤ 120 characters, with a
+  verdict), field lines, recommendations, what to plant next season, and
+  data gaps. Table `farm_reviews` (status pending / done / failed, `report`
+  JSON, `cost_usd`). Read with `GET /v1/farm-review` (Owners and Managers:
+  `field:write` + `@MembersOnly`). **The app only shows the crop line**, as
+  a "Farm review" row when a harvest is opened (`harvests.tsx`); no new
+  screen or tab.
+  - **Off unless** `FARM_REVIEW_FARMS` (slugs) and `ANTHROPIC_API_KEY` are
+    set. Vercel Cron calls `GET /v1/cron/farm-review` daily (07:30 India
+    time) with the `CRON_SECRET`; each run: saves photo answers (shared
+    with the weekly report's `collect`) and finished reviews; then, if the
+    month has no review yet: (1) sends photos no note exists for yet
+    (`FARM_REVIEW_PER_ENTRY`, default 1, per entry, newest first) in one
+    batch, (2) once those are in, sends the review as one batch request
+    (model `FARM_REVIEW_MODEL`, default `claude-opus-5-5`, effort high),
+    (3) saves it on the next run. So a month's review lands by the 3rd.
+  - **Spend:** `photo_notes.purpose` is `weekly` or `review`; each has its
+    own monthly cap (`FARM_HEALTH_MONTHLY_USD` / `FARM_REVIEW_MONTHLY_USD`,
+    default 1.5). A photo the weekly report already looked at is never paid
+    for again. Kovana: about $0.50-1 a month (new photos + one review).
+  - **By hand** (e.g. the first all-time run): the same endpoint takes
+    `?maxUsd=` (this run's limit instead of the monthly cap, at most 40),
+    `perEntry=` (1-10) and `force=1` (write again this month); call it with
+    the `CRON_SECRET` until it answers `up to date`.
 - **App use (Owner-only insights)** (`src/modules/usage`, agreed with the
   owner Dec 2026, to learn how people use the app and make it simpler):
   phones send what people do in batches (`POST /v1/usage`, any signed-in

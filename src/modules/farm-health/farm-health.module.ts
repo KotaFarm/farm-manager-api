@@ -1,13 +1,15 @@
 import { Module } from '@nestjs/common';
 import { AccessModule } from '../access/access.module';
 import { ClaudeClient } from './claude.client';
-import { FarmHealthController, FarmHealthCronController } from './farm-health.controller';
+import { FarmHealthController, FarmHealthCronController, FarmReviewController } from './farm-health.controller';
 import { FarmHealthRepository } from './farm-health.repository';
 import { FarmHealthService } from './farm-health.service';
+import { FarmReviewRepository } from './farm-review.repository';
+import { FarmReviewService } from './farm-review.service';
 
 @Module({
   imports: [AccessModule],
-  controllers: [FarmHealthController, FarmHealthCronController],
-  providers: [FarmHealthService, FarmHealthRepository, ClaudeClient],
+  controllers: [FarmHealthController, FarmReviewController, FarmHealthCronController],
+  providers: [FarmHealthService, FarmHealthRepository, FarmReviewService, FarmReviewRepository, ClaudeClient],
 })
 export class FarmHealthModule {}

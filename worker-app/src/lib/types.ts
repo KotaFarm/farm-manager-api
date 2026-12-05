@@ -211,6 +211,16 @@ export interface FarmHealthView {
   weeks: string[];
 }
 
+/** GET /v1/farm-review: the latest monthly farm review (null before the first one). The app only uses the crop lines. */
+export interface FarmReviewView {
+  on: boolean;
+  review: {
+    createdAt: string;
+    headline: string;
+    crops: { cropId: string; name: string; verdict: string; line: string; detail: string }[];
+  } | null;
+}
+
 export interface SignedUpload {
   uploadUrl: string;
   method: 'PUT';

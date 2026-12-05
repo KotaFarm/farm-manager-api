@@ -18,6 +18,8 @@ export interface NewPhotoNote {
   context: Prisma.InputJsonValue;
   batchId: string;
   costUsd: number;
+  /** "weekly" (default) or "review": each has its own monthly cap. */
+  purpose?: 'weekly' | 'review';
 }
 
 /** Data access for the weekly farm health report. No rules here. */
@@ -98,10 +100,10 @@ export class FarmHealthRepository {
     return this.prisma.photoNote.updateMany({ where: { batchId, status: 'pending' }, data: { status: 'failed', costUsd: 0 } });
   }
 
-  /** Dollars spent (or reserved) since `from`, all farms. */
+  /** Dollars the weekly report spent (or reserved) since `from`, all farms (the farm review counts its own). */
   async spentSince(from: Date): Promise<number> {
     const [notes, reports] = await Promise.all([
-      this.prisma.photoNote.aggregate({ where: { createdAt: { gte: from } }, _sum: { costUsd: true } }),
+      this.prisma.photoNote.aggregate({ where: { purpose: 'weekly', createdAt: { gte: from } }, _sum: { costUsd: true } }),
       this.prisma.farmHealthReport.aggregate({ where: { createdAt: { gte: from } }, _sum: { costUsd: true } }),
     ]);
     return Number(notes._sum.costUsd ?? 0) + Number(reports._sum.costUsd ?? 0);

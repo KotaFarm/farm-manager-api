@@ -57,6 +57,7 @@ model Farm {
   deletions      Deletion[]
   photoNotes     PhotoNote[]
   healthReports  FarmHealthReport[]
+  reviews        FarmReview[]
   partnerKeys    PartnerKey[]
   usageEvents    UsageEvent[]
 
@@ -728,6 +729,8 @@ model PhotoNote {
   groupLabel String   @map("group_label")
   context    Json // the facts sent with the photo
   status     String // "pending" | "done" | "failed"
+  // "weekly" (farm health report) or "review" (farm review): each has its own monthly cap.
+  purpose    String   @default("weekly")
   batchId    String?  @map("batch_id")
   note       Json? // what Claude saw (null until done)
   costUsd    Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5) // estimate while pending, actual after
@@ -757,6 +760,28 @@ model FarmHealthReport {
 
   @@unique([farmId, weekStart])
   @@map("farm_health_reports")
+}
+
+// The farm review: Claude's all-time look at records and photo notes (monthly,
+// src/modules/farm-health/farm-review.*). Sent as one batch request, so a row
+// is "pending" until the answer is in. report.crops holds the one line per
+// crop the app shows Owners and Managers.
+model FarmReview {
+  id        BigInt   @id @default(autoincrement())
+  farmId    String   @map("farm_id") @db.Uuid
+  status    String // "pending" | "done" | "failed"
+  batchId   String?  @map("batch_id")
+  report    Json?
+  photos    Int // photo notes it was written from
+  model     String
+  costUsd   Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5) // estimate while pending, actual after
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId, createdAt(sort: Desc)])
+  @@map("farm_reviews")
 }
 
 /// A key a partner site sends to the public API (X-Api-Key) to be known:

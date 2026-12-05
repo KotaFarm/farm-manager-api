@@ -46,3 +46,40 @@ export function farmHealthConfig(env: NodeJS.ProcessEnv = process.env): FarmHeal
     apiOrigin: (env.FARM_HEALTH_API_ORIGIN || (host ? `https://${host}` : '')).replace(/\/+$/, '') || null,
   };
 }
+
+/**
+ * Settings for the monthly farm review (farm-review.service.ts). Off unless
+ * FARM_REVIEW_FARMS names a farm and ANTHROPIC_API_KEY is set.
+ *
+ *   FARM_REVIEW_FARMS        farm slugs, comma-separated (e.g. "kovana"); empty = off
+ *   FARM_REVIEW_MODEL        default claude-opus-5-5 (photos and the review)
+ *   FARM_REVIEW_MONTHLY_USD  hard spend cap per calendar month, all farms (default 1.5)
+ *   FARM_REVIEW_PER_ENTRY    photos looked at per entry (default 1)
+ *   FARM_HEALTH_API_ORIGIN   as above
+ */
+export interface FarmReviewConfig {
+  farms: string[];
+  model: string;
+  monthlyUsd: number;
+  perEntry: number;
+  apiOrigin: string | null;
+}
+
+export const REVIEW_MODEL = 'claude-opus-5-5';
+
+/** Null when the review is off (no farms named or no API key). */
+export function farmReviewConfig(env: NodeJS.ProcessEnv = process.env): FarmReviewConfig | null {
+  const farms = (env.FARM_REVIEW_FARMS ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (!farms.length || !env.ANTHROPIC_API_KEY) return null;
+  const host = env.VERCEL_PROJECT_PRODUCTION_URL;
+  return {
+    farms,
+    model: env.FARM_REVIEW_MODEL || REVIEW_MODEL,
+    monthlyUsd: num(env.FARM_REVIEW_MONTHLY_USD, 1.5),
+    perEntry: Math.max(1, Math.floor(num(env.FARM_REVIEW_PER_ENTRY, 1))),
+    apiOrigin: (env.FARM_HEALTH_API_ORIGIN || (host ? `https://${host}` : '')).replace(/\/+$/, '') || null,
+  };
+}
