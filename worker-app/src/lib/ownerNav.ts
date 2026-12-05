@@ -47,7 +47,7 @@ export function setupSections(farm: MemberFarm | null): NavLink[] {
     owner ? { key: 'farm-profile', label: 'Farm profile', icon: 'home-variant', path: '/farm-profile', note: 'Name, area and where the farm is' } : null,
     owner ? { key: 'fields', label: 'Fields', icon: 'shovel', path: '/fields', note: 'Parts of the farm and their size' } : null,
     owner ? { key: 'work-types', label: 'Work types', icon: 'hammer', path: '/work-types', note: 'Kinds of work workers log' } : null,
-    farmCan(farm, 'field:read') ? { key: 'crops', label: 'Crops', icon: 'sprout', path: '/crops', note: 'Add, rename or remove crops' } : null,
+    farmCan(farm, 'field:read') ? { key: 'crops', label: 'Crops', icon: 'sprout', path: '/crops', note: farmCan(farm, 'field:write') ? 'Add, rename or remove crops' : 'Crops and their notes' } : null,
     canSeePlantings(farm) ? { key: 'plantings', label: 'Plantings', icon: 'sprout', path: '/plantings', note: 'What is planted in each field' } : null,
     canSeeSales(farm) ? { key: 'customers', label: 'Customers', icon: 'account-group', path: '/customers', note: 'Buyers, phone numbers, regulars' } : null,
     recordsAccess(farm).trees ? { key: 'tag-tree', label: 'Tag a new tree', icon: 'pine-tree', path: '/trees?add=1', note: 'Give a new tree its tag' } : null,
@@ -57,7 +57,7 @@ export function setupSections(farm: MemberFarm | null): NavLink[] {
 /** More → Team: who works on and who manages the farm. */
 export function teamSections(farm: MemberFarm | null): NavLink[] {
   return links([
-    farmCan(farm, 'team:read') ? { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers', note: 'Farm code, add workers, reset PINs' } : null,
+    farmCan(farm, 'team:read') ? { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers', note: farmCan(farm, 'team:write') ? 'Farm code, add workers, reset PINs' : 'Who works here and the farm code' } : null,
     farmCan(farm, 'setup:write') ? { key: 'people', label: 'People & roles', icon: 'account-key', path: '/people', note: 'Invite Managers, Admins and Viewers' } : null,
   ]);
 }

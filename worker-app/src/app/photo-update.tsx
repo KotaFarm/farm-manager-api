@@ -21,7 +21,7 @@ import { useCatalog } from '../lib/useCatalog';
  */
 export default function PhotoUpdateScreen() {
   const router = useRouter();
-  const { session } = useSession();
+  const { ready, session } = useSession();
   const { catalog } = useCatalog(session?.token);
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
   const [zoneId, setZoneId] = useState<string | null>(null);
@@ -29,6 +29,8 @@ export default function PhotoUpdateScreen() {
   const [hint, setHint] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Wait for the saved login: a reload (web, or Restart after an update) lands here directly.
+  if (!ready) return null;
   if (!session) return <Redirect href="/login" />;
   const workerId = session.worker.id;
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'));

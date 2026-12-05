@@ -71,6 +71,17 @@ test('opened from "+ Add" on Today: the new-sale form is already open', async ()
   delete params.add;
 });
 
+test('a reload of "?add=1" opens the form once the saved sign-in shows the role may add', async () => {
+  params.add = '1';
+  recordsState.can = { ...recordsState.can, sales: false };
+  const { rerender } = await render(<SalesScreen />);
+  expect(screen.queryByText('New sale')).toBeNull();
+  recordsState.can = { ...recordsState.can, sales: true };
+  await rerender(<SalesScreen />);
+  expect(screen.getByText('New sale')).toBeOnTheScreen();
+  delete params.add;
+});
+
 test("opened from Today's latest sales: that sale is open", async () => {
   params.sale = '5';
   recordsState.data = base({ sales: [sale({ saleDate: today })] });
@@ -322,6 +333,10 @@ describe('customers tab', () => {
   test('no customers yet', async () => {
     const user = userEvent.setup();
     recordsState.data = base({ customers: [] });
+    const { unmount } = await render(<CustomersScreen />);
+    expect(screen.getByText('No customers yet. Tap “+ Customer”, or add a buyer from the sale form.')).toBeOnTheScreen();
+    await unmount();
+    recordsState.can = { ...recordsState.can, sales: false };
     await render(<CustomersScreen />);
     expect(screen.getByText('No customers yet.')).toBeOnTheScreen();
   });

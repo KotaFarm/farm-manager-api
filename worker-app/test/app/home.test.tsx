@@ -110,7 +110,7 @@ test('offline: waiting entries count towards today and say so; Send now retries'
   expect(screen.getByLabelText('Work photo')).toBeOnTheScreen();
   // Only today's waiting entry counts: 2 people × 3 h.
   expect(screen.getByTestId('today-hours')).toHaveTextContent('6 h');
-  expect(screen.queryByText('Remove')).not.toBeOnTheScreen();
+  expect(screen.queryByText(/^Remove/)).not.toBeOnTheScreen();
   expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
 
   mockSync.mockResolvedValue({ ...done, sent: 2 });
@@ -155,11 +155,11 @@ test('a rejected entry can be removed, and does not count', async () => {
     ])
     .mockResolvedValueOnce([]);
   await render(<HomeScreen />);
-  expect(await screen.findByText('Not accepted: Unknown zone')).toBeOnTheScreen();
+  expect(await screen.findByText(/^Not accepted.*: Unknown zone$/)).toBeOnTheScreen();
   expect(screen.getByText('Note')).toBeOnTheScreen();
   expect(screen.getByText('Rain all day')).toBeOnTheScreen();
   expect(screen.getByTestId('today-hours')).toHaveTextContent('0 h');
-  await userEvent.setup().press(screen.getByRole('button', { name: 'Remove' }));
+  await userEvent.setup().press(screen.getByRole('button', { name: /^Remove/ }));
   expect(mockDiscard).toHaveBeenCalledWith('bad');
 });
 
@@ -454,7 +454,7 @@ describe('an Owner viewing as this worker ("View as")', () => {
     await user.press(await screen.findByRole('button', { name: /^Okra\. Tap to fix/ }));
     await user.press(screen.getByTestId('fix-delete'));
     await user.press(screen.getByTestId('fix-delete-yes'));
-    await user.press(screen.getByRole('button', { name: 'Remove' }));
+    await user.press(screen.getByRole('button', { name: /^Remove/ }));
     expect(mockEnqueue).not.toHaveBeenCalled();
     expect(mockDiscard).not.toHaveBeenCalled();
     expect(screen.getByText(PREVIEW_ONLY)).toBeOnTheScreen();

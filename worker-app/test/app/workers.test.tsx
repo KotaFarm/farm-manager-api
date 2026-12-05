@@ -329,7 +329,7 @@ test('a load error offers to try again', async () => {
   const user = userEvent.setup();
   await render(<WorkersScreen />);
   expect(screen.getByText('No internet connection')).toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Try again' }));
+  await user.press(screen.getByRole('button', { name: /Try again/ }));
   expect(mockData.refresh).toHaveBeenCalled();
 });
 

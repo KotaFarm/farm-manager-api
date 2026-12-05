@@ -1,4 +1,4 @@
-import { bi } from '../lib/lang';
+import { bi, biParts, useLang } from '../lib/lang';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -11,6 +11,7 @@ import { useSession } from '../lib/session';
 /** One-time phone setup: type the farm code the owner gave you. */
 export default function SetupScreen() {
   const router = useRouter();
+  useLang();
   const { setDevice } = useSession();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,14 +32,16 @@ export default function SetupScreen() {
     }
   }
 
+  const title = biParts('Set up this phone', 'फ़ोन सेट करें');
+  const intro = biParts('Enter the farm code from the owner. You only do this once on each phone.', 'मालिक से मिला फ़ार्म कोड डालें। हर फ़ोन पर यह एक ही बार करना है।');
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/start'));
 
   return (
     <Screen>
-      <Header badge={bi('Worker', 'कर्मचारी')} title="Set up this phone" subtitle="फ़ोन सेट करें" onBack={leave} />
+      <Header badge={bi('Worker', 'कर्मचारी')} title={title.main} subtitle={title.second} onBack={leave} />
       <View style={styles.body}>
-        <Text style={styles.text}>Enter the farm code from the owner. You only do this once on each phone.</Text>
-        <Text style={styles.textHi}>मालिक से मिला फ़ार्म कोड डालें।</Text>
+        <Text style={styles.text}>{intro.main}</Text>
+        {intro.second ? <Text style={styles.textHi}>{intro.second}</Text> : null}
         <TextField
           label={bi('Farm code', 'फ़ार्म कोड')}
           accessibilityLabel="Farm code"

@@ -122,7 +122,7 @@ test('loading, offline and errors before the work types arrive', async () => {
   expect(mockData.refresh).toHaveBeenCalledTimes(1);
   Object.assign(mockData, { offline: false, error: 'Not allowed' });
   await r.rerender(<OwnerAddWorkScreen />);
-  await user.press(screen.getByRole('button', { name: 'Try again' }));
+  await user.press(screen.getByRole('button', { name: /Try again/ }));
   expect(mockData.refresh).toHaveBeenCalledTimes(2);
   await user.press(screen.getByRole('button', { name: 'Back' }));
   expect(router.back).toHaveBeenCalled();

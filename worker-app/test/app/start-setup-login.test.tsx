@@ -13,6 +13,7 @@ import OwnerLoginScreen from '../../src/app/owner-login';
 import { Platform } from 'react-native';
 import { params } from '../mocks/expo-router';
 import { ownerFarm, ownerState } from '../mocks/owner';
+import { setCurrentLang } from '../../src/lib/lang';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
@@ -103,6 +104,20 @@ describe('setup screen', () => {
     await user.press(screen.getByRole('button', { name: /Connect/ }));
     expect(await screen.findByText('Unknown farm code')).toBeOnTheScreen();
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  test('follows the phone language: Hindi only, or English only', async () => {
+    setCurrentLang('hi');
+    const { unmount } = await render(<SetupScreen />);
+    expect(screen.getByText('फ़ोन सेट करें')).toBeOnTheScreen();
+    expect(screen.queryByText('Set up this phone')).toBeNull();
+    expect(screen.getByText(/^मालिक से मिला फ़ार्म कोड डालें/)).toBeOnTheScreen();
+    await unmount();
+    setCurrentLang('en');
+    await render(<SetupScreen />);
+    expect(screen.getByText('Set up this phone')).toBeOnTheScreen();
+    expect(screen.queryByText(/^मालिक से/)).toBeNull();
+    setCurrentLang('both');
   });
 });
 
@@ -238,7 +253,7 @@ describe('Google sign-in return page', () => {
     ownerState.finishSignIn.mockRejectedValueOnce(new Error('Access denied'));
     await render(<AuthCallback />);
     expect(await screen.findByText('Access denied')).toBeOnTheScreen();
-    await user.press(screen.getByRole('button', { name: 'Try again' }));
+    await user.press(screen.getByRole('button', { name: /Try again/ }));
     expect(router.replace).toHaveBeenCalledWith('/');
   });
 
@@ -254,6 +269,12 @@ describe('login screen', () => {
   test('without a set-up phone, goes back to setup', async () => {
     await render(<LoginScreen />);
     expect(screen.getByText('redirect:/setup')).toBeOnTheScreen();
+  });
+
+  test('a reload waits for the saved phone setup instead of asking for the farm code again', async () => {
+    state.ready = false;
+    await render(<LoginScreen />);
+    expect(screen.queryByText(/redirect:/)).not.toBeOnTheScreen();
   });
 
   const tapPin = async (user: ReturnType<typeof userEvent.setup>, digits: string) => {
@@ -337,17 +358,17 @@ describe('login screen', () => {
     await render(<LoginScreen />);
     expect(screen.getByText(/No workers yet/)).toBeOnTheScreen();
     mockApi.deviceSetup.mockResolvedValueOnce({ farm: device.farm, workers: device.workers });
-    await user.press(screen.getByRole('link', { name: 'Refresh names' }));
+    await user.press(screen.getByRole('link', { name: /Refresh names/ }));
     expect(state.setDevice).toHaveBeenCalledWith({ joinCode: 'QWVW-P8YN', farm: device.farm, workers: device.workers });
     mockApi.deviceSetup.mockRejectedValueOnce(new ApiError('No internet connection', 0));
-    await user.press(screen.getByRole('link', { name: 'Refresh names' }));
+    await user.press(screen.getByRole('link', { name: /Refresh names/ }));
     expect(await screen.findByText('No internet connection')).toBeOnTheScreen();
   });
 
   test('use another farm code', async () => {
     state.device = device;
     await render(<LoginScreen />);
-    await userEvent.setup().press(screen.getByRole('link', { name: 'Use another farm code' }));
+    await userEvent.setup().press(screen.getByRole('link', { name: /Use another farm code/ }));
     expect(state.setDevice).toHaveBeenCalledWith(null);
     expect(router.replace).toHaveBeenCalledWith('/setup');
   });

@@ -110,7 +110,7 @@ test('shows a spinner while loading, no invite section when none, and load error
   const user = userEvent.setup();
   await render(<PeopleScreen />);
   expect(screen.queryByText(/People \(/)).not.toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Try again' }));
+  await user.press(screen.getByRole('button', { name: /Try again/ }));
   expect(mockData.refresh).toHaveBeenCalled();
   mockData.error = null;
   mockData.people = { members: [ajay], invites: [] };
