@@ -9,6 +9,7 @@ import { formatDate } from '../lib/records/format';
 import type { ActivityType, LineInput, Zone } from '../lib/types';
 import { ActivityGrid, Stepper, ZoneChips } from './pickers';
 import { EntryCheck, type CheckRow } from './EntryCheck';
+import { FeatureTip } from './FeatureTip';
 import { PhotoAdd } from './PhotoAdd';
 import { radius, useMode, usePalette } from './theme';
 import { Banner, Button, Header, Heading, Tap, TextField, TextLink } from './ui';
@@ -183,6 +184,7 @@ export function WorkForm(props: {
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {props.tell ? (
           <View style={styles.tellBox} testID="tell-box">
+            <FeatureTip id="2026-12-tell-work" />
             <TextField
               label="Tell the app"
               accessibilityLabel="Tell the app"

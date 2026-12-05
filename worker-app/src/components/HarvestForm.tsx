@@ -17,6 +17,7 @@ import { formatDate } from '../lib/records/format';
 import { KEYS } from '../lib/storage';
 import { useSaved } from '../lib/useSaved';
 import { photoReadNote } from '../lib/harvestPhoto';
+import { FeatureTip } from './FeatureTip';
 import type { HarvestPhotoReader } from '../lib/useHarvestPhotoReader';
 
 
@@ -191,6 +192,7 @@ export function HarvestForm(props: {
       <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
         {props.readPhoto ? (
           <View style={s.readBox} testID="photo-first">
+            <FeatureTip id="2026-12-harvest-photo" />
             {photoButton}
             {reading ? (
               <View style={s.readingRow}>

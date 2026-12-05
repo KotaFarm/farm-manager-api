@@ -274,6 +274,19 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   the labour report's `by:` grouping use it (`by:other:<lower-case name>`),
   so a temp hire's hours don't count as the owner's.
 
+## Announcing new features (Gagan, Dec 2026)
+
+Only **key** features are announced, and only inside the app, the way the
+best apps do it: a small tip next to the new control the first time the
+person reaches that screen (`<FeatureTip id>`, items in
+`worker-app/src/lib/whatsNew.ts`), never a pop-up on launch. At most one
+tip per app session, dismissible, never shown again, only to the roles it
+applies to (by permission), never during "View as". A truly big launch may
+use `big: true` (a short bottom sheet on that screen). Routine changes,
+fixes and polish get no announcement (`announce: false` or no item). When
+you ship a key feature, add its item and tip in the same change; ids are
+never reused or renamed.
+
 ## Security rules
 
 - Never commit secrets. Real values live in `.env` (git-ignored) and Vercel.
