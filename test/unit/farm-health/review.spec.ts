@@ -43,6 +43,7 @@ const STATS: ReviewStats = {
   plantings: [{ cropId: '6', crop: 'Okra', field: 'Beds', sown: '2026-09-01', method: 'SEED', status: 'ACTIVE', seedKg: 0.5, saplings: null }],
   trees: [{ cropId: '7', crop: 'Neem', field: null, health: 'HEALTHY', trees: 12 }],
   work: [{ type: 'Weeding', month: '2026-11', entries: 6 }],
+  soilTests: [{ kind: 'soil', sample: 'S1', field: null, testedOn: null, lab: 'Kisaanmitrr', values: { ph: 7.56 }, units: null, report: 'Fit for agriculture' }],
 };
 
 function links() {
@@ -122,6 +123,7 @@ describe('farm review logic', () => {
     expect(req.messages[0].content).toContain('"crop":"Guava"');
     expect(req.messages[0].content).toContain('"place":"Jhalipura, Kota","state":"Rajasthan"');
     expect(req.system).toContain('establishing farm');
+    expect(req.messages[0].content).toContain('"soilTests":[{"kind":"soil","sample":"S1"');
     expect(req.messages[0].content).toContain('About the farm: no notes.');
     expect(reviewRequest('m', '2026-12-05', STATS, [], 'Black clay soil.').messages[0].content).toContain('About the farm:\nBlack clay soil.\n');
     expect(reviewEstimateUsd('claude-opus-5-5')).toBeCloseTo(REVIEW_USD);
@@ -407,6 +409,12 @@ describe('FarmReviewRepository', () => {
 
   it('reads the records as totals, with where the farm is', async () => {
     prisma.farm.findUnique.mockResolvedValueOnce(PROFILE).mockResolvedValueOnce(null);
+    prisma.soilTest.findMany
+      .mockResolvedValueOnce([
+        { kind: 'soil', sample: 'S1', testedOn: null, lab: 'Kisaanmitrr', values: { ph: 7.56 }, units: null, report: 'Fit for agriculture', zone: null },
+        { kind: 'water', sample: 'S2', testedOn: d('2026-11-20'), lab: null, values: { ph: 7.5 }, units: 'ppm', report: null, zone: { name: 'Beds' } },
+      ])
+      .mockResolvedValueOnce([]);
     prisma.$queryRaw
       .mockResolvedValueOnce([{ from: '2026-02-17', to: '2026-12-05' }])
       .mockResolvedValueOnce(STATS.harvests)
@@ -414,10 +422,14 @@ describe('FarmReviewRepository', () => {
       .mockResolvedValueOnce(STATS.plantings)
       .mockResolvedValueOnce(STATS.trees)
       .mockResolvedValueOnce(STATS.work);
-    expect(await repo.stats(FARM)).toEqual(STATS);
+    expect(await repo.stats(FARM)).toEqual({
+      ...STATS,
+      soilTests: [...STATS.soilTests, { kind: 'water', sample: 'S2', field: 'Beds', testedOn: '2026-11-20', lab: null, values: { ph: 7.5 }, units: 'ppm', report: null }],
+    });
+    expect(prisma.soilTest.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId: FARM } }));
     prisma.$queryRaw.mockResolvedValue([]);
     expect(prisma.farm.findUnique).toHaveBeenCalledWith({ where: { id: FARM }, select: { place: true, state: true, country: true, area: true, areaUnit: true } });
-    expect(await repo.stats(FARM)).toEqual({ farm: { place: null, state: null, country: null, area: null, areaUnit: null }, from: null, to: null, harvests: [], sales: [], plantings: [], trees: [], work: [] });
+    expect(await repo.stats(FARM)).toEqual({ farm: { place: null, state: null, country: null, area: null, areaUnit: null }, from: null, to: null, harvests: [], sales: [], plantings: [], trees: [], work: [], soilTests: [] });
   });
 });
 

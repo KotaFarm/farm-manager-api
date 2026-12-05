@@ -67,7 +67,7 @@ export class FarmReviewRepository {
   /** The farm's records as totals (see ReviewStats): no names of people or customers. */
   async stats(farmId: string): Promise<ReviewStats> {
     const p = this.prisma;
-    const [farm, range, harvests, sales, plantings, trees, work] = await Promise.all([
+    const [farm, range, harvests, sales, plantings, trees, work, soil] = await Promise.all([
       p.farm.findUnique({ where: { id: farmId }, select: { place: true, state: true, country: true, area: true, areaUnit: true } }),
       p.$queryRaw<{ from: string | null; to: string | null }[]>`
         SELECT to_char(MIN(d), 'YYYY-MM-DD') AS "from", to_char(MAX(d), 'YYYY-MM-DD') AS "to" FROM (
@@ -103,6 +103,11 @@ export class FarmReviewRepository {
         SELECT t.name AS type, to_char(a.activity_date, 'YYYY-MM') AS month, COUNT(DISTINCT a.id)::int AS entries
         FROM activities a JOIN activity_lines l ON l.activity_id = a.id JOIN activity_types t ON t.id = l.activity_type_id
         WHERE a.farm_id = ${farmId}::uuid GROUP BY 1, 2 ORDER BY 1, 2`,
+      p.soilTest.findMany({
+        where: { farmId },
+        orderBy: [{ testedOn: 'asc' }, { id: 'asc' }],
+        select: { kind: true, sample: true, testedOn: true, lab: true, values: true, units: true, report: true, zone: { select: { name: true } } },
+      }),
     ]);
     return {
       farm: farm ?? { place: null, state: null, country: null, area: null, areaUnit: null },
@@ -113,6 +118,16 @@ export class FarmReviewRepository {
       plantings,
       trees,
       work,
+      soilTests: soil.map((t) => ({
+        kind: t.kind,
+        sample: t.sample,
+        field: t.zone?.name ?? null,
+        testedOn: t.testedOn ? t.testedOn.toISOString().slice(0, 10) : null,
+        lab: t.lab,
+        values: t.values,
+        units: t.units,
+        report: t.report,
+      })),
     };
   }
 }

@@ -685,6 +685,18 @@ staging copy of each on a staging Supabase project.
     batch, (2) once those are in, sends the review as one batch request
     (model `FARM_REVIEW_MODEL`, default `claude-opus-5-5`, effort high),
     (3) saves it on the next run. So a month's review lands by the 3rd.
+  - **Soil and water tests** (table `soil_tests`, Dec 2026): one row per
+    sample of a lab report (`kind` `soil` | `water` for irrigation water,
+    `sample`, optional `zone_id` / `tested_on` / `lab`, `values` JSON as the
+    lab gave them, e.g. `{ "ph": 7.56, "ec": 0.9, "oc": 1.53, ... }`,
+    `units`, `report` = the lab's notes, `file_name`). The review reads them
+    all; the prompt says to use the lab's own units and optimum ranges, to
+    say when two labs disagree, and to weigh water EC against soil texture
+    and the irrigation method (drip). No endpoint or app screen yet (rows
+    are added with SQL); the report files are not stored in our bucket.
+    Kovana: Kisaanmitrr / Shailin Farming Solutions (3 samples, no date or
+    units) and KVK Kota, 7 Jul 2026 (4-sample soil average plus irrigation
+    water pH 7.45, EC 2.94 dS/m), added Dec 2026.
   - **Spend:** `photo_notes.purpose` is `weekly` or `review`; each has its
     own monthly cap (`FARM_HEALTH_MONTHLY_USD` / `FARM_REVIEW_MONTHLY_USD`,
     default 1.5). A photo the weekly report already looked at is never paid
