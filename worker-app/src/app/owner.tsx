@@ -245,11 +245,6 @@ function TodayOnFarm({ day, onPress }: { day: TodayWork; onPress: () => void }) 
           <Text style={styles.statNote}>No work recorded yet today. Entries show here as soon as workers save them.</Text>
         )}
         {more > 0 ? <Text style={styles.statNote}>+{more} more</Text> : null}
-        {day.missing.length ? (
-          <Text testID="today-missing" style={styles.missing}>
-            No entry yet: {day.missing.join(', ')}
-          </Text>
-        ) : null}
       </Tap>
     </Surface>
   );
@@ -302,7 +297,6 @@ const styles = StyleSheet.create({
   personRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   personName: { flex: 1, fontSize: 15, fontWeight: '600', color: c.text },
   personAmount: { fontSize: 15, fontWeight: '700', color: c.primary },
-  missing: { fontSize: 13, color: c.warnText, fontWeight: '600' },
   body: { padding: 16, gap: 16, paddingBottom: 110 },
   line: { fontSize: 14, color: c.muted },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

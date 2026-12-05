@@ -65,8 +65,12 @@ export class WorkersController {
     return this.workers.preview(farm, id);
   }
 
-  /** The code workers type once to connect a new phone to this farm. */
-  @Can('team:read')
+  /**
+   * The code workers type once to connect a new phone to this farm: for
+   * those who manage workers or record field work (they set up workers'
+   * phones), not for a Viewer, who only looks.
+   */
+  @Can('team:write', 'field:write')
   @Get('join-code')
   getJoinCode(@CurrentFarm() farm: FarmContext) {
     return this.workers.getJoinCode(farm.farmId);

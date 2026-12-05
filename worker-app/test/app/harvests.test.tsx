@@ -5,6 +5,8 @@ import OwnerAddHarvestScreen from '../../src/app/owner-add-harvest';
 import { router } from '../mocks/expo-router';
 import { ownerFarm, ownerState } from '../mocks/owner';
 import type { Crop, HarvestReport, HarvestView } from '../../src/lib/types';
+import { todayISO } from '../../src/lib/draft';
+import { formatDate, shiftDate } from '../../src/lib/records/format';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
@@ -248,6 +250,24 @@ describe('Owner Add Harvest', () => {
     await rerender(<OwnerAddHarvestScreen />);
     await userEvent.setup().press(screen.getByRole('button', { name: /Try again/ }));
     expect(mockData.refresh).toHaveBeenCalled();
+  });
+
+  test('owners pick the day on a calendar (today by default) and see English only', async () => {
+    const user = userEvent.setup();
+    mockData.crops = [{ id: '17', name: 'Okra', localName: 'भिंडी' }];
+    mockData.add.mockResolvedValue(null);
+    await render(<OwnerAddHarvestScreen />);
+    expect(screen.queryByText('भिंडी')).not.toBeOnTheScreen();
+    expect(screen.getByTestId('date-value')).toHaveTextContent(/Today/);
+    const lastMonth = shiftDate(`${todayISO().slice(0, 7)}-01`, -1).slice(0, 7);
+    await user.press(screen.getByRole('button', { name: 'Pick a day' }));
+    await user.press(screen.getByRole('button', { name: 'Month before' }));
+    await user.press(screen.getByRole('button', { name: `${lastMonth}-02` }));
+    await user.press(screen.getByRole('button', { name: 'Okra' }));
+    for (const k of ['9', '9']) await user.press(screen.getByRole('button', { name: k }));
+    await user.press(screen.getByTestId('save-harvest'));
+    // 99 kg looks high, so the check shows first, with the day picked.
+    expect(screen.getAllByText(formatDate(`${lastMonth}-02`))).toHaveLength(2);
   });
 
   test('sends the harvest; stays with the error if refused, leaves when saved', async () => {

@@ -7,11 +7,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 export class AuthRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  upsertProfile(id: string, email?: string) {
+  /** `fullName` (the Google account's name) is only written when known, so a missing one never clears it. */
+  upsertProfile(id: string, email?: string, fullName?: string) {
     return this.prisma.profile.upsert({
       where: { id },
-      update: { email },
-      create: { id, email },
+      update: fullName ? { email, fullName } : { email },
+      create: { id, email, fullName },
     });
   }
 

@@ -197,7 +197,7 @@ function AccessEditor(props: {
               style={[styles.chip, on && styles.chipOn]}
             >
               <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                {label.en} · {label.hi}
+                {label.en}
               </Text>
             </Tap>
           );

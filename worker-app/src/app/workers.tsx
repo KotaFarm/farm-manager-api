@@ -9,7 +9,7 @@ import { ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { tabFor } from '../lib/ownerNav';
 import { modeBadge } from '../lib/records/access';
-import { farmCan, levelOf } from '../lib/permissions';
+import { canSeeFarmCode, farmCan, levelOf } from '../lib/permissions';
 import { copyText, joinMessage, shareOnWhatsApp } from '../lib/share';
 import { sinceLabel } from '../lib/records/format';
 import { useWorkers, validPin } from '../lib/useWorkers';
@@ -50,14 +50,16 @@ export default function WorkersScreen() {
         ) : null}
         {data.offline ? <OfflineLine saved={!!data.workers} onPress={() => void data.refresh()} /> : null}
         <WorkerList workers={data.workers} offline={data.offline} onOpen={setOpenId} />
-        <FarmCode
-          code={data.joinCode?.code ?? null}
-          farmName={owner.farm.name}
-          loaded={!!data.joinCode}
-          offline={data.offline}
-          canChange={canChange}
-          onNew={data.newJoinCode}
-        />
+        {canSeeFarmCode(owner.farm) ? (
+          <FarmCode
+            code={data.joinCode?.code ?? null}
+            farmName={owner.farm.name}
+            loaded={!!data.joinCode}
+            offline={data.offline}
+            canChange={canChange}
+            onNew={data.newJoinCode}
+          />
+        ) : null}
       </ScrollView>
       <EditSheet visible={adding} title="Add a worker" onClose={() => setAdding(false)}>
         <AddWorker onAdd={data.addWorker} />

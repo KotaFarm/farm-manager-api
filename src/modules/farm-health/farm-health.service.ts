@@ -96,13 +96,19 @@ export class FarmHealthService {
     return { enabled: true, answersSaved, photosSent, reports, spentThisMonthUsd };
   }
 
-  /** The farm's report for a week (default: the latest), and the weeks there are. */
-  async view(ctx: FarmContext, week?: string) {
-    const [row, weeks] = await Promise.all([
+  /**
+   * The farm's report for a week (default: the latest), the weeks there are,
+   * and `on`: whether reports are being written for this farm (so the app
+   * doesn't promise a Monday report when the feature is off).
+   */
+  async view(ctx: FarmContext, week?: string, cfg: FarmHealthConfig | null = farmHealthConfig()) {
+    const [row, weeks, onFarms] = await Promise.all([
       week ? this.repo.report(ctx.farmId, new Date(week)) : this.repo.latestReport(ctx.farmId),
       this.repo.reportWeeks(ctx.farmId, WEEKS_LISTED),
+      cfg ? this.repo.farmsBySlug(cfg.farms) : Promise.resolve([] as { id: string }[]),
     ]);
     return {
+      on: onFarms.some((f) => f.id === ctx.farmId),
       report: row ? { weekStart: isoDay(row.weekStart), photos: row.photos, createdAt: row.createdAt, ...(row.report as object) } : null,
       weeks: weeks.map((w) => isoDay(w.weekStart)),
     };

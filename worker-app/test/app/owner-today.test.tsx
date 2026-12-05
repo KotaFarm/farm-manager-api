@@ -89,7 +89,6 @@ describe('Today tab', () => {
       { key: 'by:w5', name: 'C', hours: 0, kg: 0 },
       { key: 'by:w6', name: 'D', hours: 0, kg: 0 },
     ],
-    missing: ['Mohan', 'Geeta'],
     ...over,
   });
 
@@ -102,17 +101,16 @@ describe('Today tab', () => {
     expect(screen.getByText('6 h · 4.5 kg')).toBeOnTheScreen();
     expect(screen.getByText('8 h')).toBeOnTheScreen();
     expect(screen.getByText('+1 more')).toBeOnTheScreen();
-    expect(screen.getByTestId('today-missing')).toHaveTextContent('No entry yet: Mohan, Geeta');
+    expect(screen.queryByText(/No entry yet/)).not.toBeOnTheScreen();
     await user.press(screen.getByTestId('today-work'));
     expect(router.push).toHaveBeenLastCalledWith('/reports');
   });
 
   test('who worked today: nothing yet', async () => {
-    mockToday.value = { harvestKg: 0, hours: 0, day: day({ hours: 0, kg: 0, people: [], missing: [] }) };
+    mockToday.value = { harvestKg: 0, hours: 0, day: day({ hours: 0, kg: 0, people: [] }) };
     await render(<OwnerHomeScreen />);
     expect(screen.getByText(/^No work recorded yet today/)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Today on the farm: 0 people, nothing yet' })).toBeOnTheScreen();
-    expect(screen.queryByTestId('today-missing')).not.toBeOnTheScreen();
   });
 
   test('7-day trend: days without sales are a flat line, not an empty box', async () => {
@@ -328,12 +326,12 @@ describe('More tab', () => {
     const user = userEvent.setup();
     const del = jest.spyOn(api, 'deleteAccount').mockResolvedValue(undefined);
     await render(<MoreScreen />);
-    await user.press(screen.getByRole('button', { name: 'Delete my account' }));
+    await user.press(screen.getByRole('link', { name: 'Delete my account' }));
     expect(screen.getByText(/This deletes your sign-in and your access to Kovana Natural Farm/)).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText(/This deletes your sign-in/)).toBeNull();
     expect(del).not.toHaveBeenCalled();
-    await user.press(screen.getByRole('button', { name: 'Delete my account' }));
+    await user.press(screen.getByRole('link', { name: 'Delete my account' }));
     await user.press(screen.getByRole('button', { name: 'Yes, delete my account' }));
     expect(del).toHaveBeenCalledWith('gtok');
     expect(ownerState.signOut).toHaveBeenCalled();
@@ -348,7 +346,7 @@ describe('More tab', () => {
       .mockRejectedValueOnce(new ApiError('You are the only Owner of Kovana Natural Farm.', 409))
       .mockRejectedValueOnce('odd');
     await render(<MoreScreen />);
-    await user.press(screen.getByRole('button', { name: 'Delete my account' }));
+    await user.press(screen.getByRole('link', { name: 'Delete my account' }));
     await user.press(screen.getByRole('button', { name: 'Yes, delete my account' }));
     expect(await screen.findByText('You are the only Owner of Kovana Natural Farm.')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Yes, delete my account' }));

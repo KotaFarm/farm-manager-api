@@ -186,6 +186,8 @@ export interface FarmHealthGroup {
 
 /** GET /v1/farm-health: the week's report (null before the first one) and the weeks that have one, newest first. */
 export interface FarmHealthView {
+  /** Whether reports are written for this farm (missing from older APIs: treat as on). */
+  on?: boolean;
   report: {
     weekStart: string;
     photos: number;

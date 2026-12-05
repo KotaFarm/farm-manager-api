@@ -99,6 +99,10 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
     and a name another worker has is skipped. Owners rename with
     `PATCH /v1/workers/:id`; a worker renames themselves with
     `PATCH /v1/worker-auth/me` (`renameSelf`, 409 if taken).
+  - **Member names:** `POST /v1/auth/login-event` saves the Google name
+    into `profiles.full_name` (`AuthRepository.upsertProfile`; a login
+    without a name keeps the saved one), so `enteredByLabel` and the labour
+    report's `by:` labels show names, not emails.
 - **Staying signed in (like any app):** sign in once. Owners: the app opens
   at once with the saved farm and name (`KEYS.ownerFarm`, `KEYS.ownerName`)
   and checks Google behind it; `ownerAccessToken()` throws an offline
@@ -110,7 +114,9 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   `SessionProvider`), so a phone in use never asks for the PIN again. A PIN
   change, turning the worker off or `tokenVersion` still ends it (401).
 - **Farm code:** stored hashed for lookup **and** readable (owner's choice)
-  so the Workers screen can show it. People with `team:read` can read it;
+  so the Workers screen can show it. People with `team:write` or `field:write`
+  (Owner, Manager, Admin: they set up workers' phones) can read it, never a
+  Viewer (`canSeeFarmCode` in the app);
   `team:write` (Owner, Admin) manages workers and replaces the code.
 
 ## Performance rules (the API is serverless and far from phones)
@@ -273,7 +279,8 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   1 h … 1 day; `workers.pin_lockouts`, reset by a good login or a new PIN),
   `tokenVersion` revokes old tokens. Join
   codes are looked up by hash; the readable code is also kept (owner's
-  choice, so the Workers screen can show it) and only people with `team:read` can read it.
+  choice, so the Workers screen can show it) and only people with `team:write` or
+  `field:write` can read it (not a Viewer).
 - **Google sign-ins only.** `JwtAuthGuard` refuses Supabase tokens whose
   `app_metadata` doesn't show Google: invites and workers' Gmail trust the
   token's email, and only Google has verified it. Keep Supabase's Email
@@ -594,7 +601,9 @@ staging copy of each on a staging Supabase project.
   (the owner refused a field picker on harvests): harvest photos are grouped
   by crop, work photos by the line's field, a photo update by its caption,
   else "Whole farm". Read with `GET /v1/farm-health[?week=YYYY-MM-DD]`
-  (`field:read`, `@MembersOnly`); app: More → Reports → Farm health
+  (`field:read`, `@MembersOnly`; answers `on`: whether this farm is in
+  `FARM_HEALTH_FARMS` with a key set, so the app says "off" instead of
+  promising a Monday report); app: More → Reports → Farm health
   (`worker-app/src/app/farm-health.tsx`).
   - **Off unless** `FARM_HEALTH_FARMS` (slugs, e.g. `kovana`) and
     `ANTHROPIC_API_KEY` are set on the API; Vercel Cron calls

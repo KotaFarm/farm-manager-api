@@ -2,7 +2,7 @@ import { biParts } from '../lib/lang';
 import { StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
 import type { ActivityType, Zone } from '../lib/types';
-import { TOUCH, colors as base, radius, usePalette, type Palette } from './theme';
+import { TOUCH, colors as base, radius, useMode, usePalette, type Palette } from './theme';
 import type { IconName } from './ui';
 import { Tap } from './ui';
 
@@ -35,12 +35,14 @@ export function ActivityGrid(props: {
   onSelect: (id: string) => void;
 }) {
   const colors = usePalette();
+  // Owner screens are English only.
+  const owner = useMode() === 'owner';
   return (
     <View style={styles.grid}>
       {props.types.map((t) => {
         const on = t.id === props.selectedId;
         const fg = on ? colors.primary : colors.text;
-        const { main, second } = biParts(t.name, t.localName ?? undefined);
+        const { main, second } = owner ? { main: t.name, second: undefined } : biParts(t.name, t.localName ?? undefined);
         return (
           <Tap
             key={t.id}

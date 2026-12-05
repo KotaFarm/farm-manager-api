@@ -4,6 +4,7 @@ import { ActivityIndicator, Button, Chip, HelperText, Icon, IconButton, Snackbar
 import { searchNames } from '../lib/cropSuggest';
 import { todayISO } from '../lib/draft';
 import { auditLine, formatDate, shiftDate, sinceLabel } from '../lib/records/format';
+import { CalendarSheet } from './Calendar';
 import { PhotoStrip } from './Photos';
 import { TOUCH, ownerColors as c, radius } from './theme';
 import type { IconName } from './ui';
@@ -304,11 +305,12 @@ export function Input(props: {
   );
 }
 
-/** Date picker for thumbs: ‹ day › with Today / Yesterday shortcuts. Optional dates can be cleared. */
+/** Date picker for thumbs: ‹ day › (tap the day for a calendar) with Today / Yesterday shortcuts. Optional dates can be cleared. */
 export function DateField(props: { value: string; onChange: (iso: string) => void; optional?: boolean }) {
   const today = todayISO();
   const yesterday = shiftDate(today, -1);
   const value = props.value;
+  const [calendar, setCalendar] = useState(false);
   return (
     <View style={styles.dateWrap}>
       <Surface elevation={0} style={styles.dateRow}>
@@ -321,9 +323,14 @@ export function DateField(props: { value: string; onChange: (iso: string) => voi
           onPress={() => props.onChange(shiftDate(value, -1))}
           style={styles.dateArrow}
         />
-        <Text testID="date-value" style={styles.dateText}>
-          {value ? `${formatDate(value)}${value === today ? ' · Today' : value === yesterday ? ' · Yesterday' : ''}` : 'No date'}
-        </Text>
+        <TouchableRipple accessibilityRole="button" accessibilityLabel="Pick a day" onPress={() => setCalendar(true)} borderless style={styles.dateTap}>
+          <View style={styles.dateTapRow}>
+            <Icon source="calendar" size={20} color={c.primary} />
+            <Text testID="date-value" style={styles.dateText}>
+              {value ? `${formatDate(value)}${value === today ? ' · Today' : value === yesterday ? ' · Yesterday' : ''}` : 'No date'}
+            </Text>
+          </View>
+        </TouchableRipple>
         <IconButton
           accessibilityLabel="Day after"
           icon="chevron-right"
@@ -338,6 +345,16 @@ export function DateField(props: { value: string; onChange: (iso: string) => voi
         options={[{ value: today, en: 'Today' }, { value: yesterday, en: 'Yesterday' }, ...(props.optional ? [{ value: '', en: 'No date' }] : [])]}
         value={value}
         onChange={(v) => props.onChange(v as string)} // never null: no allowClear
+      />
+      <CalendarSheet
+        visible={calendar}
+        value={value}
+        max={today}
+        onPick={(iso) => {
+          setCalendar(false);
+          props.onChange(iso);
+        }}
+        onClose={() => setCalendar(false)}
       />
     </View>
   );
@@ -742,8 +759,9 @@ const styles = StyleSheet.create({
     backgroundColor: c.surface,
   },
   dateArrow: { width: 52, height: 52, margin: 0 },
+  dateTap: { flex: 1, minHeight: TOUCH, justifyContent: 'center', borderRadius: radius.md },
+  dateTapRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   dateText: {
-    flex: 1,
     textAlign: 'center',
     fontSize: 17,
     fontWeight: '700',

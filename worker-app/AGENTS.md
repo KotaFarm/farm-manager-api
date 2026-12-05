@@ -157,7 +157,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   crops. Weight on a big on-screen number pad (`KgPad` in
   `EntryCheck.tsx`, rules in `pressKg`: one point, 2 decimals, never above
   `MAX_KG`), no phone keyboard. Grades are faces (😀 🙂 😕), Today /
-  Yesterday chips, one photo button ("Photo of the scale"), note behind a
+  Yesterday chips for workers (owners get the `DateField` with its
+  calendar instead, today by default; crop and grade tiles English only),
+  one photo button ("Photo of the scale"), note behind a
   link. **Sanity check:** a crop's usual kg is the median of its latest
   10 weights (`usualKg`); more than 3× usual and 5 kg more (or above
   `BIG_KG` 50 with no history) shows a warning under the weight
@@ -404,9 +406,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   Five bottom tabs (`<Screen tab=…>`; the More tab's key is `'menu'`, its
   icon, so no new icon name lands in the font):
   - **Today** (`owner.tsx`): "Today on the farm" first (each person's hours
-    and kg today, and active workers with no entry yet; `useToday` →
-    `todayWork`, from the worker-grouped labour and harvest reports since
-    today plus `/workers`; a saved copy from
+    and kg today; `useToday` → `todayWork`, from the worker-grouped labour
+    and harvest reports since today; no "No entry yet" row, Gagan found it
+    unnecessary; a label that is still an email shows the part before @,
+    `personName`, until the API has the person's Google name; a saved copy from
     another day is not shown), "Sales today", latest photos, needs attention
     ("trees due" opens `/trees?due=1`; Gagan found it distracting, so its X
     closes it: `useAttentionDismissal` in `src/lib/attention.ts` saves each
@@ -437,7 +440,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     worked out on the phone from the records copy (no extra request).
   - **More** (`more.tsx`; old `/team` redirects here): who is signed in,
     Reports (Farm health: `farm-health.tsx`, the weekly AI report from
-    the photos via `useFarmHealth`, week chips, read only; Hours), Farm setup (Owners only (`setup:write`): Farm profile
+    the photos via `useFarmHealth`, week chips, read only; when the API
+    answers `on: false` it says the weekly report is off instead of
+    promising one on Monday; Hours), Farm setup (Owners only (`setup:write`): Farm profile
     (`farm-profile.tsx`: name, area + unit, place, state; a new name goes
     to `owner.adopt` so the header follows), Fields (`fields.tsx`: add,
     rename, size in the farm's unit, hide / show again) and Work types
@@ -445,7 +450,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     `useFarmSetup` (profile, fields and work types in one `Promise.all`,
     saved copy first, straight to the API like Crops); then Crops, Plantings, Customers
     (`customers.tsx`), Tag a new tree → `/trees?add=1`), Team (Workers,
-    People & roles), Sign out, Delete my account (asks once,
+    People & roles), Sign out, Delete my account (a small red `TextLink danger`, not a big
+    button; asks once,
     `api.deleteAccount`, then signs out; a farm's only Owner sees why it was
     refused), and App version (which update this phone runs, "Check for
     updates"). Screens opened from More keep the More tab lit and have a back
@@ -493,8 +499,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   **Workers** (`workers.tsx`) is one slim row per worker (name, status, PIN
   or Google); tapping opens a bottom sheet with Reset PIN, Gmail and Turn
   off, and "+ Worker" (`AddFab`) opens the add form in a sheet. Owner screens are English only
-  (`Heading`, `Field`, `Chips` drop `hi` in owner mode); worker screens stay
-  English · Hindi.
+  (`Heading`, `Field`, `Chips`, `ActivityGrid`, the harvest form's tiles
+  and the People role chips drop `hi` in owner mode); worker screens stay
+  English · Hindi. The farm code card shows only to roles that may read
+  it (`canSeeFarmCode`: `team:write` or `field:write`, never a Viewer),
+  and `useWorkers` doesn't ask for it otherwise.
+- **Dates on owner forms** (`DateField` in `src/components/records.tsx`):
+  ‹ day › arrows, Today / Yesterday chips, and tapping the date opens
+  `CalendarSheet` (`src/components/Calendar.tsx`: a plain React Native
+  month grid in a Modal, Monday first, no native module so it works on the
+  web and over the air); days after today can't be picked.
 - **Offline web app (PWA):** `web/sw.js` is the service worker;
   `scripts/build-sw.mjs` (run after `expo export` by `vercel.json`) fills in
   this build's file list and version, and adds a preconnect to the API in

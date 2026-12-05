@@ -23,7 +23,8 @@ export class AuthService {
    * Unknown emails with no membership are rejected with 403.
    */
   async recordLogin(user: AuthUser, userAgent?: string): Promise<void> {
-    await this.repo.upsertProfile(user.id, user.email);
+    // The Google name goes on the profile, so reports and lists show it instead of the email.
+    await this.repo.upsertProfile(user.id, user.email, user.name);
     await this.activateInviteIfNeeded(user);
     await this.repo.recordLogin(user.id, user.email, userAgent);
   }
