@@ -82,3 +82,11 @@ test('a note of their own: no worker, nothing remembered; a refusal comes back a
   expect(await act(() => result.current.add({ lines, note: '', photos: [] }, '2026-11-29', 'zz'))).toBe('Unknown worker');
   expect(result.current.last).toBeNull();
 });
+
+test('a temporary hire ("Other") goes by name, with no worker id', async () => {
+  const { result } = await renderHook(() => useOwnerWork());
+  await waitFor(() => expect(result.current.catalog).not.toBeNull());
+  await act(() => result.current.add({ lines, note: '', photos: [] }, '2026-11-29', { otherWorker: 'Day labourers' }));
+  expect(mockSave.mock.calls[0][2].payload).toEqual(expect.objectContaining({ otherWorker: 'Day labourers' }));
+  expect(mockSave.mock.calls[0][2].payload.workerId).toBeUndefined();
+});

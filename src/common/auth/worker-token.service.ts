@@ -9,12 +9,21 @@ import { coded } from '../http/api-error';
 export const WORKER_TOKEN_ISSUER = 'farm-manager-api';
 export const WORKER_TOKEN_AUDIENCE = 'farm-worker';
 const DEFAULT_TTL_DAYS = 30;
+/** An Owner's "View as Worker" login lasts this long, then the preview ends. */
+export const PREVIEW_TTL_MINUTES = 60;
+/** What a preview login hears when it tries to save (people see it). */
+export const PREVIEW_ONLY_MESSAGE = 'Preview only: nothing is saved while you view the app as someone else.';
 
 export interface WorkerClaims {
   workerId: string;
   farmId: string;
   /** Must match workers.token_version, so a PIN change logs old phones out. */
   version: number;
+  /**
+   * An Owner previewing the app as this worker ("View as"): read-only, so
+   * FarmAccessGuard refuses every change and nothing is saved as them.
+   */
+  preview: boolean;
 }
 
 /**
@@ -33,14 +42,19 @@ export class WorkerTokenService {
     }
   }
 
-  async sign(worker: {
-    id: string;
-    farmId: string;
-    tokenVersion: number;
-  }): Promise<{ token: string; expiresAt: Date }> {
+  async sign(
+    worker: {
+      id: string;
+      farmId: string;
+      tokenVersion: number;
+    },
+    options: { preview?: boolean } = {},
+  ): Promise<{ token: string; expiresAt: Date }> {
     const ttlDays = Number(process.env.WORKER_TOKEN_TTL_DAYS) || DEFAULT_TTL_DAYS;
-    const expiresAt = new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000);
-    const token = await new SignJWT({ farmId: worker.farmId, ver: worker.tokenVersion })
+    const ttlMs = options.preview ? PREVIEW_TTL_MINUTES * 60 * 1000 : ttlDays * 24 * 60 * 60 * 1000;
+    const expiresAt = new Date(Date.now() + ttlMs);
+    const claims = { farmId: worker.farmId, ver: worker.tokenVersion, ...(options.preview ? { preview: true } : {}) };
+    const token = await new SignJWT(claims)
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(worker.id)
       .setIssuer(WORKER_TOKEN_ISSUER)
@@ -63,6 +77,7 @@ export class WorkerTokenService {
         workerId: String(payload.sub),
         farmId: String(payload.farmId),
         version: Number(payload.ver),
+        preview: payload.preview === true,
       };
     } catch {
       throw coded(UnauthorizedException, 'LOGIN_EXPIRED', 'Login expired — please log in again');

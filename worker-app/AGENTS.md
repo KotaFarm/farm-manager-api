@@ -75,7 +75,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `delete-harvest` outbox entry with `farmId`: hidden from the list at once
   and while it waits (`pendingHarvestDeletes`). A worker's sync never sends
   owner entries. What still goes straight to the API (needs an answer at
-  once): Workers, People & roles, Crops / "+ New crop", Delete my account.
+  once): Workers, a worker's "Change my name", People & roles, Crops / "+ New crop", Delete my account.
 - **Network calls have time limits** (`REQUEST_TIMEOUT_MS` 20 s,
   `UPLOAD_TIMEOUT_MS` 90 s in `api.ts`); a timeout counts as no signal, so
   one stuck call on weak signal never holds up the outbox. A waiting photo
@@ -157,7 +157,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   crops. Weight on a big on-screen number pad (`KgPad` in
   `EntryCheck.tsx`, rules in `pressKg`: one point, 2 decimals, never above
   `MAX_KG`), no phone keyboard. Grades are faces (😀 🙂 😕), Today /
-  Yesterday chips, one photo button ("Photo of the scale"), note behind a
+  Yesterday chips for workers (owners get the `DateField` with its
+  calendar instead, today by default; crop and grade tiles English only),
+  one photo button ("Photo of the scale"), note behind a
   link. **Sanity check:** a crop's usual kg is the median of its latest
   10 weights (`usualKg`); more than 3× usual and 5 kg more (or above
   `BIG_KG` 50 with no history) shows a warning under the weight
@@ -174,6 +176,14 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   in order when there is signal (local ids are `local:<clientId>`). Screens
   use `useRecords()`; what a person may change comes from `access.ts`
   (`recordsAccess`, `canSee*`), which reads farm permissions via `farmCan`.
+  After the first copy it asks only for changes (`GET /records?since=<the
+  copy's at>`, merged by `mergeChanges` in `ops.ts`: rows replaced by id,
+  `deleted` ids dropped, crops and fields whole); an answer with
+  `full: true`, and any fetch a day after the last whole copy
+  (`FULL_COPY_MS`, `fullAt`), replaces the copy. Each queued edit keeps the
+  `version` of the row it was made over and sends it as `If-Match`; a 409
+  (someone changed it) marks the edit refused, fetches the latest, and
+  editing it again builds on that.
 - **Owners sign in with Google** (Supabase, `src/lib/supabase.ts`,
   `src/lib/owner.tsx`); every Owner, Manager, Admin (`office`) and Viewer
   gets the owner screens. Roles are fixed: `src/lib/permissions.ts` maps
@@ -205,7 +215,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `src/components/FarmSetup.tsx`), place, state, zones and crops one per
   line (`splitNames`)) → `api.createFarm` (straight to the API) →
   `owner.adopt(farm)` saves it like a sign-in and opens Today. "Not now" /
-  Back signs out. Google stays optional for
+  Back signs out. It first asks `api.farmSignup` ("Checking…"); when the
+  server has closed new farms (`{ open: false }`, production while the iOS
+  app is invite-only) it shows only how to get invited and "Back to sign
+  in"; if it can't ask, it shows the form (the server still refuses). Google stays optional for
   workers: farm code + name + PIN must always work. New PINs are 6 digits
   (`validPin`); the Workers list marks old short PINs (`shortPin`) with "old PIN" on the row, and the worker's sheet says to reset it.
   A worker added by Gmail with no PIN (`hasPin: false`) shows "no PIN" on the
@@ -221,7 +234,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   line), never a hard-coded "English · Hindi" string. `Heading`, `Tile`,
   `CheckBox` and `ActivityGrid` already follow it; a screen that calls
   `bi()` itself calls `useLang()` so it redraws when the language changes.
-  Owner screens stay English only.
+  Owner screens stay English only. The worker's day list (`workerDay`)
+  shows work-type names, "Photo update", "Note" and the grade in Hindi
+  when the phone is set to Hindi only (`say`: the Hindi name if there is
+  one); English and Both keep the short English title.
 - **Worker login** (`login.tsx`): names are big tiles with initials; after a
   tap the name list gives way to a big on-screen number pad (`PinPad`, no
   phone keyboard). ✓ logs in from 4 digits; after the first good login the
@@ -238,6 +254,49 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the PIN or turns the worker off (401 → name list). `SessionProvider` renews a
   login with less than `RENEW_WHEN_LEFT_MS` (25 days) left through
   `api.renewLogin` in the background (errors ignored, tried on the next open).
+- **"View as" (Owners only, for testing):** More → View as (`ViewAsCard`,
+  `src/components/ViewAs.tsx`, shown when `owner.canViewAs`, i.e. the
+  person's real role has `setup:write`): Manager, Admin, Viewer or Worker
+  (pick an active worker). It never changes a role. A member role is
+  in-memory only: `OwnerProvider` (`viewAs`, `viewAsRole`, `stopViewAs`)
+  hands screens `farm` with `role` replaced, so every `farmCan` check,
+  tab and badge follows it, while `realRole` and the saved `KEYS.ownerFarm`
+  keep the real one (More's "who is signed in" line shows the real role).
+  Worker: `viewAsWorker(id)` gets a read-only one-hour login
+  (`api.previewWorker`, API refuses its changes) and provides it through
+  `PreviewSessionContext` (`src/lib/preview.ts`); `useSession` returns it in
+  place of the phone's worker login (its `setSession` / `setDevice` only end
+  the preview, never touch the phone's own login), `/` routes to `/home`,
+  and the preview ends when the login expires. `ViewAsFrame` (in
+  `_layout.tsx`, same tree with or without a preview so navigation never
+  resets) shows an amber strip "Viewing as … · nothing is saved" with Exit
+  on every screen and gives screens below it a zero top inset.
+  **Nothing is saved while previewing** (`previewing()` / `PREVIEW_ONLY`):
+  `api.ts` refuses every non-GET call, `enqueue` throws, `syncOutbox` and
+  the records store send nothing and `discard` drops nothing (what already
+  waits on the phone stays for the real login), worker forms and owner
+  forms (`saveOwnerEntry`) answer with the message, records `change()` is
+  ignored, `useRecords` doesn't retry, Link Google is refused, and
+  `UsageTracker` records nothing (a preview is the Owner looking, not the
+  role using the app). Sign-out ends a preview. A new write path must check
+  `previewing()` the same way.
+- **First-time intro** (Gagan, Dec 2026: "keep it very short"):
+  `FirstIntro` (`src/components/FirstIntro.tsx`, mounted in `_layout.tsx`)
+  shows three full-screen cards with Skip, Next and Start, once per person
+  per phone. Only a real sign-in asks for it: `introAfterSignIn('worker' |
+  'owner')` in `login.tsx` (PIN), `useAfterSignIn` (Google, not "Link
+  Google") and `new-farm.tsx`; so people already signed in when this
+  shipped never see it. State in `KEYS.intro` (`src/lib/intro.ts`:
+  `pending` + `seen` list of `worker:<id>` / `owner:<farmId>`); Skip or
+  Start calls `finishIntro`. Workers get `WORKER_SLIDES` (Add work, photos,
+  no signal / fixing for 24 h) in their language (`biParts`); owner-side
+  cards come from `ownerSlides(farm)` by ability, never role name (Today,
+  "+ Add" or "Look around" for a Viewer, More; an Admin gets Workers,
+  Hours, More). Never shown during "View as". The e2e script taps Skip
+  after the PIN login: keep the "Skip" label. Empty lists teach the next
+  step instead ("No harvests yet. Tap “+ Harvest”…", "No sales yet…",
+  "No workers yet… farm code and their PIN"), worded for whether the
+  person can add.
 - **Owners stay signed in too:** `OwnerProvider` opens on the saved farm and
   name at once and checks Google behind it. No signal (or a slow refresh)
   must never sign anyone out: `ownerAccessToken()` throws `ApiError` status 0
@@ -278,8 +337,25 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   drops the entry if still on the phone or queues `delete-work` /
   `delete-harvest` if it was already sent.
   The form is `src/components/WorkForm.tsx`, shared with the owner's
-  `owner-add-work.tsx` (+ Add → Work: pick the day and which worker did it,
-  sent straight to the API with `workerId`; data from `useOwnerWork`).
+  `owner-add-work.tsx` (+ Add → Work: pick the day and who did it: Me, a
+  worker (`workerId`), or **Other** for a temporary hire who isn't
+  registered: one optional name box (empty = "Temp worker"), sent as
+  `otherWorker`; how many people goes in the form's People count, so no
+  headcount box (the owner wants few fields). Data from `useOwnerWork`,
+  whose `add(draft, date, by)` takes a worker id, `{ otherWorker }` or null).
+- **Worker names:** a worker added by Gmail is named after the email until
+  their first Google sign-in, when the API takes the Google account's name.
+  Owners rename workers on Workers (worker sheet → Rename); a worker renames
+  themselves on Today → "Change my name" (`src/components/MyName.tsx`,
+  `api.renameMe`, straight to the API, then saved in the session).
+- **Which app is calling:** every API call carries `X-App-Version`
+  (`version` in `app.json`, read through `expo-constants`; also inside OTA
+  updates) and `X-App-Platform` (`appHeaders()` in `src/lib/api.ts`). The
+  API answers 426 `APP_TOO_OLD` to versions below its `MIN_APP_VERSION`.
+  Bump `version` here when the API is about to rely on an app change, ship
+  the app, then raise `MIN_APP_VERSION`. Queued changes (outbox, records
+  store) treat 426 like 401 or no signal (`ApiError.keepQueued`): they stay
+  and go after the update; screens show the "update the app" message.
 - **Owner reads never shout about signal:** a retryable failure (no signal,
   5xx) sets `offline` (`src/lib/offline.ts`), the screen keeps its saved
   copy and shows a grey `OfflineLine` ("Offline, will update") and retries
@@ -288,10 +364,28 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - **Owner list screens** (Sales, Harvests, Plantings) share one
   layout: filters in one sideways row (`Chips row`), a light total card
   (`recordStyles.summary`), rows by day (`byDay`). Trees is grouped by crop
-  or field under a dashboard instead (see Owner app layout → Field). Tapping a row or "+"
-  opens the form in a bottom sheet (`EditSheet`); every change shows
-  "Saved" with Undo (`useSavedNotice`). Owner screens wait for
-  `owner.ready` before redirecting, so a reload doesn't bounce.
+  or field under a dashboard instead (see Owner app layout → Field).
+  **Tapping a row opens it read only; editing is a separate step** (Gagan,
+  Dec 2026: opening a harvest went straight into the form and its photos
+  sat below it, unseen). Harvests, Sales, Customers and Plantings show the
+  record in the bottom sheet (`EditSheet`) as `Details`
+  (`src/components/records.tsx`): photos first (`DetailPhotos`, 104 px,
+  tap for full screen), then one label · value line per filled-in detail,
+  the note, and who added / edited it. People who may change it get a
+  pencil (`onEdit`, label "Edit") in the sheet's header next to the X; it
+  swaps in the form. The form's Cancel goes back to the view, Save and
+  Delete close the sheet. "+" (and `?add=1`) opens an empty form directly.
+  A photo kept only as a Google Drive page (AppSheet harvest photos the
+  import couldn't copy, `isDriveLink`) is not an image: the view shows a
+  "Photo in Google Drive" button that opens it instead of dropping it.
+  Don't add fields to the view that the form doesn't have. Every change
+  shows "Saved" with Undo (`useSavedNotice`). Owner screens wait for
+  `owner.ready` before redirecting, so a reload doesn't bounce. Worker
+  screens that redirect (Add work, Add harvest, Photo update, the name /
+  PIN screen) wait for the session's `ready` the same way: before that, a
+  web reload or "Restart" after an update sent a signed-in worker to the
+  farm code screen. `?add=1` on Sales, Plantings and Trees opens the form
+  once the role is known (`addSeen`), so a reload or link opens it too.
 - Touch targets at least 44px; colours from `src/components/theme.ts`.
 - **UI library: React Native Paper** (MD3). `src/components/ui.tsx`,
   `records.tsx` and `ownerNav.tsx` wrap Paper (Button, TextField, Chip,
@@ -312,9 +406,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   Five bottom tabs (`<Screen tab=…>`; the More tab's key is `'menu'`, its
   icon, so no new icon name lands in the font):
   - **Today** (`owner.tsx`): "Today on the farm" first (each person's hours
-    and kg today, and active workers with no entry yet; `useToday` →
-    `todayWork`, from the worker-grouped labour and harvest reports since
-    today plus `/workers`; a saved copy from
+    and kg today; `useToday` → `todayWork`, from the worker-grouped labour
+    and harvest reports since today; no "No entry yet" row, Gagan found it
+    unnecessary; a label that is still an email shows the part before @,
+    `personName`, until the API has the person's Google name; a saved copy from
     another day is not shown), "Sales today", latest photos, needs attention
     ("trees due" opens `/trees?due=1`; Gagan found it distracting, so its X
     closes it: `useAttentionDismissal` in `src/lib/attention.ts` saves each
@@ -322,11 +417,15 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     that phone until a new kind of item or a higher count shows up; a count
     that drops while closed is remembered lower), then "This month" numbers, the 7-day
     sales bars (a day without sales is a flat line) and latest sales.
-  - **Harvest** (`harvests.tsx`): tap a harvest to fix it (Owners and
-    Managers: kilograms, day, crop, grade, note, or Delete; only changed
+  - **Harvest** (`harvests.tsx`): tap a harvest to see it with its photos
+    (read only; Owners and Managers also see a "Farm review" row: the
+    crop's one line from the monthly farm review, via `useCropInsights`,
+    `GET /v1/farm-review`, saved copy, nothing shown on failure; no other
+    screen shows the review, on purpose: the owner asked for no clutter); the pencil lets Owners and Managers fix it
+    (kilograms, day, crop, grade, note, or Delete; only changed
     fields are sent, as a `fix-harvest` outbox entry with the farm id, so it
     works offline and a waiting fix still shows after a reload,
-    `pendingHarvestFixes`); a Viewer sees the details read only.
+    `pendingHarvestFixes`); a Viewer gets no pencil.
   - **Sales** (`sales.tsx`, sales only). `/sales?sale=<id>` opens that sale;
     each "Latest sales" row on Today links there.
   - **Field**: Photos · Trees (`SectionTabs`), where tree checks happen.
@@ -343,7 +442,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     come from `treeStats` / `groupTrees` in `src/lib/records/summary.ts`,
     worked out on the phone from the records copy (no extra request).
   - **More** (`more.tsx`; old `/team` redirects here): who is signed in,
-    Reports (Hours), Farm setup (Owners only (`setup:write`): Farm profile
+    Reports (Farm health: `farm-health.tsx`, the weekly AI report from
+    the photos via `useFarmHealth`, week chips, read only; when the API
+    answers `on: false` it says the weekly report is off instead of
+    promising one on Monday; Hours), Farm setup (Owners only (`setup:write`): Farm profile
     (`farm-profile.tsx`: name, area + unit, place, state; a new name goes
     to `owner.adopt` so the header follows; a "This farm" list links to
     the rest of the farm's definition with counts), Zones (`fields.tsx`,
@@ -365,7 +467,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     API like Crops). Kind labels live in `src/lib/farmKinds.ts`, in step
     with the API's `farm-definition/kinds.ts`; then Crops, Plantings, Customers
     (`customers.tsx`), Tag a new tree → `/trees?add=1`), Team (Workers,
-    People & roles), Sign out, Delete my account (asks once,
+    People & roles), Sign out, Delete my account (a small red `TextLink danger`, not a big
+    button; asks once,
     `api.deleteAccount`, then signs out; a farm's only Owner sees why it was
     refused), and App version (which update this phone runs, "Check for
     updates"). Screens opened from More keep the More tab lit and have a back
@@ -403,7 +506,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   optional Hindi name and notes), edits name / Hindi name / notes ("Save
   changes"; `CropInput.notes`, empty clears), renames (every record shows it, they link by id) and removes (the
   API deletes an unused crop, hides one with records; "Show again" brings it
-  back). Worker and owner pickers pick up changes on their next refresh.
+  back). An active crop's sheet also has **Stock on the website**
+  (`Segmented`: Automatic / In stock / Out of stock → `CropInput.stockOverride`
+  `null` / `AVAILABLE` / `OUT_OF_STOCK`), which kotaearth.com shows through
+  the public availability endpoint. Worker and owner pickers pick up changes on their next refresh.
   Owner screens scroll with `OwnerScroll` (not a bare `ScrollView`): once
   scrolled, `AddFab` / `AddMenu` drop their label to a round "+" so they
   don't cover rows (`FabScrollProvider`, set up by `Screen`).
@@ -413,8 +519,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   **Workers** (`workers.tsx`) is one slim row per worker (name, status, PIN
   or Google); tapping opens a bottom sheet with Reset PIN, Gmail and Turn
   off, and "+ Worker" (`AddFab`) opens the add form in a sheet. Owner screens are English only
-  (`Heading`, `Field`, `Chips` drop `hi` in owner mode); worker screens stay
-  English · Hindi.
+  (`Heading`, `Field`, `Chips`, `ActivityGrid`, the harvest form's tiles
+  and the People role chips drop `hi` in owner mode); worker screens stay
+  English · Hindi. The farm code card shows only to roles that may read
+  it (`canSeeFarmCode`: `team:write` or `field:write`, never a Viewer),
+  and `useWorkers` doesn't ask for it otherwise.
+- **Dates on owner forms** (`DateField` in `src/components/records.tsx`):
+  ‹ day › arrows, Today / Yesterday chips, and tapping the date opens
+  `CalendarSheet` (`src/components/Calendar.tsx`: a plain React Native
+  month grid in a Modal, Monday first, no native module so it works on the
+  web and over the air); days after today can't be picked.
 - **Offline web app (PWA):** `web/sw.js` is the service worker;
   `scripts/build-sw.mjs` (run after `expo export` by `vercel.json`) fills in
   this build's file list and version, and adds a preconnect to the API in
@@ -481,6 +595,25 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `kovana-app`) is in `eas.json` (phone builds), `expo.yml` (updates) and is
   set on Vercel by the deploy (web). Use `reportError(e)` for errors
   caught elsewhere that should never happen.
+- **App use (Owner insights, `src/lib/usage.ts`):** `<UsageTracker />` in
+  `_layout.tsx` names the screen from `useSegments()` (`routeName`:
+  `owner-add-work`, `tree/[id]`) and notes each visit with its time on
+  screen (a visit ends on the next screen, on sign-out, or when the app goes
+  to the background; it starts again on return). Saves, edits and deletes
+  are noted centrally, not per button: `enqueue` in `outbox.ts`
+  (`entryAction`: `save:work`, `save:photo`, `save:harvest`,
+  `edit:harvest`, `delete:work|harvest`) and `RecordsStore.change`
+  (`save|edit|delete:<sale|customer|planting|tree|check>`). A new kind of
+  save elsewhere should call `trackAction('<verb>:<thing>')`. Events wait in
+  `KEYS.usage` (newest `USAGE_KEEP` 500), marked with whose they are
+  (`owner:<farmId>` / `worker:<id>`) and sent only with that sign-in, a batch
+  a minute and on going to the background (`flushUsage`, `POST /v1/usage`);
+  no signal just keeps them. Nothing is noted while nobody is signed in.
+  Only fixed names: **never pass typed text or names to `trackAction`.**
+  Owners see it on More → People → "App use" (`UsageInsights`, `useUsage`):
+  people (last used, days, minutes, saves), most opened screens
+  (`SCREEN_LABELS`) and forms opened → saved (`FORMS`, `formUse`). Add a
+  label there when adding a screen.
 
 ### Tests
 

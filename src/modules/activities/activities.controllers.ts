@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Param, Post, Query, UseGuards, HttpCode, Patch } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, Post, Query, UseGuards, HttpCode, Patch, Headers } from '@nestjs/common';
 import { IdParamPipe } from '../../common/utils/id-param.pipe';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { Can } from '../../common/decorators/can.decorator';
@@ -14,6 +14,7 @@ import {
   LabourReportQueryDto,
 } from './dto/activity.dto';
 import { FARM_HEADER } from '../../common/http/farm-header';
+import { IF_MATCH_HEADER, parseIfMatch } from '../../common/http/if-match';
 
 
 /** The work log. Workers and members both record entries here. */
@@ -49,8 +50,14 @@ export class ActivitiesController {
   /** Fix an entry (date, description, lines). Members: any; a worker: only their own, for 24 hours after saving. */
   @Patch(':id')
   @Can('field:write')
-  update(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: UpdateActivityDto) {
-    return this.activities.update(farm, id, dto);
+  @ApiHeader(IF_MATCH_HEADER)
+  update(
+    @CurrentFarm() farm: FarmContext,
+    @Param('id', IdParamPipe) id: string,
+    @Body() dto: UpdateActivityDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return this.activities.update(farm, id, dto, parseIfMatch(ifMatch));
   }
 
   /** Delete a wrong entry. Members: any; a worker: only their own, for 24 hours after saving. */

@@ -38,11 +38,13 @@ export const DOCUMENT_KINDS: Record<string, string> = {
   certificate: 'Certificate (organic…)',
   electricity: 'Electricity connection',
   water: 'Water / borewell permit',
-  soil_test: 'Soil / water test',
+  soil_test: 'Soil test',
+  water_test: 'Water test',
   subsidy: 'Subsidy / scheme',
   insurance: 'Insurance',
   bill: 'Bill / receipt',
   map: 'Map / layout',
+  ai_review: 'AI farm review',
   other: 'Other',
 };
 

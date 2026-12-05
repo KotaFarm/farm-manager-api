@@ -8,7 +8,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { WorkerTokenService } from '../../common/auth/worker-token.service';
+import { PREVIEW_ONLY_MESSAGE, WorkerTokenService } from '../../common/auth/worker-token.service';
 import {
   generateJoinCode,
   hashJoinCode,
@@ -52,6 +52,18 @@ const HAS_MEMBER_ROLE =
 function cleanEmail(email: string | undefined): string | null | undefined {
   if (email === undefined) return undefined;
   return email.trim().toLowerCase() || null;
+}
+
+/**
+ * True when a worker's name is only their Gmail (the whole address or the
+ * part before @), which is what a worker added by Gmail is called until
+ * they sign in with Google and we learn their real name.
+ */
+export function nameIsEmail(name: string, email: string | null | undefined): boolean {
+  if (!email) return name.includes('@');
+  const n = name.trim().toLowerCase();
+  const e = email.trim().toLowerCase();
+  return n === e || n === e.split('@')[0];
 }
 
 /** Which unique rule a save broke: the Gmail or (otherwise) the name. */
@@ -316,8 +328,39 @@ export class WorkersService {
     const [worker] = await this.repo.findForGoogle(user.id, email);
     if (!worker) throw new ForbiddenException(NOT_A_WORKER);
     // Keep the Gmail an owner typed; fill it in only when there is none.
-    await this.repo.linkGoogle(worker.id, user.id, worker.email ? null : email);
-    return this.session(worker, worker.farm);
+    const linked = await this.repo.linkGoogle(worker.id, user.id, worker.email ? null : email);
+    const name = await this.nameFromGoogle(linked, user, email);
+    return this.session({ ...worker, name }, worker.farm);
+  }
+
+  /**
+   * A worker still called by their Gmail (added by email) gets the name on
+   * their Google account. A name an owner or the worker typed is never
+   * replaced, and a name another worker already has is left alone.
+   */
+  private async nameFromGoogle(worker: { id: string; name: string; email: string | null }, user: AuthUser, email: string | null) {
+    if (!user.name || !nameIsEmail(worker.name, worker.email ?? email)) return worker.name;
+    try {
+      return (await this.repo.update(worker.id, { name: user.name })).name;
+    } catch (e) {
+      if (isUniqueViolation(e)) return worker.name;
+      throw e;
+    }
+  }
+
+  /**
+   * A worker changes their own name (shown to the owner and on their
+   * entries). The login stays as it is.
+   */
+  async renameSelf(ctx: FarmContext, name: string) {
+    if (ctx.principal.kind !== 'worker') throw new ForbiddenException('Only a worker can change their name here');
+    try {
+      const worker = await this.repo.update(ctx.principal.workerId, { name: name.trim() });
+      return { id: worker.id, name: worker.name };
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new ConflictException(DUPLICATE_NAME);
+      throw e;
+    }
   }
 
   /**
@@ -327,6 +370,7 @@ export class WorkersService {
    */
   async linkGoogle(user: AuthUser, workerToken: string) {
     const claims = await this.tokens.verify(workerToken);
+    if (claims.preview) throw coded(ForbiddenException, 'PREVIEW_ONLY', PREVIEW_ONLY_MESSAGE);
     const worker = await this.repo.findById(claims.workerId);
     if (!worker || !worker.active || worker.farmId !== claims.farmId || worker.tokenVersion !== claims.version) {
       throw coded(UnauthorizedException, 'LOGIN_EXPIRED', 'Login expired — please log in again');
@@ -334,7 +378,7 @@ export class WorkersService {
     const email = user.email?.trim().toLowerCase() || null;
     try {
       const linked = await this.repo.linkGoogle(worker.id, user.id, email);
-      return summary(linked);
+      return summary({ ...linked, name: await this.nameFromGoogle(linked, user, email) });
     } catch (e) {
       if (isUniqueViolation(e)) {
         throw new ConflictException('This Google account is already linked to another worker on this farm');
@@ -357,11 +401,25 @@ export class WorkersService {
     return this.session(worker, worker.farm);
   }
 
+  /**
+   * An Owner's "View as Worker": a read-only login as one of the farm's
+   * workers, for an hour, so the Owner sees exactly what that worker sees.
+   * FarmAccessGuard refuses every change made with it (403 PREVIEW_ONLY), it
+   * can't be renewed or linked to Google, and it changes nothing about the
+   * worker or the Owner (no PIN try, no login counted, no role change).
+   */
+  async preview(ctx: FarmContext, workerId: string) {
+    const worker = await this.repo.findWithFarm(workerId);
+    if (!worker || worker.farmId !== ctx.farmId || !worker.active) throw new NotFoundException('Worker not found');
+    return { ...(await this.session(worker, worker.farm, { preview: true })), preview: true };
+  }
+
   private async session(
     worker: { id: string; farmId: string; tokenVersion: number; name: string; permissions: unknown },
     farm: { id: string; name: string; slug: string },
+    options: { preview?: boolean } = {},
   ) {
-    const { token, expiresAt } = await this.tokens.sign(worker);
+    const { token, expiresAt } = await this.tokens.sign(worker, options);
     return {
       token,
       expiresAt,

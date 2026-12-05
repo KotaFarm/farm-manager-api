@@ -74,7 +74,7 @@ describe('reports', () => {
     mockReport.error = 'No internet connection';
     await render(<ReportsScreen />);
     expect(screen.queryByText('Loading…')).not.toBeOnTheScreen();
-    await userEvent.setup().press(screen.getByRole('button', { name: 'Try again' }));
+    await userEvent.setup().press(screen.getByRole('button', { name: /Try again/ }));
     expect(mockReport.refresh).toHaveBeenCalled();
   });
 

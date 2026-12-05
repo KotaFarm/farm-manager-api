@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from './api';
 import { readFailure, useRetryWhileOffline } from './offline';
 import { useOwner } from './owner';
+import { canSeeFarmCode } from './permissions';
 import { KEYS } from './storage';
 import { useSaved } from './useSaved';
 import type { JoinCode, ManagedWorker, Permission, WorkerPatch } from './types';
@@ -14,6 +15,7 @@ import type { JoinCode, ManagedWorker, Permission, WorkerPatch } from './types';
  */
 export function useWorkers() {
   const { farm, token } = useOwner();
+  const seesCode = canSeeFarmCode(farm);
   const farmId = farm?.id as string;
   // Last time's list shows at once (and with no signal). The farm code is not kept on the phone.
   const [workers, setWorkers] = useSaved<ManagedWorker[] | null>(farmId ? `${KEYS.reads}.workers.${farmId}` : null, null);
@@ -36,7 +38,7 @@ export function useWorkers() {
   const refresh = useCallback(async () => {
     try {
       const t = await token();
-      const [list, code] = await Promise.all([api.workers(t, farmId), api.joinCode(t, farmId)]);
+      const [list, code] = await Promise.all([api.workers(t, farmId), seesCode ? api.joinCode(t, farmId) : null]);
       setWorkers(list);
       setJoinCode(code);
       setError(null);
@@ -46,7 +48,7 @@ export function useWorkers() {
       setError(failed.error);
       setOffline(failed.offline);
     }
-  }, [token, farmId, setWorkers]);
+  }, [token, farmId, seesCode, setWorkers]);
   useRetryWhileOffline(offline, refresh);
 
   useEffect(() => {

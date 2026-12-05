@@ -11,7 +11,7 @@ if the app starts keeping new data, update this file **and**
 | Privacy policy URL | https://kovana-farm-app.vercel.app/privacy.html |
 | Account deletion (Play asks for a web link) | https://kovana-farm-app.vercel.app/privacy.html#delete |
 | Support URL | https://kovana-farm-app.vercel.app |
-| Contact email | **To do (Gagan):** a farm address, not a personal one. Add it to the store pages and to the Contact section of `privacy.html`. |
+| Contact email | gaganmani90@gmail.com (also in the Contact section of `privacy.html`). Use it as the support / contact email on both store pages. |
 
 ## Listing
 
@@ -57,6 +57,7 @@ Tracking: **No** (no ads, no cross-app tracking, no data brokers).
 | User ID | Yes | Yes | App functionality |
 | Device ID (push notification address, Owners and Managers who allow notifications) | Yes | Yes | App functionality |
 | Crash data | Yes, if `EXPO_PUBLIC_SENTRY_DSN` is set | No | App functionality |
+| Product interaction (screens opened, time on them, saves / edits / deletes; seen only by the farm's Owner, kept a year) | Yes | Yes | Analytics |
 
 Not collected: contacts, health, financial info, browsing or search history,
 purchases, advertising data, audio.
@@ -65,11 +66,13 @@ purchases, advertising data, audio.
 
 - Data is **encrypted in transit:** Yes (HTTPS only).
 - Users can **request deletion:** Yes (in the app: More → Delete my account; link above).
-- **Shared with third parties:** No (Supabase, Vercel, Expo, Sentry are service providers, which Play does not count as sharing).
+- **Shared with third parties:** No (Supabase, Vercel, Expo, Sentry and Anthropic, which describes farm photos for the weekly farm health report and reads photos and record totals for the monthly farm review when a farm turns them on, are service providers, which Play does not count as sharing).
 - Collected: Personal info (name, email, user IDs, phone number), Photos,
   Location (precise, optional), App activity (other user-generated content),
   Device or other IDs (push notification address, optional),
-  App info and performance (crash logs, if on). All for **App functionality**,
+  App info and performance (crash logs, if on), App activity (app
+  interactions: screens opened and saves, for the farm Owner's App use card,
+  **Analytics**). Everything else for **App functionality**,
   none optional except location, notifications and crash logs.
 - **Closed test first:** a new personal Play developer account must run a
   closed test with **12 testers for 14 days** before it can publish to
@@ -104,7 +107,7 @@ in the sections above.
    graphic `play-feature-graphic-1024x500.png`; phone screenshots
    `screenshot-*.png` (all in the project's Library under `launch/play/`;
    made from the app with sample data, no real names). Category Business,
-   contact email (to do), website https://kovana-farm-app.vercel.app.
+   contact email gaganmani90@gmail.com, website https://kovana-farm-app.vercel.app.
 6. **Wait 14 days** with at least 12 testers opted in the whole time, then
    Dashboard → "Apply for production". Google asks a few questions about the
    test; answer from what testers said.
@@ -112,6 +115,52 @@ in the sections above.
 Later releases: every change on main reaches installed apps over the air
 (both channels), so a new `.aab` is needed only when native parts change
 (the "Phone apps" run says so).
+
+## Apple: unlisted distribution (Gagan chose Dec 4 2026)
+
+The iPhone app goes out **unlisted**: it passes the normal App Review, but it
+is never in App Store search, charts or categories. Only people with the
+direct link can install it. Apple's page:
+https://developer.apple.com/support/unlisted-app-distribution . Apple declines
+the request if the app hasn't been sent to App Review yet, or if it looks
+like a beta. It applies to every later version too.
+
+Steps, all in App Store Connect except step 5 (only Gagan can do them, and
+**nothing is sent to Apple without his OK**):
+
+1. App Store tab → the 1.0 version: fill in the listing, App Privacy and age
+   rating from this file, upload the iPhone 6.9" screenshots, and pick the
+   newest TestFlight build.
+2. **Version Release: "Manually release this version"**, so an approval
+   never makes it live on its own.
+3. App Review information: the review notes below, with this line added at
+   the top:
+   > This app is intended for unlisted distribution. It is used only by the
+   > workers, managers and owners of farms that use it; accounts are set up
+   > by each farm's owner and there is no public sign-up.
+4. Add for Review → Submit to App Review.
+5. Right after, send the request form
+   https://developer.apple.com/contact/request/unlisted-app/ (signed in as
+   the account holder). Answers:
+   - App name: Kovana Farm. Apple ID: the number under App Information.
+   - Who it is for: the staff of Kovana Natural Farm, a natural farm in
+     India (about 5–10 people now: workers, managers and the owner), and
+     later other small farms that the owner sets up. It is not for the
+     general public.
+   - What it does: workers record daily farm work, harvests and photo
+     updates (works offline); the owner and managers see labour, harvests,
+     sales and photos.
+   - How people get it: the farm owner sends the link to their own team;
+     workers sign in with their farm's code and PIN, managers with a Google
+     account the owner invited. There is no public sign-up, so the app is no
+     use to anyone outside a farm.
+6. When both are approved, Pricing and Availability shows "Unlisted App"
+   with the link. Press **Release this version**, then send the link to the
+   team (Android stays on the Play closed test).
+
+Apple warns that anyone with the link can install an unlisted app. That's
+fine here: without a farm code and PIN, or an invite, the app shows only
+the sign-in screen.
 
 ## Review notes (paste into App Review / Play "App access")
 
@@ -130,8 +179,7 @@ workers or records, so give them a separate demo farm:
    > `123456`. Workers can add daily work, harvests and photo updates.
    >
    > Owner and manager accounts are Google accounts that a farm owner invites
-   > by email. A Google account in no farm can set up its own farm (it becomes
-   > that farm's Owner). Account deletion: More → Delete my
+   > by email; there is no public sign-up. Account deletion: More → Delete my
    > account (owners and managers). Worker accounts are created and removed by
    > the farm owner.
 
@@ -146,9 +194,12 @@ account an organisation set up for them. Our case: there is no public sign-up,
 a farm owner invites each Google address, and workers use a farm code and PIN.
 That usually passes as a business app. **Since Dec 2026 any Google account
 can set up its own farm in the app** ("Set up your farm"), which is a public
-sign-up and makes the business-app argument weaker. Options: add Sign in
-with Apple before the next iOS review (safest), or set `FARM_SIGNUP=off` on
-the API during review (the screen then says new farms can't be set up).
+sign-up and makes the business-app argument weaker. **Gagan chose (Dec 4)
+to turn new-farm signup off** until Sign in with Apple is added: the
+production deploy sets `FARM_SIGNUP=off` on the API (`deploy.yml`, repo
+variable `FARM_SIGNUP=on` reopens it), and a Google account in no farm
+then sees only "ask your farm's Owner to invite you", no farm form
+(`GET /v1/farms/signup`).
 If review rejects it under 4.8, the fix
 is to add Sign in with Apple through Supabase (an Apple Services ID and key,
 and `expo-apple-authentication`, which needs a new phone build).

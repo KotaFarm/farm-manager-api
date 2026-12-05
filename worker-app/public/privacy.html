@@ -33,13 +33,14 @@
       <div class="box">
         <ul>
           <li><strong>Owners and managers:</strong> your name, email address and picture from your Google sign-in, which farm you belong to, your role, and when you last signed in.</li>
-          <li><strong>Workers:</strong> the name the farm gave you and your PIN (stored only in scrambled form, never readable). If the farm adds your Gmail address, or you link Google, that address too.</li>
-          <li><strong>Farm records you enter:</strong> work done, hours, people, harvests, plantings, tree checks, sales and customers (a customer's name and phone number, if you enter them), notes, and who entered or changed each record.</li>
+          <li><strong>Workers:</strong> the name the farm gave you (or, when you sign in with Google, the name on your Google account; you can change it in the app) and your PIN (stored only in scrambled form, never readable). If the farm adds your Gmail address, or you link Google, that address too.</li>
+          <li><strong>Farm records you enter:</strong> work done, hours, people, harvests, plantings, tree checks, sales and customers (a customer's name and phone number, if you enter them), notes, who entered or changed each record, and the name an owner types for a temporary hire who did the work.</li>
           <li><strong>Farm profile:</strong> what an owner types about the farm: its name, area, zones (areas inside the farm) with their size and description, infrastructure such as wells, tanks and irrigation, village or town, and state. If you set up a farm, we note that you did.</li>
           <li><strong>Farm documents</strong> an owner adds (land records, leases, certificates and the like, as PDFs or photos), with their title, kind and expiry date. Only the farm's owners can see them.</li>
           <li><strong>Photos</strong> you take or choose for an entry, with their captions and the date and time each was taken (read from the photo).</li>
           <li><strong>Notifications:</strong> if an owner or manager allows notifications, the phone's notification address (from Apple or Google, through Expo) and which kinds they want (new harvests, new sales). It is deleted when they sign out or delete their account.</li>
           <li><strong>Location:</strong> when you allow it, where on the farm a work entry was saved and where each photo was taken (the place saved in the photo itself, or, for a photo taken in the app, the phone's location at that moment). The app asks only while you are using it, never in the background.</li>
+          <li><strong>App use:</strong> which screens of the app you open, for how long, and when you save, change or delete an entry, with your phone type and app version. Never what you type, names you enter or photos. Only the farm's owner sees it, to make the app easier to use. It is kept for one year.</li>
           <li><strong>Technical data:</strong> your device's internet address, kept briefly to slow down attacks, and, if the farm turns crash reports on, details of app errors. Crash reports never include PINs, sign-in tokens or what you typed.</li>
         </ul>
       </div>
@@ -59,13 +60,18 @@
       <h2>Where it is kept</h2>
       <p>
         Records and photos are stored with Supabase in Mumbai, India. The app's server runs on Vercel, also in Mumbai.
-        Sign-in uses Google. App updates come from Expo. Crash reports, when turned on, go to Sentry. These services
+        Sign-in uses Google. App updates come from Expo. Crash reports, when turned on, go to Sentry. When a farm turns
+        on the weekly farm health report or the monthly farm review, its photos, with the entry's date, type, field or
+        crop and note (never names or phone numbers), are sent to Anthropic, whose Claude AI describes what they show;
+        for the monthly review, the farm's harvest, sale, planting and tree totals (never names of people or buyers) go
+        too. Anthropic does not use them to train its models. These services
         only process the data to provide their service to us.
       </p>
 
       <h2>How long</h2>
       <p>
-        Records stay as long as the farm uses the app, because they are the farm's history. Encrypted backups are
+        Records stay as long as the farm uses the app, because they are the farm's history. App use is deleted
+        after one year. Encrypted backups are
         kept for 30 days and then removed.
       </p>
 
@@ -81,8 +87,8 @@
 
       <h2 id="contact">Contact</h2>
       <p>
-        For any question or request about your data, write to Kovana Natural Farm at the contact address on the
-        app's store page, or ask your farm owner. We answer within 30 days.
+        For any question or request about your data, write to Kovana Natural Farm at
+        <a href="mailto:gaganmani90@gmail.com">gaganmani90@gmail.com</a>, or ask your farm owner. We answer within 30 days.
       </p>
 
       <h2>Changes</h2>

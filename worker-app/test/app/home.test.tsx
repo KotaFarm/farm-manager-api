@@ -7,6 +7,7 @@ import { session, state } from '../mocks/session';
 import HomeScreen from '../../src/app/home';
 import { ownerState } from '../mocks/owner';
 import { markJustSaved } from '../../src/lib/justSaved';
+import { PREVIEW_ONLY, setPreviewing } from '../../src/lib/preview';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
@@ -109,7 +110,7 @@ test('offline: waiting entries count towards today and say so; Send now retries'
   expect(screen.getByLabelText('Work photo')).toBeOnTheScreen();
   // Only today's waiting entry counts: 2 people × 3 h.
   expect(screen.getByTestId('today-hours')).toHaveTextContent('6 h');
-  expect(screen.queryByText('Remove')).not.toBeOnTheScreen();
+  expect(screen.queryByText(/^Remove/)).not.toBeOnTheScreen();
   expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
 
   mockSync.mockResolvedValue({ ...done, sent: 2 });
@@ -154,11 +155,11 @@ test('a rejected entry can be removed, and does not count', async () => {
     ])
     .mockResolvedValueOnce([]);
   await render(<HomeScreen />);
-  expect(await screen.findByText('Not accepted: Unknown zone')).toBeOnTheScreen();
+  expect(await screen.findByText(/^Not accepted.*: Unknown zone$/)).toBeOnTheScreen();
   expect(screen.getByText('Note')).toBeOnTheScreen();
   expect(screen.getByText('Rain all day')).toBeOnTheScreen();
   expect(screen.getByTestId('today-hours')).toHaveTextContent('0 h');
-  await userEvent.setup().press(screen.getByRole('button', { name: 'Remove' }));
+  await userEvent.setup().press(screen.getByRole('button', { name: /^Remove/ }));
   expect(mockDiscard).toHaveBeenCalledWith('bad');
 });
 
@@ -433,4 +434,29 @@ test('Sign out asks first, then forgets the login and the farm (no name list for
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'));
   expect(state.setSession).toHaveBeenCalledWith(null);
   expect(state.setDevice).toHaveBeenCalledWith(null);
+});
+
+describe('an Owner viewing as this worker ("View as")', () => {
+  const okra = { id: '1', harvestDate: '2026-11-29T00:00:00.000Z', crop: { id: '17', name: 'Okra', localName: null }, weightKg: 3, quality: 'HIGH', notes: null, clientId: 'h1', enteredByLabel: 'Ramesh', photos: [], createdAt: new Date('2026-11-29T09:30:00').toISOString() };
+  beforeEach(() => setPreviewing(true));
+  afterEach(() => setPreviewing(false));
+
+  test('fixing, deleting or removing says nothing is saved and changes nothing', async () => {
+    mockApi.recentActivities.mockResolvedValue([]);
+    mockApi.recentHarvests.mockResolvedValue([okra]);
+    mockSync.mockResolvedValue({ ...done, remaining: 1, error: 'Unknown zone' });
+    mockPending.mockResolvedValue([pendingEntry('bad', { lastError: 'Unknown zone', stuck: true })]);
+    const user = userEvent.setup();
+    await render(<HomeScreen />);
+    await user.press(await screen.findByRole('button', { name: /^Okra\. Tap to fix/ }));
+    await user.press(screen.getByTestId('fix-save'));
+    expect(await screen.findByText(PREVIEW_ONLY)).toBeOnTheScreen();
+    await user.press(await screen.findByRole('button', { name: /^Okra\. Tap to fix/ }));
+    await user.press(screen.getByTestId('fix-delete'));
+    await user.press(screen.getByTestId('fix-delete-yes'));
+    await user.press(screen.getByRole('button', { name: /^Remove/ }));
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    expect(mockDiscard).not.toHaveBeenCalled();
+    expect(screen.getByText(PREVIEW_ONLY)).toBeOnTheScreen();
+  });
 });

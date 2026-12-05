@@ -9,7 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { MEMBERS_ONLY_KEY, PERMISSIONS_KEY } from '../../common/decorators/can.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import type { AuthUser } from '../../common/guards/jwt-auth.guard';
-import { WorkerTokenService } from '../../common/auth/worker-token.service';
+import { PREVIEW_ONLY_MESSAGE, WorkerTokenService } from '../../common/auth/worker-token.service';
 import { WORKER_ROLE, type FarmContext } from '../../common/auth/principal';
 import {
   expandPermissions,
@@ -21,6 +21,9 @@ import {
 import { FarmsService } from '../farms/farms.service';
 import { coded } from '../../common/http/api-error';
 import { AccessRepository } from './access.repository';
+
+/** Methods a "View as" preview login may use: looking only. */
+const READS = ['GET', 'HEAD'];
 
 /**
  * One guard for endpoints that both workers and members use.
@@ -52,7 +55,7 @@ export class FarmAccessGuard implements CanActivate {
 
     const farmContext =
       token && this.workerTokens.isWorkerToken(token)
-        ? await this.workerContext(token, requestedFarmId)
+        ? await this.workerContext(token, requestedFarmId, req.method)
         : await this.memberContext(context, req, requestedFarmId);
 
     const required = this.reflector.getAllAndOverride<Permission[]>(PERMISSIONS_KEY, [
@@ -74,8 +77,12 @@ export class FarmAccessGuard implements CanActivate {
     return true;
   }
 
-  private async workerContext(token: string, requestedFarmId?: string): Promise<FarmContext> {
+  private async workerContext(token: string, requestedFarmId?: string, method?: string): Promise<FarmContext> {
     const claims = await this.workerTokens.verify(token);
+    // An Owner's "View as Worker" preview may look but never change anything.
+    if (claims.preview && !READS.includes((method ?? 'GET').toUpperCase())) {
+      throw coded(ForbiddenException, 'PREVIEW_ONLY', PREVIEW_ONLY_MESSAGE);
+    }
     const worker = await this.access.findActiveWorker(claims.workerId);
     if (!worker || worker.farmId !== claims.farmId || worker.tokenVersion !== claims.version) {
       throw coded(UnauthorizedException, 'LOGIN_EXPIRED', 'Login expired — please log in again');
@@ -88,6 +95,7 @@ export class FarmAccessGuard implements CanActivate {
       role: WORKER_ROLE,
       permissions: expandPermissions(workerPermissions(worker.permissions)),
       principal: { kind: 'worker', workerId: worker.id, name: worker.name },
+      ...(claims.preview ? { preview: true as const } : {}),
     };
   }
 

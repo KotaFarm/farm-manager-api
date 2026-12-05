@@ -1,4 +1,4 @@
-import { biParts } from '../lib/lang';
+import { bi, biParts } from '../lib/lang';
 import { Redirect, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator } from 'react-native-paper';
@@ -9,6 +9,7 @@ import { newClientId } from '../lib/device';
 import { buildHarvestPayload, formatKg } from '../lib/harvest';
 import { markJustSaved } from '../lib/justSaved';
 import { enqueue } from '../lib/outbox';
+import { PREVIEW_ONLY, previewing } from '../lib/preview';
 import { KEYS } from '../lib/storage';
 import { useSaved } from '../lib/useSaved';
 import type { HarvestView } from '../lib/types';
@@ -19,18 +20,21 @@ import { useCatalog } from '../lib/useCatalog';
 /** Worker: record a harvest. Saves on the phone first; sends when online. */
 export default function AddHarvestScreen() {
   const router = useRouter();
-  const { session } = useSession();
+  const { ready, session } = useSession();
   const { catalog, error, refresh } = useCatalog(session?.token);
   // This worker's recent harvests (saved by the home screen) give each crop its usual kg.
   const me = session ? `${session.farm.id}.${session.worker.id}` : null;
   const [mine] = useSaved<HarvestView[]>(me && `${KEYS.reads}.myHarvests.${me}`, []);
   const history = useMemo(() => mine.map((h) => ({ cropId: h.crop.id, date: h.harvestDate, kg: h.weightKg })), [mine]);
 
+  // Wait for the saved login: a reload (web, or Restart after an update) lands here directly.
+  if (!ready) return null;
   if (!session) return <Redirect href="/login" />;
   const workerId = session.worker.id;
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'));
 
   async function save(d: HarvestDraft) {
+    if (previewing()) return PREVIEW_ONLY;
     const crop = catalog?.crops.find((c) => c.id === d.cropId)?.name;
     const clientId = newClientId();
     const label = `${crop} · ${formatKg(d.kg)}`;
@@ -57,7 +61,7 @@ export default function AddHarvestScreen() {
           {error ? (
             <>
               <Banner tone="error">{error}</Banner>
-              <Button label="Try again" variant="secondary" onPress={refresh} />
+              <Button label={bi('Try again', 'फिर से कोशिश करें')} variant="secondary" onPress={refresh} />
             </>
           ) : (
             <ActivityIndicator color={colors.primary} />

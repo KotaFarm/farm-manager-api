@@ -200,7 +200,7 @@ export function WorkForm(props: {
             onPlus={() => setHours(stepHours(hours, 1))}
           />
         </View>
-        <Text style={[styles.total, { color: p.muted }]}>= {labourHours({ workerCount: workers, hoursEach: hours })} labour-hours</Text>
+        <Text style={[styles.total, { color: p.muted }]}>= {labourHours({ workerCount: workers, hoursEach: hours })} {t('labour-hours', 'कुल घंटे')}</Text>
 
         <PhotoAdd photos={photos} onChange={setPhotos} label="Work photo" />
 
@@ -210,7 +210,7 @@ export function WorkForm(props: {
             accessibilityLabel="Note"
             multiline
             autoFocus={noteOpen && !note}
-            placeholder={owner ? 'Anything to remember?' : 'Anything else to tell the owner?'}
+            placeholder={owner ? 'Anything to remember?' : bi('Anything else to tell the owner?', 'मालिक को कुछ और बताना है?')}
             value={note}
             onChangeText={setNote}
           />

@@ -36,6 +36,14 @@ test('loads workers and the farm code for the owner farm', async () => {
   expect(mockApi.joinCode).toHaveBeenCalledWith('gtok', 'f1');
 });
 
+test('a Viewer never asks for the farm code', async () => {
+  ownerState.farm = { ...ownerFarm, role: 'viewer' };
+  const { result } = await renderHook(() => useWorkers());
+  await waitFor(() => expect(result.current.workers).toEqual([ramesh]));
+  expect(result.current.joinCode).toBeNull();
+  expect(mockApi.joinCode).not.toHaveBeenCalled();
+});
+
 test('does nothing while signed out', async () => {
   ownerState.farm = null;
   await renderHook(() => useWorkers());

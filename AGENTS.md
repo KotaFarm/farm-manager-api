@@ -91,6 +91,18 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
     finds the same record). They become a member at their next sign-in.
   - Because a Worker's Gmail is never a member, Google sign-in finds the
     worker before the app would ever offer farm setup.
+  - **Worker names:** `JwtAuthGuard` reads the Google name from the
+    Supabase token (`user_metadata.full_name` / `name`, `googleName`) into
+    `AuthUser.name`. At `POST /v1/worker-auth/google` and `/link-google`, a
+    worker whose name is still only their Gmail (`nameIsEmail`: the address
+    or the part before @) gets that name; a typed name is never replaced,
+    and a name another worker has is skipped. Owners rename with
+    `PATCH /v1/workers/:id`; a worker renames themselves with
+    `PATCH /v1/worker-auth/me` (`renameSelf`, 409 if taken).
+  - **Member names:** `POST /v1/auth/login-event` saves the Google name
+    into `profiles.full_name` (`AuthRepository.upsertProfile`; a login
+    without a name keeps the saved one), so `enteredByLabel` and the labour
+    report's `by:` labels show names, not emails.
 - **Staying signed in (like any app):** sign in once. Owners: the app opens
   at once with the saved farm and name (`KEYS.ownerFarm`, `KEYS.ownerName`)
   and checks Google behind it; `ownerAccessToken()` throws an offline
@@ -102,7 +114,9 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   `SessionProvider`), so a phone in use never asks for the PIN again. A PIN
   change, turning the worker off or `tokenVersion` still ends it (401).
 - **Farm code:** stored hashed for lookup **and** readable (owner's choice)
-  so the Workers screen can show it. People with `team:read` can read it;
+  so the Workers screen can show it. People with `team:write` or `field:write`
+  (Owner, Manager, Admin: they set up workers' phones) can read it, never a
+  Viewer (`canSeeFarmCode` in the app);
   `team:write` (Owner, Admin) manages workers and replaces the code.
 
 ## Performance rules (the API is serverless and far from phones)
@@ -186,11 +200,17 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    `VALIDATION`, `RATE_LIMITED`, `INTERNAL`…) or a specific one thrown with
    `coded(XException, 'CODE', message)` (list in `ERROR_CODES`: `ROLE_CANT`,
    `MEMBERS_ONLY`, `NOT_YOURS`, `LOGIN_EXPIRED`, `PICK_FARM`, `NO_PIN`,
-   `WRONG_PIN`, `PIN_LOCKED`…). Never rename a code; add new ones.
+   `WRONG_PIN`, `PIN_LOCKED`, `EDIT_CONFLICT`, `APP_TOO_OLD`,
+   `BAD_API_KEY`, `PREVIEW_ONLY`…). Never rename a code; add new ones.
 7. **Validate every input** with class-validator DTOs. The global
    ValidationPipe uses `whitelist: true`, so undecorated fields are dropped.
 8. **Swagger is generated** from DTOs by the `@nestjs/swagger` plugin
    (`nest-cli.json`). A JSDoc comment on a DTO field becomes its description.
+   The plugin only reads files named `*.dto.ts`, so answer shapes live
+   there too (`public-responses.dto.ts`, error envelope `ApiErrorDto` in
+   `src/common/http/api-error.dto.ts`) and endpoints say what they answer
+   with `@ApiOkResponse({ type })`. Both documents are built in
+   `src/common/http/openapi.ts`.
 9. **Migrations are additive.** Never edit a migration that's in
    `prisma/migrations/`; add a new one. Don't add columns to existing tables
    that old code reads unless the migration ships first.
@@ -205,12 +225,49 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    `Idempotent-Replayed: true`, and for entries workers save call
    `assertOwnReplay(principal, row)` first (409 `CLIENT_ID_TAKEN` for
    someone else's row).
+   **Edits and deletes phones keep a copy of** (work entries, harvests,
+   sales, customers, plantings, trees) follow three more rules:
+   - Every update sets `version: { increment: 1 }` (the AppSheet imports
+     too) and views carry `version`. PATCH takes `If-Match: <version>`
+     (`parseIfMatch`, `src/common/http/if-match.ts`); the repository puts
+     it in the `where` (`versionedWhere`) and the service wraps the call in
+     `updateOrConflict`, so a stale edit is 409 `EDIT_CONFLICT` and changes
+     nothing. Without the header the edit applies (last write wins).
+   - A delete runs in one `$transaction` with `noteDeletion(...)`
+     (`src/common/utils/deletions.ts`): a `deletions` row (kind + id) that
+     phones learn deletes from. Rows older than `DELETIONS_KEEP_DAYS` (90)
+     are pruned there.
+   - A model the records copy sends needs `updatedAt` and an
+     `@@index([farmId, updatedAt])`: `GET /v1/records?since=` reads it.
 11. **REST conventions:** DELETE answers 204 with no body (`@HttpCode(204)`,
    service returns nothing) unless the body says something the caller
    needs (crops: deleted or hidden). Lists that hide turned-off entries take
    `ShowHiddenDto` (`?all=true`, old `includeInactive` still read) and
    `showHidden(q)`. Fixes are PATCH with "send only what changes; null
    clears".
+
+- **"View as" (Owner previews other roles, for testing; agreed with the
+  owner Dec 2026).** It never changes anyone's role. Member roles (Manager,
+  Admin, Viewer) are shown only on the Owner's phone (the API still sees
+  the Owner; see `worker-app/AGENTS.md`). "View as Worker" needs the
+  worker's own data, so `POST /v1/workers/:id/preview` (`setup:write` +
+  `@MembersOnly`: Owners only; active worker of the caller's farm, else
+  404) answers a normal worker session plus `preview: true`, signed with
+  a `preview` claim and a 1-hour life (`PREVIEW_TTL_MINUTES`,
+  `WorkerTokenService.sign(worker, { preview: true })`). Rules for such a
+  login: `FarmAccessGuard` lets it `GET`/`HEAD` only and refuses anything
+  else with 403 `PREVIEW_ONLY` (`PREVIEW_ONLY_MESSAGE`) before any rule
+  runs, so it can't save, fix, delete, rename, renew or send app-use
+  events; `link-google` refuses it too; minting it counts no login, no PIN
+  try and writes nothing. Its `FarmContext` carries `preview: true`:
+  anything that counts usage or logins must skip those requests (the app
+  also records no app-use events while previewing).
+- **Temporary hires ("Other"):** a member's work entry may carry
+  `otherWorker` (`activities.other_worker`, the name typed, up to 60
+  characters) instead of `workerId`, for someone who isn't a registered
+  worker (both at once is 400; workers can't send it). `enteredByLabel` and
+  the labour report's `by:` grouping use it (`by:other:<lower-case name>`),
+  so a temp hire's hours don't count as the owner's.
 
 ## Security rules
 
@@ -222,7 +279,8 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   1 h … 1 day; `workers.pin_lockouts`, reset by a good login or a new PIN),
   `tokenVersion` revokes old tokens. Join
   codes are looked up by hash; the readable code is also kept (owner's
-  choice, so the Workers screen can show it) and only people with `team:read` can read it.
+  choice, so the Workers screen can show it) and only people with `team:write` or
+  `field:write` can read it (not a Viewer).
 - **Google sign-ins only.** `JwtAuthGuard` refuses Supabase tokens whose
   `app_metadata` doesn't show Google: invites and workers' Gmail trust the
   token's email, and only Google has verified it. Keep Supabase's Email
@@ -281,6 +339,8 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   without a token: 300 a minute per address (IP from Vercel's
   `x-real-ip`). Sign-in endpoints: 30 a minute per address
   (`worker-auth/device|login|google|link-google`, `auth/login-event`).
+  Public API calls with a partner key: 3,000 a minute per key and per
+  address (`partnerLimit`).
   Each serverless copy counts on its own, so it slows a flood rather than
   capping it exactly.
 - **CORS** (`src/common/http/cors.ts`, `corsOptionsFor`, set per request in
@@ -288,12 +348,22 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   every origin (GET/HEAD, no credentials). Everything else: `CORS_ORIGIN` if
   set; otherwise production allows only `https://kovana-farm-app*.vercel.app`,
   local dev allows any page. Phone apps send no Origin and are never affected.
+  A new request header the web app sends must be added to `allowedHeaders`
+  there, or browsers refuse the call at the preflight (`If-Match` is listed).
+- **App version** (`src/common/http/app-version.ts`): the app sends
+  `X-App-Version` (its `app.json` version, also inside OTA updates) and
+  `X-App-Platform`. `MIN_APP_VERSION` on the API (unset = off) makes calls
+  from older apps 426 `APP_TOO_OLD` with an "update the app" message; no
+  header is never refused. Before a change older apps can't handle: bump
+  `version` in `worker-app/app.json`, ship it, then raise
+  `MIN_APP_VERSION`. The app treats 426 as "try later", so queued entries
+  wait for the update instead of being refused.
 - **/docs is hidden in production** (`VERCEL_ENV`/`NODE_ENV` = production)
   unless `API_DOCS=on`; it is served locally. The smoke test expects 404.
   The public API's own docs (`/v1/public/docs`) are always served.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly PRs: minor + patch
   grouped per package, majors skipped (plan those), security fixes any time.
-- **Public API** (`src/modules/public`, `/v1/public/farms/:slug[/harvest-summary|/harvests|/crops]`):
+- **Public API** (`src/modules/public`, `/v1/public/farms/:slug[/harvest-summary|/harvests|/crops|/availability|/trees]`):
   read-only, no sign-in, for websites and partners (kotaearth.com). It is
   kept apart from the app's endpoints on purpose: never expose an app
   endpoint to outsiders, add a public one here instead. Rules:
@@ -311,9 +381,47 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
     stale-while-revalidate=600` (`PUBLIC_CACHE`), so Vercel's edge serves
     repeats. Photo links in answers are signed and expire (about a week).
   - Its own OpenAPI docs are always served at `/v1/public/docs`
-    (`-json` for the spec); they list only `PublicModule`. Changing a public
-    answer's shape breaks outside sites: add fields, don't rename or
-    remove them; a breaking change needs a new path.
+    (`-json` for the spec); they list only `PublicModule`, with every
+    answer's shape (`dto/public-responses.dto.ts`) and the error envelope.
+    Changing a public answer's shape breaks outside sites: add fields,
+    don't rename or remove them; a breaking change needs a new path. CI
+    enforces it: `scripts/ci/public-spec.mjs` builds the document from
+    `dist/` (Nest `preview` mode, no database) and compares it with the
+    committed `docs/public-openapi.json`. Anything removed or retyped fails
+    as BREAKING; anything new fails until you run `npm run spec:public`
+    and commit the file in the same change.
+  - The harvest list's `nextCursor` is an opaque `(harvestDate, id)`
+    keyset (`encodeCursor`), so a harvest deleted between pages can't end a
+    partner's walk early. A bare harvest id (the old cursor) still works.
+    Summaries are one `GROUP BY` query (`harvestGroups`).
+  - **Availability** (`/availability`, `availability.ts`, agreed with the
+    owner Dec 2026; kotaearth.com's produce page and homepage badges): per
+    active crop that isn't `TREE`, only a status, never kilograms or
+    sales. Each crop counts harvests in its shelf life (the last
+    `shelfLifeDays` farm days, today included) and sales in shelf life +
+    `SALE_GRACE_DAYS` (3): sellable = harvested × (1 − `HOME_RESERVE` 0.2),
+    left = sellable − sold; `AVAILABLE` from `LOW_STOCK_KG` (1 kg), `LOW`
+    above 0, else `UNAVAILABLE`. Shelf life: `crops.shelf_life_days`, else a
+    common-sense one by name (`SHELF_BY_NAME`: greens 3, stored roots /
+    garlic 30, dried seeds / dal 180…), else by category. The owner's
+    `crops.stock_override` (`AVAILABLE` | `OUT_OF_STOCK`, app: Crops →
+    "Stock on the website") wins. Sums are one `$queryRaw` with correlated
+    subqueries over the crops' windows (`stockWindows`); the photo is the
+    newest non-Drive harvest photo inside the window. `crops.description`
+    is the one public line per crop (unlike `notes`). The AppSheet harvest
+    import fills `description` / `shelf_life_days` from the Crops tab
+    (`fillCropDetails`, `Description` and any `Shelf Life…` column) only
+    where ours are empty, so a value set in the app is never replaced.
+  - **Trees** (`/trees`, `PUBLIC_TREE_SELECT`; kotaearth.com's trees page):
+    tag, species, field name, health, tagged day, checks newest first with
+    their photos (non-Drive, with `caption` "Full" / "Trunk" / "Leaves" / "Extra" and `takenAt`).
+    Never tree or check notes, or who checked.
+  - **Partner keys** (optional `X-Api-Key`, table `partner_keys`, only the
+    sha256 stored, `npm run partner:key`): `PartnerKeyGuard` checks the key
+    belongs to the farm in the URL and isn't revoked (else 401
+    `BAD_API_KEY`), remembers lookups 5 minutes per server copy and writes
+    `last_used_at` at most hourly. A key only buys its own rate limit; it
+    never unlocks more data, so never put anything behind one.
 - **Account deletion** (stores require it): `DELETE /v1/auth/me` deletes the
   person's invite, unlinks workers' Google, deletes the profile (memberships
   cascade; `created_by` on records becomes null) and their Supabase sign-in
@@ -379,7 +487,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   failure uploads `e2e-failure.png`. Nothing live is touched. It finds
   things by their visible text and the PIN pad's `aria-label`s, so when you
   rename a label it uses ("Add work", "Weeding", "Save", "Connect", "Your
-  PIN"), update the script in the same change. Run it locally with the
+  PIN", and "Skip" on the first-time intro shown after the first login), update the script in the same change. Run it locally with the
   commands in the workflow (needs Postgres and Chrome: `CHROME_PATH`).
   `deploy.yml` doesn't call it, on purpose (scheduled-workflow rule below).
 
@@ -507,6 +615,106 @@ staging copy of each on a staging Supabase project.
   `created_by` / `updated_by` (profiles) and `updated_at`; views carry
   `enteredByLabel` / `editedByLabel`. Set `updatedBy: editor(principal)`
   (`src/common/utils/audit.ts`) on every update.
+- **Farm health report** (`src/modules/farm-health`, agreed with the owner
+  Dec 2026): Claude looks at the photos workers already upload and writes a
+  short weekly report per field / place / crop ("improving", "steady",
+  "attention", "new"), with things to check and harvest photos whose scale
+  reading differs from the weight typed in. **No new input on any form**
+  (the owner refused a field picker on harvests): harvest photos are grouped
+  by crop, work photos by the line's field, a photo update by its caption,
+  else "Whole farm". Read with `GET /v1/farm-health[?week=YYYY-MM-DD]`
+  (`field:read`, `@MembersOnly`; answers `on`: whether this farm is in
+  `FARM_HEALTH_FARMS` with a key set, so the app says "off" instead of
+  promising a Monday report); app: More → Reports → Farm health
+  (`worker-app/src/app/farm-health.tsx`).
+  - **Off unless** `FARM_HEALTH_FARMS` (slugs, e.g. `kovana`) and
+    `ANTHROPIC_API_KEY` are set on the API; Vercel Cron calls
+    `GET /v1/cron/farm-health` at 06:00 and 09:00 India time (`vercel.json`
+    `crons`) with `Authorization: Bearer $CRON_SECRET` (404 without
+    `CRON_SECRET`, 401 on a wrong one). Each run: (1) saves answers of
+    finished batches, (2) on Monday writes last week's report (waits while
+    answers are still coming; from Tuesday writes with what there is),
+    (3) sends new photos in one Message Batch (half price).
+  - **Token limits (the owner asked: don't waste tokens):** one photo per
+    entry; at most `FARM_HEALTH_PER_GROUP` (3) per group a week and
+    `FARM_HEALTH_PER_WEEK` (30) per farm; Claude gets a 1024 px copy
+    (`&w=1024` signed link, fetched by Anthropic, never base64 from us);
+    short prompts, `max_tokens` 400 per photo / 2500 per report, effort
+    low, JSON schema output; a week with no useful photos saves a $0 report
+    with no call; `FARM_HEALTH_MONTHLY_USD` (default 2) is a hard cap for
+    all farms: the estimated cost is reserved before sending, the real cost
+    (from `usage`) replaces it when answers arrive (`photo_notes.cost_usd`,
+    `farm_health_reports.cost_usd`). Kovana: about $0.30 a month.
+    Model `FARM_HEALTH_MODEL` (default `claude-sonnet-5-5`); prices in
+    `PRICES` (`farm-health.logic.ts`): update them when adding a model.
+  - Tables `photo_notes` (one row per photo looked at: kind + photo id
+    unique, so a photo is never paid for twice; status
+    pending / done / failed) and `farm_health_reports` (one per farm and
+    week). Report photos are stored as canonical addresses and signed on
+    the way out like every other photo.
+  - Photos go to Anthropic for this: the privacy policy and `docs/STORE.md`
+    say so. Never send names, worker ids or phone numbers in a prompt:
+    only the entry's date, kind, field / crop, note (200 characters) and
+    the weight typed in.
+- **Farm review** (`src/modules/farm-health/farm-review.*`, agreed with the
+  owner Dec 2026: "helpful for managers and owners going forward, without
+  cluttering the app"): once a month Claude reads **all-time** records
+  (harvests, sales, plantings, trees, work entries as totals per crop /
+  month; never names of people or buyers) plus every photo note and the
+  farm profile's place / state / area and the farm's locality notes
+  (`FARM_REVIEW_CONTEXT`, JSON `{ "<slug>": "notes" }`, ≤ 4,000 characters
+  each: researched climate, soil, water, local crops, with sources). The
+  owner asked: **never assume a region from a state or city name** (Kota's
+  Hadoti region is not Jaipur), so the prompt uses only those notes and
+  says when advice depends on something unknown; and the farm is young
+  and establishing, so low early yields aren't judged as failure. It writes
+  a review: headline, sections (crop health, harvests, sales and prices,
+  plantings and trees), **one line per crop** (≤ 120 characters, with a
+  verdict), field lines, recommendations, what to plant next season, and
+  data gaps. Table `farm_reviews` (status pending / done / failed, `report`
+  JSON, `cost_usd`). Read with `GET /v1/farm-review` (Owners and Managers:
+  `field:write` + `@MembersOnly`). **The app only shows the crop line**, as
+  a "Farm review" row when a harvest is opened (`harvests.tsx`); no new
+  screen or tab.
+  - **Off unless** `FARM_REVIEW_FARMS` (slugs) and `ANTHROPIC_API_KEY` are
+    set. Vercel Cron calls `GET /v1/cron/farm-review` daily (07:30 India
+    time) with the `CRON_SECRET`; each run: saves photo answers (shared
+    with the weekly report's `collect`) and finished reviews; then, if the
+    month has no review yet: (1) sends photos no note exists for yet
+    (`FARM_REVIEW_PER_ENTRY`, default 1, per entry, newest first) in one
+    batch, (2) once those are in, sends the review as one batch request
+    (model `FARM_REVIEW_MODEL`, default `claude-opus-5-5`, effort high),
+    (3) saves it on the next run. So a month's review lands by the 3rd.
+  - **Spend:** `photo_notes.purpose` is `weekly` or `review`; each has its
+    own monthly cap (`FARM_HEALTH_MONTHLY_USD` / `FARM_REVIEW_MONTHLY_USD`,
+    default 1.5). A photo the weekly report already looked at is never paid
+    for again. Kovana: about $0.50-1 a month (new photos + one review).
+  - **By hand** (e.g. the first all-time run): the same endpoint takes
+    `?maxUsd=` (this run's limit instead of the monthly cap, at most 40),
+    `perEntry=` (1-10) and `force=1` (write again this month); call it with
+    the `CRON_SECRET` until it answers `up to date`.
+- **App use (Owner-only insights)** (`src/modules/usage`, agreed with the
+  owner Dec 2026, to learn how people use the app and make it simpler):
+  phones send what people do in batches (`POST /v1/usage`, any signed-in
+  caller, workers included, no `@Can`): **screen visits** (`kind: screen`,
+  `name` = the Expo Router route such as `owner-add-work` or `tree/[id]`,
+  `ms` on the screen, `at` when it opened) and **actions** (`kind: action`,
+  `name` = `<verb>:<thing>`: `save:work`, `save:photo`, `save:harvest`,
+  `edit:harvest`, `delete:work`, `save:sale`, `edit:tree`…, with the
+  `screen` it was done on), plus `platform` and `appVersion`. Names match
+  `USAGE_NAME` (lower-case route / action names only): **never send typed
+  text, names, notes or photos**. Table `usage_events` (who: `user_id` or
+  `worker_id`; unique `(farm_id, client_id)` so a resent batch adds nothing
+  twice). Events dated more than a day ahead or older than
+  `USAGE_LATE_DAYS` (30) are dropped; each batch prunes the farm's events
+  older than `USAGE_KEEP_DAYS` (365). `GET /v1/usage?days=` (Owners only:
+  `setup:write` + `@MembersOnly`) is two `GROUP BY` queries: per person
+  (last used, active days in India time, screens, actions, minutes) and per
+  kind + name + screen (count, people, minutes), so forms' "opened → saved"
+  is the screen's visits vs the save action done on it. For deeper analysis
+  later, query `usage_events` directly (it has every event). The privacy
+  policy and `docs/STORE.md` say this is kept (Product interaction,
+  Analytics).
 - **Photo feed** (`src/modules/photo-feed`): `GET /v1/photo-feed` merges
   photos from `activity_photos`, `harvest_photos` and `photos` (plantings,
   tree checks) in one `Promise.all`, newest day first, 30 days by default.
@@ -551,7 +759,9 @@ staging copy of each on a staging Supabase project.
   Each crop's id (BigInt, never reused) is its identity; the name is only
   a label, and `crops (farm_id, name)` is unique only so the list has no
   duplicates. A crop has optional `notes` (the owner's own remarks:
-  variety, seed source…, up to 2000 characters, empty string clears). Only
+  variety, seed source…, up to 2000 characters, empty string clears) and
+  public `description` / `shelfLifeDays` / `stockOverride` (see Public API
+  → Availability). Only
   the members' manage answers (`?all=true`, POST, PATCH; `MANAGE` select
   in `crops.repository.ts`) carry them: the pickers' `GET /v1/crops`, the
   records copy, the public API and the demo-farm copy never do.
@@ -593,6 +803,17 @@ staging copy of each on a staging Supabase project.
   permission as its own list endpoint and is empty otherwise. Planting and
   tree-check photos carry `takenAt` (with `url`, `caption`), so the Trees
   dashboard dates growth photos by when they were taken.
+  **Delta sync:** the answer's `at` (taken before the queries) goes back as
+  `?since=`; then only rows with `updatedAt` after `since` minus
+  `SINCE_OVERLAP_MS` (2 min, for saves still running and clock skew) come
+  back (checks by `createdAt`; trees also when a check was added), with
+  `deleted: { sales, plantings }` ids and `full: false`. Crops and zones
+  are always whole. A `since` older than `FULL_SYNC_AFTER_DAYS` (60, must
+  stay below `DELETIONS_KEEP_DAYS`), none, or a section hitting
+  `SNAPSHOT_LIMIT` gives the whole copy with `full: true` (the phone then
+  replaces what it had). Tree checks have no `updatedAt`, so an AppSheet
+  edit to an old check shows up at the phone's next full copy (the app asks
+  for one at least daily).
 - **Self-serve farm setup** (`src/modules/farm-setup`, the base for offering
   the app to other farms). `POST /v1/farms` (`JwtAuthGuard` only: the caller
   has no farm yet) makes a farm in one transaction: the caller's profile
@@ -602,7 +823,10 @@ staging copy of each on a staging Supabase project.
   name (`slug`) comes from the name (`slugify`, `-2`, `-3`… when taken, one
   retry on a race) and never changes: the public API and the demo farm use
   it. Limits: `MAX_FARMS_PER_PERSON` (3, counted by `farms.created_by`) and
-  `FARM_SIGNUP=off` closes it (403). A new farm is never public: only
+  `FARM_SIGNUP=off` closes it (403; `GET /v1/farms/signup` says so, and the
+  app's new-farm screen then shows only how to get invited). Production
+  sets it off from `deploy.yml` (repo variable `FARM_SIGNUP=on` reopens)
+  until Sign in with Apple is added (`docs/STORE.md`). A new farm is never public: only
   `PUBLIC_FARMS` slugs answer the public API. `GET/PATCH /v1/farms/profile`
   (`FarmAccessGuard`; read: members, write: `setup:write`) keeps the farm's
   profile: `area` + `area_unit` (`acre` | `hectare`), `place` (village or
@@ -631,7 +855,10 @@ staging copy of each on a staging Supabase project.
     can offer them later.
   - **Documents** (table `farm_documents`, `/v1/farm-documents`, whole
     controller `setup:write` + `@MembersOnly`: Owners only): land records,
-    leases, certificates… (`DOCUMENT_KINDS`), each a file in the private
+    leases, certificates, soil and water tests… (`DOCUMENT_KINDS`; one
+    table for every kind of farm document, so new kinds are added there
+    rather than as new tables; `ai_review` is a farm review Claude wrote,
+    which the app never offers in its kind picker), each a file in the private
     `farm-photos` bucket under `<farmId>/documents/` (`POST
     /v1/farm-documents/upload` signs the upload: PDF, JPEG, PNG, WebP,
     HEIC), with `title`, `kind`, `expiresOn`, `zoneId`, `assetId`, `notes`,

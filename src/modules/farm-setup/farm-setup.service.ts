@@ -23,12 +23,21 @@ export class FarmSetupService {
   constructor(private readonly repo: FarmSetupRepository) {}
 
   /**
+   * Whether new farms can be set up here (FARM_SIGNUP=off closes it, e.g.
+   * while the App Store treats the app as invite-only). The app asks before
+   * showing the "Set up your farm" form.
+   */
+  signup() {
+    return { open: process.env.FARM_SIGNUP !== 'off' };
+  }
+
+  /**
    * Make a farm with the caller as Owner, the starter work types, and any
    * fields and crops given. Answers like GET /v1/farms, so the app can open it.
    * FARM_SIGNUP=off on the server turns this off.
    */
   async create(user: AuthUser, dto: CreateFarmDto) {
-    if (process.env.FARM_SIGNUP === 'off') {
+    if (!this.signup().open) {
       throw new ForbiddenException("New farms can't be set up right now. Please write to us.");
     }
     if ((await this.repo.countCreatedBy(user.id)) >= MAX_FARMS_PER_PERSON) {

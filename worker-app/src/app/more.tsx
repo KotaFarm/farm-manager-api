@@ -6,7 +6,8 @@ import { ownerColors as c, radius } from '../components/theme';
 import { AppVersion } from '../components/AppUpdate';
 import { NotificationSwitches } from '../components/Notifications';
 import { AddMenu } from '../components/ownerNav';
-import { Banner, Button, Header, Screen } from '../components/ui';
+import { ViewAsCard } from '../components/ViewAs';
+import { Banner, Button, Header, Screen, TextLink } from '../components/ui';
 import { api } from '../lib/api';
 import { useOwner } from '../lib/owner';
 import { moreGroups, type NavLink } from '../lib/ownerNav';
@@ -48,7 +49,7 @@ export default function MoreScreen() {
               {name}
             </Text>
             <Text style={styles.meSub}>
-              {ROLE_LABELS[roleOf(owner.farm.role)].en} · {owner.farm.name}
+              {ROLE_LABELS[roleOf(owner.realRole ?? owner.farm.role)].en} · {owner.farm.name}
             </Text>
           </View>
         </Surface>
@@ -56,6 +57,8 @@ export default function MoreScreen() {
         {groups.map((g) => (
           <LinkGroup key={g.key} title={g.title} links={g.links} onOpen={(path) => router.push(path as never)} />
         ))}
+
+        <ViewAsCard />
 
         <NotificationSwitches farm={owner.farm} token={owner.token} />
 
@@ -116,7 +119,8 @@ function DeleteAccount(props: { farmName: string; token: () => Promise<string>; 
   }
 
   if (!asking) {
-    return <Button label="Delete my account" icon="account-remove" variant="secondary" onPress={() => setAsking(true)} />;
+    // Small and red, below Sign out: it can't be undone, so it shouldn't look like an everyday button.
+    return <TextLink label="Delete my account" icon="account-remove" danger onPress={() => setAsking(true)} />;
   }
   return (
     <View style={styles.confirm}>

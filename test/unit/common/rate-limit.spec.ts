@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clientIp, createRateLimitHook, tokenSubject } from '../../../src/common/http/rate-limit';
+import { clientIp, createRateLimitHook, partnerKeyOf, tokenSubject } from '../../../src/common/http/rate-limit';
 import { APP_ORIGIN, corsOptionsFor, corsOrigin, isProduction } from '../../../src/common/http/cors';
 
 function reply() {
@@ -20,7 +20,7 @@ const jwt = (sub: string) => `e30.${Buffer.from(JSON.stringify({ sub })).toStrin
 describe('rate limit', () => {
   it('lets a device make `limit` calls per window, then answers 429 with Retry-After', async () => {
     let t = 1_000;
-    const hook = createRateLimitHook({ limit: 3, addressLimit: 10, signInLimit: 1, windowMs: 60_000, now: () => t });
+    const hook = createRateLimitHook({ limit: 3, addressLimit: 10, signInLimit: 1, partnerLimit: 5, windowMs: 60_000, now: () => t });
     for (let i = 0; i < 3; i++) expect(await hook(req('/v1/activities'), reply())).toBeUndefined();
     const r = reply();
     await hook(req('/v1/activities'), r);
@@ -38,7 +38,7 @@ describe('rate limit', () => {
   });
 
   it('sign-in endpoints have their own, lower limit', async () => {
-    const hook = createRateLimitHook({ limit: 100, addressLimit: 100, signInLimit: 2, windowMs: 60_000, now: () => 0 });
+    const hook = createRateLimitHook({ limit: 100, addressLimit: 100, signInLimit: 2, partnerLimit: 5, windowMs: 60_000, now: () => 0 });
     for (const url of ['/v1/worker-auth/login', '/v1/worker-auth/device']) expect(await hook(req(url), reply())).toBeUndefined();
     const r = reply();
     await hook(req('/v1/auth/login-event'), r);
@@ -48,7 +48,7 @@ describe('rate limit', () => {
   });
 
   it('counts signed-in calls per login, with a larger cap for the whole address', async () => {
-    const hook = createRateLimitHook({ limit: 2, addressLimit: 3, signInLimit: 1, windowMs: 60_000, now: () => 0 });
+    const hook = createRateLimitHook({ limit: 2, addressLimit: 3, signInLimit: 1, partnerLimit: 5, windowMs: 60_000, now: () => 0 });
     const as = (sub: string) => ({ ...req('/v1/harvests'), headers: { 'x-real-ip': '9.9.9.9', authorization: `Bearer ${jwt(sub)}` } });
     // Two workers on one farm Wi-Fi each get their own allowance…
     expect(await hook(as('w1'), reply())).toBeUndefined();
@@ -79,9 +79,29 @@ describe('rate limit', () => {
     expect(tokenSubject(h())).toBeUndefined();
   });
 
+  it('public calls with a partner key count per key (and per address), not with anonymous visitors', async () => {
+    const hook = createRateLimitHook({ limit: 1, addressLimit: 1, signInLimit: 1, partnerLimit: 2, windowMs: 60_000, now: () => 0 });
+    const keyed = (key: string, url = '/v1/public/farms/kovana/harvests') => ({ ...req(url, '7.7.7.7'), headers: { 'x-real-ip': '7.7.7.7', 'x-api-key': key } });
+    expect(await hook(keyed('k1'), reply())).toBeUndefined();
+    expect(await hook(keyed('k1'), reply())).toBeUndefined();
+    const r = reply();
+    await hook(keyed('k1'), r);
+    expect(r.status).toBe(429);
+    // The address's keyed calls are capped too (made-up keys can't multiply a flood).
+    const other = reply();
+    await hook(keyed('k2'), other);
+    expect(other.status).toBe(429);
+    // Anonymous visitors from that address have their own count.
+    expect(await hook(req('/v1/public/farms/kovana', '7.7.7.7'), reply())).toBeUndefined();
+    // Outside the public API the header means nothing.
+    expect(partnerKeyOf(keyed('k1', '/v1/farms'))).toBeUndefined();
+    expect(partnerKeyOf(keyed('k1'))).toMatch(/^[0-9a-f]{32}$/);
+    expect(partnerKeyOf(keyed('k1'))).not.toContain('k1');
+  });
+
   it('forgets finished windows when it tracks too many devices', async () => {
     let t = 0;
-    const hook = createRateLimitHook({ limit: 1, addressLimit: 1, signInLimit: 1, windowMs: 10, now: () => t });
+    const hook = createRateLimitHook({ limit: 1, addressLimit: 1, signInLimit: 1, partnerLimit: 5, windowMs: 10, now: () => t });
     for (let i = 0; i <= 10_001; i++) await hook(req('/v1/x', `ip${i}`), reply());
     t = 20;
     expect(await hook(req('/v1/x', 'ip0'), reply())).toBeUndefined();
@@ -118,6 +138,7 @@ describe('CORS origins', () => {
     // Look-alikes and everything else keep the app-only rule.
     for (const url of ['/v1/publicity', '/v1/farms', '/public/farms/kovana', undefined]) {
       expect(corsOptionsFor(url, prod)).toEqual(expect.objectContaining({ origin: [APP_ORIGIN], credentials: true }));
+      expect((corsOptionsFor(url, prod) as { allowedHeaders: string[] }).allowedHeaders).toContain('If-Match');
     }
     expect(corsOptionsFor('/v1/farms').origin).toBe(true);
   });

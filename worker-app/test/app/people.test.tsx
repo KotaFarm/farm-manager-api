@@ -34,6 +34,11 @@ const mockData: {
   updatePerson: jest.fn(),
   removePerson: jest.fn(),
 };
+const mockUsage: { summary: unknown; error: string | null } = {
+  summary: { days: 30, since: '2026-11-04T00:00:00Z', people: [{ key: 'worker:w1', label: 'Sonu', kind: 'worker', lastAt: '2026-12-01T00:00:00Z', activeDays: 1, screens: 1, actions: 0, minutes: 1 }], events: [] },
+  error: null,
+};
+jest.mock('../../src/lib/useUsage', () => ({ useUsage: () => mockUsage }));
 jest.mock('../../src/lib/usePeople', () => ({
   ...jest.requireActual('../../src/lib/usePeople'),
   usePeople: () => mockData,
@@ -95,6 +100,8 @@ test('lists people and invites with their role', async () => {
   expect(within(screen.getByTestId('person-3')).getByText('Someone')).toBeOnTheScreen();
   expect(within(screen.getByTestId('invite-8')).getByText('Invited, not signed in yet')).toBeOnTheScreen();
   expect(within(screen.getByTestId('invite-8')).getByText('Admin')).toBeOnTheScreen();
+  // App use, below the people.
+  expect(within(screen.getByTestId('app-use')).getByText(/Sonu/)).toBeOnTheScreen();
 });
 
 test('shows a spinner while loading, no invite section when none, and load errors with retry', async () => {
@@ -103,7 +110,7 @@ test('shows a spinner while loading, no invite section when none, and load error
   const user = userEvent.setup();
   await render(<PeopleScreen />);
   expect(screen.queryByText(/People \(/)).not.toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Try again' }));
+  await user.press(screen.getByRole('button', { name: /Try again/ }));
   expect(mockData.refresh).toHaveBeenCalled();
   mockData.error = null;
   mockData.people = { members: [ajay], invites: [] };

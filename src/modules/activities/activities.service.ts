@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { assertMayChange } from '../../common/auth/own-entry';
 import type { FarmContext } from '../../common/auth/principal';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { updateOrConflict } from '../../common/http/if-match';
 import { assertOwnReplay, replayed } from '../../common/http/replay';
 import { ownFarmPhotos } from '../../common/utils/photos';
 import {
@@ -55,6 +56,8 @@ export class ActivitiesService {
       return replayed(toActivityView(existing));
     }
     if (problem) throw new BadRequestException(problem);
+    const otherWorker = p.kind === 'member' ? dto.otherWorker?.trim() || undefined : undefined;
+    if (otherWorker && dto.workerId) throw new BadRequestException('Pick a worker or Other, not both');
 
     try {
       const created = await this.repo.create({
@@ -63,6 +66,7 @@ export class ActivitiesService {
         description,
         clientId: dto.clientId,
         workerId: forWorker,
+        otherWorker,
         createdBy: p.kind === 'member' ? p.userId : undefined,
         latitude: dto.latitude,
         longitude: dto.longitude,
@@ -95,7 +99,7 @@ export class ActivitiesService {
    * saving. New lines' fields and work types must be this farm's, and the
    * entry must keep a description, a line or a photo.
    */
-  async update(ctx: FarmContext, id: string, dto: UpdateActivityDto) {
+  async update(ctx: FarmContext, id: string, dto: UpdateActivityDto, expected?: number) {
     const [entry, problem] = await Promise.all([
       this.repo.findById(ctx.farmId, BigInt(id)),
       dto.lines ? this.findReferenceProblem(ctx.farmId, dto.lines) : null,
@@ -113,7 +117,7 @@ export class ActivitiesService {
         throw new BadRequestException('Add a description, a photo or at least one line of work');
       }
     }
-    const updated = await this.repo.update(entry.id, {
+    const updated = await updateOrConflict(expected, () => this.repo.update(entry.id, {
       activityDate: dto.activityDate ? new Date(dto.activityDate) : undefined,
       description,
       lines: dto.lines?.map((l) => ({
@@ -123,7 +127,7 @@ export class ActivitiesService {
         hoursEach: l.hoursEach,
         notes: l.notes?.trim() || undefined,
       })),
-    });
+    }, expected));
     return toActivityView(updated);
   }
 
@@ -133,7 +137,7 @@ export class ActivitiesService {
     const activity = await this.repo.findById(ctx.farmId, BigInt(id));
     if (!activity) throw new NotFoundException('Work entry not found');
     assertMayChange(ctx.principal, activity);
-    await this.repo.delete(activity.id);
+    await this.repo.delete(ctx.farmId, activity.id);
   }
 
   async list(ctx: FarmContext, q: ActivityQueryDto) {

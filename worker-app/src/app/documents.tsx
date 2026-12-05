@@ -18,6 +18,8 @@ import { useFarmSetup } from '../lib/useFarmSetup';
 import type { DocumentInput, FarmAsset, FarmDocument, ManagedZone } from '../lib/types';
 
 const KIND_OPTIONS = Object.entries(DOCUMENT_KINDS).map(([value, en]) => ({ value, en }));
+/** Kinds people don't pick: written by the app itself (Claude's farm review). Offered only on a document that already has one. */
+const MADE_BY_APP = ['ai_review'];
 /** Expiry dates closer than this are called out. */
 const SOON_DAYS = 60;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -212,7 +214,7 @@ function DocumentForm(props: {
       )}
       <TextField label="Title" accessibilityLabel="Document title" placeholder="e.g. Khasra 2026" value={title} onChangeText={setTitle} maxLength={120} />
       <Text style={styles.label}>Kind</Text>
-      <PickChips label="Document kind" options={KIND_OPTIONS} value={kind} onChange={setKind} search={false} />
+      <PickChips label="Document kind" options={KIND_OPTIONS.filter((o) => !MADE_BY_APP.includes(o.value) || o.value === d?.kind)} value={kind} onChange={setKind} search={false} />
       <TextField label="Expires on (optional, YYYY-MM-DD)" accessibilityLabel="Expires on" placeholder="e.g. 2027-03-31" value={expires} onChangeText={setExpires} maxLength={10} />
       {badDate ? <Text style={styles.bad}>Type the date as YYYY-MM-DD, e.g. 2027-03-31</Text> : null}
       {props.zones.length ? (

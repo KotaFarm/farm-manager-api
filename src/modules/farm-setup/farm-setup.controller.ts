@@ -28,6 +28,13 @@ export class FarmSetupController {
     return this.setup.create(user, dto);
   }
 
+  /** Whether a new farm can be set up right now: `{ open: boolean }`. Any Google sign-in. */
+  @Get('signup')
+  @UseGuards(JwtAuthGuard)
+  signup() {
+    return this.setup.signup();
+  }
+
   /** The farm's profile: name, area, place, map pin, time zone. Any member. */
   @Get('profile')
   @ApiHeader(FARM_HEADER)

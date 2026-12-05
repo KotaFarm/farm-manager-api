@@ -9,7 +9,7 @@ import { ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { tabFor } from '../lib/ownerNav';
 import { modeBadge } from '../lib/records/access';
-import { farmCan, levelOf } from '../lib/permissions';
+import { canSeeFarmCode, farmCan, levelOf } from '../lib/permissions';
 import { copyText, joinMessage, shareOnWhatsApp } from '../lib/share';
 import { sinceLabel } from '../lib/records/format';
 import { useWorkers, validPin } from '../lib/useWorkers';
@@ -50,14 +50,16 @@ export default function WorkersScreen() {
         ) : null}
         {data.offline ? <OfflineLine saved={!!data.workers} onPress={() => void data.refresh()} /> : null}
         <WorkerList workers={data.workers} offline={data.offline} onOpen={setOpenId} />
-        <FarmCode
-          code={data.joinCode?.code ?? null}
-          farmName={owner.farm.name}
-          loaded={!!data.joinCode}
-          offline={data.offline}
-          canChange={canChange}
-          onNew={data.newJoinCode}
-        />
+        {canSeeFarmCode(owner.farm) ? (
+          <FarmCode
+            code={data.joinCode?.code ?? null}
+            farmName={owner.farm.name}
+            loaded={!!data.joinCode}
+            offline={data.offline}
+            canChange={canChange}
+            onNew={data.newJoinCode}
+          />
+        ) : null}
       </ScrollView>
       <EditSheet visible={adding} title="Add a worker" onClose={() => setAdding(false)}>
         <AddWorker onAdd={data.addWorker} />
@@ -109,7 +111,8 @@ function FarmCode(props: {
           </View>
           <View style={styles.flex}>
             <Button
-              label="Share on WhatsApp"
+              label="WhatsApp"
+              accessibilityLabel="Share on WhatsApp"
               icon="whatsapp"
               variant="secondary"
               onPress={() => void shareOnWhatsApp(joinMessage(props.farmName, props.code as string))}
@@ -227,7 +230,7 @@ function WorkerList(props: { workers: ManagedWorker[] | null; offline: boolean; 
   return (
     <View style={styles.list}>
       <Heading en={`Workers (${props.workers.length})`} hi="मज़दूर" />
-      {props.workers.length === 0 ? <Text style={styles.muted}>No workers yet. Tap “+ Worker”.</Text> : null}
+      {props.workers.length === 0 ? <Text style={styles.muted}>No workers yet. Tap “+ Worker”, then give them the farm code and their PIN, or add their Gmail so they can sign in with Google.</Text> : null}
       {props.workers.map((w) => (
         <Tap
           key={w.id}
@@ -294,6 +297,8 @@ function WorkerRow(props: {
   const note = limited(w.permissions);
   const [resetting, setResetting] = useState(false);
   const [editingEmail, setEditingEmail] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(w.name);
   const [email, setEmail] = useState(w.email ?? '');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
@@ -307,6 +312,7 @@ function WorkerRow(props: {
     if (!message) {
       setResetting(false);
       setEditingEmail(false);
+      setRenaming(false);
       setPin('');
     }
   }
@@ -322,7 +328,13 @@ function WorkerRow(props: {
         </Text>
       ) : null}
       {error ? <Banner tone="error">{error}</Banner> : null}
-      {editingEmail ? (
+      {renaming ? (
+        <View style={styles.gap}>
+          <TextField label="Name · नाम" accessibilityLabel={`New name for ${w.name}`} value={name} onChangeText={setName} maxLength={60} />
+          <Button label="Save name" onPress={() => update({ name: name.trim() })} busy={busy} disabled={!name.trim() || name.trim() === w.name} />
+          <Button label="Cancel" variant="secondary" onPress={() => setRenaming(false)} />
+        </View>
+      ) : editingEmail ? (
         <View style={styles.gap}>
           <TextField
             label="Gmail · जीमेल"
@@ -354,6 +366,18 @@ function WorkerRow(props: {
         </View>
       ) : !props.canChange ? null : (
         <View style={styles.row}>
+          <View style={styles.flex}>
+            <Button
+              label="Rename"
+              accessibilityLabel={`Rename ${w.name}`}
+              icon="pencil"
+              variant="secondary"
+              onPress={() => {
+                setName(w.name);
+                setRenaming(true);
+              }}
+            />
+          </View>
           <View style={styles.flex}>
             <Button
               label={w.hasPin === false ? 'Set PIN' : 'Reset PIN'}

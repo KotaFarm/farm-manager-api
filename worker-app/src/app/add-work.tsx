@@ -1,4 +1,4 @@
-import { biParts } from '../lib/lang';
+import { bi, biParts } from '../lib/lang';
 import { Redirect, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator } from 'react-native-paper';
@@ -9,6 +9,7 @@ import { buildPayload, todayISO, type LastWork } from '../lib/draft';
 import { currentLocation, newClientId } from '../lib/device';
 import { markJustSaved } from '../lib/justSaved';
 import { enqueue } from '../lib/outbox';
+import { PREVIEW_ONLY, previewing } from '../lib/preview';
 import { formatDate } from '../lib/records/format';
 import { useSession } from '../lib/session';
 import { KEYS } from '../lib/storage';
@@ -18,11 +19,13 @@ import { useSaved } from '../lib/useSaved';
 /** Worker: record today's work on one screen. Saved on the phone first; sent when online. */
 export default function AddWorkScreen() {
   const router = useRouter();
-  const { session } = useSession();
+  const { ready, session } = useSession();
   const { catalog, error: catalogError, refresh } = useCatalog(session?.token);
   const me = session ? `${session.farm.id}.${session.worker.id}` : null;
   const [last, setLast] = useSaved<LastWork | null>(me && `${KEYS.reads}.lastWork.${me}`, null);
 
+  // Wait for the saved login: a reload (web, or Restart after an update) lands here directly.
+  if (!ready) return null;
   if (!session) return <Redirect href="/login" />;
   const workerId = session.worker.id;
 
@@ -32,6 +35,7 @@ export default function AddWorkScreen() {
   const subtitle = name.second ? `${name.second} · ${formatDate(todayISO())}` : formatDate(todayISO());
 
   async function save(d: WorkDraft) {
+    if (previewing()) return PREVIEW_ONLY;
     const location = await currentLocation();
     const date = todayISO();
     const clientId = newClientId();
@@ -59,7 +63,7 @@ export default function AddWorkScreen() {
             {catalogError ? (
               <>
                 <Banner tone="error">{catalogError}</Banner>
-                <Button label="Try again" variant="secondary" onPress={refresh} />
+                <Button label={bi('Try again', 'फिर से कोशिश करें')} variant="secondary" onPress={refresh} />
               </>
             ) : (
               <ActivityIndicator color={colors.primary} />

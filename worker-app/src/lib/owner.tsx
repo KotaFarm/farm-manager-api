@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { ApiError, api } from './api';
+import { farmCan } from './permissions';
+import { PREVIEW_ONLY, PreviewSessionContext, previewing, setPreviewing } from './preview';
 import { forgetPush } from './push';
 import { KEYS, load, remove, removeAll, save } from './storage';
 import {
@@ -11,6 +13,9 @@ import {
   signOutOwner,
 } from './supabase';
 import type { MemberFarm, Session } from './types';
+
+/** The longest wait setTimeout takes (2^31 - 1 ms). */
+const MAX_TIMER_MS = 2_147_483_647;
 
 /** Roles that may use the owner screens (and the old names: 'admin' is Owner, 'supervisor' is Manager). */
 export const OWNER_ROLES = ['owner', 'manager', 'office', 'viewer', 'admin', 'supervisor'];
@@ -25,6 +30,12 @@ export const NOT_AN_OWNER =
  * an account in no farm at all, the "set up a new farm" screen (`new`: the
  * Google sign-in is kept, with no farm yet).
  */
+/** The roles an Owner can view the app as ("View as"). `office` is shown as Admin. */
+export type ViewAsRole = 'manager' | 'office' | 'viewer';
+
+/** What the Owner is previewing: a member role, or one worker's screens (read-only login). */
+export type ViewAs = { role: ViewAsRole } | { role: 'worker'; session: Session };
+
 export type SignInResult = { kind: 'owner' } | { kind: 'worker'; session: Session } | { kind: 'linked' } | { kind: 'new' };
 
 interface OwnerState {
@@ -47,6 +58,22 @@ interface OwnerState {
   adopt: (farm: MemberFarm) => Promise<void>;
   /** A fresh access token for API calls; signs out only if the session is really gone (offline throws status 0). */
   token: () => Promise<string>;
+  /**
+   * "View as": what the Owner is previewing, or null. While a member role
+   * is previewed, `farm.role` is that role, so every screen shows what it
+   * would; `realRole` keeps the person's own. Nothing is saved meanwhile.
+   */
+  viewAs: ViewAs | null;
+  /** The signed-in person's own role on the farm (never changed by a preview). */
+  realRole: string | null;
+  /** Only an Owner (setup:write) may view the app as someone else. */
+  canViewAs: boolean;
+  /** Show the owner screens as a Manager, Admin or Viewer would see them. */
+  viewAsRole: (role: ViewAsRole) => void;
+  /** Show the worker screens as this worker sees them (asks the API for a read-only login). */
+  viewAsWorker: (workerId: string) => Promise<void>;
+  /** Back to the Owner's own view. */
+  stopViewAs: () => void;
 }
 
 const OwnerContext = createContext<OwnerState | null>(null);
@@ -56,8 +83,16 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(!ownerSignInEnabled);
   const [farm, setFarm] = useState<MemberFarm | null>(null);
   const [name, setName] = useState<string | null>(null);
+  const [viewAs, setViewAs] = useState<ViewAs | null>(null);
+
+  const preview = useCallback((next: ViewAs | null) => {
+    setPreviewing(next !== null);
+    setViewAs(next);
+  }, []);
+  const stopViewAs = useCallback(() => preview(null), [preview]);
 
   const clear = useCallback(async () => {
+    preview(null);
     await remove(KEYS.ownerFarm);
     await remove(KEYS.ownerName);
     await remove(KEYS.push);
@@ -66,7 +101,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     await removeAll(KEYS.today);
     setFarm(null);
     setName(null);
-  }, []);
+  }, [preview]);
 
   /** Show the name from the Google profile, and keep it for opening offline. */
   const keepName = useCallback(async () => {
@@ -165,6 +200,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
 
   const linkGoogle = useCallback(
     async (workerToken: string) => {
+      if (previewing()) throw new ApiError(PREVIEW_ONLY, 403);
       await save(KEYS.linkGoogle, workerToken);
       if (await signInWithGoogle()) return join();
       await remove(KEYS.linkGoogle);
@@ -182,11 +218,12 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    preview(null);
     // Stop notifications to this phone while the Google sign-in still works.
     await forgetPush(await ownerAccessToken().catch(() => null));
     await signOutOwner();
     await clear();
-  }, [clear]);
+  }, [clear, preview]);
 
   const adopt = useCallback(
     async (made: MemberFarm) => {
@@ -205,11 +242,63 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     throw new ApiError('Signed out. Please sign in again.', 401);
   }, [clear]);
 
-  const value = useMemo(
-    () => ({ enabled: ownerSignInEnabled, ready, farm, name, signIn, finishSignIn, linkGoogle, signOut, adopt, token }),
-    [ready, farm, name, signIn, finishSignIn, linkGoogle, signOut, adopt, token],
+  const canViewAs = farmCan(farm, 'setup:write');
+
+  const viewAsRole = useCallback(
+    (role: ViewAsRole) => {
+      if (canViewAs) preview({ role });
+    },
+    [canViewAs, preview],
   );
-  return <OwnerContext.Provider value={value}>{children}</OwnerContext.Provider>;
+
+  const viewAsWorker = useCallback(
+    async (workerId: string) => {
+      if (!farm || !canViewAs) return;
+      // The one call a preview makes that isn't a read (switching from another preview too).
+      const was = previewing();
+      setPreviewing(false);
+      let session: Session;
+      try {
+        session = await api.previewWorker(await token(), farm.id, workerId);
+      } finally {
+        setPreviewing(was);
+      }
+      preview({ role: 'worker', session });
+    },
+    [farm, canViewAs, token, preview],
+  );
+
+  // A worker preview's login lasts an hour: leave the preview when it ends.
+  const until = viewAs?.role === 'worker' ? new Date(viewAs.session.expiresAt).getTime() : null;
+  useEffect(() => {
+    if (until === null) return;
+    // setTimeout can't wait longer than ~24.8 days (it would fire at once).
+    const timer = setTimeout(() => preview(null), Math.min(MAX_TIMER_MS, Math.max(0, until - Date.now())));
+    return () => clearTimeout(timer);
+  }, [until, preview]);
+
+  // Screens see the previewed role; the real one stays on the phone and on the server.
+  const shown = useMemo(
+    () => (farm && viewAs && viewAs.role !== 'worker' ? { ...farm, role: viewAs.role, permissions: undefined } : farm),
+    [farm, viewAs],
+  );
+
+  const value = useMemo(
+    () => ({
+      enabled: ownerSignInEnabled, ready, farm: shown, name, signIn, finishSignIn, linkGoogle, signOut, adopt, token,
+      viewAs, realRole: farm?.role ?? null, canViewAs, viewAsRole, viewAsWorker, stopViewAs,
+    }),
+    [ready, shown, farm, name, signIn, finishSignIn, linkGoogle, signOut, adopt, token, viewAs, canViewAs, viewAsRole, viewAsWorker, stopViewAs],
+  );
+  const peek = useMemo(
+    () => (viewAs?.role === 'worker' ? { session: viewAs.session, end: stopViewAs } : null),
+    [viewAs, stopViewAs],
+  );
+  return (
+    <OwnerContext.Provider value={value}>
+      <PreviewSessionContext.Provider value={peek}>{children}</PreviewSessionContext.Provider>
+    </OwnerContext.Provider>
+  );
 }
 
 export function useOwner(): OwnerState {

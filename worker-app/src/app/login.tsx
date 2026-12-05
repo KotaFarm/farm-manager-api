@@ -7,6 +7,7 @@ import { PinPad } from '../components/PinPad';
 import { Banner, Header, Heading, Screen, Tap, TextLink } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
 import { ApiError, api } from '../lib/api';
+import { introAfterSignIn } from '../lib/intro';
 import { pinLengthFor, rememberPinLength } from '../lib/pinLength';
 import { bi, useLang } from '../lib/lang';
 import { useSession } from '../lib/session';
@@ -15,13 +16,15 @@ import { useSession } from '../lib/session';
 export default function LoginScreen() {
   const router = useRouter();
   useLang();
-  const { device, setDevice, setSession } = useSession();
+  const { ready, device, setDevice, setSession } = useSession();
   const [workerId, setWorkerId] = useState<string | null>(null);
   const [autoLength, setAutoLength] = useState<number | undefined>(undefined);
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Wait for the saved phone setup: a reload lands here directly.
+  if (!ready) return null;
   if (!device) return <Redirect href="/setup" />;
   const farmDevice = device;
   const picked = farmDevice.workers.find((w) => w.id === workerId);
@@ -32,7 +35,7 @@ export default function LoginScreen() {
     setError(null);
     try {
       const session = await api.login(farmDevice.joinCode, id, value);
-      await Promise.all([setSession(session), rememberPinLength(id, value.length)]);
+      await Promise.all([setSession(session), rememberPinLength(id, value.length), introAfterSignIn('worker')]);
       setPin('');
       router.replace('/home');
     } catch (e) {
@@ -98,7 +101,7 @@ export default function LoginScreen() {
                 </Tap>
               ))}
               {farmDevice.workers.length === 0 ? (
-                <Text style={styles.muted}>No workers yet. Ask the owner to add you, then tap Refresh.</Text>
+                <Text style={styles.muted}>{bi('No workers yet. Ask the owner to add you, then tap “Refresh names”.', 'अभी कोई कर्मचारी नहीं। मालिक से आपको जोड़ने को कहें, फिर “नाम दोबारा लाएँ” दबाएँ।')}</Text>
               ) : null}
             </View>
           </>
@@ -108,8 +111,8 @@ export default function LoginScreen() {
 
         {picked ? null : (
           <View style={styles.links}>
-            <TextLink label="Refresh names" icon="sync" onPress={refreshWorkers} />
-            <TextLink label="Use another farm code" onPress={changeFarm} />
+            <TextLink label={bi('Refresh names', 'नाम दोबारा लाएँ')} icon="sync" onPress={refreshWorkers} />
+            <TextLink label={bi('Use another farm code', 'दूसरा फ़ार्म कोड')} onPress={changeFarm} />
             <TextLink label={bi('Sign in with Google instead', 'Google से लॉग इन')} icon="google" onPress={() => router.replace('/start')} />
             <LangChooser />
           </View>

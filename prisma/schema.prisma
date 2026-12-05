@@ -38,7 +38,7 @@ model Farm {
   // towards the per-person limit on new farms.
   createdById String? @map("created_by") @db.Uuid
 
-  createdBy      Profile?         @relation("FarmCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy      Profile?           @relation("FarmCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   memberships    FarmMembership[]
   invites        UserInvite[]
   crops          Crop[]
@@ -56,6 +56,12 @@ model Farm {
   photos         Photo[]
   assets         FarmAsset[]
   documents      FarmDocument[]
+  deletions      Deletion[]
+  photoNotes     PhotoNote[]
+  healthReports  FarmHealthReport[]
+  reviews        FarmReview[]
+  partnerKeys    PartnerKey[]
+  usageEvents    UsageEvent[]
 
   @@index([createdById])
   @@map("farms")
@@ -86,6 +92,7 @@ model Profile {
   treesEntered      Tree[]           @relation("TreeEnteredBy")
   treesEdited       Tree[]           @relation("TreeEditedBy")
   pushDevices       PushDevice[]
+  usageEvents       UsageEvent[]
   farmsCreated      Farm[]           @relation("FarmCreatedBy")
   documentsAdded    FarmDocument[]   @relation("DocumentCreatedBy")
 
@@ -147,15 +154,18 @@ model LoginEvent {
 
 // ── Crop master list (one row per real crop, per farm) ────
 model Crop {
-  id         BigInt       @id @default(autoincrement())
-  farmId     String       @map("farm_id") @db.Uuid
-  name       String // canonical display name, e.g. "Coriander"
-  localName  String?      @map("local_name") // Hindi name for the app, e.g. "धनिया"
-  notes      String? // owner's own remarks (variety, where the seed came from…); never public, not sent to workers
-  category   CropCategory @default(OTHER)
-  baselineKg Decimal      @default(0) @map("baseline_kg") @db.Decimal(10, 2)
-  active     Boolean      @default(true)
-  createdAt  DateTime     @default(now()) @map("created_at")
+  id            BigInt         @id @default(autoincrement())
+  farmId        String         @map("farm_id") @db.Uuid
+  name          String // canonical display name, e.g. "Coriander"
+  localName     String?        @map("local_name") // Hindi name for the app, e.g. "धनिया"
+  notes         String? // owner's own remarks (variety, where the seed came from…); never public, not sent to workers
+  category      CropCategory   @default(OTHER)
+  baselineKg    Decimal        @default(0) @map("baseline_kg") @db.Decimal(10, 2)
+  description   String? // one public line for websites ("Glossy purple, picked young"); unlike notes, shown publicly
+  shelfLifeDays Int?           @map("shelf_life_days") // days a picking stays sellable; the public availability window
+  stockOverride StockOverride? @map("stock_override") // owner's manual stock on the website; null = worked out from harvests and sales
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @map("created_at")
 
   farm      Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
   aliases   CropAlias[]
@@ -201,6 +211,8 @@ model Harvest {
   updatedBy   String?         @map("updated_by") @db.Uuid
   createdAt   DateTime        @default(now()) @map("created_at")
   updatedAt   DateTime        @updatedAt @map("updated_at")
+  /// Goes up by 1 on every change; PATCH with If-Match: <version> is refused (409) if it moved.
+  version     Int             @default(1)
 
   farm      Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
   crop      Crop           @relation(fields: [cropId], references: [id])
@@ -216,6 +228,7 @@ model Harvest {
   @@index([cropId])
   @@index([createdBy])
   @@index([updatedBy])
+  @@index([farmId, updatedAt])
   @@map("harvests")
 }
 
@@ -315,11 +328,12 @@ model Worker {
   email             String?
   authUserId        String?   @map("auth_user_id") @db.Uuid
 
-  farm       Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  activities Activity[]
-  plantings  Planting[]
-  treeChecks TreeCheck[]
-  harvests   Harvest[]
+  farm        Farm         @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  activities  Activity[]
+  plantings   Planting[]
+  treeChecks  TreeCheck[]
+  harvests    Harvest[]
+  usageEvents UsageEvent[]
 
   @@unique([farmId, name])
   @@unique([farmId, email])
@@ -353,11 +367,15 @@ model Activity {
   // Set by the phone so a retried offline upload is saved only once.
   clientId     String?  @map("client_id")
   workerId     String?  @map("worker_id") @db.Uuid
+  // A temporary hire who isn't a registered worker ("Other" on Add work): the name typed.
+  otherWorker  String?  @map("other_worker")
   createdBy    String?  @map("created_by") @db.Uuid
   latitude     Decimal? @db.Decimal(9, 6)
   longitude    Decimal? @db.Decimal(9, 6)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
+  /// Goes up by 1 on every change; PATCH with If-Match: <version> is refused (409) if it moved.
+  version      Int      @default(1)
 
   farm      Farm            @relation(fields: [farmId], references: [id], onDelete: Cascade)
   worker    Worker?         @relation(fields: [workerId], references: [id], onDelete: SetNull)
@@ -369,6 +387,7 @@ model Activity {
   @@index([farmId, activityDate(sort: Desc)])
   @@index([workerId])
   @@index([createdBy])
+  @@index([farmId, updatedAt])
   @@map("activities")
 }
 
@@ -427,6 +446,8 @@ model Customer {
   updatedBy String?  @map("updated_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  /// Goes up by 1 on every change; PATCH with If-Match: <version> is refused (409) if it moved.
+  version   Int      @default(1)
 
   farm      Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
   sales     Sale[]
@@ -437,6 +458,7 @@ model Customer {
   @@index([farmId, name])
   @@index([createdBy])
   @@index([updatedBy])
+  @@index([farmId, updatedAt])
   @@map("customers")
 }
 
@@ -458,6 +480,8 @@ model Sale {
   updatedBy  String?  @map("updated_by") @db.Uuid
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
+  /// Goes up by 1 on every change; PATCH with If-Match: <version> is refused (409) if it moved.
+  version    Int      @default(1)
 
   farm      Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
   crop      Crop?     @relation(fields: [cropId], references: [id], onDelete: SetNull)
@@ -471,6 +495,7 @@ model Sale {
   @@index([customerId])
   @@index([createdBy])
   @@index([updatedBy])
+  @@index([farmId, updatedAt])
   @@map("sales")
 }
 
@@ -495,6 +520,8 @@ model Planting {
   updatedBy String?         @map("updated_by") @db.Uuid
   createdAt DateTime        @default(now()) @map("created_at")
   updatedAt DateTime        @updatedAt @map("updated_at")
+  /// Goes up by 1 on every change; PATCH with If-Match: <version> is refused (409) if it moved.
+  version   Int             @default(1)
 
   farm      Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
   crop      Crop     @relation(fields: [cropId], references: [id])
@@ -511,6 +538,7 @@ model Planting {
   @@index([workerId])
   @@index([createdBy])
   @@index([updatedBy])
+  @@index([farmId, updatedAt])
   @@map("plantings")
 }
 
@@ -530,6 +558,8 @@ model Tree {
   updatedBy  String?     @map("updated_by") @db.Uuid
   createdAt  DateTime    @default(now()) @map("created_at")
   updatedAt  DateTime    @default(now()) @updatedAt @map("updated_at")
+  /// Goes up by 1 on every change; PATCH with If-Match: <version> is refused (409) if it moved.
+  version    Int         @default(1)
 
   farm      Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
   crop      Crop        @relation(fields: [cropId], references: [id])
@@ -544,6 +574,7 @@ model Tree {
   @@index([zoneId])
   @@index([createdBy])
   @@index([updatedBy])
+  @@index([farmId, updatedAt])
   @@map("trees")
 }
 
@@ -632,6 +663,13 @@ enum CropCategory {
   // Forest / timber trees: tagged in the Trees list, not harvested.
   TREE
   OTHER
+}
+
+// The owner's manual stock for a crop on public websites: overrides the
+// status worked out from harvests and sales until cleared.
+enum StockOverride {
+  AVAILABLE
+  OUT_OF_STOCK
 }
 
 enum HarvestQuality {
@@ -726,4 +764,148 @@ model FarmDocument {
   @@index([assetId])
   @@index([createdById])
   @@map("farm_documents")
+}
+
+/// One row per deleted record a phone may hold a copy of, so a phone that
+/// asks "what changed since…" (GET /v1/records?since=) learns about deletes.
+/// Written by the delete in the same transaction; kept DELETIONS_KEEP_DAYS.
+model Deletion {
+  id        BigInt   @id @default(autoincrement())
+  farmId    String   @map("farm_id") @db.Uuid
+  /// sale | planting | harvest | activity
+  kind      String
+  recordId  BigInt   @map("record_id")
+  deletedAt DateTime @default(now()) @map("deleted_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId, deletedAt])
+  @@map("deletions")
+}
+
+// ── Weekly farm health report (Claude looks at the week's photos) ──
+// One row per photo sent to Claude: what it saw, kept so a photo is never
+// looked at twice. Rows are made "pending" when sent in a batch and filled
+// in when the batch's answer arrives. No FK to the photo tables (a photo
+// can live in any of three): kind + photoId name it.
+model PhotoNote {
+  id         BigInt   @id @default(autoincrement())
+  farmId     String   @map("farm_id") @db.Uuid
+  kind       String // "work" | "harvest" | "record"
+  photoId    BigInt   @map("photo_id")
+  url        String
+  photoDate  DateTime @map("photo_date") @db.Date // the entry's day
+  weekStart  DateTime @map("week_start") @db.Date // Monday of that week
+  groupKey   String   @map("group_key") // "zone:12", "crop:5", "place:…", "farm"
+  groupLabel String   @map("group_label")
+  context    Json // the facts sent with the photo
+  status     String // "pending" | "done" | "failed"
+  // "weekly" (farm health report) or "review" (farm review): each has its own monthly cap.
+  purpose    String   @default("weekly")
+  batchId    String?  @map("batch_id")
+  note       Json? // what Claude saw (null until done)
+  costUsd    Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5) // estimate while pending, actual after
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@unique([farmId, kind, photoId])
+  @@index([farmId, weekStart])
+  @@index([status])
+  @@map("photo_notes")
+}
+
+// One weekly report per farm (weeks start on Monday, India time).
+model FarmHealthReport {
+  id        BigInt   @id @default(autoincrement())
+  farmId    String   @map("farm_id") @db.Uuid
+  weekStart DateTime @map("week_start") @db.Date
+  report    Json
+  photos    Int // photos looked at that week
+  model     String
+  costUsd   Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@unique([farmId, weekStart])
+  @@map("farm_health_reports")
+}
+
+// The farm review: Claude's all-time look at records and photo notes (monthly,
+// src/modules/farm-health/farm-review.*). Sent as one batch request, so a row
+// is "pending" until the answer is in. report.crops holds the one line per
+// crop the app shows Owners and Managers.
+model FarmReview {
+  id        BigInt   @id @default(autoincrement())
+  farmId    String   @map("farm_id") @db.Uuid
+  status    String // "pending" | "done" | "failed"
+  batchId   String?  @map("batch_id")
+  report    Json?
+  photos    Int // photo notes it was written from
+  model     String
+  costUsd   Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5) // estimate while pending, actual after
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId, createdAt(sort: Desc)])
+  @@map("farm_reviews")
+}
+
+/// A key a partner site sends to the public API (X-Api-Key) to be known:
+/// its own, higher rate limit and a last-used time. Keys never unlock more
+/// data (the public API is public). Only the sha256 of the key is kept;
+/// `npm run partner:key` makes one and prints it once.
+model PartnerKey {
+  id         BigInt    @id @default(autoincrement())
+  farmId     String    @map("farm_id") @db.Uuid
+  /// Who it is for, e.g. "kotaearth.com".
+  name       String
+  keyHash    String    @unique @map("key_hash")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  revokedAt  DateTime? @map("revoked_at")
+  lastUsedAt DateTime? @map("last_used_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId])
+  @@map("partner_keys")
+}
+
+// ── App use (Owner-only insights) ─────────────────────────
+// One row per screen visit or action (save / edit / delete…) in the app,
+// sent in batches by phones. Who (a member's profile or a worker), what
+// (`kind` + `name`, fixed names the app uses, never typed text), where
+// (`screen`) and when (`at`, phone time; `ms` = time on the screen).
+model UsageEvent {
+  id         BigInt   @id @default(autoincrement())
+  farmId     String   @map("farm_id") @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  workerId   String?  @map("worker_id") @db.Uuid
+  /// The phone's id for the event, so a resent batch adds nothing twice.
+  clientId   String   @map("client_id")
+  /// "screen" (a visit) or "action" (save:work, delete:harvest…).
+  kind       String
+  name       String
+  /// The screen an action happened on (null for screen visits).
+  screen     String?
+  /// Time on the screen in milliseconds (screen visits only).
+  ms         Int?
+  at         DateTime
+  platform   String?
+  appVersion String?  @map("app_version")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  farm   Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  user   Profile? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  worker Worker?  @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([farmId, clientId])
+  @@index([farmId, at])
+  @@index([userId])
+  @@index([workerId])
+  @@map("usage_events")
 }

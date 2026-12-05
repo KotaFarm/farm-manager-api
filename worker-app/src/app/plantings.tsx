@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { Text } from 'react-native-paper';
 import { PlantingEditor } from '../components/PlantingEditor';
-import { pullToRefresh, Chips, EditSheet, Muted, ReadOnly, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
+import { pullToRefresh, Chips, Details, EditSheet, Muted, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { TOUCH, ownerColors as c, radius } from '../components/theme';
 import { AddFab, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { Header, Screen, Tap } from '../components/ui';
@@ -11,7 +11,7 @@ import { useOwner } from '../lib/owner';
 import { formatDate, formatKg } from '../lib/records/format';
 import { compact, diff, plantingForm, plantingBody } from '../lib/records/forms';
 import { localId } from '../lib/records/ops';
-import { METHODS, label } from '../lib/records/labels';
+import { METHODS, STATUSES, label } from '../lib/records/labels';
 import { canSeePlantings, modeBadge } from '../lib/records/access';
 import { mostUsed } from '../lib/records/summary';
 import { useRecords } from '../lib/records/useRecords';
@@ -22,11 +22,17 @@ const isGrowing = (p: PlantingView) => p.status !== 'FINISHED';
 
 /** "Vegetable Beds · 35 plants · 20 g seed · Transplant". */
 export function plantingLine(p: PlantingView): string {
-  const seed = p.seedKg ? (p.seedKg < 1 ? `${Math.round(p.seedKg * 1000)} g seed` : `${formatKg(p.seedKg)} seed`) : null;
-  return [p.zone?.name, p.saplings ? `${p.saplings} plants` : null, seed, label(METHODS, p.method)].filter(Boolean).join(' · ');
+  const seed = seedAmount(p.seedKg);
+  return [p.zone?.name, p.saplings ? `${p.saplings} plants` : null, seed && `${seed} seed`, label(METHODS, p.method)].filter(Boolean).join(' · ');
 }
 
-/** Owner screen: what was sown where; edit in a sheet from the bottom, one tap to mark finished, Undo after each change. */
+/** Seed used: "20 g" under a kilogram, else "1.5 kg"; null when not recorded. */
+function seedAmount(kg: number | null): string | null {
+  if (!kg) return null;
+  return kg < 1 ? `${Math.round(kg * 1000)} g` : formatKg(kg);
+}
+
+/** Owner screen: what was sown where; tap one to see it (photos first), edit with the sheet's pencil, one tap to mark finished, Undo after each change. */
 export default function PlantingsScreen() {
   const router = useRouter();
   const owner = useOwner();
@@ -35,7 +41,19 @@ export default function PlantingsScreen() {
   const { add } = useLocalSearchParams<{ add?: string }>();
   const [filter, setFilter] = useState<Filter>('GROWING');
   const [find, setFind] = useState('');
-  const [open, setOpen] = useState<string | null>(add && r.can.plantings ? 'new' : null);
+  const [open, setOpenId] = useState<string | null>(add && r.can.plantings ? 'new' : null);
+  // A reload or link lands here before the saved sign-in is read: open the form once the role allows it.
+  const [addSeen, setAddSeen] = useState(!!add && r.can.plantings);
+  if (add && r.can.plantings && !addSeen) {
+    setAddSeen(true);
+    setOpenId((id) => id ?? 'new');
+  }
+  // A planting opens read only; the pencil turns this on.
+  const [editing, setEditing] = useState(false);
+  const setOpen = (id: string | null) => {
+    setOpenId(id);
+    setEditing(false);
+  };
   const { notify, notice } = useSavedNotice();
 
   const { plantings, crops, zones } = r.data;
@@ -142,20 +160,22 @@ export default function PlantingsScreen() {
           />
         ))}
       </OwnerScroll>
-      <EditSheet visible={open === 'new' || !!openPlanting} title={openPlanting ? openPlanting.crop.name : 'New planting'} onClose={() => setOpen(null)}>
+      <EditSheet visible={open === 'new' || !!openPlanting} title={openPlanting ? openPlanting.crop.name : 'New planting'} onClose={() => setOpen(null)}
+        onEdit={openPlanting && r.can.fixEntries && !editing ? () => setEditing(true) : undefined}
+      >
         {openPlanting ? (
-          r.can.fixEntries ? (
+          r.can.fixEntries && editing ? (
             <PlantingEditor
               planting={openPlanting}
               crops={crops}
               zones={zones}
               topCrops={topCrops}
               onSave={(b) => save(openPlanting, b)}
-              onCancel={() => setOpen(null)}
+              onCancel={() => setEditing(false)}
               onDelete={() => remove(openPlanting)}
             />
           ) : (
-            <ReadOnly row={openPlanting} />
+            <PlantingDetails planting={openPlanting} />
           )
         ) : (
           <PlantingEditor crops={crops} zones={zones} topCrops={topCrops} onSave={(b) => save(undefined, b)} onCancel={() => setOpen(null)} />
@@ -163,6 +183,25 @@ export default function PlantingsScreen() {
       </EditSheet>
       {notice}
     </Screen>
+  );
+}
+
+/** One planting, read only: photos first, then when, where, how, how many, status, note, who. */
+function PlantingDetails({ planting: p }: { planting: PlantingView }) {
+  return (
+    <Details
+      photos={p.photos.map((x) => x.url)}
+      rows={[
+        ['Sown / planted', formatDate(p.sowDate)],
+        ['Field', p.zone?.name],
+        ['How', label(METHODS, p.method)],
+        ['Plants', p.saplings ? String(p.saplings) : null],
+        ['Seed', seedAmount(p.seedKg)],
+        ['Status', label(STATUSES, p.status ?? 'GROWING')],
+      ]}
+      note={p.notes}
+      audit={p}
+    />
   );
 }
 

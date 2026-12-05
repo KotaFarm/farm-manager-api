@@ -61,13 +61,24 @@ export interface ManagedCrop extends Crop {
   uses: number;
   /** The owner's own remarks (variety, seed source…). Only the Crops screen gets them; missing from older saved lists. */
   notes?: string | null;
+  /** One public line for the farm's website. Missing from older saved lists. */
+  description?: string | null;
+  /** Days a picking stays sellable (website stock); null = a common-sense default. */
+  shelfLifeDays?: number | null;
+  /** Stock on the website set by hand; null/missing = worked out from harvests and sales. */
+  stockOverride?: StockOverride | null;
 }
+
+/** The owner's manual stock for a crop on the website. */
+export type StockOverride = 'AVAILABLE' | 'OUT_OF_STOCK';
 
 export interface CropInput {
   name?: string;
   localName?: string;
   /** Empty string clears them. */
   notes?: string;
+  /** null goes back to automatic. */
+  stockOverride?: StockOverride | null;
   active?: boolean;
 }
 
@@ -94,6 +105,8 @@ export interface CreateActivityPayload {
   photos?: { url: string; source: 'SUPABASE'; caption?: string }[];
   /** Owners only: the worker who did it. */
   workerId?: string;
+  /** Owners only: a temporary hire who isn't a registered worker ("Other"), by name. */
+  otherWorker?: string;
 }
 
 export interface ActivityLineView {
@@ -167,6 +180,45 @@ export interface LabourReport {
   groupBy: LabourGroup;
   totals: { labourHours: number; lineCount: number; entryCount: number };
   groups: { key: string; label: string; labourHours: number; lineCount: number; entryCount: number }[];
+}
+
+/** One part of the farm in the weekly farm health report (a field, a place, a crop or the whole farm). */
+export interface FarmHealthGroup {
+  key: string;
+  label: string;
+  /** Compared with the week before; 'new' when there was no report for it then. */
+  verdict: 'improving' | 'steady' | 'attention' | 'new';
+  summary: string;
+  /** Things to look at in the field this week. */
+  checks: string[];
+  /** A few of the photos it was judged on (signed links), with what was seen in each. */
+  photos: { url: string; date: string; seen: string }[];
+}
+
+/** GET /v1/farm-health: the week's report (null before the first one) and the weeks that have one, newest first. */
+export interface FarmHealthView {
+  /** Whether reports are written for this farm (missing from older APIs: treat as on). */
+  on?: boolean;
+  report: {
+    weekStart: string;
+    photos: number;
+    createdAt: string;
+    overall: string;
+    groups: FarmHealthGroup[];
+    /** Harvest photos whose scale reading differs from the weight typed in. */
+    mismatches: string[];
+  } | null;
+  weeks: string[];
+}
+
+/** GET /v1/farm-review: the latest monthly farm review (null before the first one). The app only uses the crop lines. */
+export interface FarmReviewView {
+  on: boolean;
+  review: {
+    createdAt: string;
+    headline: string;
+    crops: { cropId: string; name: string; verdict: string; line: string; detail: string }[];
+  } | null;
 }
 
 export interface SignedUpload {
@@ -272,6 +324,8 @@ export interface Audit {
   enteredByLabel: string | null;
   /** Name of whoever last edited it; null when never edited. */
   editedByLabel: string | null;
+  /** Goes up on every change; sent back as If-Match when editing (absent on the phone's own unsent rows). */
+  version?: number;
 }
 
 export interface CropRef {
@@ -393,6 +447,9 @@ export interface TreeCheckPayload {
 /** GET /records: everything the owner record screens show, in one trip. */
 export interface RecordsSnapshot {
   at: string;
+  /** False when the answer holds only what changed since the `since` asked for; then `deleted` lists removed ids. */
+  full?: boolean;
+  deleted?: { sales: string[]; plantings: string[] };
   sales: SaleView[];
   customers: CustomerView[];
   plantings: PlantingView[];
@@ -566,4 +623,35 @@ export interface ActivityTypeInput {
   name?: string;
   localName?: string;
   active?: boolean;
+}
+
+/** One person's use of the app in the period (GET /usage). */
+export interface UsagePerson {
+  /** `member:<profile id>` or `worker:<worker id>`. */
+  key: string;
+  label: string;
+  kind: 'member' | 'worker';
+  lastAt: string;
+  activeDays: number;
+  screens: number;
+  actions: number;
+  minutes: number;
+}
+
+/** How often a screen was opened or an action done, by how many people. */
+export interface UsageCount {
+  kind: 'screen' | 'action';
+  name: string;
+  /** For actions: the screen they were done on. */
+  screen: string | null;
+  count: number;
+  people: number;
+  minutes: number;
+}
+
+export interface UsageSummary {
+  days: number;
+  since: string;
+  people: UsagePerson[];
+  events: UsageCount[];
 }

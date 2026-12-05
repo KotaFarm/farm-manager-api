@@ -24,7 +24,6 @@ export interface TodayNumbers {
 export function useToday(): TodayNumbers | null {
   const { farm, token } = useOwner();
   const farmId = farm?.id;
-  // Everyone who sees the field also sees the workers list (lib/permissions.ts).
   const allowed = farmCan(farm, 'field:read');
   const [numbers, setNumbers] = useState<TodayNumbers | null>(null);
 
@@ -39,17 +38,16 @@ export function useToday(): TodayNumbers | null {
       try {
         const t = await token();
         const from = periodStart('month');
-        const [harvest, labour, dayLabour, dayHarvest, workers] = await Promise.all([
+        const [harvest, labour, dayLabour, dayHarvest] = await Promise.all([
           api.harvestReport(t, farmId, 'crop', from),
           api.labourReport(t, farmId, 'worker', from),
           api.labourReport(t, farmId, 'worker', today),
           api.harvestReport(t, farmId, 'worker', today),
-          api.workers(t, farmId),
         ]);
         const fresh = {
           harvestKg: harvest.totals.weightKg,
           hours: labour.totals.labourHours,
-          day: todayWork(today, dayLabour, dayHarvest, workers),
+          day: todayWork(today, dayLabour, dayHarvest),
         };
         await save(key, fresh);
         setNumbers(fresh);

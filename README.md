@@ -65,18 +65,28 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 
 **Deletes** answer 204 with no body (crops answer 200 `{ removed: 'deleted' | 'hidden' }`, since that tells you which happened). **Hidden entries:** every list that hides turned-off entries (crops, customers, fields, work types) takes `?all=true`. **Offline retries:** a create that repeats a saved `clientId` answers the saved row with the header `Idempotent-Replayed: true`; a worker repeating someone else's `clientId` gets 409 `CLIENT_ID_TAKEN`.
 
+**Edit conflicts:** work entries, harvests, sales, customers, plantings and trees carry a `version` that goes up on every change. Send it back as `If-Match: <version>` on PATCH; if someone changed the record since, nothing is saved and the answer is 409 `EDIT_CONFLICT`. Without `If-Match` the edit applies as before.
+
+**Syncing the records copy:** `GET /records` answers `at`; send it back as `?since=<at>` to get only what was saved, changed or deleted since (`full: false`, `deleted: { sales: [ids], plantings: [ids] }`). Replace rows by id and drop the deleted ones. When the answer says `full: true` (no `since`, one older than 60 days, or too many changes), replace the whole copy.
+
+**App version:** the app sends `X-App-Version` (from `worker-app/app.json`) and `X-App-Platform`. With `MIN_APP_VERSION` set on the API, older apps get 426 `APP_TOO_OLD` ("please update"); calls without the header are never refused.
+
 **Which farm:** members send `X-Farm-Id`. It may be left out by someone in exactly one farm; someone in several gets 400 `PICK_FARM`.
 
 ### Public API (websites and partners)
 
-Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached 5 minutes. Only farms in `PUBLIC_FARMS` (default `kovana`) answer; any other slug is 404. Display fields only: never notes, people, customers, prices or settings. Its own docs are always served: https://kovana-farm-api.vercel.app/v1/public/docs (JSON: `/v1/public/docs-json`).
+Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached 5 minutes. Only farms in `PUBLIC_FARMS` (default `kovana`) answer; any other slug is 404. Display fields only: never notes, people, customers, prices or settings. Its own docs, with every answer's shape and the error envelope, are always served: https://kovana-farm-api.vercel.app/v1/public/docs (JSON: `/v1/public/docs-json`; the committed copy is `docs/public-openapi.json`, which CI keeps in step and only lets grow).
+
+**Partner keys (optional):** a partner site can send `X-Api-Key: <key>` to get its own, higher rate limit (3,000 a minute instead of 300 per address); a key never unlocks more data. A wrong, revoked or other farm's key is 401 `BAD_API_KEY`. Make one with `npm run partner:key -- --farm kovana --name <site>` (printed once; only its hash is stored), list with `--list`, stop with `--revoke <id>`.
 
 | Method | Path | Returns |
 |--------|------|---------|
 | GET | `/public/farms/:slug` | `{ slug, name, timezone, trackingSince }` (first logged harvest date) |
 | GET | `/public/farms/:slug/harvest-summary?groupBy=crop\|month&from&to` | `{ groupBy, from, to, totals: { weightKg, count, baselineKg }, groups: [{ key, label, weightKg, count }] }`; all time (no `from`) includes the pre-tracking baseline (Kovana: 365.9 kg) |
-| GET | `/public/farms/:slug/harvests?from&to&limit&cursor` | `{ data: [{ id, date, crop: { id, name, category }, weightKg, grade, photos: [{ url, caption }] }], nextCursor }`, newest first; `limit` 1–200 (default 50); pass `nextCursor` back as `cursor` |
-| GET | `/public/farms/:slug/crops` | `{ data: [{ id, name, localName, category }] }` (crops in use) |
+| GET | `/public/farms/:slug/harvests?from&to&limit&cursor` | `{ data: [{ id, date, crop: { id, name, category }, weightKg, grade, photos: [{ url, caption }] }], nextCursor }`, newest first; `limit` 1–200 (default 50); pass `nextCursor` back as `cursor` (opaque; an old bare-id cursor still works) |
+| GET | `/public/farms/:slug/crops` | `{ data: [{ id, name, localName, category, description }] }` (crops in use) |
+| GET | `/public/farms/:slug/availability` | `{ asOf, data: [{ crop: { id, name, category }, localName, description, status, manual, shelfLifeDays, lastHarvestDate, photo }] }`: what's for sale today, `status` `AVAILABLE` \| `LOW` \| `UNAVAILABLE` (never kilograms or sales); forest trees left out; `manual` when the owner set it by hand |
+| GET | `/public/farms/:slug/trees` | `{ data: [{ id, tag, crop, zone, health, taggedDate, checks: [{ id, date, photos: [{ url, caption, takenAt }] }] }] }`, by tag, checks newest first; no notes |
 
 ### App endpoints (sign-in required)
 
@@ -91,11 +101,12 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | PUT | `/push-devices` | member | register this phone for notifications (`{ token, platform, harvests?, sales? }`, Expo push token) or change its switches; returns `{ token, harvests, sales }` |
 | DELETE | `/push-devices/:token` | member | stop notifications to this phone (sign-out) |
 | GET | `/farms` | member | my farms with my role and permissions (for the farm switcher and hiding screens) |
+| GET | `/farms/signup` | any Google sign-in | `{ open }`: whether new farms can be set up (`FARM_SIGNUP=off` closes it; off in production while the iOS app is invite-only) |
 | POST | `/farms` | any Google sign-in | set up a new farm (name, optional area / unit / place / state / map pin / time zone, `fields`, `crops`); caller becomes Owner, starter work types added; same shape as one `/farms` entry. 3 farms per person; `FARM_SIGNUP=off` turns it off |
 | GET | `/farms/profile` | member | the farm's name, short name, time zone, area + unit (`acre`/`hectare`), place, state, country, map pin |
 | PATCH | `/farms/profile` | `setup:write` | change the profile (null clears a value; the short name never changes) |
 | GET | `/crops` | worker, member | crops with Hindi names and `recentHarvests` (farm-wide harvests in the last 30 days, so pickers put busy crops first); `?all=true` (members): hidden ones too, with `active`, `uses` and `notes` |
-| POST, PATCH | `/crops`, `/crops/:id` | `field:write`, members | add a crop; rename (old name kept as alias; records link by id), Hindi name, category, `notes` (empty string clears), hide/show (`active`) |
+| POST, PATCH | `/crops`, `/crops/:id` | `field:write`, members | add a crop; rename (old name kept as alias; records link by id), Hindi name, category, `notes` (empty string clears), public `description` (empty clears), `shelfLifeDays` (1–365, null clears), `stockOverride` (PATCH: `AVAILABLE` \| `OUT_OF_STOCK` \| null = automatic), hide/show (`active`) |
 | DELETE | `/crops/:id` | `field:write`, members | deletes an unused crop, hides one with records: `{ removed: 'deleted' \| 'hidden' }` |
 | POST, GET | `/harvests` | add: `field:write`; list: `field:read` | add a harvest (offline-safe `clientId`) / list (workers see their own) |
 | PATCH, DELETE | `/harvests/:id` | `field:write` (workers: own entry, 24 h after saving) | fix or delete a harvest |
@@ -114,18 +125,20 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/trees` | `field:write` (members only) | tag a tree (e.g. S-048; offline-safe with `clientId`) |
 | PATCH | `/trees/:id` | `field:write` (members only) | change tag, species, zone, health |
 | GET, POST | `/trees/:id/checks` | list: `field:read`; add: `field:write` | a tree's checks / add one (photos, notes, health; offline-safe) |
-| GET | `/records` | `sales:read` or `field:read` | one-trip copy for the phone: sales, customers, plantings, trees, tree checks, crops, zones (sections you can't see come back empty) |
+| GET | `/records` | `sales:read` or `field:read` | one-trip copy for the phone: sales, customers, plantings, trees, tree checks, crops, zones (sections you can't see come back empty); `?since=<at>` answers only changes and deleted ids |
 | **Workers** | | | |
 | POST | `/worker-auth/device` | anyone | farm join code → farm name + workers to pick from |
 | POST | `/worker-auth/login` | anyone | join code + worker + PIN → worker token |
 | GET | `/worker-auth/me` | worker, member | who this token is |
+| PATCH | `/worker-auth/me` | worker | `{ name }`: the worker changes their own name (409 if another worker has it) |
 | POST | `/worker-auth/google` | Google token | Google sign-in for a worker whose Gmail an owner added (or who linked it) → worker token; 403 if not linked |
 | POST | `/worker-auth/link-google` | Google token + `workerToken` | "Link Google" after a PIN login |
 | POST | `/worker-auth/renew` | worker | a fresh worker token (same shape as login) for one that still works; the app calls it in the background so workers stay signed in |
 | GET, POST | `/workers` | list: `team:read`; add: `team:write` | list / add workers (name + PIN + optional `permissions`, optional `email` for Google sign-in) |
 | POST | `/workers/invite` | `team:write` | People & roles → Worker: give a worker a Gmail for Google sign-in (`email` + existing `workerId` or `name`; a new name adds a worker with no PIN). Never duplicates a worker; 409 if the Gmail has a member role on the farm |
 | PATCH | `/workers/:id` | `team:write` | rename, reset PIN, deactivate (logs them out) |
-| GET | `/workers/join-code` | `team:read` | the farm code phones are set up with (`code` null if none yet) |
+| GET | `/workers/join-code` | `team:write` or `field:write` (not Viewer) | the farm code phones are set up with (`code` null if none yet) |
+| POST | `/workers/:id/preview` | `setup:write`, members only | Owner's "View as Worker": a read-only one-hour login as this worker (`preview: true`); every change made with it is 403 `PREVIEW_ONLY` |
 | POST | `/workers/join-code` | `team:write` | replace the farm code (the old one stops working) |
 | **Work log** | | | |
 | GET | `/zones`, `/activity-types` | worker, member | pick-lists (`?all=true` includes hidden ones; the older `?includeInactive=true` still works) |
@@ -137,15 +150,19 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/farm-documents/upload` | `setup:write`, members | signed upload URL for a document file (PDF or photo) |
 | GET, POST | `/farm-documents` | `setup:write`, members | Owners' documents (land records, leases, certificates…): `title`, `kind`, `url` from the upload, `expiresOn`, `zoneId`, `assetId`, `notes`; file links are signed |
 | PATCH, DELETE | `/farm-documents/:id` | `setup:write`, members | edit; delete removes the record and its file (204) |
-| POST | `/activities` | `field:write` | record work: `description` and/or `lines`; members may set `workerId` (a worker on the farm) |
+| POST | `/activities` | `field:write` | record work: `description` and/or `lines`; members may set `workerId` (a worker on the farm) or `otherWorker` (a temporary hire's name, not a registered worker) |
 | GET | `/activities` | `field:read` | recent entries (workers see only their own) |
 | GET | `/activities/export.csv` | `field:read` | spreadsheet, one row per line |
 | PATCH | `/activities/:id` | `field:write` (workers: own entry, 24 h after saving) | fix a work entry: `activityDate`, `description` (null clears), `lines` (replace all); it must keep a description, a line or a photo |
 | DELETE | `/activities/:id` | `field:write` (workers: own entry, 24 h after saving) | delete a wrong work entry (lines and photos go with it) |
 | GET | `/reports/labour?groupBy=` | `hours:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
+| POST | `/usage` | any signed-in caller (members and workers) | a batch of up to 200 screen visits / actions from the phone (`{ events: [{ id, kind, name, screen?, ms?, at }], platform?, appVersion? }`), 204; resent ids are skipped |
+| GET | `/usage?days=` | `setup:write`, members (Owners) | app use for the last `days` (default 30): per person (last used, active days, screens, actions, minutes) and per screen / action (count, people, minutes) |
+| GET | `/farm-health?week=` | `field:read`, members | the weekly farm health report Claude writes from the photos (latest, or the week starting that Monday), the weeks that have one, and `on` (reports written for this farm) |
+| GET | `/cron/farm-health` | Vercel Cron (`CRON_SECRET`) | daily job: collect photo answers, write Monday's report, send new photos (off unless `FARM_HEALTH_FARMS` + `ANTHROPIC_API_KEY`) |
 | POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |
 | GET | `/photo-feed?from&to&kind&zoneId` | field:read (workers: own photos) | latest photos from work entries (incl. photo updates), harvests, plantings and tree checks, newest day first; default the last 30 days, at most 200 (`more` when there are older ones in the range); each photo has `takenAt` / `latitude` / `longitude` when known. Every create that takes `photos` accepts these per photo too |
-| GET | `/photos?p&e&s[&w]` | anyone with a signed link | opens one private farm photo: 302 to a 10-minute storage link, or with `w=400` / `w=1600` the image itself, shrunk to that size (cached until the link expires); API answers carry these links |
+| GET | `/photos?p&e&s[&w]` | anyone with a signed link | opens one private farm photo: 302 to a 10-minute storage link, or with `w=400` / `w=1024` / `w=1600` the image itself, shrunk to that size (cached until the link expires); API answers carry these links |
 | **People (Google sign-in)** | | | |
 | GET | `/people` | `setup:write` | everyone with Google access and their role, unused invites, the roles and what each may do |
 | POST | `/people/invites` | `setup:write` | invite a Google email to this farm with a role; role `worker` (+ optional `name`) gives the Gmail to a worker instead |

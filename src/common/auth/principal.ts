@@ -18,6 +18,12 @@ export interface FarmContext {
   /** What the caller may do here (see common/auth/permissions.ts). */
   permissions: Permission[];
   principal: Principal;
+  /**
+   * True for an Owner's "View as Worker" preview login (read-only). Present
+   * only then. Anything that counts usage must skip these requests: they
+   * are the Owner looking, not the worker using the app.
+   */
+  preview?: true;
 }
 
 export { WORKER as WORKER_ROLE } from './permissions';

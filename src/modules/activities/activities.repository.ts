@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { versionedWhere } from '../../common/http/if-match';
 import { photoColumns, type PhotoRow } from '../../common/utils/photos';
 import { afterCursor, type PageCursor } from '../../common/utils/query.dto';
 import { sqlDay } from '../../common/utils/report-sql';
 import type { ReportGroup } from './dto/activity.dto';
+import { noteDeletion } from '../../common/utils/deletions';
 
 /** Everything an activity is shown with. */
 export const ACTIVITY_INCLUDE = {
@@ -28,6 +30,7 @@ export interface CreateActivityInput {
   description?: string;
   clientId?: string;
   workerId?: string;
+  otherWorker?: string;
   createdBy?: string;
   latitude?: number;
   longitude?: number;
@@ -56,8 +59,9 @@ const LABOUR_GROUP_SQL: Record<ReportGroup, { key: Prisma.Sql; label: Prisma.Sql
   crop: { key: Prisma.sql`'crop:' || COALESCE(c.id::text, 'none')`, label: Prisma.sql`COALESCE(c.name, 'No crop')` },
   activityType: { key: Prisma.sql`'type:' || t.id::text`, label: Prisma.sql`t.name` },
   worker: {
-    key: Prisma.sql`'by:' || COALESCE(w.id::text, p.id::text, 'unknown')`,
-    label: Prisma.sql`COALESCE(w.name, p.full_name, p.email, 'Unknown')`,
+    // A temporary hire ("Other") is grouped by the name typed, not as the member who entered it.
+    key: Prisma.sql`'by:' || COALESCE(w.id::text, 'other:' || lower(trim(a.other_worker)), p.id::text, 'unknown')`,
+    label: Prisma.sql`COALESCE(w.name, trim(a.other_worker), p.full_name, p.email, 'Unknown')`,
   },
   month: { key: Prisma.sql`'month:' || to_char(a.activity_date, 'YYYY-MM')`, label: Prisma.sql`to_char(a.activity_date, 'YYYY-MM')` },
 };
@@ -75,6 +79,7 @@ export class ActivitiesRepository {
         description: input.description,
         clientId: input.clientId,
         workerId: input.workerId,
+        otherWorker: input.otherWorker,
         createdBy: input.createdBy,
         latitude: input.latitude,
         longitude: input.longitude,
@@ -93,10 +98,15 @@ export class ActivitiesRepository {
    * Changes an entry in one statement: `lines`, when given, replace all of
    * its lines (old ones deleted, new ones created in order).
    */
-  update(id: bigint, data: { activityDate?: Date; description?: string | null; lines?: CreateActivityInput['lines'] }) {
+  update(
+    id: bigint,
+    data: { activityDate?: Date; description?: string | null; lines?: CreateActivityInput['lines'] },
+    expected?: number,
+  ) {
     return this.prisma.activity.update({
-      where: { id },
+      where: versionedWhere(id, expected),
       data: {
+        version: { increment: 1 },
         activityDate: data.activityDate,
         description: data.description,
         lines: data.lines && {
@@ -121,8 +131,11 @@ export class ActivitiesRepository {
   }
 
   /** Lines and photos go with it (cascade). */
-  delete(id: bigint) {
-    return this.prisma.activity.delete({ where: { id } });
+  delete(farmId: string, id: bigint) {
+    return this.prisma.$transaction([
+      this.prisma.activity.delete({ where: { id } }),
+      ...noteDeletion(this.prisma, farmId, 'activity', id),
+    ]);
   }
 
   findByClientId(farmId: string, clientId: string) {

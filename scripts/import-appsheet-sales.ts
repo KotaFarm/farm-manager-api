@@ -71,7 +71,7 @@ async function main() {
     if (isEmpty(diff) || old.updatedBy) stats.customers.kept++;
     else {
       stats.customers.updated++;
-      if (!dryRun) await prisma.customer.update({ where: { id: old.id }, data: diff });
+      if (!dryRun) await prisma.customer.update({ where: { id: old.id }, data: { ...diff, version: { increment: 1 } } });
     }
   }
   const merged = customers.filter((c) => c.appSheetIds.length > 1);
@@ -96,7 +96,7 @@ async function main() {
     if (isEmpty(diff) || old.updatedBy) stats.sales.kept++;
     else {
       stats.sales.updated++;
-      if (!dryRun) await prisma.sale.update({ where: { id: old.id }, data: diff });
+      if (!dryRun) await prisma.sale.update({ where: { id: old.id }, data: { ...diff, version: { increment: 1 } } });
     }
   }
 

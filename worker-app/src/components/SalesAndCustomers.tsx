@@ -2,7 +2,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Text } from 'react-native-paper';
-import { pullToRefresh, AddButton, Chips, EditSheet, Muted, ReadOnly, RecordCard, SyncBar, recordStyles as rs, useSavedNotice } from './records';
+import { pullToRefresh, AddButton, Chips, Details, EditSheet, Muted, RecordCard, SyncBar, recordStyles as rs, useSavedNotice } from './records';
 import { CustomerEditor, SaleEditor } from './SalesEditors';
 import { AddFab, SyncDot, OwnerScroll } from './ownerNav';
 import { Header, Screen } from './ui';
@@ -22,8 +22,8 @@ export const PAGE = 40;
 /**
  * Owner screens for sales (the Sales tab, daily) and customers (More → Farm
  * setup → Customers, rarely changed). One component, so both share the same
- * copy on the phone and editors. Forms slide up from the bottom; every change
- * says Saved, with Undo; works offline.
+ * copy on the phone and editors. A tapped sale or customer opens read only;
+ * the sheet's pencil opens the form. Every change says Saved, with Undo; works offline.
  */
 export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }) {
   const router = useRouter();
@@ -32,7 +32,19 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
   // From "+ Add" → Sale: open the new-sale form at once. From Today's latest sales (?sale=<id>): open that sale.
   const { add, sale } = useLocalSearchParams<{ add?: string; sale?: string }>();
   const [period, setPeriod] = useState<Period>('month');
-  const [open, setOpen] = useState<string | null>(add && r.can.sales ? 'new-sale' : sale ? `sale:${sale}` : null);
+  const [open, setOpenKey] = useState<string | null>(add && r.can.sales ? 'new-sale' : sale ? `sale:${sale}` : null);
+  // A reload or link lands here before the saved sign-in is read: open the form once the role allows it.
+  const [addSeen, setAddSeen] = useState(!!add && r.can.sales);
+  if (add && r.can.sales && !addSeen) {
+    setAddSeen(true);
+    setOpenKey((key) => key ?? 'new-sale');
+  }
+  // An existing sale or customer opens read only; the pencil turns this on.
+  const [editing, setEditing] = useState(false);
+  const setOpen = (key: string | null) => {
+    setOpenKey(key);
+    setEditing(false);
+  };
   const [limit, setLimit] = useState(PAGE);
   const { notify, notice } = useSavedNotice();
 
@@ -111,7 +123,7 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
       regulars={regularIds}
       topCrops={topCrops}
       onSave={(body) => saveSale(s, body)}
-      onCancel={() => setOpen(null)}
+      onCancel={s ? () => setEditing(false) : () => setOpen(null)}
       onDelete={s ? () => deleteSale(s) : undefined}
       onNewCustomer={newCustomer}
     />
@@ -127,19 +139,32 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
   // Sales and customers are numbered separately, so the open one is named with its kind.
   const openSale = sales.find((s) => `sale:${s.id}` === open);
   const openCustomer = customers.find((c) => `customer:${c.id}` === open);
-  let sheet: { title: string; body: ReactNode } | null = null;
+  const edit = r.can.sales && editing;
+  const pencil = r.can.sales && !editing ? () => setEditing(true) : undefined;
+  let sheet: { title: string; body: ReactNode; onEdit?: () => void } | null = null;
   if (open === 'new-sale') sheet = { title: 'New sale', body: saleEditor() };
   else if (open === 'new-customer') sheet = { title: 'New customer', body: <CustomerEditor onSave={(b) => saveCustomer(undefined, b)} onCancel={() => setOpen(null)} /> };
-  else if (openSale) sheet = { title: 'Sale', body: r.can.sales ? saleEditor(openSale) : <ReadOnly row={openSale} /> };
-  else if (openCustomer)
+  else if (openSale) sheet = { title: 'Sale', body: edit ? saleEditor(openSale) : <SaleDetails sale={openSale} />, onEdit: pencil };
+  else if (openCustomer) {
+    const st = stats.get(openCustomer.id);
     sheet = {
       title: openCustomer.name,
-      body: r.can.sales ? (
-        <CustomerEditor customer={openCustomer} onSave={(b) => saveCustomer(openCustomer, b)} onCancel={() => setOpen(null)} onToggleActive={() => toggleCustomer(openCustomer)} />
+      onEdit: pencil,
+      body: edit ? (
+        <CustomerEditor customer={openCustomer} onSave={(b) => saveCustomer(openCustomer, b)} onCancel={() => setEditing(false)} onToggleActive={() => toggleCustomer(openCustomer)} />
       ) : (
-        <ReadOnly row={openCustomer} />
+        <Details
+          rows={[
+            ['Phone', openCustomer.phone],
+            ['Place', openCustomer.location],
+            ['Sales', st ? `${st.count} · ${formatInr(st.amountInr)}` : 'None yet'],
+            ['Status', openCustomer.active ? null : 'Turned off'],
+          ]}
+          audit={openCustomer}
+        />
       ),
     };
+  }
 
   return (
     <Screen mode="owner" tab={tab === 'sales' ? 'sales' : 'menu'} fab={fab()}>
@@ -183,7 +208,15 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
               <Muted>You can look, not change. Adding sales needs Write on Sales (ask the Owner).</Muted>
             )}
 
-            {r.ready && inPeriod.length === 0 ? <Muted>No sales in this period.</Muted> : null}
+            {r.ready && inPeriod.length === 0 ? (
+              <Muted>
+                {sales.length > 0
+                  ? 'No sales in this period.'
+                  : r.can.sales
+                    ? 'No sales yet. Tap “+ Sale” to record one; you can add the buyer in the same form.'
+                    : 'No sales yet. They show here as soon as someone records one.'}
+              </Muted>
+            ) : null}
             {byDay(inPeriod.slice(0, limit), (s) => s.saleDate).map((g) => (
               <View key={g.day} style={{ gap: 8 }}>
                 <Text style={rs.dayHeader}>{formatDate(g.day)}</Text>
@@ -204,7 +237,7 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
           </>
         ) : (
           <>
-            {r.ready && customers.length === 0 ? <Muted>No customers yet.</Muted> : null}
+            {r.ready && customers.length === 0 ? <Muted>{r.can.sales ? 'No customers yet. Tap “+ Customer”, or add a buyer from the sale form.' : 'No customers yet.'}</Muted> : null}
             {customers.map((c) => {
               const st = stats.get(c.id);
               return (
@@ -222,10 +255,27 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
           </>
         )}
       </OwnerScroll>
-      <EditSheet visible={!!sheet} title={sheet?.title ?? ''} onClose={() => setOpen(null)}>
+      <EditSheet visible={!!sheet} title={sheet?.title ?? ''} onClose={() => setOpen(null)} onEdit={sheet?.onEdit}>
         {sheet?.body}
       </EditSheet>
       {notice}
     </Screen>
+  );
+}
+
+/** One sale, read only: day, what, buyer, how much, amount, note, who. */
+function SaleDetails({ sale: s }: { sale: SaleView }) {
+  return (
+    <Details
+      rows={[
+        ['Date', formatDate(s.saleDate)],
+        ['Crop', s.crop?.name ?? 'Other goods'],
+        ['Buyer', s.customer?.name ?? 'Walk-in'],
+        ['Quantity', s.quantityKg ? formatKg(s.quantityKg) : null],
+        ['Amount', formatInr(s.amountInr)],
+      ]}
+      note={s.notes}
+      audit={s}
+    />
   );
 }

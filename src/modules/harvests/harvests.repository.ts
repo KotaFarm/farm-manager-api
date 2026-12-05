@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { HarvestQuality, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { versionedWhere } from '../../common/http/if-match';
 
 /** Everything a harvest is shown with. */
 import { PERSON } from '../../common/utils/audit';
@@ -8,6 +9,7 @@ import { photoColumns, type PhotoRow } from '../../common/utils/photos';
 import { afterCursor, type PageCursor } from '../../common/utils/query.dto';
 import { sqlDay } from '../../common/utils/report-sql';
 import type { HarvestGroup } from './dto/harvest.dto';
+import { noteDeletion } from '../../common/utils/deletions';
 
 export const HARVEST_INCLUDE = {
   crop: { select: { id: true, name: true, localName: true } },
@@ -121,13 +123,21 @@ export class HarvestsRepository {
     });
   }
 
-  update(id: bigint, data: UpdateHarvestInput) {
-    return this.prisma.harvest.update({ where: { id }, data, include: HARVEST_INCLUDE });
+  /** `expected`: apply only if the row still has this version (else Prisma's P2025). */
+  update(id: bigint, data: UpdateHarvestInput, expected?: number) {
+    return this.prisma.harvest.update({
+      where: versionedWhere(id, expected),
+      data: { ...data, version: { increment: 1 } },
+      include: HARVEST_INCLUDE,
+    });
   }
 
   /** Photos go with it (cascade). */
-  delete(id: bigint) {
-    return this.prisma.harvest.delete({ where: { id } });
+  delete(farmId: string, id: bigint) {
+    return this.prisma.$transaction([
+      this.prisma.harvest.delete({ where: { id } }),
+      ...noteDeletion(this.prisma, farmId, 'harvest', id),
+    ]);
   }
 
   /** Newest first; `after` continues a page (keyset on date, id). */

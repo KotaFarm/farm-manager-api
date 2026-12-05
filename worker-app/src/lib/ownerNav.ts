@@ -1,5 +1,5 @@
 import type { IconName } from '../components/ui';
-import { farmCan } from './permissions';
+import { canSeeFarmCode, farmCan } from './permissions';
 import { canSeePlantings, canSeeSales, canSeeTrees, recordsAccess } from './records/access';
 import type { MemberFarm } from './types';
 
@@ -49,7 +49,7 @@ export function setupSections(farm: MemberFarm | null): NavLink[] {
     owner ? { key: 'infrastructure', label: 'Infrastructure', icon: 'wrench', path: '/infrastructure', note: 'Tubewells, tanks, drip lines, shade nets…' } : null,
     owner ? { key: 'documents', label: 'Documents', icon: 'folder', path: '/documents', note: 'Land records, leases, certificates' } : null,
     owner ? { key: 'work-types', label: 'Work types', icon: 'hammer', path: '/work-types', note: 'Kinds of work workers log' } : null,
-    farmCan(farm, 'field:read') ? { key: 'crops', label: 'Crops', icon: 'sprout', path: '/crops', note: 'Add, rename or remove crops' } : null,
+    farmCan(farm, 'field:read') ? { key: 'crops', label: 'Crops', icon: 'sprout', path: '/crops', note: farmCan(farm, 'field:write') ? 'Add, rename or remove crops' : 'Crops and their notes' } : null,
     canSeePlantings(farm) ? { key: 'plantings', label: 'Plantings', icon: 'sprout', path: '/plantings', note: 'What is planted in each field' } : null,
     canSeeSales(farm) ? { key: 'customers', label: 'Customers', icon: 'account-group', path: '/customers', note: 'Buyers, phone numbers, regulars' } : null,
     recordsAccess(farm).trees ? { key: 'tag-tree', label: 'Tag a new tree', icon: 'pine-tree', path: '/trees?add=1', note: 'Give a new tree its tag' } : null,
@@ -59,7 +59,7 @@ export function setupSections(farm: MemberFarm | null): NavLink[] {
 /** More → Team: who works on and who manages the farm. */
 export function teamSections(farm: MemberFarm | null): NavLink[] {
   return links([
-    farmCan(farm, 'team:read') ? { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers', note: 'Farm code, add workers, reset PINs' } : null,
+    farmCan(farm, 'team:read') ? { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers', note: farmCan(farm, 'team:write') ? 'Farm code, add workers, reset PINs' : canSeeFarmCode(farm) ? 'Who works here and the farm code' : 'Who works here' } : null,
     farmCan(farm, 'setup:write') ? { key: 'people', label: 'People & roles', icon: 'account-key', path: '/people', note: 'Invite Managers, Admins and Viewers' } : null,
   ]);
 }
@@ -67,6 +67,7 @@ export function teamSections(farm: MemberFarm | null): NavLink[] {
 /** More → Reports. */
 export function reportSections(farm: MemberFarm | null): NavLink[] {
   return links([
+    farmCan(farm, 'field:read') ? { key: 'farm-health', label: 'Farm health', icon: 'sprout', path: '/farm-health', note: 'Weekly report from the farm photos' } : null,
     farmCan(farm, 'hours:read') ? { key: 'reports', label: 'Hours', icon: 'clock-outline', path: '/reports', note: 'Labour hours by worker, work and field' } : null,
   ]);
 }

@@ -34,11 +34,14 @@ export const DOCUMENT_KINDS = {
   certificate: 'Certificate (organic…)',
   electricity: 'Electricity connection',
   water: 'Water / borewell permit',
-  soil_test: 'Soil / water test',
+  soil_test: 'Soil test',
+  water_test: 'Water test',
   subsidy: 'Subsidy / scheme',
   insurance: 'Insurance',
   bill: 'Bill / receipt',
   map: 'Map / layout',
+  /** Written by Claude (farm review), not uploaded by a person. */
+  ai_review: 'AI farm review',
   other: 'Other',
 } as const;
 export type DocumentKind = keyof typeof DOCUMENT_KINDS;

@@ -59,6 +59,8 @@ export interface UpdateOp extends OpBase {
   kind: Exclude<Kind, 'check'>;
   id: string;
   body: Body;
+  /** The record's version when the edit was made: sent as If-Match, so an edit over someone else's change is refused. */
+  version?: number;
 }
 
 export interface DeleteOp extends OpBase {
@@ -112,8 +114,10 @@ export function coalesce(ops: Op[], op: Op): Op[] {
     const target =
       created ?? ops.find((o) => o.type === 'update' && o.kind === op.kind && o.id === op.id);
     if (!target) return [...ops, op];
+    // Fixing a refused edit: it now builds on the copy the phone has since fetched.
+    const version = target.stuck && target.type === 'update' ? { version: op.version } : {};
     return ops.map((o) =>
-      o === target ? ({ ...o, body: { ...(o as CreateOp | UpdateOp).body, ...op.body }, error: undefined, stuck: false } as Op) : o,
+      o === target ? ({ ...o, body: { ...(o as CreateOp | UpdateOp).body, ...op.body }, ...version, error: undefined, stuck: false } as Op) : o,
     );
   }
 
@@ -219,6 +223,33 @@ export function upsert(d: Collections, kind: Kind, row: { id: string; clientId?:
   const list = d[LIST[kind]] as { id: string; clientId?: string | null }[];
   const rest = list.filter((r) => r.id !== row.id && !(row.clientId && r.clientId === row.clientId));
   return { ...d, [LIST[kind]]: [row, ...rest] };
+}
+
+/** The record's version in the copy (what an edit of it builds on). */
+export function versionOf(d: Collections, kind: Kind, id: string): number | undefined {
+  return (d[LIST[kind]] as { id: string; version?: number }[]).find((r) => r.id === id)?.version;
+}
+
+type Changed = Pick<Collections, 'sales' | 'customers' | 'plantings' | 'trees' | 'checks'>;
+
+/**
+ * Fold "what changed since" into the copy: changed rows replace theirs by
+ * id, new ones are added, deleted ones go; crops and fields come whole.
+ */
+export function mergeChanges(d: Collections, changed: Changed & Pick<Collections, 'crops' | 'zones'>, deleted: { sales: string[]; plantings: string[] }): Collections {
+  const merge = <T extends { id: string }>(old: T[], fresh: T[], gone: string[] = []) => {
+    const drop = new Set([...fresh.map((r) => r.id), ...gone]);
+    return [...fresh, ...old.filter((r) => !drop.has(r.id))];
+  };
+  return {
+    sales: merge(d.sales, changed.sales, deleted.sales),
+    customers: merge(d.customers, changed.customers),
+    plantings: merge(d.plantings, changed.plantings, deleted.plantings),
+    trees: merge(d.trees, changed.trees),
+    checks: merge(d.checks, changed.checks),
+    crops: changed.crops,
+    zones: changed.zones,
+  };
 }
 
 export function removeRow(d: Collections, kind: Kind, id: string): Collections {

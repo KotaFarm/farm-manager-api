@@ -5,7 +5,10 @@ import { PaperProvider } from 'react-native-paper';
 import { UpdateBanner } from '../components/AppUpdate';
 import { CrashScreen } from '../components/CrashScreen';
 import { PushSetup, useOpenFromNotification } from '../components/Notifications';
+import { UsageTracker } from '../components/UsageTracker';
 import { FarmIcons } from '../components/FarmIcons';
+import { FirstIntro } from '../components/FirstIntro';
+import { ViewAsFrame } from '../components/ViewAs';
 import { paperThemes } from '../components/theme';
 import { useUpdateOnForeground } from '../lib/appUpdates';
 import { startErrorReporting } from '../lib/errors';
@@ -39,9 +42,13 @@ export default function RootLayout() {
         <SessionProvider>
           <OwnerProvider>
             <StatusBar style="light" />
-            <Stack screenOptions={screenOptions} />
+            <ViewAsFrame>
+              <Stack screenOptions={screenOptions} />
+            </ViewAsFrame>
             <UpdateBanner />
             <PushSetup />
+            <UsageTracker />
+            <FirstIntro />
           </OwnerProvider>
         </SessionProvider>
       </LangProvider>

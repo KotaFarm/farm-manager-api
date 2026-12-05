@@ -4,6 +4,7 @@ import { ApiError, api } from '../../../src/lib/api';
 import { recordsStore, resetStores } from '../../../src/lib/records/store';
 import { RETRY_MS, useRecords } from '../../../src/lib/records/useRecords';
 import { managerFarm, ownerFarm, ownerState } from '../../mocks/owner';
+import { setPreviewing } from '../../../src/lib/preview';
 import { base, sale } from './fixtures';
 
 jest.mock('../../../src/lib/owner', () => require('../../mocks/owner'));
@@ -115,4 +116,22 @@ test('no signal: keeps trying with growing waits; a refused change can be thrown
   expect(result.current.ops[0].stuck).toBe(true);
   await act(() => result.current.discard(key));
   expect(result.current.ops).toEqual([]);
+});
+
+test('"View as" preview: waiting changes are not retried over and over', async () => {
+  jest.useFakeTimers();
+  mockApi.updateSale.mockRejectedValue(new ApiError('No internet connection', 0));
+  const store = recordsStore('f1');
+  await store.load();
+  await store.change({ type: 'update', kind: 'sale', id: '5', body: { notes: 'x' } }, 'G');
+  setPreviewing(true);
+  try {
+    await renderHook(() => useRecords());
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(RETRY_MS[3] * 3);
+    });
+    expect(mockApi.updateSale).not.toHaveBeenCalled();
+  } finally {
+    setPreviewing(false);
+  }
 });

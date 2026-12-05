@@ -81,7 +81,11 @@ test('tabs, sections and + Add follow permissions', () => {
   // Rarely changed data lives under More.
   expect(setupSections(ownerFarm).map((s) => s.key)).toEqual(['farm-profile', 'zones', 'infrastructure', 'documents', 'work-types', 'crops', 'plantings', 'customers', 'tag-tree']);
   expect(teamSections(ownerFarm).map((s) => s.key)).toEqual(['workers', 'people']);
-  expect(reportSections(ownerFarm).map((s) => s.key)).toEqual(['reports']);
+  // The Workers note says the farm code only to those who can see it (not Viewers).
+  expect(teamSections(ownerFarm)[0].note).toBe('Farm code, add workers, reset PINs');
+  expect(teamSections(managerFarm)[0].note).toBe('Who works here and the farm code');
+  expect(teamSections({ ...managerFarm, role: 'viewer' })[0].note).toBe('Who works here');
+  expect(reportSections(ownerFarm).map((s) => s.key)).toEqual(['farm-health', 'reports']);
   expect(setupSections({ ...managerFarm, role: 'viewer' }).map((s) => s.key)).toEqual(['crops', 'plantings', 'customers']);
   // "+ Add" offers only the daily things.
   expect(addActions(ownerFarm).map((a) => a.key)).toEqual(['work', 'harvest', 'sale', 'photo', 'check']);

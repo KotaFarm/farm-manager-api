@@ -1,4 +1,15 @@
-import { ApiError, PhotoMissingError, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, api, errorMessage, uploadPhoto } from '../../src/lib/api';
+import { Platform } from 'react-native';
+import { ApiError, appHeaders, PhotoMissingError, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, api, errorMessage, uploadPhoto } from '../../src/lib/api';
+
+const mockConstants: { expoConfig: { version?: string } | null } = { expoConfig: { version: '1.4.0' } };
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: {
+    get expoConfig() {
+      return mockConstants.expoConfig;
+    },
+  },
+}));
 
 function reply(status: number, body?: unknown, raw?: string) {
   return {
@@ -35,8 +46,8 @@ describe('api client', () => {
       ['http://localhost:3000/v1/workers/join-code', 'GET', undefined],
       ['http://localhost:3000/v1/workers/join-code', 'POST', undefined],
     ]);
-    expect(fetchMock.mock.calls[1][1].headers).toEqual({ Authorization: 'Bearer gtok' });
-    expect(fetchMock.mock.calls[2][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
+    expect(fetchMock.mock.calls[1][1].headers).toEqual({ ...appHeaders(), Authorization: 'Bearer gtok' });
+    expect(fetchMock.mock.calls[2][1].headers).toEqual({ ...appHeaders(), Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
   });
 
   test('people calls go to /people with the farm id', async () => {
@@ -57,7 +68,7 @@ describe('api client', () => {
       ['http://localhost:3000/v1/people/2', 'DELETE', undefined],
       ['http://localhost:3000/v1/people/workers/w1', 'PATCH', JSON.stringify({ role: 'viewer' })],
     ]);
-    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ ...appHeaders(), Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
   });
 
   test('delete my account: DELETE /auth/me with the Google token, no farm', async () => {
@@ -65,7 +76,7 @@ describe('api client', () => {
     await api.deleteAccount('gtok');
     expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3000/v1/auth/me');
     expect(fetchMock.mock.calls[0][1].method).toBe('DELETE');
-    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer gtok' });
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ ...appHeaders(), Authorization: 'Bearer gtok' });
   });
 
   test('push devices: PUT to register or switch, DELETE by phone address, Google token only', async () => {
@@ -76,7 +87,7 @@ describe('api client', () => {
       ['http://localhost:3000/v1/push-devices', 'PUT', JSON.stringify({ token: 'ExponentPushToken[a]', platform: 'ios', sales: false })],
       ['http://localhost:3000/v1/push-devices/ExponentPushToken%5Ba%5D', 'DELETE', undefined],
     ]);
-    expect(fetchMock.mock.calls[1][1].headers).toEqual({ Authorization: 'Bearer gtok' });
+    expect(fetchMock.mock.calls[1][1].headers).toEqual({ ...appHeaders(), Authorization: 'Bearer gtok' });
   });
 
   test('owner record calls: one-trip copy, then create / edit / delete each kind', async () => {
@@ -94,6 +105,8 @@ describe('api client', () => {
     await api.createTree('gtok', 'f1', b);
     await api.updateTree('gtok', 'f1', '6', b);
     await api.createTreeCheck('gtok', 'f1', '6', b);
+    await api.records('gtok', 'f1', '2026-12-04T10:00:00.000Z');
+    await api.updateSale('gtok', 'f1', '3', b, 2);
     const body = JSON.stringify(b);
     expect(fetchMock.mock.calls.map((c) => [c[0].replace('http://localhost:3000/v1', ''), c[1].method, c[1].body])).toEqual([
       ['/records', 'GET', undefined],
@@ -108,7 +121,12 @@ describe('api client', () => {
       ['/trees', 'POST', body],
       ['/trees/6', 'PATCH', body],
       ['/trees/6/checks', 'POST', body],
+      ['/records?since=2026-12-04T10%3A00%3A00.000Z', 'GET', undefined],
+      ['/sales/3', 'PATCH', body],
     ]);
+    // An edit made over a known version says so; others don't.
+    expect(fetchMock.mock.calls[13][1].headers['If-Match']).toBe('2');
+    expect(fetchMock.mock.calls[2][1].headers['If-Match']).toBeUndefined();
     expect(fetchMock.mock.calls.every((c) => c[1].headers['X-Farm-Id'] === 'f1')).toBe(true);
   });
 
@@ -118,7 +136,7 @@ describe('api client', () => {
     expect(await api.createActivity('tok', payload)).toEqual({ id: '1' });
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/v1/activities', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok' },
+      headers: { ...appHeaders(), 'Content-Type': 'application/json', Authorization: 'Bearer tok' },
       body: JSON.stringify(payload),
       signal: expect.any(AbortSignal),
     });
@@ -136,7 +154,7 @@ describe('api client', () => {
       'http://localhost:3000/v1/activities?limit=20',
       'http://localhost:3000/v1/activities?limit=5',
     ]);
-    expect(fetchMock.mock.calls[0][1]).toEqual({ method: 'GET', headers: { Authorization: 'Bearer tok' }, body: undefined, signal: expect.any(AbortSignal) });
+    expect(fetchMock.mock.calls[0][1]).toEqual({ method: 'GET', headers: { ...appHeaders(), Authorization: 'Bearer tok' }, body: undefined, signal: expect.any(AbortSignal) });
   });
 
   test('photo feed: farm, and only the filters given', async () => {
@@ -164,6 +182,12 @@ describe('api client', () => {
     ]);
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ name: 'Kiwi', localName: 'कीवी' });
     expect(fetchMock.mock.calls[2][1].headers['X-Farm-Id']).toBe('f1');
+  });
+
+  test('asks whether new farms can be set up', async () => {
+    fetchMock.mockResolvedValue(reply(200, { open: false }));
+    expect(await api.farmSignup('gtok')).toEqual({ open: false });
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3000/v1/farms/signup');
   });
 
   test('farm setup endpoints (new farm, profile, fields, work types)', async () => {
@@ -231,6 +255,12 @@ describe('api client', () => {
     await api.signPhotoUpload('gtok', 'image/jpeg', 'f1');
     await api.labourReport('gtok', 'f1', 'worker');
     await api.labourReport('gtok', 'f1', 'zone', '2026-11-01');
+    await api.farmHealth('gtok', 'f1');
+    await api.farmHealth('gtok', 'f1', '2026-11-30');
+    await api.farmReview('gtok', 'f1');
+    await api.sendUsage('tok', { events: [], platform: 'ios', appVersion: undefined });
+    await api.usageSummary('gtok', 'f1');
+    await api.usageSummary('gtok', 'f1', 7);
     expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
       'GET http://localhost:3000/v1/crops',
       'GET http://localhost:3000/v1/harvests?limit=20',
@@ -244,9 +274,15 @@ describe('api client', () => {
       'POST http://localhost:3000/v1/uploads/photo',
       'GET http://localhost:3000/v1/reports/labour?groupBy=worker',
       'GET http://localhost:3000/v1/reports/labour?groupBy=zone&from=2026-11-01',
+      'GET http://localhost:3000/v1/farm-health',
+      'GET http://localhost:3000/v1/farm-health?week=2026-11-30',
+      'GET http://localhost:3000/v1/farm-review',
+      'POST http://localhost:3000/v1/usage',
+      'GET http://localhost:3000/v1/usage?days=30',
+      'GET http://localhost:3000/v1/usage?days=7',
     ]);
     expect(fetchMock.mock.calls[8][1].headers['X-Farm-Id']).toBe('f1');
-    expect(fetchMock.mock.calls[2][1].headers).toEqual({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
+    expect(fetchMock.mock.calls[2][1].headers).toEqual({ ...appHeaders(), Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
     expect(fetchMock.mock.calls[7][1].headers['X-Farm-Id']).toBe('f1');
   });
 
@@ -255,7 +291,7 @@ describe('api client', () => {
     await api.deviceSetup('ABCD');
     await api.login('ABCD', 'w1', '1234');
     await api.signPhotoUpload('tok', 'image/jpeg');
-    expect(fetchMock.mock.calls[0][1].headers).toEqual({ 'Content-Type': 'application/json' });
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ ...appHeaders(), 'Content-Type': 'application/json' });
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ joinCode: 'ABCD', workerId: 'w1', pin: '1234' });
     expect(fetchMock.mock.calls[2][0]).toBe('http://localhost:3000/v1/uploads/photo');
   });
@@ -265,11 +301,14 @@ describe('api client', () => {
     await api.workerGoogleLogin('gtok');
     await api.linkGoogle('gtok', 'wtok');
     await api.renewLogin('wtok');
+    await api.renameMe('wtok', 'Yogi');
     expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
       'POST http://localhost:3000/v1/worker-auth/google',
       'POST http://localhost:3000/v1/worker-auth/link-google',
       'POST http://localhost:3000/v1/worker-auth/renew',
+      'PATCH http://localhost:3000/v1/worker-auth/me',
     ]);
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ name: 'Yogi' });
     expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe('Bearer wtok');
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer gtok');
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ workerToken: 'wtok' });
@@ -284,6 +323,16 @@ describe('api client', () => {
     expect(await api.zones('t')).toBeNull();
   });
 
+  test('every call says which app is calling (version from app.json, platform)', async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, []));
+    await api.zones('t');
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ 'X-App-Version': '1.4.0', 'X-App-Platform': Platform.OS });
+    // Version unknown: say nothing rather than a made-up one (never refused).
+    mockConstants.expoConfig = null;
+    expect(appHeaders()).toEqual({ 'X-App-Platform': Platform.OS });
+    mockConstants.expoConfig = { version: '1.4.0' };
+  });
+
   test('no connection → status 0, retryable', async () => {
     fetchMock.mockRejectedValue(new TypeError('Network request failed'));
     const err = await api.zones('t').catch((e) => e);
@@ -292,6 +341,11 @@ describe('api client', () => {
     expect(err.retryable).toBe(true);
     expect(new ApiError('x', 503).retryable).toBe(true);
     expect(new ApiError('x', 400).retryable).toBe(false);
+    // Queued changes wait out a login renewal or an app update (426); refusals don't.
+    expect(new ApiError('Please update', 426)).toMatchObject({ retryable: false, keepQueued: true });
+    expect(new ApiError('x', 401).keepQueued).toBe(true);
+    expect(new ApiError('x', 0).keepQueued).toBe(true);
+    expect(new ApiError('x', 400).keepQueued).toBe(false);
   });
 
   test('errorMessage understands every error shape the API sends', () => {

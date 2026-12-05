@@ -135,23 +135,30 @@ describe('plantings', () => {
     const { svc, repo } = makeService();
     await svc.listPlantings(workerCtx, {});
     expect(repo.listPlantings).toHaveBeenCalledWith(
-      { farmId: 'f1', from: undefined, to: undefined, cropId: undefined, zoneId: undefined, status: undefined, workerId: 'w1' }, 50);
+      { farmId: 'f1', from: undefined, to: undefined, cropId: undefined, zoneId: undefined, status: undefined, workerId: 'w1', changedSince: undefined }, 50);
     await svc.listPlantings(ownerCtx, { from: '2026-08-01', to: '2026-09-30', cropId: '2', zoneId: '10', status: 'FINISHED', limit: 5 });
     expect(repo.listPlantings).toHaveBeenLastCalledWith(
-      { farmId: 'f1', from: new Date('2026-08-01'), to: new Date('2026-09-30'), cropId: 2n, zoneId: 10n, status: 'FINISHED', workerId: undefined }, 5);
+      { farmId: 'f1', from: new Date('2026-08-01'), to: new Date('2026-09-30'), cropId: 2n, zoneId: 10n, status: 'FINISHED', workerId: undefined, changedSince: undefined }, 5);
+    const since = new Date('2026-12-01');
+    await svc.listPlantings(ownerCtx, {}, since);
+    expect(repo.listPlantings).toHaveBeenLastCalledWith(expect.objectContaining({ changedSince: since }), 50);
   });
 
   it('owners fix a planting, null clears fields', async () => {
     const { svc, repo } = makeService();
     await svc.updatePlanting(ownerCtx, '1', { sowDate: '2026-08-29', cropId: '2', zoneId: '10', status: 'FINISHED', notes: ' done ' });
-    expect(repo.updatePlanting).toHaveBeenCalledWith(1n, expect.objectContaining({ sowDate: new Date('2026-08-29'), cropId: 2n, zoneId: 10n, status: 'FINISHED', notes: 'done' }));
+    expect(repo.updatePlanting).toHaveBeenCalledWith(1n, expect.objectContaining({ sowDate: new Date('2026-08-29'), cropId: 2n, zoneId: 10n, status: 'FINISHED', notes: 'done' }), undefined);
     await svc.updatePlanting(ownerCtx, '1', { zoneId: null, method: null, seedKg: null, saplings: null, notes: null });
     expect(repo.updatePlanting).toHaveBeenLastCalledWith(1n, {
       sowDate: undefined, cropId: undefined, zoneId: null, method: null, status: undefined, seedKg: null, saplings: null, notes: null,
       updatedBy: 'u1',
-    });
+    }, undefined);
     await svc.updatePlanting(ownerCtx, '1', {});
-    expect(repo.updatePlanting).toHaveBeenLastCalledWith(1n, expect.objectContaining({ zoneId: undefined, notes: undefined }));
+    expect(repo.updatePlanting).toHaveBeenLastCalledWith(1n, expect.objectContaining({ zoneId: undefined, notes: undefined }), undefined);
+    await svc.updatePlanting(ownerCtx, '1', { saplings: 3 }, 2);
+    expect(repo.updatePlanting).toHaveBeenLastCalledWith(1n, expect.objectContaining({ saplings: 3 }), 2);
+    repo.updatePlanting.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'P2025' }));
+    await expect(svc.updatePlanting(ownerCtx, '1', { saplings: 3 }, 2)).rejects.toMatchObject({ response: { code: 'EDIT_CONFLICT' } });
     repo.findPlanting.mockResolvedValueOnce(null);
     await expect(svc.updatePlanting(ownerCtx, '2', {})).rejects.toThrow(NotFoundException);
   });
@@ -159,7 +166,7 @@ describe('plantings', () => {
   it('owners delete a planting of this farm only', async () => {
     const { svc, repo } = makeService();
     expect(await svc.removePlanting(ownerCtx, '1')).toBeUndefined();
-    expect(repo.deletePlanting).toHaveBeenCalledWith(1n);
+    expect(repo.deletePlanting).toHaveBeenCalledWith('f1', 1n);
     repo.findPlanting.mockResolvedValueOnce(null);
     await expect(svc.removePlanting(ownerCtx, '2')).rejects.toThrow(NotFoundException);
   });
@@ -177,9 +184,12 @@ describe('trees', () => {
   it('lists trees with their last check', async () => {
     const { svc, repo } = makeService();
     expect((await svc.listTrees(ownerCtx, {}))[0]).toMatchObject({ tag: 'S-001', lastCheckDate: new Date('2026-10-30T00:00:00Z') });
-    expect(repo.listTrees).toHaveBeenCalledWith('f1', undefined, undefined);
+    expect(repo.listTrees).toHaveBeenCalledWith('f1', undefined, undefined, undefined);
     await svc.listTrees(workerCtx, { cropId: '30', zoneId: '11' });
-    expect(repo.listTrees).toHaveBeenLastCalledWith('f1', 30n, 11n);
+    expect(repo.listTrees).toHaveBeenLastCalledWith('f1', 30n, 11n, undefined);
+    const since = new Date('2026-12-01');
+    await svc.listTrees(ownerCtx, {}, since);
+    expect(repo.listTrees).toHaveBeenLastCalledWith('f1', undefined, undefined, since);
     expect(toTreeView(tree({ checks: [] })).lastCheckDate).toBeNull();
   });
 
@@ -225,12 +235,14 @@ describe('trees', () => {
     const { svc, repo } = makeService();
     repo.findTreeByTag.mockResolvedValueOnce({ id: 7n });
     await svc.updateTree(ownerCtx, '7', { tag: ' S-001 ', cropId: '30', zoneId: '11', taggedDate: '2026-09-07', health: 'UNHEALTHY', notes: ' y ' });
-    expect(repo.updateTree).toHaveBeenCalledWith(7n, { tag: 'S-001', cropId: 30n, zoneId: 11n, taggedDate: new Date('2026-09-07'), health: 'UNHEALTHY', notes: 'y', updatedBy: 'u1' });
+    expect(repo.updateTree).toHaveBeenCalledWith(7n, { tag: 'S-001', cropId: 30n, zoneId: 11n, taggedDate: new Date('2026-09-07'), health: 'UNHEALTHY', notes: 'y', updatedBy: 'u1' }, undefined);
     await svc.updateTree(ownerCtx, '7', { zoneId: null, taggedDate: null, health: null, notes: null });
     expect(repo.findTreeByTag).toHaveBeenCalledTimes(1);
-    expect(repo.updateTree).toHaveBeenLastCalledWith(7n, { tag: undefined, cropId: undefined, zoneId: null, taggedDate: null, health: null, notes: null, updatedBy: 'u1' });
+    expect(repo.updateTree).toHaveBeenLastCalledWith(7n, { tag: undefined, cropId: undefined, zoneId: null, taggedDate: null, health: null, notes: null, updatedBy: 'u1' }, undefined);
     await svc.updateTree(ownerCtx, '7', {});
-    expect(repo.updateTree).toHaveBeenLastCalledWith(7n, { tag: undefined, cropId: undefined, zoneId: undefined, taggedDate: undefined, health: undefined, notes: undefined, updatedBy: 'u1' });
+    expect(repo.updateTree).toHaveBeenLastCalledWith(7n, { tag: undefined, cropId: undefined, zoneId: undefined, taggedDate: undefined, health: undefined, notes: undefined, updatedBy: 'u1' }, undefined);
+    await svc.updateTree(ownerCtx, '7', { health: 'DEAD' }, 4);
+    expect(repo.updateTree).toHaveBeenLastCalledWith(7n, expect.objectContaining({ health: 'DEAD' }), 4);
   });
 
   it("refuses a missing tree or another tree's tag", async () => {
@@ -246,7 +258,10 @@ describe('tree checks', () => {
   it('lists every check on the farm for the offline copy', async () => {
     const { svc, repo } = makeService();
     expect((await svc.listAllChecks(ownerCtx, 50))[0]).toMatchObject({ treeId: 7n, notes: 'New leaves' });
-    expect(repo.listAllChecks).toHaveBeenCalledWith('f1', 50);
+    expect(repo.listAllChecks).toHaveBeenCalledWith('f1', 50, undefined);
+    const since = new Date('2026-12-01');
+    await svc.listAllChecks(ownerCtx, 50, since);
+    expect(repo.listAllChecks).toHaveBeenLastCalledWith('f1', 50, since);
   });
 
   it('lists checks of a tree of this farm', async () => {
@@ -315,15 +330,27 @@ describe('PlantingsRepository', () => {
     await repo.findPlanting('f1', 1n);
     expect(prisma.planting.findFirst).toHaveBeenCalledWith({ where: { id: 1n, farmId: 'f1' }, select: { id: true } });
     await repo.updatePlanting(1n, { status: 'FINISHED' });
-    expect(prisma.planting.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 1n }, data: { status: 'FINISHED' } }));
-    await repo.deletePlanting(1n);
+    expect(prisma.planting.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 1n }, data: { status: 'FINISHED', version: { increment: 1 } } }));
+    await repo.updatePlanting(1n, { status: 'FINISHED' }, 2);
+    expect(prisma.planting.update).toHaveBeenLastCalledWith(expect.objectContaining({ where: { id: 1n, version: 2 } }));
+    await repo.deletePlanting('f1', 1n);
     expect(prisma.planting.delete).toHaveBeenCalledWith({ where: { id: 1n } });
+    expect(prisma.deletion.create).toHaveBeenCalledWith({ data: { farmId: 'f1', kind: 'planting', recordId: 1n } });
     await repo.listPlantings({ farmId: 'f1' }, 10);
     expect(prisma.planting.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
       where: { farmId: 'f1', cropId: undefined, zoneId: undefined, status: undefined, workerId: undefined, sowDate: undefined }, take: 10,
     }));
     await repo.listPlantings({ farmId: 'f1', to: new Date(5) }, 10);
     expect(prisma.planting.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ sowDate: { gte: undefined, lte: new Date(5) } }) }));
+    const since = new Date('2026-12-01');
+    await repo.listPlantings({ farmId: 'f1', changedSince: since }, 10);
+    expect(prisma.planting.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ updatedAt: { gt: since } }) }));
+    await repo.listTrees('f1', undefined, undefined, since);
+    expect(prisma.tree.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({
+      OR: [{ updatedAt: { gt: since } }, { checks: { some: { createdAt: { gt: since } } } }],
+    }) }));
+    await repo.listAllChecks('f1', 100, since);
+    expect(prisma.treeCheck.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: 'f1', createdAt: { gt: since } } }));
 
     await repo.listTrees('f1', 30n);
     expect(prisma.tree.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId: 'f1', cropId: 30n, zoneId: undefined } }));
@@ -334,7 +361,9 @@ describe('PlantingsRepository', () => {
     await repo.createTree('f1', { tag: 'S-1', cropId: 30n });
     expect(prisma.tree.create).toHaveBeenCalledWith(expect.objectContaining({ data: { farmId: 'f1', tag: 'S-1', cropId: 30n } }));
     await repo.updateTree(7n, { health: 'DEAD' });
-    expect(prisma.tree.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 7n }, data: { health: 'DEAD' } }));
+    expect(prisma.tree.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 7n }, data: { health: 'DEAD', version: { increment: 1 } } }));
+    await repo.updateTree(7n, { health: 'DEAD' }, 3);
+    expect(prisma.tree.update).toHaveBeenLastCalledWith(expect.objectContaining({ where: { id: 7n, version: 3 } }));
 
     await repo.listChecks('f1', 7n);
     expect(prisma.treeCheck.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId: 'f1', treeId: 7n } }));
@@ -359,7 +388,7 @@ describe('PlantingsRepository', () => {
     }));
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(await repo.createCheck(input, 'UNHEALTHY')).toBe('check');
-    expect(prisma.tree.update).toHaveBeenCalledWith({ where: { id: 7n }, data: { health: 'UNHEALTHY' } });
+    expect(prisma.tree.update).toHaveBeenCalledWith({ where: { id: 7n }, data: { health: 'UNHEALTHY', version: { increment: 1 } } });
     expect(prisma.$transaction).toHaveBeenCalledWith(['create-op', 'update-op']);
   });
 });
@@ -376,11 +405,15 @@ describe('plantings controllers', () => {
     expect(await p.create(workerCtx, newPlanting)).toBe('cp');
     expect(await p.list(workerCtx, {})).toBe('lp');
     expect(await p.update(ownerCtx, '1', {})).toBe('up');
+    await p.update(ownerCtx, '1', {}, '"2"');
+    expect(s.updatePlanting).toHaveBeenLastCalledWith(ownerCtx, '1', {}, 2);
     expect(await p.remove(ownerCtx, '1')).toBe('rp');
     const t = new TreesController(svc);
     expect(await t.list(workerCtx, {})).toBe('lt');
     expect(await t.create(ownerCtx, { tag: 'S-1', cropId: '30' })).toBe('ct');
     expect(await t.update(ownerCtx, '7', {})).toBe('ut');
+    await t.update(ownerCtx, '7', {}, '5');
+    expect(s.updateTree).toHaveBeenLastCalledWith(ownerCtx, '7', {}, 5);
     expect(await t.checks(workerCtx, '7')).toBe('lc');
     expect(await t.addCheck(workerCtx, '7', { checkDate: '2026-09-06' })).toBe('cc');
     expect(s.createCheck).toHaveBeenCalledWith(workerCtx, '7', { checkDate: '2026-09-06' });

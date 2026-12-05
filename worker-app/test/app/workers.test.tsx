@@ -114,7 +114,7 @@ test('no workers yet, no readable code yet: the admin can make one straight away
   Object.assign(mockData, { workers: [], joinCode: { code: null, createdAt: null } });
   const user = userEvent.setup();
   await render(<WorkersScreen />);
-  expect(screen.getByText('No workers yet. Tap “+ Worker”.')).toBeOnTheScreen();
+  expect(screen.getByText(/^No workers yet\. Tap “\+ Worker”/)).toBeOnTheScreen();
   expect(screen.getByText('No farm code to show yet.')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Make farm code' }));
   expect(mockData.newJoinCode).toHaveBeenCalled();
@@ -154,6 +154,13 @@ test('Read on Team: sees the code and the list, but no buttons to change anythin
   await open(userEvent.setup(), 'Ramesh');
   expect(screen.getByTestId('worker-detail-w1')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Reset PIN for Ramesh' })).not.toBeOnTheScreen();
+});
+
+test('a Viewer sees the list but never the farm code', async () => {
+  ownerState.farm = { ...ownerFarm, role: 'viewer' };
+  await render(<WorkersScreen />);
+  expect(screen.getByText('Ramesh')).toBeOnTheScreen();
+  expect(screen.queryByTestId('farm-code')).not.toBeOnTheScreen();
 });
 
 test('adds a worker with a name and a 6-digit PIN', async () => {
@@ -284,6 +291,21 @@ test('adds, changes and removes a worker\'s Gmail', async () => {
   expect(screen.queryByLabelText('Gmail for Ramesh')).not.toBeOnTheScreen();
 });
 
+test('renames a worker (shown as their Gmail until now)', async () => {
+  const user = userEvent.setup();
+  await render(<WorkersScreen />);
+  await open(user, 'Ramesh');
+  await user.press(screen.getByRole('button', { name: 'Rename Ramesh' }));
+  expect(screen.getByLabelText('New name for Ramesh')).toHaveDisplayValue('Ramesh');
+  await user.clear(screen.getByLabelText('New name for Ramesh'));
+  await user.type(screen.getByLabelText('New name for Ramesh'), ' Ramesh Kumar ');
+  await user.press(screen.getByRole('button', { name: 'Save name' }));
+  expect(mockData.updateWorker).toHaveBeenCalledWith('w1', { name: 'Ramesh Kumar' });
+  await user.press(screen.getByRole('button', { name: 'Rename Ramesh' }));
+  await user.press(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByLabelText('New name for Ramesh')).not.toBeOnTheScreen();
+});
+
 test('a failed PIN reset keeps the form open with the error; cancel closes it', async () => {
   mockData.updateWorker.mockResolvedValue('Worker not found');
   const user = userEvent.setup();
@@ -314,7 +336,7 @@ test('a load error offers to try again', async () => {
   const user = userEvent.setup();
   await render(<WorkersScreen />);
   expect(screen.getByText('No internet connection')).toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Try again' }));
+  await user.press(screen.getByRole('button', { name: /Try again/ }));
   expect(mockData.refresh).toHaveBeenCalled();
 });
 

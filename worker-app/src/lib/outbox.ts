@@ -1,7 +1,9 @@
 import { ApiError, PhotoMissingError, api, uploadPhoto } from './api';
 import { forgetPhoto } from './photoFiles';
+import { PREVIEW_ONLY, previewing } from './preview';
 import { KEYS, load, save } from './storage';
 import type { CreateActivityPayload, CreateHarvestPayload, HarvestFix } from './types';
+import { trackAction } from './usage';
 
 /**
  * Work entries and harvests are saved on the phone first, then sent when
@@ -100,11 +102,31 @@ export async function listPending(by?: string): Promise<PendingEntry[]> {
 }
 
 export async function enqueue(entry: PendingEntry): Promise<void> {
+  // "View as" preview: nothing is saved, not even on the phone.
+  if (previewing()) throw new ApiError(PREVIEW_ONLY, 403);
   await save(KEYS.outbox, [...(await listPending()), entry]);
+  trackAction(entryAction(entry));
+}
+
+/** The app-use action name for an entry: `save:work`, `save:photo` (no lines), `save:harvest`, `edit:harvest`, `delete:work`… */
+export function entryAction(entry: PendingEntry): string {
+  switch (entry.kind) {
+    case 'harvest':
+      return 'save:harvest';
+    case 'fix-harvest':
+      return 'edit:harvest';
+    case 'delete-harvest':
+      return 'delete:harvest';
+    case 'delete-work':
+      return 'delete:work';
+    default:
+      return entry.payload.lines.length ? 'save:work' : 'save:photo';
+  }
 }
 
 /** Drop an entry the server will never accept (e.g. its zone was deleted). */
 export async function discard(clientId: string): Promise<void> {
+  if (previewing()) return; // a preview never drops what waits on this phone
   const all = await listPending();
   await save(KEYS.outbox, all.filter((e) => e.payload.clientId !== clientId));
   await forgetPhotos(all.find((e) => e.payload.clientId === clientId)?.photos ?? []);
@@ -122,6 +144,8 @@ let running: Promise<SyncResult> | null = null;
  * wait for their own login). Concurrent calls share one run.
  */
 export function syncOutbox(token: string, by?: string): Promise<SyncResult> {
+  // "View as" preview: what waits on this phone stays for its real login.
+  if (previewing()) return Promise.resolve({ sent: 0, remaining: 0, needsLogin: false });
   running ??= runSync(token, by).finally(() => {
     running = null;
   });
@@ -160,9 +184,9 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError(String(e), 0);
       if (err.status === 401) needsLogin = true;
-      // Offline / server trouble / logged out: stop and try again later.
+      // Offline / server trouble / logged out / app too old: stop and try again later.
       // Anything else is this entry's problem: keep it and move on.
-      const temporary = err.status === 401 || err.retryable;
+      const temporary = err.keepQueued;
       if (temporary) stop = true;
       error = err.message;
       keep.push({ ...entry, lastError: err.message, stuck: !temporary });

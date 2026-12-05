@@ -1,5 +1,9 @@
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 import { API_URL } from './config';
 import { readPhoto } from './photoFiles';
+import { PREVIEW_ONLY, previewing } from './preview';
+import type { UsageBatch } from './usage';
 import type {
   AccessInput,
   ActivityType,
@@ -15,6 +19,8 @@ import type {
   HarvestView,
   JoinCode,
   LabourGroup,
+  FarmHealthView,
+  FarmReviewView,
   LabourReport,
   ManagedWorker,
   MemberFarm,
@@ -47,6 +53,7 @@ import type {
   AssetInput,
   FarmDocument,
   DocumentInput,
+  UsageSummary,
 } from './types';
 
 type Body = Record<string, unknown>;
@@ -81,6 +88,15 @@ export class ApiError extends Error {
   get retryable(): boolean {
     return this.status === 0 || this.status >= 500;
   }
+
+  /**
+   * A queued change that got this stays queued and goes later: no signal,
+   * a server hiccup, a login to renew (401) or an app too old for the API
+   * (426: it goes once the app is updated). Anything else is a refusal.
+   */
+  get keepQueued(): boolean {
+    return this.retryable || this.status === 401 || this.status === 426;
+  }
 }
 
 /** Pull a readable message out of the API's error body. */
@@ -91,11 +107,25 @@ export function errorMessage(body: unknown): string | undefined {
   return typeof raw === 'string' ? raw : undefined;
 }
 
+/**
+ * Which app is calling, on every request: the API answers 426 ("please
+ * update") to apps older than its MIN_APP_VERSION. Bump `version` in
+ * app.json when the app must have a change the API relies on.
+ */
+export function appHeaders(): Record<string, string> {
+  const version = Constants.expoConfig?.version;
+  return { ...(version ? { 'X-App-Version': version } : {}), 'X-App-Platform': Platform.OS };
+}
+
 async function request<T>(
   path: string,
-  options: { method?: string; body?: unknown; token?: string; farmId?: string },
+  options: { method?: string; body?: unknown; token?: string; farmId?: string; version?: number },
 ): Promise<T> {
-  const headers: Record<string, string> = {};
+  // "View as" preview: look only, never save (the API refuses a preview login's changes too).
+  if (previewing() && !['GET', 'HEAD'].includes(options.method ?? 'GET')) throw new ApiError(PREVIEW_ONLY, 403);
+  const headers: Record<string, string> = appHeaders();
+  // Edit only the version we saw; the server answers 409 if someone changed it since.
+  if (options.version !== undefined) headers['If-Match'] = String(options.version);
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
   if (options.farmId) headers['X-Farm-Id'] = options.farmId;
@@ -143,6 +173,10 @@ export const api = {
   /** A fresh worker login for one that still works, so a phone in use stays signed in. */
   renewLogin: (token: string) => request<Session>('/worker-auth/renew', { method: 'POST', body: {}, token }),
 
+  /** A worker changes their own name. 409 if another worker on the farm has it. */
+  renameMe: (token: string, name: string) =>
+    request<{ id: string; name: string }>('/worker-auth/me', { method: 'PATCH', body: { name }, token }),
+
   /** "Link Google" after a PIN login. */
   linkGoogle: (googleToken: string, workerToken: string) =>
     request<ManagedWorker>('/worker-auth/link-google', { method: 'POST', body: { workerToken }, token: googleToken }),
@@ -189,6 +223,20 @@ export const api = {
   labourReport: (token: string, farmId: string, groupBy: LabourGroup, from?: string) =>
     request<LabourReport>(`/reports/labour?groupBy=${groupBy}${from ? `&from=${from}` : ''}`, { token, farmId }),
 
+  /** The weekly farm health report from the photos (members only). No week = the latest. */
+  farmHealth: (token: string, farmId: string, week?: string) =>
+    request<FarmHealthView>(`/farm-health${week ? `?week=${week}` : ''}`, { token, farmId }),
+
+  /** The latest monthly farm review (Owners and Managers). */
+  farmReview: (token: string, farmId: string) => request<FarmReviewView>('/farm-review', { token, farmId }),
+
+  /** App use from this phone (screen visits and actions), for the Owner's insights. Workers pass no farmId. */
+  sendUsage: (token: string, batch: UsageBatch, farmId?: string) =>
+    request<void>('/usage', { method: 'POST', body: batch, token, farmId }),
+
+  /** Who used the app and how, the last `days` days (Owners). */
+  usageSummary: (token: string, farmId: string, days = 30) => request<UsageSummary>(`/usage?days=${days}`, { token, farmId }),
+
   // ── Owner screens (Google sign-in token) ──
 
   /** Records the Google sign-in. Turns a pending invite into farm membership (403 if not invited). */
@@ -212,6 +260,9 @@ export const api = {
   // ── Farm setup (Owners: setup:write) ──
 
   /** Set up a new farm; the signed-in person becomes its Owner. Answers like one entry of myFarms. */
+  /** Whether new farms can be set up right now (the server can close it). */
+  farmSignup: (token: string) => request<{ open: boolean }>('/farms/signup', { token }),
+
   createFarm: (token: string, input: NewFarmInput) =>
     request<MemberFarm>('/farms', { method: 'POST', body: { ...input }, token }),
 
@@ -280,6 +331,10 @@ export const api = {
   updateWorker: (token: string, farmId: string, id: string, patch: WorkerPatch) =>
     request<ManagedWorker>(`/workers/${id}`, { method: 'PATCH', body: patch, token, farmId }),
 
+  /** Owner's "View as Worker": a read-only one-hour login as this worker (the API refuses its changes). */
+  previewWorker: (token: string, farmId: string, workerId: string) =>
+    request<Session>(`/workers/${workerId}/preview`, { method: 'POST', body: {}, token, farmId }),
+
   joinCode: (token: string, farmId: string) => request<JoinCode>('/workers/join-code', { token, farmId }),
 
   newJoinCode: (token: string, farmId: string) =>
@@ -326,32 +381,33 @@ export const api = {
 
   // ── Owner records (sales, customers, plantings, trees) ──
 
-  /** One trip: everything the Sales, Plantings and Trees screens show. */
-  records: (token: string, farmId: string) => request<RecordsSnapshot>('/records', { token, farmId }),
+  /** One trip: everything the Sales, Plantings and Trees screens show; with `since` (the time a previous copy gave), only what changed. */
+  records: (token: string, farmId: string, since?: string) =>
+    request<RecordsSnapshot>(since ? `/records?since=${encodeURIComponent(since)}` : '/records', { token, farmId }),
 
   createSale: (token: string, farmId: string, body: Body) =>
     request<SaleView>('/sales', { method: 'POST', body, token, farmId }),
-  updateSale: (token: string, farmId: string, id: string, body: Body) =>
-    request<SaleView>(`/sales/${id}`, { method: 'PATCH', body, token, farmId }),
+  updateSale: (token: string, farmId: string, id: string, body: Body, version?: number) =>
+    request<SaleView>(`/sales/${id}`, { method: 'PATCH', body, token, farmId, version }),
   deleteSale: (token: string, farmId: string, id: string) =>
-    request<{ deleted: boolean }>(`/sales/${id}`, { method: 'DELETE', token, farmId }),
+    request<void>(`/sales/${id}`, { method: 'DELETE', token, farmId }),
 
   createCustomer: (token: string, farmId: string, body: Body) =>
     request<CustomerView>('/customers', { method: 'POST', body, token, farmId }),
-  updateCustomer: (token: string, farmId: string, id: string, body: Body) =>
-    request<CustomerView>(`/customers/${id}`, { method: 'PATCH', body, token, farmId }),
+  updateCustomer: (token: string, farmId: string, id: string, body: Body, version?: number) =>
+    request<CustomerView>(`/customers/${id}`, { method: 'PATCH', body, token, farmId, version }),
 
   createPlanting: (token: string, farmId: string, body: Body) =>
     request<PlantingView>('/plantings', { method: 'POST', body, token, farmId }),
-  updatePlanting: (token: string, farmId: string, id: string, body: Body) =>
-    request<PlantingView>(`/plantings/${id}`, { method: 'PATCH', body, token, farmId }),
+  updatePlanting: (token: string, farmId: string, id: string, body: Body, version?: number) =>
+    request<PlantingView>(`/plantings/${id}`, { method: 'PATCH', body, token, farmId, version }),
   deletePlanting: (token: string, farmId: string, id: string) =>
-    request<{ deleted: boolean }>(`/plantings/${id}`, { method: 'DELETE', token, farmId }),
+    request<void>(`/plantings/${id}`, { method: 'DELETE', token, farmId }),
 
   createTree: (token: string, farmId: string, body: Body) =>
     request<TreeView>('/trees', { method: 'POST', body, token, farmId }),
-  updateTree: (token: string, farmId: string, id: string, body: Body) =>
-    request<TreeView>(`/trees/${id}`, { method: 'PATCH', body, token, farmId }),
+  updateTree: (token: string, farmId: string, id: string, body: Body, version?: number) =>
+    request<TreeView>(`/trees/${id}`, { method: 'PATCH', body, token, farmId, version }),
   /** Latest photos from every kind of entry (default: the last 30 days). */
   photoFeed: (token: string, farmId: string, q: { to?: string; from?: string; kind?: PhotoFeedKind } = {}) => {
     const qs = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString();

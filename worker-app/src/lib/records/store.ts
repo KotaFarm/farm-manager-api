@@ -7,10 +7,12 @@ import {
   applyOps,
   coalesce,
   localId,
+  mergeChanges,
   remap,
   removeRow,
   touchTree,
   upsert,
+  versionOf,
   waitsForParent,
   type Change,
   type Collections,
@@ -18,6 +20,11 @@ import {
   type Op,
   type Shown,
 } from './ops';
+import { previewing } from '../preview';
+import { trackAction } from '../usage';
+
+/** App-use verbs for record changes (`save:sale`, `edit:tree`, `delete:planting`…). */
+const VERB = { create: 'save', update: 'edit', delete: 'delete' } as const;
 
 /** Where each farm's copy lives on the phone. */
 export const recordsKey = (farmId: string) => `farmwork.records.${farmId}`;
@@ -25,11 +32,21 @@ export const recordsKey = (farmId: string) => `farmwork.records.${farmId}`;
 /** Fetch a fresh copy at most this often (ms) unless asked. */
 export const STALE_MS = 60_000;
 
+/**
+ * Between fetches the phone asks only for what changed since its copy.
+ * At least this often (ms) it takes the whole copy again instead, which
+ * also picks up the rare change the server can't list (an AppSheet edit
+ * to an old tree check).
+ */
+export const FULL_COPY_MS = 24 * 60 * 60 * 1000;
+
 interface Saved {
   base: Collections;
   ops: Op[];
   /** When the copy last came from the server (ISO), or null. */
   syncedAt: string | null;
+  /** When the last whole copy came (ISO), or null. */
+  fullAt?: string | null;
 }
 
 export interface RecordsState extends Shown {
@@ -70,6 +87,8 @@ export class RecordsStore {
   private listeners = new Set<() => void>();
   private state: RecordsState;
   private token: TokenFn | null = null;
+  /** An edit was refused because the record changed: fetch the latest on the next run. */
+  private refetch = false;
 
   constructor(readonly farmId: string) {
     this.state = this.compute();
@@ -93,7 +112,9 @@ export class RecordsStore {
   load(): Promise<void> {
     this.loading ??= (async () => {
       const saved = await load<Saved>(recordsKey(this.farmId));
-      if (saved) this.saved = { base: { ...EMPTY, ...saved.base }, ops: saved.ops ?? [], syncedAt: saved.syncedAt ?? null };
+      if (saved) {
+        this.saved = { base: { ...EMPTY, ...saved.base }, ops: saved.ops ?? [], syncedAt: saved.syncedAt ?? null, fullAt: saved.fullAt ?? null };
+      }
       this.ready = true;
       this.emit();
     })();
@@ -102,16 +123,28 @@ export class RecordsStore {
 
   /** Make a change: shown at once, saved on the phone, sent when possible. */
   async change(change: Change, by: string | null): Promise<void> {
+    // "View as" preview: nothing is saved (the strip on every screen says so).
+    if (previewing()) return;
     await this.load();
-    const op = { ...change, key: change.type === 'create' ? change.clientId : newKey(), at: new Date().toISOString(), by } as Op;
+    // An edit builds on the version the phone has: the server refuses it if someone changed the record since.
+    const version = change.type === 'update' ? versionOf(this.saved.base, change.kind, change.id) : undefined;
+    const op = {
+      ...change,
+      ...(version === undefined ? {} : { version }),
+      key: change.type === 'create' ? change.clientId : newKey(),
+      at: new Date().toISOString(),
+      by,
+    } as Op;
     this.saved = { ...this.saved, ops: coalesce(this.saved.ops, op) };
     this.emit();
+    trackAction(`${VERB[change.type]}:${change.kind}`);
     await this.persist();
     void this.sync();
   }
 
   /** Throw away a change the server refused. */
   async discard(key: string): Promise<void> {
+    if (previewing()) return; // a preview never drops what waits on this phone
     this.saved = { ...this.saved, ops: this.saved.ops.filter((o) => o.key !== key) };
     this.emit();
     await this.persist();
@@ -148,10 +181,7 @@ export class RecordsStore {
     try {
       const token = await this.token();
       const allSent = await this.push(token);
-      if (allSent && (pull || this.isStale())) {
-        const fresh = await api.records(token, this.farmId);
-        this.saved = { ...this.saved, base: fromSnapshot(fresh), syncedAt: fresh.at };
-      }
+      if (allSent && (pull || this.refetch || this.isStale())) await this.pull(token);
       this.lastError = null;
       this.online = true;
     } catch (e) {
@@ -165,8 +195,26 @@ export class RecordsStore {
     await this.persist();
   }
 
+  /**
+   * Fetch what changed since the copy (or the whole copy when there is
+   * none, it is a day old, or the server sends it whole anyway).
+   */
+  private async pull(token: string) {
+    const { syncedAt, fullAt } = this.saved;
+    const whole = !syncedAt || !fullAt || Date.now() - Date.parse(fullAt) > FULL_COPY_MS;
+    const fresh = await api.records(token, this.farmId, whole ? undefined : syncedAt);
+    const delta = fresh.full === false;
+    const base = delta
+      ? mergeChanges(this.saved.base, fromSnapshot(fresh), fresh.deleted ?? { sales: [], plantings: [] })
+      : fromSnapshot(fresh);
+    this.saved = { ...this.saved, base, syncedAt: fresh.at, fullAt: delta ? fullAt : fresh.at };
+    this.refetch = false;
+  }
+
   /** Send changes oldest first. False if it had to stop (no signal). */
   private async push(token: string): Promise<boolean> {
+    // "View as" preview: what waits stays for the Owner's own view; reads still come.
+    if (previewing()) return true;
     for (const op of [...this.saved.ops]) {
       const current = this.saved.ops.find((o) => o.key === op.key);
       // Edited away while we were sending, refused before, or waiting on a parent.
@@ -175,7 +223,8 @@ export class RecordsStore {
         await this.send(token, current);
       } catch (e) {
         const err = e instanceof ApiError ? e : new ApiError(String(e), 0);
-        if (err.retryable || err.status === 401) throw err;
+        if (err.keepQueued) throw err;
+        if (err.status === 409) this.refetch = true;
         this.saved = {
           ...this.saved,
           ops: this.saved.ops.map((o) => (o.key === current.key ? { ...o, error: err.message, stuck: true } : o)),
@@ -204,7 +253,7 @@ export class RecordsStore {
         return [b, remap(ops, localId(op.clientId), row.id)];
       };
     } else if (op.type === 'update') {
-      const row = await updateCall(token, f, op.kind, op.id, op.body);
+      const row = await updateCall(token, f, op.kind, op.id, op.body, op.version);
       fold = (base, ops) => [upsert(base, op.kind, row), ops];
     } else {
       await deleteCall(token, f, op.kind, op.id).catch((e: unknown) => {
@@ -255,7 +304,7 @@ function settle(ops: Op[], sent: Op): Op[] {
 }
 
 function fromSnapshot(s: RecordsSnapshot): Collections {
-  const { at: _at, ...rest } = s;
+  const { at: _at, full: _full, deleted: _deleted, ...rest } = s;
   return { ...EMPTY, ...rest };
 }
 
@@ -276,16 +325,23 @@ function createCall(token: string, f: string, op: CreateOp, body: Record<string,
   }
 }
 
-function updateCall(token: string, f: string, kind: 'sale' | 'customer' | 'planting' | 'tree', id: string, body: Record<string, unknown>): Promise<Row> {
+function updateCall(
+  token: string,
+  f: string,
+  kind: 'sale' | 'customer' | 'planting' | 'tree',
+  id: string,
+  body: Record<string, unknown>,
+  version?: number,
+): Promise<Row> {
   switch (kind) {
     case 'sale':
-      return api.updateSale(token, f, id, body);
+      return api.updateSale(token, f, id, body, version);
     case 'customer':
-      return api.updateCustomer(token, f, id, body);
+      return api.updateCustomer(token, f, id, body, version);
     case 'planting':
-      return api.updatePlanting(token, f, id, body);
+      return api.updatePlanting(token, f, id, body, version);
     case 'tree':
-      return api.updateTree(token, f, id, body);
+      return api.updateTree(token, f, id, body, version);
   }
 }
 

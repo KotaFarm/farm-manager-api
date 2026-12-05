@@ -5,6 +5,8 @@ import OwnerAddHarvestScreen from '../../src/app/owner-add-harvest';
 import { router } from '../mocks/expo-router';
 import { ownerFarm, ownerState } from '../mocks/owner';
 import type { Crop, HarvestReport, HarvestView } from '../../src/lib/types';
+import { todayISO } from '../../src/lib/draft';
+import { formatDate, shiftDate } from '../../src/lib/records/format';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
@@ -23,6 +25,8 @@ const mockData: {
 } = { report: null, recent: null, crops: null, error: null, offline: false, refresh: jest.fn(), add: jest.fn(), fix: jest.fn(), remove: jest.fn() };
 const mockUseHarvests = jest.fn((..._args: unknown[]) => mockData);
 jest.mock('../../src/lib/useHarvests', () => ({ useHarvests: (...args: unknown[]) => mockUseHarvests(...args) }));
+const mockInsights: Record<string, string> = {};
+jest.mock('../../src/lib/useCropInsights', () => ({ useCropInsights: () => mockInsights }));
 
 const okra: HarvestView = {
   id: '1', harvestDate: '2026-11-29T00:00:00.000Z', crop: { id: '17', name: 'Okra', localName: 'भिंडी' }, weightKg: 3,
@@ -70,13 +74,20 @@ describe('Harvests screen', () => {
     await rerender(<HarvestsScreen />);
     await userEvent.setup().press(screen.getByRole('button', { name: 'Okra' }));
     expect(screen.getByText('Okra · 3 kg')).toBeOnTheScreen();
+    // The crop's line from the farm review shows when there is one.
+    expect(screen.queryByText('Farm review')).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeOnTheScreen();
     expect(screen.getByLabelText('Photo')).toBeOnTheScreen();
     expect(screen.getByText('Tender')).toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole('button', { name: 'Close form' }));
     expect(screen.queryByTestId('edit-sheet')).not.toBeOnTheScreen();
+    mockInsights['15'] = 'Best month Nov · ₹60/kg';
     await userEvent.setup().press(screen.getByRole('button', { name: 'Guava' }));
+    expect(screen.getByText('Farm review')).toBeOnTheScreen();
+    expect(screen.getByText('Best month Nov · ₹60/kg')).toBeOnTheScreen();
+    delete mockInsights['15'];
     expect(screen.getByText('Guava · 3 kg')).toBeOnTheScreen();
-    expect(screen.queryByText('Grade: High')).not.toBeOnTheScreen();
+    expect(screen.queryByText('Grade')).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole('button', { name: 'Close form' }));
     mockData.refresh.mockClear();
     screen.getByTestId('harvests-scroll').props.refreshControl.props.onRefresh();
@@ -91,7 +102,7 @@ describe('Harvests screen', () => {
     Object.assign(mockData, { report: { groupBy: 'crop', totals: { weightKg: 0, count: 0 }, groups: [] }, recent: [], error: 'Oops' });
     await render(<HarvestsScreen />);
     expect(screen.getByText('No harvests in this period.')).toBeOnTheScreen();
-    expect(screen.getByText('Nothing yet.')).toBeOnTheScreen();
+    expect(screen.getByText(/^No harvests yet\. Tap “\+ Harvest”/)).toBeOnTheScreen();
     expect(screen.getByText('Oops')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'All time' }));
     expect(mockUseHarvests).toHaveBeenLastCalledWith('all', false);
@@ -112,18 +123,32 @@ describe('Harvests screen', () => {
     expect(screen.queryByTestId('harvest-summary')).not.toBeOnTheScreen();
   });
 
+  test('an empty list tells people who can\'t add where harvests come from', async () => {
+    ownerState.farm = { ...ownerFarm, role: 'viewer' };
+    Object.assign(mockData, { recent: [] });
+    await render(<HarvestsScreen />);
+    expect(screen.getByText('No harvests yet. They show here as soon as someone adds one.')).toBeOnTheScreen();
+  });
+
   test('Owners and Managers tap a harvest to fix it: only what changed is sent; errors stay on the form', async () => {
     const user = userEvent.setup();
     Object.assign(mockData, { recent: [okra], crops: [{ id: '15', name: 'Guava', localName: null }] });
     mockData.fix.mockResolvedValueOnce('Unknown crop').mockResolvedValueOnce(null);
     await render(<HarvestsScreen />);
     await user.press(screen.getByRole('button', { name: 'Okra' }));
+    // Opens read only, photos first; the pencil opens the form.
+    expect(screen.getByTestId('record-details')).toBeOnTheScreen();
+    expect(screen.getByTestId('detail-photos')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Kilograms')).not.toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeOnTheScreen();
     // Nothing changed: Save just closes, nothing is sent.
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(mockData.fix).not.toHaveBeenCalled();
     expect(screen.queryByTestId('edit-sheet')).not.toBeOnTheScreen();
 
     await user.press(screen.getByRole('button', { name: 'Okra' }));
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByText('By Ramesh')).toBeOnTheScreen();
     const kg = screen.getByLabelText('Kilograms');
     await user.clear(kg);
@@ -148,12 +173,17 @@ describe('Harvests screen', () => {
     mockData.fix.mockResolvedValueOnce(null);
     await render(<HarvestsScreen />);
     await user.press(screen.getByRole('button', { name: 'Okra' }));
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getAllByRole('button', { name: 'Okra' }).length).toBeGreaterThan(1); // the card and its crop chip
     await user.press(screen.getByRole('button', { name: 'Day before' }));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(mockData.fix).toHaveBeenCalledWith('1', { harvestDate: '2026-11-28' });
+    // Cancel goes back to the read-only view; the X closes.
     await user.press(screen.getByRole('button', { name: 'Okra' }));
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByTestId('record-details')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Close form' }));
     expect(screen.queryByTestId('edit-sheet')).not.toBeOnTheScreen();
   });
 
@@ -163,6 +193,7 @@ describe('Harvests screen', () => {
     mockData.fix.mockResolvedValueOnce(null);
     await render(<HarvestsScreen />);
     await user.press(screen.getByRole('button', { name: 'Guava' }));
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.type(screen.getByLabelText('Kilograms'), '5');
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(mockData.fix).toHaveBeenCalledWith('2', { weightKg: 35 });
@@ -174,6 +205,7 @@ describe('Harvests screen', () => {
     mockData.remove.mockResolvedValueOnce('Not allowed').mockResolvedValueOnce(null);
     await render(<HarvestsScreen />);
     await user.press(screen.getByRole('button', { name: 'Okra' }));
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getByRole('button', { name: 'Delete' }));
     await user.press(screen.getByRole('button', { name: 'Yes, delete' }));
     expect(mockData.remove).toHaveBeenCalledWith('1');
@@ -224,8 +256,26 @@ describe('Owner Add Harvest', () => {
     expect(screen.queryByText('Which crop?')).not.toBeOnTheScreen();
     mockData.error = 'No internet connection';
     await rerender(<OwnerAddHarvestScreen />);
-    await userEvent.setup().press(screen.getByRole('button', { name: 'Try again' }));
+    await userEvent.setup().press(screen.getByRole('button', { name: /Try again/ }));
     expect(mockData.refresh).toHaveBeenCalled();
+  });
+
+  test('owners pick the day on a calendar (today by default) and see English only', async () => {
+    const user = userEvent.setup();
+    mockData.crops = [{ id: '17', name: 'Okra', localName: 'भिंडी' }];
+    mockData.add.mockResolvedValue(null);
+    await render(<OwnerAddHarvestScreen />);
+    expect(screen.queryByText('भिंडी')).not.toBeOnTheScreen();
+    expect(screen.getByTestId('date-value')).toHaveTextContent(/Today/);
+    const lastMonth = shiftDate(`${todayISO().slice(0, 7)}-01`, -1).slice(0, 7);
+    await user.press(screen.getByRole('button', { name: 'Pick a day' }));
+    await user.press(screen.getByRole('button', { name: 'Month before' }));
+    await user.press(screen.getByRole('button', { name: `${lastMonth}-02` }));
+    await user.press(screen.getByRole('button', { name: 'Okra' }));
+    for (const k of ['9', '9']) await user.press(screen.getByRole('button', { name: k }));
+    await user.press(screen.getByTestId('save-harvest'));
+    // 99 kg looks high, so the check shows first, with the day picked.
+    expect(screen.getAllByText(formatDate(`${lastMonth}-02`))).toHaveLength(2);
   });
 
   test('sends the harvest; stays with the error if refused, leaves when saved', async () => {

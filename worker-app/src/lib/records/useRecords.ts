@@ -5,6 +5,7 @@ import { useOwner } from '../owner';
 import { waitsForParent, type Change } from './ops';
 import { canSeePlantings, canSeeSales, recordsAccess } from './access';
 import { recordsStore } from './store';
+import { previewing } from '../preview';
 
 /** Wait this long (ms) before trying again after a failed send: 3 s, 10 s, 30 s, then every minute. */
 export const RETRY_MS = [3_000, 10_000, 30_000, 60_000];
@@ -36,7 +37,8 @@ export function useRecords() {
   // Changes still waiting (not refused, not waiting on another): keep trying.
   const sendable = state.ops.filter((o) => !o.stuck && !waitsForParent(o)).length;
   useEffect(() => {
-    if (!farmId || !state.ready || state.syncing || sendable === 0) {
+    // A "View as" preview sends nothing, so it doesn't keep trying either.
+    if (!farmId || !state.ready || state.syncing || sendable === 0 || previewing()) {
       if (sendable === 0) attempts.current = 0;
       return;
     }

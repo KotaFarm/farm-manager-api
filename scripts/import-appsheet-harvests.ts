@@ -40,6 +40,7 @@ import {
 import { exifFromJpeg, type ExifMeta } from './import/exif';
 import { IMAGE_TYPES, arg, filesByName, uploadPhoto } from './import/files';
 import { changes, isEmpty } from './import/sync';
+import { fillCropDetails } from './import/crops-db';
 
 const prisma = new PrismaClient();
 
@@ -133,7 +134,7 @@ async function main() {
       if (isEmpty(diff)) stats.skipped++;
       else {
         stats.updated++;
-        if (!dryRun) await prisma.harvest.update({ where: { id: old.id }, data: diff });
+        if (!dryRun) await prisma.harvest.update({ where: { id: old.id }, data: { ...diff, version: { increment: 1 } } });
       }
       continue;
     }
@@ -182,9 +183,12 @@ async function main() {
     stats.imported++;
   }
 
+  // Public crop details (description, shelf life) for the website, only where ours are empty.
+  const details = await fillCropDetails(prisma, farm.id, cropRows, dryRun);
   const unique = [...new Set(stats.newCrops)];
   console.log(`✓ ${dryRun ? 'Would import' : 'Imported'} ${stats.imported} harvests, adopted ${stats.adopted} from the old import, ${dryRun ? 'would update' : 'updated'} ${stats.updated} changed in AppSheet, ${stats.skipped} unchanged.`);
   console.log(`  Photos: ${stats.photos.uploaded} ${dryRun ? 'to upload' : 'uploaded'}, ${stats.photos.driveLink} kept as Drive links. Without photo: ${JSON.stringify(stats.photos.none)}`);
+  console.log(`  Crop details (description / shelf life) ${dryRun ? 'to fill' : 'filled'}: ${details}.`);
   if (unique.length) {
     console.log(`  New crops: ${unique.join(', ')}`);
   }

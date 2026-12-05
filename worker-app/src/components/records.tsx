@@ -1,9 +1,10 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, RefreshControl, ScrollView, StyleSheet, TextInput as NativeTextInput, View, type KeyboardTypeOptions } from 'react-native';
+import { KeyboardAvoidingView, Linking, Modal, Platform, RefreshControl, ScrollView, StyleSheet, TextInput as NativeTextInput, View, type KeyboardTypeOptions } from 'react-native';
 import { ActivityIndicator, Button, Chip, HelperText, Icon, IconButton, Snackbar, Surface, Text, TextInput, TouchableRipple } from 'react-native-paper';
 import { searchNames } from '../lib/cropSuggest';
 import { todayISO } from '../lib/draft';
 import { auditLine, formatDate, shiftDate, sinceLabel } from '../lib/records/format';
+import { CalendarSheet } from './Calendar';
 import { PhotoStrip } from './Photos';
 import { TOUCH, ownerColors as c, radius } from './theme';
 import type { IconName } from './ui';
@@ -125,7 +126,12 @@ export function Chips(props: {
  * A form that slides up from the bottom (the usual phone pattern for
  * editing), over the list, which stays where it was. Tap outside or ✕ to close.
  */
-export function EditSheet(props: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+/**
+ * A sheet from the bottom for one record. Pass `onEdit` while it shows the
+ * record read only: a pencil in the header switches to the form (opening a
+ * record never starts editing; Gagan, Dec 2026).
+ */
+export function EditSheet(props: { visible: boolean; title: string; onClose: () => void; onEdit?: () => void; children: ReactNode }) {
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
       <KeyboardAvoidingView behavior={Platform.select({ ios: 'padding' as const })} style={styles.sheetBackdrop}>
@@ -138,6 +144,7 @@ export function EditSheet(props: { visible: boolean; title: string; onClose: () 
             <Text variant="titleLarge" style={styles.sheetTitle} numberOfLines={1}>
               {props.title}
             </Text>
+            {props.onEdit ? <IconButton accessibilityLabel="Edit" icon="pencil" size={24} onPress={props.onEdit} style={styles.sheetClose} testID="sheet-edit" /> : null}
             <IconButton accessibilityLabel="Close form" icon="close" size={24} onPress={props.onClose} style={styles.sheetClose} />
           </View>
           <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
@@ -298,11 +305,12 @@ export function Input(props: {
   );
 }
 
-/** Date picker for thumbs: ‹ day › with Today / Yesterday shortcuts. Optional dates can be cleared. */
+/** Date picker for thumbs: ‹ day › (tap the day for a calendar) with Today / Yesterday shortcuts. Optional dates can be cleared. */
 export function DateField(props: { value: string; onChange: (iso: string) => void; optional?: boolean }) {
   const today = todayISO();
   const yesterday = shiftDate(today, -1);
   const value = props.value;
+  const [calendar, setCalendar] = useState(false);
   return (
     <View style={styles.dateWrap}>
       <Surface elevation={0} style={styles.dateRow}>
@@ -315,9 +323,14 @@ export function DateField(props: { value: string; onChange: (iso: string) => voi
           onPress={() => props.onChange(shiftDate(value, -1))}
           style={styles.dateArrow}
         />
-        <Text testID="date-value" style={styles.dateText}>
-          {value ? `${formatDate(value)}${value === today ? ' · Today' : value === yesterday ? ' · Yesterday' : ''}` : 'No date'}
-        </Text>
+        <TouchableRipple accessibilityRole="button" accessibilityLabel="Pick a day" onPress={() => setCalendar(true)} borderless style={styles.dateTap}>
+          <View style={styles.dateTapRow}>
+            <Icon source="calendar" size={20} color={c.primary} />
+            <Text testID="date-value" style={styles.dateText}>
+              {value ? `${formatDate(value)}${value === today ? ' · Today' : value === yesterday ? ' · Yesterday' : ''}` : 'No date'}
+            </Text>
+          </View>
+        </TouchableRipple>
         <IconButton
           accessibilityLabel="Day after"
           icon="chevron-right"
@@ -332,6 +345,16 @@ export function DateField(props: { value: string; onChange: (iso: string) => voi
         options={[{ value: today, en: 'Today' }, { value: yesterday, en: 'Yesterday' }, ...(props.optional ? [{ value: '', en: 'No date' }] : [])]}
         value={value}
         onChange={(v) => props.onChange(v as string)} // never null: no allowClear
+      />
+      <CalendarSheet
+        visible={calendar}
+        value={value}
+        max={today}
+        onPick={(iso) => {
+          setCalendar(false);
+          props.onChange(iso);
+        }}
+        onClose={() => setCalendar(false)}
       />
     </View>
   );
@@ -436,11 +459,54 @@ export function AuditText(props: { row: Parameters<typeof auditLine>[0] }) {
   );
 }
 
-/** An open record for someone who can't edit: just who added and edited it. */
-export function ReadOnly(props: { row: Parameters<typeof auditLine>[0] }) {
+/** AppSheet harvest photos the import couldn't copy are a Google Drive page, not an image. */
+export function isDriveLink(url: string): boolean {
+  return /^https:\/\/drive\.google\.com\//.test(url);
+}
+
+/** Photos of an open record: a strip to tap through, and a link for any kept only in Google Drive. */
+export function DetailPhotos(props: { urls: string[] }) {
+  const drive = props.urls.filter(isDriveLink);
   return (
-    <View style={recordStyles.editor}>
-      <AuditText row={props.row} />
+    <>
+      <PhotoStrip uris={props.urls.filter((u) => !isDriveLink(u))} size={104} testID="detail-photos" />
+      {drive.map((u, i) => (
+        <Button key={u} mode="outlined" icon="open-in-new" textColor={c.primary} onPress={() => void Linking.openURL(u)} style={styles.driveLink} accessibilityLabel={`Open photo ${i + 1} in Google Drive`}>
+          {drive.length > 1 ? `Photo ${i + 1} in Google Drive` : 'Photo in Google Drive'}
+        </Button>
+      ))}
+    </>
+  );
+}
+
+/**
+ * An open record, read only: photos first, then one label · value line per
+ * filled-in detail (empty ones are left out), the note, and who added /
+ * edited it. Editing is a separate step (the sheet's pencil).
+ */
+export function Details(props: {
+  photos?: string[];
+  rows: [label: string, value: string | null | undefined][];
+  note?: string | null;
+  audit?: Parameters<typeof auditLine>[0];
+  /** Shown instead of the audit line when a row has none (harvests: "By Ramesh"). */
+  by?: string;
+}) {
+  return (
+    <View style={recordStyles.editor} testID="record-details">
+      {props.photos?.length ? <DetailPhotos urls={props.photos} /> : null}
+      <View style={styles.details}>
+        {props.rows
+          .filter(([, v]) => v)
+          .map(([k, v]) => (
+            <View key={k} style={styles.detailRow}>
+              <Text style={styles.detailLabel}>{k}</Text>
+              <Text style={styles.detailValue}>{v}</Text>
+            </View>
+          ))}
+      </View>
+      {props.note ? <Text style={styles.detailNote}>{props.note}</Text> : null}
+      {props.audit ? <AuditText row={props.audit} /> : props.by ? <Text style={styles.auditText}>{props.by}</Text> : null}
     </View>
   );
 }
@@ -647,6 +713,12 @@ const styles = StyleSheet.create({
   sheetOutside: { flex: 1 },
   sheet: { maxHeight: '92%', width: '100%', maxWidth: 640, alignSelf: 'center', backgroundColor: c.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
   sheetHandle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.border, marginTop: 8 },
+  details: { gap: 10 },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  detailLabel: { fontSize: 14, color: c.muted },
+  detailValue: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: c.text, textAlign: 'right' },
+  detailNote: { fontSize: 15, color: c.text },
+  driveLink: { alignSelf: 'flex-start', borderColor: c.border },
   sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 4 },
   sheetTitle: { flex: 1, fontWeight: '800', color: c.text },
   sheetClose: { width: TOUCH, height: TOUCH },
@@ -687,8 +759,9 @@ const styles = StyleSheet.create({
     backgroundColor: c.surface,
   },
   dateArrow: { width: 52, height: 52, margin: 0 },
+  dateTap: { flex: 1, minHeight: TOUCH, justifyContent: 'center', borderRadius: radius.md },
+  dateTapRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   dateText: {
-    flex: 1,
     textAlign: 'center',
     fontSize: 17,
     fontWeight: '700',

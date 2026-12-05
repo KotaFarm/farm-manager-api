@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Reflector } from '@nestjs/core';
-import { PERMISSIONS_KEY } from '../../../src/common/decorators/can.decorator';
+import { MEMBERS_ONLY_KEY, PERMISSIONS_KEY } from '../../../src/common/decorators/can.decorator';
 import {
   BadRequestException,
   ConflictException,
@@ -14,6 +14,7 @@ import {
   NO_PIN,
   NO_PIN_MESSAGE,
   lockMinutes,
+  nameIsEmail,
   WorkersService,
 } from '../../../src/modules/workers/workers.service';
 import { WorkersRepository } from '../../../src/modules/workers/workers.repository';
@@ -24,6 +25,7 @@ import {
   DeviceSetupDto,
   InviteWorkerDto,
   LinkGoogleDto,
+  RenameSelfDto,
   UpdateWorkerDto,
   WorkerLoginDto,
 } from '../../../src/modules/workers/dto/worker.dto';
@@ -483,12 +485,94 @@ describe('WorkersService — Google sign-in for workers', () => {
     expect(repo.linkGoogle).not.toHaveBeenCalled();
   });
 
+  it('Link Google refuses an Owner\'s "View as" preview login', async () => {
+    tokens.verify.mockResolvedValueOnce({ workerId: WORKER_ID, farmId: 'f1', version: 2, preview: true });
+    await expect(svc.linkGoogle({ id: 'u1' }, 'worker-jwt')).rejects.toMatchObject({
+      response: { code: 'PREVIEW_ONLY' },
+    });
+    expect(repo.findById).not.toHaveBeenCalled();
+    expect(repo.linkGoogle).not.toHaveBeenCalled();
+  });
+
   it('Link Google: an account already on another worker, and other errors', async () => {
     repo.findById.mockResolvedValue(ramesh);
     repo.linkGoogle.mockRejectedValueOnce(unique);
     await expect(svc.linkGoogle({ id: 'u1' }, 'worker-jwt')).rejects.toThrow(/already linked to another worker/);
     repo.linkGoogle.mockRejectedValueOnce(new Error('db down'));
     await expect(svc.linkGoogle({ id: 'u1' }, 'worker-jwt')).rejects.toThrow('db down');
+  });
+});
+
+describe('worker names from Google, and workers renaming themselves', () => {
+  let repo: ReturnType<typeof repoMock>;
+  let svc: WorkersService;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const byGmail: any = {
+    id: WORKER_ID, name: 'drym', active: true, farmId: 'f1', tokenVersion: 0, permissions: null,
+    email: 'drym@gmail.com', authUserId: 'u1', farm,
+  };
+  const workerCtx = { farmId: 'f1', principal: { kind: 'worker', workerId: WORKER_ID, name: 'drym' } } as unknown as FarmContext;
+
+  beforeEach(() => {
+    repo = repoMock();
+    const tokens = { sign: vi.fn(async () => ({ token: 'jwt', expiresAt: new Date(0) })), verify: vi.fn(async () => ({ workerId: WORKER_ID, farmId: 'f1', version: 0 })) };
+    svc = new WorkersService(repo as unknown as WorkersRepository, tokens as unknown as WorkerTokenService);
+  });
+
+  it('nameIsEmail: the address or the part before @ only', () => {
+    expect(nameIsEmail('drym', 'Drym@gmail.com')).toBe(true);
+    expect(nameIsEmail(' DRYM@gmail.com ', 'drym@gmail.com')).toBe(true);
+    expect(nameIsEmail('Yogendra', 'drym@gmail.com')).toBe(false);
+    expect(nameIsEmail('a@b.c', null)).toBe(true);
+    expect(nameIsEmail('Ramesh', undefined)).toBe(false);
+  });
+
+  it('a worker still called by their Gmail gets the Google name at sign-in', async () => {
+    repo.findForGoogle.mockResolvedValue([byGmail]);
+    repo.linkGoogle.mockResolvedValue({ ...byGmail, authUserId: 'u1' });
+    repo.update.mockResolvedValue({ ...byGmail, name: 'Yogendra Mani' });
+    const res = await svc.googleLogin({ id: 'u1', email: 'drym@gmail.com', name: 'Yogendra Mani' });
+    expect(repo.update).toHaveBeenCalledWith(WORKER_ID, { name: 'Yogendra Mani' });
+    expect(res.worker).toEqual({ id: WORKER_ID, name: 'Yogendra Mani' });
+  });
+
+  it('a typed name, a Google account with no name, or a name taken is left alone', async () => {
+    repo.findForGoogle.mockResolvedValue([{ ...byGmail, name: 'Yogi' }]);
+    repo.linkGoogle.mockResolvedValue({ ...byGmail, name: 'Yogi' });
+    expect((await svc.googleLogin({ id: 'u1', email: 'drym@gmail.com', name: 'Yogendra Mani' })).worker.name).toBe('Yogi');
+    repo.linkGoogle.mockResolvedValue(byGmail);
+    expect((await svc.googleLogin({ id: 'u1', email: 'drym@gmail.com' })).worker.name).toBe('drym');
+    expect(repo.update).not.toHaveBeenCalled();
+    repo.update.mockRejectedValueOnce(unique);
+    expect((await svc.googleLogin({ id: 'u1', email: 'drym@gmail.com', name: 'Ramesh' })).worker.name).toBe('drym');
+    repo.update.mockRejectedValueOnce(new Error('db down'));
+    await expect(svc.googleLogin({ id: 'u1', email: 'drym@gmail.com', name: 'Ramesh' })).rejects.toThrow('db down');
+  });
+
+  it('Link Google also fills in the name (the Gmail it links counts)', async () => {
+    repo.findById.mockResolvedValue({ ...byGmail, email: null });
+    repo.linkGoogle.mockResolvedValue({ ...byGmail, email: null, authUserId: 'u1' });
+    repo.update.mockResolvedValue({ ...byGmail, name: 'Yogendra Mani' });
+    const res = await svc.linkGoogle({ id: 'u1', email: 'drym@gmail.com', name: 'Yogendra Mani' }, 'worker-jwt');
+    expect(res.name).toBe('Yogendra Mani');
+  });
+
+  it('a worker renames themselves; a name taken is 409; members are refused', async () => {
+    repo.update.mockResolvedValue({ ...byGmail, name: 'Yogendra' });
+    expect(await svc.renameSelf(workerCtx, ' Yogendra ')).toEqual({ id: WORKER_ID, name: 'Yogendra' });
+    expect(repo.update).toHaveBeenCalledWith(WORKER_ID, { name: 'Yogendra' });
+    repo.update.mockRejectedValueOnce(unique);
+    await expect(svc.renameSelf(workerCtx, 'Ramesh')).rejects.toBeInstanceOf(ConflictException);
+    repo.update.mockRejectedValueOnce(new Error('db down'));
+    await expect(svc.renameSelf(workerCtx, 'X')).rejects.toThrow('db down');
+    const member = { ...workerCtx, principal: { kind: 'member', userId: 'u1' } } as FarmContext;
+    await expect(svc.renameSelf(member, 'X')).rejects.toThrow(/Only a worker/);
+  });
+
+  it('RenameSelfDto needs a name of at most 60 characters', async () => {
+    expect((await check(RenameSelfDto, { name: 'Yogendra' })).errors).toHaveLength(0);
+    expect((await check(RenameSelfDto, { name: '' })).properties).toEqual(['name']);
+    expect((await check(RenameSelfDto, { name: 'x'.repeat(61) })).properties).toEqual(['name']);
   });
 });
 
@@ -512,7 +596,7 @@ describe('WorkersService — renewing a worker login', () => {
       farm: { id: 'f1', name: 'Kovana', slug: 'kovana' }, permissions: ['field:read'],
     });
     expect(repo.findWithFarm).toHaveBeenCalledWith(WORKER_ID);
-    expect(tokens.sign).toHaveBeenCalledWith(worker);
+    expect(tokens.sign).toHaveBeenCalledWith(worker, {});
   });
 
   it('refuses members, and workers removed, turned off or on a closed farm', async () => {
@@ -521,6 +605,41 @@ describe('WorkersService — renewing a worker login', () => {
     for (const w of [null, { ...worker, active: false }, { ...worker, farm: { ...worker.farm, isActive: false } }]) {
       repo.findWithFarm.mockResolvedValueOnce(w);
       await expect(svc.renew(ctx)).rejects.toBeInstanceOf(UnauthorizedException);
+    }
+    expect(tokens.sign).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkersService — Owner previews the app as a worker ("View as")', () => {
+  const worker = { id: WORKER_ID, name: 'Ramesh', active: true, farmId: 'f1', tokenVersion: 2, permissions: null, farm: { ...farm, isActive: true } };
+  const owner = { farmId: 'f1', role: 'owner', permissions: [], principal: { kind: 'member', userId: 'u1' } } as unknown as FarmContext;
+  let repo: ReturnType<typeof repoMock>;
+  let tokens: { sign: ReturnType<typeof vi.fn> };
+  let svc: WorkersService;
+
+  beforeEach(() => {
+    repo = repoMock();
+    tokens = { sign: vi.fn(async () => ({ token: 'peek', expiresAt: new Date(2) })) };
+    svc = new WorkersService(repo as unknown as WorkersRepository, tokens as unknown as WorkerTokenService);
+  });
+
+  it('gives a read-only preview login for one of the farm\'s workers, changing nothing', async () => {
+    repo.findWithFarm.mockResolvedValue(worker);
+    expect(await svc.preview(owner, WORKER_ID)).toEqual({
+      token: 'peek', expiresAt: new Date(2), worker: { id: WORKER_ID, name: 'Ramesh' },
+      farm: { id: 'f1', name: 'Kovana', slug: 'kovana' }, permissions: ['field:write'], preview: true,
+    });
+    expect(tokens.sign).toHaveBeenCalledWith(worker, { preview: true });
+    // No login counted, no PIN try, nothing written.
+    expect(repo.recordLogin).not.toHaveBeenCalled();
+    expect(repo.reservePinTry).not.toHaveBeenCalled();
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a missing, turned-off or other farm\'s worker', async () => {
+    for (const w of [null, { ...worker, active: false }, { ...worker, farmId: 'f2' }]) {
+      repo.findWithFarm.mockResolvedValueOnce(w);
+      await expect(svc.preview(owner, WORKER_ID)).rejects.toBeInstanceOf(NotFoundException);
     }
     expect(tokens.sign).not.toHaveBeenCalled();
   });
@@ -668,6 +787,8 @@ describe('worker controllers', () => {
     googleLogin: vi.fn(async () => 'google'),
     linkGoogle: vi.fn(async () => 'linked'),
     renew: vi.fn(async () => 'renewed'),
+    renameSelf: vi.fn(async () => 'renamed'),
+    preview: vi.fn(async () => 'preview'),
   };
 
   it('owner endpoints use the guarded farm', async () => {
@@ -680,9 +801,11 @@ describe('worker controllers', () => {
     expect(await ctl.regenerateJoinCode(ctx)).toBe('code');
     expect(await ctl.getJoinCode(ctx)).toBe('current');
     expect(svc.update).toHaveBeenCalledWith('f1', WORKER_ID, { active: false });
+    expect(await ctl.preview(ctx, WORKER_ID)).toBe('preview');
+    expect(svc.preview).toHaveBeenCalledWith(ctx, WORKER_ID);
   });
 
-  it('team:read sees workers and the farm code; team:write changes them', () => {
+  it('team:read sees workers, team:write or field:write the farm code; team:write changes them', () => {
     const reflector = new Reflector();
     const roles = (handler: keyof WorkersController) =>
       reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, [
@@ -693,8 +816,11 @@ describe('worker controllers', () => {
     expect(roles('create')).toEqual(['team:write']);
     expect(roles('update')).toEqual(['team:write']);
     expect(roles('invite')).toEqual(['team:write']);
-    expect(roles('getJoinCode')).toEqual(['team:read']);
+    expect(roles('getJoinCode')).toEqual(['team:write', 'field:write']); // not a Viewer
     expect(roles('regenerateJoinCode')).toEqual(['team:write']);
+    // "View as Worker" is the Owner's alone, and only with Google.
+    expect(roles('preview')).toEqual(['setup:write']);
+    expect(reflector.get(MEMBERS_ONLY_KEY, WorkersController.prototype.preview)).toBe(true);
   });
 
   it('worker-auth endpoints', async () => {
@@ -708,6 +834,8 @@ describe('worker controllers', () => {
     expect(svc.linkGoogle).toHaveBeenCalledWith(user, 'jwt');
     expect(await ctl.renew(ctx)).toBe('renewed');
     expect(svc.renew).toHaveBeenCalledWith(ctx);
+    expect(await ctl.renameSelf(ctx, { name: 'Yogi' })).toBe('renamed');
+    expect(svc.renameSelf).toHaveBeenCalledWith(ctx, 'Yogi');
   });
 });
 

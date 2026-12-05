@@ -102,6 +102,11 @@ export function farmCan(farm: MemberFarm | null, permission: Permission): boolea
   return allows(PRESETS[roleOf(farm.role)], permission);
 }
 
+/** The farm code is for people who manage workers or record field work (they set up phones), not for a Viewer. */
+export function canSeeFarmCode(farm: MemberFarm | null): boolean {
+  return farmCan(farm, 'team:write') || farmCan(farm, 'field:write');
+}
+
 /** May the logged-in worker do `permission`? Logins saved by older versions have no list: the worker preset. */
 export function workerCan(session: Session | null, permission: Permission): boolean {
   if (!session) return false;

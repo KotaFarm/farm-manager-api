@@ -214,6 +214,9 @@ describe('Documents', () => {
     await user.press(screen.getAllByRole('button', { name: 'Close form' })[0]);
     await user.press(screen.getByTestId('new-document'));
     expect(screen.getByTestId('picked-file')).toHaveTextContent('No file chosen yet.');
+    await user.press(screen.getByLabelText('More (12)'));
+    expect(screen.getByLabelText('Water test')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('AI farm review')).toBeNull();
     expect(screen.queryByText('Zone (optional)')).toBeNull();
     expect(screen.queryByText('Infrastructure (optional)')).toBeNull();
     await user.type(screen.getByLabelText('Document title'), ' Khasra 2026 ');
@@ -291,6 +294,11 @@ describe('Documents', () => {
     expect(mockDocs.remove).toHaveBeenLastCalledWith('2');
     expect(await screen.findByText('Organic cert deleted.')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: /^Lease/ }));
+    for (const b of screen.getAllByRole('button', { name: 'Close form' })) await user.press(b);
+    mockDocs.documents = [{ ...cert, id: '5', title: 'Farm review', kind: 'ai_review', expiresOn: null }];
+    await render(<DocumentsScreen />);
+    await user.press(screen.getByRole('button', { name: 'Farm review, AI farm review' }));
+    expect(screen.getAllByLabelText('AI farm review').length).toBeGreaterThan(0);
     for (const b of screen.getAllByRole('button', { name: 'Close form' })) await user.press(b);
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });

@@ -70,6 +70,22 @@ describe('FarmAccessGuard — workers', () => {
     );
   });
 
+  it('lets an Owner\'s "View as" preview login look but never change anything', async () => {
+    const s = setup(['field:read']);
+    s.tokens.verify.mockResolvedValue({ workerId: 'w1', farmId: 'f1', version: 2, preview: true } as never);
+    for (const method of ['GET', 'head', undefined]) {
+      const r: Record<string, unknown> = { ...req('Bearer worker-t'), method };
+      expect(await s.guard.canActivate(httpContext(r))).toBe(true);
+      expect(r.farmContext).toMatchObject({ role: 'worker', preview: true });
+    }
+    for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
+      await expect(s.guard.canActivate(httpContext({ ...req('Bearer worker-t'), method }))).rejects.toMatchObject({
+        response: { code: 'PREVIEW_ONLY' },
+      });
+    }
+    expect(s.access.findActiveWorker).toHaveBeenCalledTimes(3);
+  });
+
   it('allows the own farm in X-Farm-Id but not another', async () => {
     const { guard } = setup();
     expect(await guard.canActivate(httpContext(req('Bearer worker-t', 'f1')))).toBe(true);

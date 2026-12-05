@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { FARM_HEADER } from '../../common/http/farm-header';
-import { Can } from '../../common/decorators/can.decorator';
+import { Can, MembersOnly } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
 import { FarmAccessGuard } from '../access/farm-access.guard';
@@ -52,8 +52,25 @@ export class WorkersController {
     return this.workers.update(farm.farmId, id, dto);
   }
 
-  /** The code workers type once to connect a new phone to this farm. */
-  @Can('team:read')
+  /**
+   * Owner's "View as Worker": a read-only, one-hour login as this worker so
+   * the Owner sees the worker screens as they do. Every change made with it
+   * is refused (403 PREVIEW_ONLY). Owners only (setup:write).
+   */
+  @Can('setup:write')
+  @MembersOnly()
+  @Post(':id/preview')
+  @HttpCode(200)
+  preview(@CurrentFarm() farm: FarmContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.workers.preview(farm, id);
+  }
+
+  /**
+   * The code workers type once to connect a new phone to this farm: for
+   * those who manage workers or record field work (they set up workers'
+   * phones), not for a Viewer, who only looks.
+   */
+  @Can('team:write', 'field:write')
   @Get('join-code')
   getJoinCode(@CurrentFarm() farm: FarmContext) {
     return this.workers.getJoinCode(farm.farmId);

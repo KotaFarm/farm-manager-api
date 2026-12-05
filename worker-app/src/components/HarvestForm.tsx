@@ -12,6 +12,8 @@ import { PhotoAdd } from './PhotoAdd';
 import { radius, useMode, usePalette, type Palette } from './theme';
 import { Banner, Button, Heading, Tap, TextField, TextLink } from './ui';
 import { NewCropLink, withAdded } from './NewCrop';
+import { DateField } from './records';
+import { formatDate } from '../lib/records/format';
 import { KEYS } from '../lib/storage';
 import { useSaved } from '../lib/useSaved';
 
@@ -54,6 +56,8 @@ export function HarvestForm(props: {
   const s = makeStyles(p);
   const owner = useMode() === 'owner';
   const t = (en: string, hi: string) => (owner ? en : bi(en, hi));
+  // Owner screens are English only; worker screens follow the phone's language.
+  const parts = (en: string, hi?: string) => (owner ? { main: en, second: undefined } : biParts(en, hi));
   const [date, setDate] = useState(todayISO());
   const [cropId, setCropId] = useState<string | null>(null);
   const [kgText, setKgText] = useState('');
@@ -101,9 +105,9 @@ export function HarvestForm(props: {
         style={[s.tile, on && s.tileOn]}
       >
         <Text numberOfLines={1} style={[s.tileEn, on && s.textOn]}>
-          {biParts(c.name, c.localName ?? undefined).main}
+          {parts(c.name, c.localName ?? undefined).main}
         </Text>
-        {biParts(c.name, c.localName ?? undefined).second ? (
+        {parts(c.name, c.localName ?? undefined).second ? (
           <Text numberOfLines={1} style={s.tileHi}>
             {c.localName}
           </Text>
@@ -122,7 +126,7 @@ export function HarvestForm(props: {
         { emoji: '🌿', text: t((crop as Crop).name, (crop as Crop).localName ?? (crop as Crop).name) },
         { emoji: '⚖️', text: t(formatKg(kg as number), `${kg} किलो`) },
         ...(g ? [{ emoji: GRADE_FACE[g.value], text: t(g.en, g.hi) }] : []),
-        { emoji: '📅', text: date === today ? t('Today', 'आज') : t('Yesterday', 'कल') },
+        { emoji: '📅', text: date === today ? t('Today', 'आज') : date === yesterday ? t('Yesterday', 'कल') : formatDate(date) },
         ...(photos.length ? [{ emoji: '📷', text: t(`Photos: ${photos.length}`, `फोटो: ${photos.length}`) }] : []),
       ]);
       return;
@@ -162,7 +166,7 @@ export function HarvestForm(props: {
         {!searching && !allOpen && recent.length > 0 && others.length > 0 ? (
           <TextLink label={t(`All crops (${others.length})`, `सभी फसलें (${others.length})`)} icon="chevron-down" onPress={() => setAllOpen(true)} />
         ) : null}
-        {crops.length === 0 ? <Text style={s.muted}>No crops yet. Ask the owner to add them.</Text> : null}
+        {crops.length === 0 ? <Text style={s.muted}>{t('No crops yet. Ask the owner to add them.', 'अभी कोई फसल नहीं। मालिक से जोड़ने को कहें।')}</Text> : null}
         {searching && others.length === 0 ? <Text style={s.muted}>{t('No crop matches', 'कोई फसल नहीं मिली')}</Text> : null}
         <NewCropLink
           initialName={searching && others.length === 0 ? query : undefined}
@@ -200,33 +204,41 @@ export function HarvestForm(props: {
                 style={[s.option, on && s.tileOn]}
               >
                 <Text style={s.face}>{GRADE_FACE[g.value]}</Text>
-                <Text style={[s.optionEn, on && s.textOn]}>{biParts(g.en, g.hi).main}</Text>
-                {biParts(g.en, g.hi).second ? <Text style={s.tileHi}>{g.hi}</Text> : null}
+                <Text style={[s.optionEn, on && s.textOn]}>{parts(g.en, g.hi).main}</Text>
+                {parts(g.en, g.hi).second ? <Text style={s.tileHi}>{g.hi}</Text> : null}
               </Tap>
             );
           })}
         </View>
 
-        <View style={s.row}>
-          {[
-            { value: today, en: 'Today', hi: 'आज' },
-            { value: yesterday, en: 'Yesterday', hi: 'कल' },
-          ].map((d) => {
-            const on = d.value === date;
-            return (
-              <Tap
-                key={d.en}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={d.en}
-                onPress={() => setDate(d.value)}
-                style={[s.day, on && s.tileOn]}
-              >
-                <Text style={[s.dayText, on && s.textOn]}>📅 {t(d.en, d.hi)}</Text>
-              </Tap>
-            );
-          })}
-        </View>
+        {/* Owners may record any earlier day (calendar, today by default); workers record today or yesterday. */}
+        {owner ? (
+          <View testID="harvest-day">
+            <Heading en="Day" hi="दिन" />
+            <DateField value={date} onChange={setDate} />
+          </View>
+        ) : (
+          <View style={s.row}>
+            {[
+              { value: today, en: 'Today', hi: 'आज' },
+              { value: yesterday, en: 'Yesterday', hi: 'कल' },
+            ].map((d) => {
+              const on = d.value === date;
+              return (
+                <Tap
+                  key={d.en}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={d.en}
+                  onPress={() => setDate(d.value)}
+                  style={[s.day, on && s.tileOn]}
+                >
+                  <Text style={[s.dayText, on && s.textOn]}>📅 {t(d.en, d.hi)}</Text>
+                </Tap>
+              );
+            })}
+          </View>
+        )}
 
         <PhotoAdd photos={photos} onChange={setPhotos} tips="harvest" label="Harvest photo" en="Photo of the scale" hi="तराज़ू की फोटो" />
 

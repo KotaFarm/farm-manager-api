@@ -82,6 +82,10 @@ can't be shown; tap **Make farm code** there once.
    | `WORKER_JWT_SECRET` | a long random string: run `openssl rand -base64 48` on your Mac |
    | `SUPABASE_SERVICE_ROLE_KEY` | the service_role key |
    | `SUPABASE_STORAGE_BUCKET` | `farm-photos` |
+   | `ANTHROPIC_API_KEY` | optional: turns on the weekly farm health report (console.anthropic.com → API keys) |
+   | `FARM_HEALTH_FARMS` | optional: `kovana` (farms that get the report) |
+   | `CRON_SECRET` | optional: a long random string; Vercel Cron sends it to `/v1/cron/farm-health` |
+   | `FARM_HEALTH_MONTHLY_USD` | optional: monthly spend cap in USD (default `2`) |
 
 4. **Deploy**. Then open `https://<api-project>.vercel.app/v1/health`:
    it should say `{"status":"ok"}`. Live docs are at `/docs`.

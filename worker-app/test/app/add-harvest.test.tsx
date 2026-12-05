@@ -8,6 +8,7 @@ import { useCatalog } from '../../src/lib/useCatalog';
 import { router } from '../mocks/expo-router';
 import { session, state } from '../mocks/session';
 import AddHarvestScreen from '../../src/app/add-harvest';
+import { PREVIEW_ONLY, setPreviewing } from '../../src/lib/preview';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
@@ -41,13 +42,20 @@ test('needs a login', async () => {
   expect(screen.getByText('redirect:/login')).toBeOnTheScreen();
 });
 
+test('a reload waits for the saved login instead of sending the worker away', async () => {
+  state.ready = false;
+  state.session = null;
+  await render(<AddHarvestScreen />);
+  expect(screen.queryByText(/redirect:/)).not.toBeOnTheScreen();
+});
+
 test('loading, and a load error with retry', async () => {
   mockCatalog.mockReturnValue({ catalog: null, error: null, refresh });
   const { rerender } = await render(<AddHarvestScreen />);
   expect(screen.queryByText('Which crop?')).not.toBeOnTheScreen();
   mockCatalog.mockReturnValue({ catalog: null, error: 'No internet connection', refresh });
   await rerender(<AddHarvestScreen />);
-  await userEvent.setup().press(screen.getByRole('button', { name: 'Try again' }));
+  await userEvent.setup().press(screen.getByRole('button', { name: /Try again/ }));
   expect(refresh).toHaveBeenCalled();
 });
 
@@ -238,4 +246,19 @@ test("a new phone still sees the farm's busy crops first", async () => {
   expect(within(screen.getByTestId('recent-crops')).getByRole('button', { name: 'Guava' })).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Okra' })).not.toBeOnTheScreen();
   expect(screen.getByRole('link', { name: /All crops \(1\)/ })).toBeOnTheScreen();
+});
+
+test('an Owner viewing as a worker is told nothing is saved', async () => {
+  setPreviewing(true);
+  try {
+    const user = userEvent.setup();
+    await render(<AddHarvestScreen />);
+    await user.press(screen.getByRole('button', { name: 'Okra' }));
+    for (const k of '2') await user.press(screen.getByRole('button', { name: k }));
+    await user.press(screen.getByTestId('save-harvest'));
+    expect(await screen.findByText(PREVIEW_ONLY)).toBeOnTheScreen();
+    expect(mockEnqueue).not.toHaveBeenCalled();
+  } finally {
+    setPreviewing(false);
+  }
 });

@@ -1,3 +1,4 @@
+import type { ViewAs } from '../../src/lib/owner';
 import type { MemberFarm } from '../../src/lib/types';
 
 /** Mutable owner (Google sign-in) state for screen tests. */
@@ -12,6 +13,12 @@ export const ownerState: {
   signOut: jest.Mock;
   adopt: jest.Mock;
   token: jest.Mock;
+  viewAs: ViewAs | null;
+  realRole: string | null;
+  canViewAs: boolean;
+  viewAsRole: jest.Mock;
+  viewAsWorker: jest.Mock;
+  stopViewAs: jest.Mock;
 } = {
   enabled: true,
   ready: true,
@@ -23,6 +30,12 @@ export const ownerState: {
   signOut: jest.fn(async () => undefined),
   adopt: jest.fn(async () => undefined),
   token: jest.fn(async () => 'gtok'),
+  viewAs: null,
+  realRole: null,
+  canViewAs: false,
+  viewAsRole: jest.fn(),
+  viewAsWorker: jest.fn(async () => undefined),
+  stopViewAs: jest.fn(),
 };
 export const useOwner = () => ownerState;
 

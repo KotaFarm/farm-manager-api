@@ -8,6 +8,7 @@ import { TOUCH, colors, radius } from '../components/theme';
 import { api } from '../lib/api';
 import { bi, useLang } from '../lib/lang';
 import { LangChooser } from '../components/LangChooser';
+import { MyName } from '../components/MyName';
 import { pullToRefresh, useSavedNotice } from '../components/records';
 import { takeJustSaved } from '../lib/justSaved';
 import { todayISO } from '../lib/draft';
@@ -17,6 +18,7 @@ import { discard, enqueue, listPending, syncOutbox, type PendingEntry } from '..
 import { newClientId } from '../lib/device';
 import { FixSheet } from '../components/FixSheet';
 import { useOwner } from '../lib/owner';
+import { PREVIEW_ONLY, previewing } from '../lib/preview';
 import { useSession } from '../lib/session';
 import { useAfterSignIn } from '../lib/useSignIn';
 import { KEYS } from '../lib/storage';
@@ -114,7 +116,16 @@ export default function HomeScreen() {
   if (!session) return <Redirect href="/" />;
   const worker = session;
 
+  /** "View as" preview: say nothing is saved instead of changing anything. */
+  function previewOnly(): boolean {
+    if (!previewing()) return false;
+    setFixing(null);
+    setStatus(PREVIEW_ONLY);
+    return true;
+  }
+
   async function remove(clientId: string) {
+    if (previewOnly()) return;
     await discard(clientId);
     setPending(await listPending(worker.worker.id));
   }
@@ -125,12 +136,14 @@ export default function HomeScreen() {
   }
 
   async function fixHarvest(item: DayItem, fix: HarvestFix) {
+    if (previewOnly()) return;
     setFixing(null);
     await queueChange('fix-harvest', item.id as string, fix);
     await refresh();
   }
 
   async function deleteEntry(item: DayItem, addAgain: boolean) {
+    if (previewOnly()) return;
     setFixing(null);
     if (item.id) await queueChange(item.kind === 'work' ? 'delete-work' : 'delete-harvest', item.id);
     else await discard(item.clientId); // still on this phone: just drop it
@@ -223,6 +236,9 @@ export default function HomeScreen() {
           </View>
         ) : null}
         <View style={styles.link}>
+          <MyName />
+        </View>
+        <View style={styles.link}>
           <LangChooser />
         </View>
         <View style={styles.link}>
@@ -287,9 +303,9 @@ function EntryCard({ item, showDate, onRemove, onFix }: { item: DayItem; showDat
       ) : null}
       {item.state === 'refused' ? (
         <>
-          <Text style={styles.cardError}>Not accepted: {item.error}</Text>
+          <Text style={styles.cardError}>{bi('Not accepted', 'स्वीकार नहीं हुआ')}: {item.error}</Text>
           <Tap accessibilityRole="button" onPress={onRemove}>
-            <Text style={styles.removeText}>Remove</Text>
+            <Text style={styles.removeText}>{bi('Remove', 'हटाएँ')}</Text>
           </Tap>
         </>
       ) : null}

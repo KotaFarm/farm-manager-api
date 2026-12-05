@@ -1,4 +1,5 @@
 import { workerDay, FIX_WINDOW_MS } from '../../src/lib/workerDay';
+import { setCurrentLang } from '../../src/lib/lang';
 import type { PendingEntry } from '../../src/lib/outbox';
 import type { ActivityView, HarvestView } from '../../src/lib/types';
 
@@ -68,4 +69,21 @@ test('a sent entry with photos and no lines is a "Photo update"; without photos 
   const noteOnly = { ...work('n'), lines: [], labourHours: 0, description: 'Rain' };
   const day = workerDay({ pending: [], work: [photoOnly, noteOnly], harvests: [], today: '2026-11-29' });
   expect(day.today.map((d) => d.title)).toEqual(expect.arrayContaining(['Photo update', 'Note']));
+});
+
+test('a phone set to Hindi shows Hindi work names and labels; English or Both keep the short English title', () => {
+  const hindiWork = { ...work('h', fresh), lines: [{ ...work('h').lines[0], activityType: { id: '2', name: 'Weeding', localName: 'निराई' } }] };
+  const photoOnly = { ...work('p'), lines: [], labourHours: 0, photos: [{ url: 'https://p/1.jpg', caption: null }] };
+  const noteOnly = { ...work('n'), lines: [], labourHours: 0, description: 'Rain' };
+  const plain = work('e');
+  const show = () => workerDay({ pending: [], work: [hindiWork, photoOnly, noteOnly, plain], harvests: [harvest('5', fresh)], today: '2026-11-29', now });
+  setCurrentLang('hi');
+  const hi = show();
+  expect(hi.today.find((i) => i.key === 'work:h')).toEqual(expect.objectContaining({ title: 'निराई', details: ['निराई · 1 × 2 h'] }));
+  // No Hindi name: the English one.
+  expect(hi.today.find((i) => i.key === 'work:e')?.title).toBe('Weeding');
+  expect(hi.today.map((i) => i.title)).toEqual(expect.arrayContaining(['फोटो भेजें', 'टिप्पणी']));
+  expect(hi.today.find((i) => i.key === 'harvest:5')?.details).toEqual(['गुणवत्ता: बढ़िया']);
+  setCurrentLang('both');
+  expect(show().today.find((i) => i.key === 'work:h')?.title).toBe('Weeding');
 });

@@ -2,7 +2,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
-import { pullToRefresh, EditSheet, Muted, SearchBox, Segmented, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
+import { AddButton, pullToRefresh, EditSheet, Muted, SearchBox, Segmented, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { TreeDashboard, TreeGroupCard, type TreeFilter } from '../components/TreeDashboard';
 import { TreeEditor } from '../components/TreeEditors';
 import { ownerColors as c } from '../components/theme';
@@ -38,6 +38,12 @@ export default function TreesScreen() {
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [find, setFind] = useState('');
   const [adding, setAdding] = useState(!!add && r.can.trees);
+  // A reload or link lands here before the saved sign-in is read: open the form once the role allows it.
+  const [addSeen, setAddSeen] = useState(!!add && r.can.trees);
+  if (add && r.can.trees && !addSeen) {
+    setAddSeen(true);
+    setAdding(true);
+  }
   const { notify, notice } = useSavedNotice();
 
   const { trees, crops, zones, checks } = r.data;
@@ -76,8 +82,12 @@ export default function TreesScreen() {
         <SectionTabs sections={fieldSections(owner.farm)} current="trees" />
         <SyncBar syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
         {trees.length ? <TreeDashboard stats={stats} photos={photos} filter={filter} onFilter={setFilter} onOpenTree={openTree} /> : null}
-        <Segmented options={GROUP_BY} value={by} onChange={(v) => setBy(v as TreeGrouping)} />
-        <SearchBox value={find} onChangeText={setFind} placeholder="Find a tag, species or field" />
+        {trees.length ? (
+          <>
+            <Segmented options={GROUP_BY} value={by} onChange={(v) => setBy(v as TreeGrouping)} />
+            <SearchBox value={find} onChangeText={setFind} placeholder="Find a tag, species or field" />
+          </>
+        ) : null}
         {filter !== 'ALL' ? (
           <View style={styles.showing}>
             <Text style={styles.showingText}>Showing {FILTER_LABEL[filter]} only</Text>
@@ -86,7 +96,14 @@ export default function TreesScreen() {
             </Button>
           </View>
         ) : null}
-        {r.ready && groups.length === 0 ? <Muted>No trees here.</Muted> : null}
+        {/* No trees at all: say what comes first instead of an empty search. */}
+        {r.ready && trees.length === 0 ? (
+          <>
+            <Muted>{r.can.trees ? 'No trees tagged yet. Give each tree a tag, then check it from here.' : 'No trees tagged yet.'}</Muted>
+            {r.can.trees ? <AddButton label="Tag a new tree" onPress={() => setAdding(true)} /> : null}
+          </>
+        ) : null}
+        {r.ready && trees.length > 0 && groups.length === 0 ? <Muted>No trees here.</Muted> : null}
         {groups.map((g) => (
           <TreeGroupCard
             key={g.key}

@@ -41,6 +41,21 @@ describe('JwtAuthGuard', () => {
     expect(req.user).toEqual({ id: 'user-1', email: 'a@b.c' });
   });
 
+  it('passes on the Google name when Supabase has one', async () => {
+    vi.stubEnv('SUPABASE_JWT_SECRET', SECRET);
+    const guard = await loadGuard();
+    const req = { headers: { authorization: `Bearer ${await hs256({ email: 'a@b.c', user_metadata: { full_name: ' Yogendra Mani ' } })}` } } as {
+      headers: Record<string, string>;
+      user?: { name?: string };
+    };
+    await guard.canActivate(httpContext(req));
+    expect(req.user?.name).toBe('Yogendra Mani');
+    const { googleName } = await import('../../../src/common/guards/jwt-auth.guard');
+    expect(googleName({ user_metadata: { full_name: '', name: 'Yogi' } })).toBe('Yogi');
+    expect(googleName({ user_metadata: { name: 5 } })).toBeUndefined();
+    expect(googleName({})).toBeUndefined();
+  });
+
   it('uses SUPABASE_JWT_AUD when set', async () => {
     vi.stubEnv('SUPABASE_JWT_SECRET', SECRET);
     vi.stubEnv('SUPABASE_JWT_AUD', 'custom');

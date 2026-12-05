@@ -20,6 +20,8 @@
     "prisma:deploy": "prisma migrate deploy",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "worker:add": "ts-node scripts/add-worker.ts",
+    "partner:key": "ts-node scripts/partner-key.ts",
+    "spec:public": "npm run build && node scripts/ci/public-spec.mjs --write",
     "import:harvests": "ts-node scripts/import-appsheet-harvests.ts",
     "import:daily-work": "ts-node scripts/import-appsheet-daily-work.ts",
     "import:sales": "ts-node scripts/import-appsheet-sales.ts",
@@ -33,6 +35,7 @@
     "seed": "ts-node prisma/seed.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@fastify/static": "^10.1.12",
     "@nestjs/common": "^11.2.12",
     "@nestjs/config": "^4.0.4",
