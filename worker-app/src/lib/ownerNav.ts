@@ -1,5 +1,5 @@
 import type { IconName } from '../components/ui';
-import { farmCan } from './permissions';
+import { canSeeFarmCode, farmCan } from './permissions';
 import { canSeePlantings, canSeeSales, canSeeTrees, recordsAccess } from './records/access';
 import type { MemberFarm } from './types';
 
@@ -57,7 +57,7 @@ export function setupSections(farm: MemberFarm | null): NavLink[] {
 /** More → Team: who works on and who manages the farm. */
 export function teamSections(farm: MemberFarm | null): NavLink[] {
   return links([
-    farmCan(farm, 'team:read') ? { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers', note: farmCan(farm, 'team:write') ? 'Farm code, add workers, reset PINs' : 'Who works here and the farm code' } : null,
+    farmCan(farm, 'team:read') ? { key: 'workers', label: 'Workers', icon: 'account-group', path: '/workers', note: farmCan(farm, 'team:write') ? 'Farm code, add workers, reset PINs' : canSeeFarmCode(farm) ? 'Who works here and the farm code' : 'Who works here' } : null,
     farmCan(farm, 'setup:write') ? { key: 'people', label: 'People & roles', icon: 'account-key', path: '/people', note: 'Invite Managers, Admins and Viewers' } : null,
   ]);
 }

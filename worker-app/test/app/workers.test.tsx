@@ -156,6 +156,13 @@ test('Read on Team: sees the code and the list, but no buttons to change anythin
   expect(screen.queryByRole('button', { name: 'Reset PIN for Ramesh' })).not.toBeOnTheScreen();
 });
 
+test('a Viewer sees the list but never the farm code', async () => {
+  ownerState.farm = { ...ownerFarm, role: 'viewer' };
+  await render(<WorkersScreen />);
+  expect(screen.getByText('Ramesh')).toBeOnTheScreen();
+  expect(screen.queryByTestId('farm-code')).not.toBeOnTheScreen();
+});
+
 test('adds a worker with a name and a 6-digit PIN', async () => {
   const user = userEvent.setup();
   await render(<WorkersScreen />);

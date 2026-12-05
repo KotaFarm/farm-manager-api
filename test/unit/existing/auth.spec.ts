@@ -34,7 +34,9 @@ describe('AuthService', () => {
   it('records a login for an existing member with no invite', async () => {
     repo.countMemberships.mockResolvedValue(1);
     await svc.recordLogin(user, 'UA');
-    expect(repo.upsertProfile).toHaveBeenCalledWith('u1', 'a@b.c');
+    expect(repo.upsertProfile).toHaveBeenCalledWith('u1', 'a@b.c', undefined);
+    await svc.recordLogin({ ...user, name: 'Asha Rao' }, 'UA');
+    expect(repo.upsertProfile).toHaveBeenLastCalledWith('u1', 'a@b.c', 'Asha Rao');
     expect(repo.createMembership).not.toHaveBeenCalled();
     expect(repo.recordLogin).toHaveBeenCalledWith('u1', 'a@b.c', 'UA');
   });
@@ -89,7 +91,14 @@ describe('AuthRepository', () => {
     expect(prisma.profile.upsert).toHaveBeenCalledWith({
       where: { id: 'u1' },
       update: { email: 'a@b.c' },
-      create: { id: 'u1', email: 'a@b.c' },
+      create: { id: 'u1', email: 'a@b.c', fullName: undefined },
+    });
+    // The Google name is written when known, never cleared when missing.
+    await repo.upsertProfile('u1', 'a@b.c', 'Asha Rao');
+    expect(prisma.profile.upsert).toHaveBeenLastCalledWith({
+      where: { id: 'u1' },
+      update: { email: 'a@b.c', fullName: 'Asha Rao' },
+      create: { id: 'u1', email: 'a@b.c', fullName: 'Asha Rao' },
     });
     await repo.getProfile('u1');
     expect(prisma.profile.findUnique).toHaveBeenCalledWith({ where: { id: 'u1' } });

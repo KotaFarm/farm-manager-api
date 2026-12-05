@@ -135,7 +135,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET, POST | `/workers` | list: `team:read`; add: `team:write` | list / add workers (name + PIN + optional `permissions`, optional `email` for Google sign-in) |
 | POST | `/workers/invite` | `team:write` | People & roles → Worker: give a worker a Gmail for Google sign-in (`email` + existing `workerId` or `name`; a new name adds a worker with no PIN). Never duplicates a worker; 409 if the Gmail has a member role on the farm |
 | PATCH | `/workers/:id` | `team:write` | rename, reset PIN, deactivate (logs them out) |
-| GET | `/workers/join-code` | `team:read` | the farm code phones are set up with (`code` null if none yet) |
+| GET | `/workers/join-code` | `team:write` or `field:write` (not Viewer) | the farm code phones are set up with (`code` null if none yet) |
 | POST | `/workers/:id/preview` | `setup:write`, members only | Owner's "View as Worker": a read-only one-hour login as this worker (`preview: true`); every change made with it is 403 `PREVIEW_ONLY` |
 | POST | `/workers/join-code` | `team:write` | replace the farm code (the old one stops working) |
 | **Work log** | | | |
@@ -149,7 +149,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET | `/reports/labour?groupBy=` | `hours:read` | labour-hours by `zone`, `crop`, `activityType`, `worker`, `month` |
 | POST | `/usage` | any signed-in caller (members and workers) | a batch of up to 200 screen visits / actions from the phone (`{ events: [{ id, kind, name, screen?, ms?, at }], platform?, appVersion? }`), 204; resent ids are skipped |
 | GET | `/usage?days=` | `setup:write`, members (Owners) | app use for the last `days` (default 30): per person (last used, active days, screens, actions, minutes) and per screen / action (count, people, minutes) |
-| GET | `/farm-health?week=` | `field:read`, members | the weekly farm health report Claude writes from the photos (latest, or the week starting that Monday) and the weeks that have one |
+| GET | `/farm-health?week=` | `field:read`, members | the weekly farm health report Claude writes from the photos (latest, or the week starting that Monday), the weeks that have one, and `on` (reports written for this farm) |
 | GET | `/cron/farm-health` | Vercel Cron (`CRON_SECRET`) | daily job: collect photo answers, write Monday's report, send new photos (off unless `FARM_HEALTH_FARMS` + `ANTHROPIC_API_KEY`) |
 | POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |
 | GET | `/photo-feed?from&to&kind&zoneId` | field:read (workers: own photos) | latest photos from work entries (incl. photo updates), harvests, plantings and tree checks, newest day first; default the last 30 days, at most 200 (`more` when there are older ones in the range); each photo has `takenAt` / `latitude` / `longitude` when known. Every create that takes `photos` accepts these per photo too |

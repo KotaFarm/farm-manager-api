@@ -242,7 +242,7 @@ export function Tile(props: { en: string; hi?: string; note?: string; icon: Icon
 }
 
 /** A quiet text link (still a full-size touch target), for secondary ways out. */
-export function TextLink(props: { label: string; onPress: () => void; icon?: IconName }) {
+export function TextLink(props: { label: string; onPress: () => void; icon?: IconName; /** Red, for a step that can't be undone. */ danger?: boolean }) {
   const p = usePalette();
   return (
     <PaperButton
@@ -250,7 +250,7 @@ export function TextLink(props: { label: string; onPress: () => void; icon?: Ico
       accessibilityRole="link"
       accessibilityLabel={props.label}
       icon={props.icon}
-      textColor={p.primary}
+      textColor={props.danger ? p.errorText : p.primary}
       onPress={props.onPress}
       contentStyle={styles.link}
       labelStyle={styles.linkText}

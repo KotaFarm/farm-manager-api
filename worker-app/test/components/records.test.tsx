@@ -123,6 +123,25 @@ describe('pickers', () => {
     expect(onChange).toHaveBeenLastCalledWith('');
   });
 
+  test('tapping the date opens a calendar; a day picked there is used, and closing keeps the date', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    const today = todayISO();
+    const lastMonth = shiftDate(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
+    await render(<DateField value={today} onChange={onChange} />);
+    expect(screen.queryByTestId('calendar')).toBeNull();
+    await user.press(screen.getByRole('button', { name: 'Pick a day' }));
+    expect(screen.getByTestId('calendar')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Month before' }));
+    await user.press(screen.getByRole('button', { name: `${lastMonth}-01` }));
+    expect(onChange).toHaveBeenLastCalledWith(`${lastMonth}-01`);
+    expect(screen.queryByTestId('calendar')).toBeNull();
+    await user.press(screen.getByRole('button', { name: 'Pick a day' }));
+    await user.press(screen.getByRole('button', { name: 'Close calendar' }));
+    expect(screen.queryByTestId('calendar')).toBeNull();
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
   test('segmented tabs, search box, inputs', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();

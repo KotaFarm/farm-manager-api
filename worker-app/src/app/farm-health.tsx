@@ -63,10 +63,19 @@ export default function FarmHealthScreen() {
           data.error || data.offline ? null : <Text style={styles.muted}>Loading…</Text>
         ) : !report ? (
           <View style={styles.card}>
-            <Text style={styles.title}>No report yet</Text>
-            <Text style={styles.text}>
-              Each Monday morning a short report on last week arrives here, written from the photos workers upload with their work, harvests and tree checks.
-            </Text>
+            {data.view.on === false ? (
+              <>
+                <Text style={styles.title}>Weekly report is off</Text>
+                <Text style={styles.text}>Farm health reports are not turned on for this farm, so no report will arrive here.</Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.title}>No report yet</Text>
+                <Text style={styles.text}>
+                  Each Monday morning a short report on last week arrives here, written from the photos workers upload with their work, harvests and tree checks.
+                </Text>
+              </>
+            )}
           </View>
         ) : (
           <>

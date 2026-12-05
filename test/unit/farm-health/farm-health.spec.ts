@@ -286,12 +286,15 @@ describe('FarmHealthService.view', () => {
     const s = make();
     s.repo.reportWeeks.mockResolvedValue([{ weekStart: d('2026-11-30') }, { weekStart: d('2026-11-23') }]);
     s.repo.latestReport.mockResolvedValueOnce({ weekStart: d('2026-11-30'), photos: 9, createdAt: d('2026-12-07T01:00:00Z'), report: { overall: 'Fine', groups: [] } });
-    expect(await s.svc.view(member)).toEqual({
+    expect(await s.svc.view(member, undefined, cfg)).toEqual({
+      on: true,
       report: { weekStart: '2026-11-30', photos: 9, createdAt: d('2026-12-07T01:00:00Z'), overall: 'Fine', groups: [] },
       weeks: ['2026-11-30', '2026-11-23'],
     });
-    expect(await s.svc.view(member, '2026-11-23')).toEqual({ report: null, weeks: ['2026-11-30', '2026-11-23'] });
+    expect(await s.svc.view(member, '2026-11-23', null)).toEqual({ on: false, report: null, weeks: ['2026-11-30', '2026-11-23'] });
     expect(s.repo.report).toHaveBeenCalledWith(FARM, d('2026-11-23'));
+    s.repo.farmsBySlug.mockResolvedValueOnce([{ id: '999', slug: 'other' }]);
+    expect((await s.svc.view(member, undefined, cfg)).on).toBe(false);
   });
 });
 

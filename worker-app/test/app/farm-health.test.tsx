@@ -95,6 +95,13 @@ test('before the first report: says when it comes', async () => {
   expect(screen.getByText('No report yet')).toBeOnTheScreen();
 });
 
+test('when reports are off for the farm: says so instead of promising Monday', async () => {
+  mockData.view = { on: false, report: null, weeks: [] };
+  await render(<FarmHealthScreen />);
+  expect(screen.getByText('Weekly report is off')).toBeOnTheScreen();
+  expect(screen.queryByText('No report yet')).not.toBeOnTheScreen();
+});
+
 test('an error offers to try again; offline shows the grey line', async () => {
   mockData.error = 'Not allowed';
   const r = await render(<FarmHealthScreen />);

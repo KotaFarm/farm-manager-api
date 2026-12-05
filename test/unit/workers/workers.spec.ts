@@ -805,7 +805,7 @@ describe('worker controllers', () => {
     expect(svc.preview).toHaveBeenCalledWith(ctx, WORKER_ID);
   });
 
-  it('team:read sees workers and the farm code; team:write changes them', () => {
+  it('team:read sees workers, team:write or field:write the farm code; team:write changes them', () => {
     const reflector = new Reflector();
     const roles = (handler: keyof WorkersController) =>
       reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, [
@@ -816,7 +816,7 @@ describe('worker controllers', () => {
     expect(roles('create')).toEqual(['team:write']);
     expect(roles('update')).toEqual(['team:write']);
     expect(roles('invite')).toEqual(['team:write']);
-    expect(roles('getJoinCode')).toEqual(['team:read']);
+    expect(roles('getJoinCode')).toEqual(['team:write', 'field:write']); // not a Viewer
     expect(roles('regenerateJoinCode')).toEqual(['team:write']);
     // "View as Worker" is the Owner's alone, and only with Google.
     expect(roles('preview')).toEqual(['setup:write']);
