@@ -25,6 +25,8 @@ const mockData: {
 } = { report: null, recent: null, crops: null, error: null, offline: false, refresh: jest.fn(), add: jest.fn(), fix: jest.fn(), remove: jest.fn() };
 const mockUseHarvests = jest.fn((..._args: unknown[]) => mockData);
 jest.mock('../../src/lib/useHarvests', () => ({ useHarvests: (...args: unknown[]) => mockUseHarvests(...args) }));
+const mockInsights: Record<string, string> = {};
+jest.mock('../../src/lib/useCropInsights', () => ({ useCropInsights: () => mockInsights }));
 
 const okra: HarvestView = {
   id: '1', harvestDate: '2026-11-29T00:00:00.000Z', crop: { id: '17', name: 'Okra', localName: 'भिंडी' }, weightKg: 3,
@@ -72,12 +74,18 @@ describe('Harvests screen', () => {
     await rerender(<HarvestsScreen />);
     await userEvent.setup().press(screen.getByRole('button', { name: 'Okra' }));
     expect(screen.getByText('Okra · 3 kg')).toBeOnTheScreen();
+    // The crop's line from the farm review shows when there is one.
+    expect(screen.queryByText('Farm review')).not.toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeOnTheScreen();
     expect(screen.getByLabelText('Photo')).toBeOnTheScreen();
     expect(screen.getByText('Tender')).toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole('button', { name: 'Close form' }));
     expect(screen.queryByTestId('edit-sheet')).not.toBeOnTheScreen();
+    mockInsights['15'] = 'Best month Nov · ₹60/kg';
     await userEvent.setup().press(screen.getByRole('button', { name: 'Guava' }));
+    expect(screen.getByText('Farm review')).toBeOnTheScreen();
+    expect(screen.getByText('Best month Nov · ₹60/kg')).toBeOnTheScreen();
+    delete mockInsights['15'];
     expect(screen.getByText('Guava · 3 kg')).toBeOnTheScreen();
     expect(screen.queryByText('Grade')).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole('button', { name: 'Close form' }));
