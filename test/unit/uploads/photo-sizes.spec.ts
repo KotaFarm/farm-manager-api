@@ -53,11 +53,45 @@ describe('PhotoSizesService', () => {
     const svc = new PhotoSizesService();
     svc.shrink = vi.fn(async () => Buffer.from('made'));
     expect((await svc.sized(PATH, '1600'))?.toString()).toBe('made');
-    expect(svc.shrink).toHaveBeenCalledWith(Buffer.from('big'), 1600);
+    expect(svc.shrink).toHaveBeenCalledWith(Buffer.from('big'), '1600');
     await Promise.all(later.jobs);
     const save = fetchMock.mock.calls.find((c) => c[1]?.method === 'POST')!;
     expect(save[0]).toBe(`${UPLOAD}/sizes/1600/${encodeURI(PATH)}`);
     expect((save[1]!.headers as Record<string, string>)['x-upsert']).toBe('true');
+    expect((save[1]!.headers as Record<string, string>)['Content-Type']).toBe('image/jpeg');
+  });
+
+  it('making a tile also makes the full-screen copy ahead of time, unless it is already kept', async () => {
+    configured();
+    const original = { [`${STORE}/${encodeURI(PATH)}`]: Buffer.from('big') };
+    let fetchMock = storage(original);
+    const svc = new PhotoSizesService();
+    svc.shrink = vi.fn(async (_b: Buffer, size: string) => Buffer.from(`made ${size}`));
+    expect((await svc.sized(PATH, '400'))?.toString()).toBe('made 400');
+    await Promise.all(later.jobs);
+    expect(svc.shrink).toHaveBeenCalledWith(Buffer.from('big'), '1280');
+    const saves = fetchMock.mock.calls.filter((c) => c[1]?.method === 'POST');
+    expect(saves.map((c) => c[0])).toEqual([`${UPLOAD}/sizes/400/${encodeURI(PATH)}`, `${UPLOAD}/sizes/1280/${encodeURI(PATH)}`]);
+    expect((saves[1][1]!.headers as Record<string, string>)['Content-Type']).toBe('image/webp');
+    const head = fetchMock.mock.calls.find((c) => c[1]?.method === 'HEAD')!;
+    expect(head[0]).toBe(`${STORE}/sizes/1280/${encodeURI(PATH)}`);
+
+    // Already kept: nothing more is made.
+    later.jobs.length = 0;
+    fetchMock = storage({ ...original, [`${STORE}/sizes/1280/${encodeURI(PATH)}`]: Buffer.from('kept') });
+    svc.shrink = vi.fn(async () => Buffer.from('made'));
+    await svc.sized(PATH, '400');
+    await Promise.all(later.jobs);
+    expect(svc.shrink).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.filter((c) => c[1]?.method === 'POST')).toHaveLength(1);
+
+    // A bigger size asked first doesn't make one.
+    later.jobs.length = 0;
+    storage(original);
+    svc.shrink = vi.fn(async () => Buffer.from('made'));
+    await svc.sized(PATH, '1024');
+    await Promise.all(later.jobs);
+    expect(svc.shrink).toHaveBeenCalledTimes(1);
   });
 
   it('reports a failed save without failing the answer', async () => {
@@ -108,7 +142,7 @@ describe('PhotoSizesService', () => {
       running -= 1;
       return Buffer.from('made');
     });
-    const all = await Promise.all(Array.from({ length: 7 }, () => svc.sized(PATH, '400')));
+    const all = await Promise.all(Array.from({ length: 7 }, () => svc.sized(PATH, '1024')));
     expect(all.every((b) => b?.toString() === 'made')).toBe(true);
     expect(most).toBe(3);
     expect(svc.shrink).toHaveBeenCalledTimes(7);
@@ -121,7 +155,7 @@ describe('shrinkWithSharp', () => {
       .jpeg()
       .withMetadata({ orientation: 6 })
       .toBuffer();
-    const small = await shrinkWithSharp(photo, 400);
+    const small = await shrinkWithSharp(photo, '400');
     const meta = await sharp(small).metadata();
     expect(meta.format).toBe('jpeg');
     // Orientation 6 = turned a quarter: upright it is 2000 wide × 3000 high.
@@ -129,7 +163,14 @@ describe('shrinkWithSharp', () => {
     expect(meta.orientation).toBeUndefined();
     expect(small.length).toBeLessThan(photo.length);
     const tiny = await sharp({ create: { width: 200, height: 100, channels: 3, background: '#fff' } }).png().toBuffer();
-    const same = await sharp(await shrinkWithSharp(tiny, 400)).metadata();
+    const same = await sharp(await shrinkWithSharp(tiny, '400')).metadata();
     expect([same.width, same.height]).toEqual([200, 100]);
+  });
+
+  it('makes the full-screen copy a WebP whose long side is 1280', async () => {
+    const photo = await sharp({ create: { width: 3000, height: 4000, channels: 3, background: '#4a7' } }).jpeg().toBuffer();
+    const meta = await sharp(await shrinkWithSharp(photo, '1280')).metadata();
+    expect(meta.format).toBe('webp');
+    expect([meta.width, meta.height]).toEqual([960, 1280]);
   });
 });

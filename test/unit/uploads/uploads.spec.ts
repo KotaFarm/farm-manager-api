@@ -179,8 +179,17 @@ describe('PhotosController', () => {
     await ctl.open({ p: PATH, e: String(e), s: signature(cfg, PATH, e), w: '400' }, reply, now);
     expect(sizes.sized).toHaveBeenCalledWith(PATH, '400');
     expect(sent.body).toBe(img);
-    expect(sent.headers).toEqual({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=1000, immutable' });
+    expect(sent.headers).toEqual({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=1000, s-maxage=1000, immutable' });
     expect(uploads.viewUrl).not.toHaveBeenCalled();
+  });
+
+  it('sends the full-screen copy as WebP', async () => {
+    const { ctl, sizes, cfg } = setup(Buffer.from('webp'));
+    const e = linkExpiry(Date.now());
+    const { reply, sent } = fakeReply();
+    await ctl.open({ p: PATH, e: String(e), s: signature(cfg, PATH, e), w: '1280' }, reply);
+    expect(sizes.sized).toHaveBeenCalledWith(PATH, '1280');
+    expect(sent.headers['Content-Type']).toBe('image/webp');
   });
 
   it('falls back to the original when a photo cannot be shrunk', async () => {

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Image, Modal, StyleSheet, View, type ImageStyle, type StyleProp } from 'react-native';
+import { ActivityIndicator, Image, Modal, StyleSheet, View, type ImageStyle, type StyleProp } from 'react-native';
 import { IconButton, Text, TouchableRipple } from 'react-native-paper';
 import { useShownUri } from '../lib/photoFiles';
 import { radius } from './theme';
 
-/** Tiles get a 400 px copy, full screen a 1600 px one (src/modules/uploads/photo-sizes.service.ts in the API). */
-export const PHOTO_WIDTH = { tile: 400, full: 1600 } as const;
+/**
+ * Tiles get a 400 px copy, full screen a 1280 px WebP one, made ahead of
+ * time (src/modules/uploads/photo-sizes.service.ts in the API).
+ */
+export const PHOTO_WIDTH = { tile: 400, full: 1280 } as const;
 export type PhotoSize = keyof typeof PHOTO_WIDTH;
 
 /**
@@ -22,10 +25,34 @@ export function sizedUri(uri: string, size: PhotoSize): string {
  * from the phone's copy). `onError` fires when it can't be shown (e.g. an
  * old link that isn't an image), so lists can leave it out.
  */
-export function PhotoImage(props: { uri: string; style: StyleProp<ImageStyle>; label: string; contain?: boolean; size?: PhotoSize; onError?: () => void }) {
+export function PhotoImage(props: {
+  uri: string;
+  style: StyleProp<ImageStyle>;
+  label: string;
+  contain?: boolean;
+  size?: PhotoSize;
+  blur?: number;
+  onError?: () => void;
+  onLoad?: () => void;
+}) {
   const shown = useShownUri(props.uri);
   if (!shown) return <View style={[props.style, styles.missing]} accessibilityLabel={props.label} />;
-  return <Image source={{ uri: sizedUri(shown, props.size ?? 'tile') }} style={props.style} accessibilityLabel={props.label} resizeMode={props.contain ? 'contain' : 'cover'} onError={props.onError} />;
+  return (
+    <Image
+      source={{ uri: sizedUri(shown, props.size ?? 'tile') }}
+      style={props.style}
+      accessibilityLabel={props.label}
+      resizeMode={props.contain ? 'contain' : 'cover'}
+      blurRadius={props.blur}
+      onError={props.onError}
+      onLoad={props.onLoad}
+    />
+  );
+}
+
+/** Start fetching a photo's full-screen copy (on finger-down, before the tap ends). */
+export function prefetchFull(uri: string): void {
+  if (/\/v1\/photos\?/.test(uri)) Promise.resolve(Image.prefetch(sizedUri(uri, 'full'))).catch(() => undefined);
 }
 
 /** Photos that failed to show, so a list can leave them out instead of a blank tile. */
@@ -46,7 +73,7 @@ export function PhotoStrip(props: { uris: string[]; size?: number; label?: strin
   return (
     <View style={styles.strip} testID={props.testID}>
       {uris.map((u, i) => (
-        <TouchableRipple key={u} accessibilityRole="imagebutton" accessibilityLabel={`${label} ${i + 1} of ${uris.length}, open`} onPress={() => setOpen(i)} borderless style={{ borderRadius: radius.sm }}>
+        <TouchableRipple key={u} accessibilityRole="imagebutton" accessibilityLabel={`${label} ${i + 1} of ${uris.length}, open`} onPressIn={() => prefetchFull(u)} onPress={() => setOpen(i)} borderless style={{ borderRadius: radius.sm }}>
           <PhotoImage uri={u} label={label} style={[styles.thumb, { width: size, height: size }]} onError={() => markBroken(u)} />
         </TouchableRipple>
       ))}
@@ -55,19 +82,33 @@ export function PhotoStrip(props: { uris: string[]; size?: number; label?: strin
   );
 }
 
-/** Full-screen photos with previous / next. */
+/**
+ * Full-screen photos with previous / next. The tile already on the phone
+ * shows at once (softened) while the sharp copy loads on top of it, so a tap
+ * never opens onto a black screen.
+ */
 export function PhotoViewer(props: { uris: string[]; start: number; onClose: () => void; captions?: string[] }) {
   const [i, setI] = useState(props.start);
+  const [sharp, setSharp] = useState<string | null>(null);
   const many = props.uris.length > 1;
   const { uris } = props;
+  const uri = uris[i];
   // Fetch the photos either side, so "next" shows at once.
   useEffect(() => {
-    for (const u of [uris[i - 1], uris[i + 1]]) if (u) Promise.resolve(Image.prefetch(sizedUri(u, 'full'))).catch(() => undefined);
+    for (const u of [uris[i - 1], uris[i + 1]]) if (u) prefetchFull(u);
   }, [uris, i]);
   return (
     <Modal visible transparent={false} animationType="fade" onRequestClose={props.onClose}>
       <View style={styles.viewer} testID="photo-viewer">
-        <PhotoImage uri={props.uris[i]} label={`Photo ${i + 1} of ${props.uris.length}`} style={styles.full} contain size="full" />
+        <View style={styles.full}>
+          {sharp !== uri ? (
+            <>
+              <PhotoImage key={`tile:${uri}`} uri={uri} label="Loading photo" style={StyleSheet.absoluteFill} contain blur={2} />
+              <ActivityIndicator color="#fff" style={styles.loading} accessibilityLabel="Loading the sharp photo" />
+            </>
+          ) : null}
+          <PhotoImage key={uri} uri={uri} label={`Photo ${i + 1} of ${uris.length}`} style={StyleSheet.absoluteFill} contain size="full" onLoad={() => setSharp(uri)} />
+        </View>
         {props.captions?.[i] ? <Text style={styles.caption}>{props.captions[i]}</Text> : null}
         <View style={styles.bar}>
           {many ? <IconButton icon="chevron-left" iconColor="#fff" size={32} accessibilityLabel="Previous photo" disabled={i === 0} onPress={() => setI(i - 1)} /> : <View />}
@@ -86,6 +127,7 @@ const styles = StyleSheet.create({
   missing: { backgroundColor: '#E5E7E1' },
   viewer: { flex: 1, backgroundColor: '#000', justifyContent: 'center' },
   full: { width: '100%', height: '80%' },
+  loading: { position: 'absolute', alignSelf: 'center', top: '48%' },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12 },
   count: { color: '#fff', fontSize: 16 },
   caption: { color: '#fff', fontSize: 15, paddingHorizontal: 16, paddingTop: 8, textAlign: 'center' },

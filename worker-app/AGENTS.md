@@ -105,11 +105,15 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   they resolve `idb:` addresses); tapping a thumbnail opens the full-screen
   `PhotoViewer`. Never put a local photo address in an `<Image>` directly.
   `PhotoImage` asks the API for a smaller copy of server photos
-  (`sizedUri`: adds `&w=400` for tiles, `size="full"` → `&w=1600` in the
-  viewer, which also prefetches the photos either side). Server photos
-  average ~3 MB as originals, so never show one without `sizedUri`. The
-  answer has a stable address all day and a long cache time, so the
-  phone's image cache keeps it. (`expo-image` with a path-based `cacheKey`
+  (`sizedUri`: adds `&w=400` for tiles, `size="full"` → `&w=1280`, a
+  WebP made ahead of time, in the viewer). Opening a photo must feel
+  instant: thumbnails start the full copy on finger-down (`onPressIn` →
+  `prefetchFull`, in `PhotoStrip` and the Photos grid), the viewer shows
+  the tile already on the phone (softened, `blur`, with a spinner) under
+  the sharp copy until its `onLoad`, and prefetches the photos either side.
+  Server photos are 3-7 MB as originals, so never show one without
+  `sizedUri`. The answer has a stable address all week and a long cache
+  time, so the phone's image cache (and Vercel's edge) keeps it. (`expo-image` with a path-based `cacheKey`
   would keep it across days too, but it is a native module: needs a new build.)
 - **When and where a photo was taken** go with it (owners measure growth
   by photo date). `pickPhoto` / `pickFromGallery` ask the picker for
