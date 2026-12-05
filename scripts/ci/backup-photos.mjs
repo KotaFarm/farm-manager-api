@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 // Downloads every file in the photo bucket into a folder, for the weekly
 // encrypted photo backup (.github/workflows/backup.yml).
-// Usage: SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/ci/backup-photos.mjs <dir>
+// Usage: SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/ci/backup-photos.mjs <dir> [--with-appsheet]
+//
+// Skips the AppSheet imports (`<farm>/…/appsheet/…`, ~500 camera originals,
+// ~1.7 GB) unless --with-appsheet: they are copies of the files in the farm's
+// AppSheet Google Drive folder, and downloading them every week alone would
+// use more than the Supabase free plan's 5.5 GB monthly egress.
 // This repo is public: prints counts only, never names or paths.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -10,6 +15,7 @@ const base = (process.env.SUPABASE_URL ?? '').replace(/\/+$/, '');
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
 const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'farm-photos';
 const out = process.argv[2];
+const withAppsheet = process.argv.includes('--with-appsheet');
 if (!base || !key || !out) {
   console.error('Needs SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and an output folder.');
   process.exit(1);
@@ -30,6 +36,7 @@ async function list(prefix) {
     for (const item of page) {
       const path = prefix ? `${prefix}/${item.name}` : item.name;
       if (!prefix && item.name === 'sizes') continue; // small copies the API remakes (photo-sizes.service.ts)
+      if (!item.id && item.name === 'appsheet' && !withAppsheet) continue; // copies of the AppSheet Drive folder (see top)
       if (item.id) files.push(path);
       else files.push(...(await list(path)));
     }

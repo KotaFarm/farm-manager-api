@@ -481,7 +481,19 @@ never reused or renamed.
   night (03:00 India time) and copies every photo on Sundays
   (`scripts/ci/backup-photos.mjs`), encrypted with `BACKUP_PASSPHRASE`, kept
   30 days as workflow artifacts. Restore steps are at the top of the
-  workflow. Deploys still back up first too.
+  workflow. Deploys still back up first too. The photo copy skips the
+  AppSheet imports (`…/appsheet/…`, copies of the farm's AppSheet Google
+  Drive folder) unless a manual run ticks `with_appsheet`.
+- **Supabase free plan** (org "Kota Farm"): 1 GB storage, 5.5 GB egress a
+  month; over it, Fair Use restrictions apply. Every byte the API, a script
+  or a workflow downloads from the bucket counts as egress (Vercel is
+  outside Supabase). One pass over every original (`photos:sizes` on all
+  photos, a full photo backup) is ~1.7 GB, so: never loop over originals
+  for something a `sizes/` copy can do, run backfills once (and with
+  `--days` when possible), and check Supabase → Usage after any job that
+  reads every photo. Dec 2026: ~2 GB stored (AppSheet originals 1.7 GB,
+  `sizes/` 0.29 GB, app photos 3.5 MB); the egress spike was two backfill
+  passes on Dec 5.
 
 ## Adding an endpoint (checklist)
 
