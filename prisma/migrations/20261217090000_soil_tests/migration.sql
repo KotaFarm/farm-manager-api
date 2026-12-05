@@ -1,8 +1,9 @@
--- Soil test results (one row per sample of a lab report), read by the farm review.
+-- Soil and irrigation water test results (one row per sample of a lab report), read by the farm review.
 -- CreateTable
 CREATE TABLE "soil_tests" (
     "id" BIGSERIAL NOT NULL,
     "farm_id" UUID NOT NULL,
+    "kind" TEXT NOT NULL DEFAULT 'soil',
     "sample" TEXT NOT NULL,
     "zone_id" BIGINT,
     "tested_on" DATE,

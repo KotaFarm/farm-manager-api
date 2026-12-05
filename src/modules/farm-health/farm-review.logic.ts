@@ -22,8 +22,8 @@ export interface ReviewStats {
   trees: { cropId: string; crop: string; field: string | null; health: string | null; trees: number }[];
   /** Work entries per kind of work and month (what was done, not who or how long). */
   work: { type: string; month: string; entries: number }[];
-  /** Soil test results, one per sample, as the lab gave them. */
-  soilTests: { sample: string; field: string | null; testedOn: string | null; lab: string | null; values: unknown; units: string | null; report: string | null }[];
+  /** Soil and irrigation water test results (`kind` soil | water), one per sample, as the lab gave them. */
+  soilTests: { kind: string; sample: string; field: string | null; testedOn: string | null; lab: string | null; values: unknown; units: string | null; report: string | null }[];
 }
 
 /** One group (crop, field or place) and month of photo notes, squeezed. */
@@ -94,7 +94,8 @@ const REVIEW_SYSTEM = [
   'Judge trends as an establishing farm: compare like with like, note progress, and do not treat low early yields or small sales as failure.',
   'Local conditions come only from "About the farm" (the owner\'s notes with public sources) and the farm profile (farm.place, farm.state).',
   'Do not assume a region\'s climate, soil or water from a state or city name: districts differ a lot. When advice depends on something not given (e.g. the farm\'s water source), say so.',
-  'soilTests are lab results as the lab gave them: use the lab\'s units and optimum ranges (in report) when given, say when units are unclear, and never call a soil deficient or excessive beyond what the numbers show.',
+  'soilTests are lab results as the lab gave them: use the lab\'s units and optimum ranges (in report) when given, say when units are unclear, and never call a soil deficient or excessive beyond what the numbers show. Reports from different labs may disagree (different methods and units): say so rather than pick one silently.',
+  'kind "water" rows are irrigation water tests: weigh water salinity (EC) against the soil\'s texture and the irrigation method given in About the farm (e.g. salt build-up under drip on heavy soil), and favour salt-tolerant choices when water EC is high.',
   'You get all the farm\'s records so far (harvests, sales, plantings, tagged trees, work done) and notes on its photos, grouped by crop or field and month.',
   'Use only what is given. Say plainly when there is too little data to judge, and never invent numbers.',
   'Write for someone reading on a phone: plain, simple English, short sentences, numbers with units (kg, ₹, months).',

@@ -106,7 +106,7 @@ export class FarmReviewRepository {
       p.soilTest.findMany({
         where: { farmId },
         orderBy: [{ testedOn: 'asc' }, { id: 'asc' }],
-        select: { sample: true, testedOn: true, lab: true, values: true, units: true, report: true, zone: { select: { name: true } } },
+        select: { kind: true, sample: true, testedOn: true, lab: true, values: true, units: true, report: true, zone: { select: { name: true } } },
       }),
     ]);
     return {
@@ -119,6 +119,7 @@ export class FarmReviewRepository {
       trees,
       work,
       soilTests: soil.map((t) => ({
+        kind: t.kind,
         sample: t.sample,
         field: t.zone?.name ?? null,
         testedOn: t.testedOn ? t.testedOn.toISOString().slice(0, 10) : null,
