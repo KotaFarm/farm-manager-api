@@ -18,6 +18,15 @@ export class AssistRepository {
     });
   }
 
+  /** What a work entry can name: active work types, fields and workers, one round trip. */
+  workChoices(farmId: string) {
+    return Promise.all([
+      this.prisma.activityType.findMany({ where: { farmId, active: true }, select: { id: true, name: true, localName: true }, orderBy: { sortOrder: 'asc' } }),
+      this.prisma.zone.findMany({ where: { farmId, active: true }, select: { id: true, name: true }, orderBy: { sortOrder: 'asc' } }),
+      this.prisma.worker.findMany({ where: { farmId, active: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    ]);
+  }
+
   /** Dollars spent since `from`, all farms. */
   async spentSince(from: Date): Promise<number> {
     const r = await this.prisma.assistCall.aggregate({ where: { createdAt: { gte: from } }, _sum: { costUsd: true } });

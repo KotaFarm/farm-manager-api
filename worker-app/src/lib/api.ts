@@ -51,6 +51,7 @@ import type {
   ActivityTypeInput,
   UsageSummary,
   HarvestPhotoRead,
+  WorkRead,
 } from './types';
 
 type Body = Record<string, unknown>;
@@ -233,6 +234,9 @@ export const api = {
   /** Claude reads a harvest photo: the weight on the scale and the crop (either may be null). Nothing is saved. */
   readHarvestPhoto: (token: string, farmId: string, image: string, mediaType: 'image/jpeg') =>
     request<HarvestPhotoRead>('/assist/harvest-photo', { method: 'POST', body: { image, mediaType }, token, farmId }),
+
+  /** "Tell the app": Claude turns what was said or typed about the work into the work form's fields. Nothing is saved. */
+  tellWork: (token: string, farmId: string, text: string) => request<WorkRead>('/assist/tell-work', { method: 'POST', body: { text }, token, farmId }),
 
   /** App use from this phone (screen visits and actions), for the Owner's insights. Workers pass no farmId. */
   sendUsage: (token: string, batch: UsageBatch, farmId?: string) =>

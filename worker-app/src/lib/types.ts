@@ -605,3 +605,12 @@ export interface HarvestPhotoRead {
   kg: number | null;
   cropId: string | null;
 }
+
+/** "Tell the app" on Add work: the form's fields from what was said (null = not said). */
+export interface WorkRead {
+  date: string | null;
+  workerId: string | null;
+  otherWorker: string | null;
+  lines: { activityTypeId: string; zoneId: string | null; workerCount: number; hoursEach: number }[];
+  note: string | null;
+}

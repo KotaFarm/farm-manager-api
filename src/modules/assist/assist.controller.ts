@@ -6,7 +6,7 @@ import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import { FARM_HEADER } from '../../common/http/farm-header';
 import { FarmAccessGuard } from '../access/farm-access.guard';
 import { AssistService } from './assist.service';
-import { AssistStatusDto, HarvestPhotoDto, HarvestPhotoReadDto } from './dto/assist.dto';
+import { AssistStatusDto, HarvestPhotoDto, HarvestPhotoReadDto, TellWorkDto, WorkReadDto } from './dto/assist.dto';
 
 /** Claude fills in forms for Owners and Managers (they still check and save). */
 @ApiTags('assist')
@@ -34,5 +34,15 @@ export class AssistController {
   @ApiOkResponse({ type: HarvestPhotoReadDto })
   harvestPhoto(@CurrentFarm() farm: FarmContext, @Body() dto: HarvestPhotoDto) {
     return this.assist.harvestPhoto(farm, { data: dto.image, mediaType: dto.mediaType });
+  }
+
+  /** "Tell the app": what someone said or typed about the work, as the work form's fields. Nothing is saved. */
+  @Can('field:write')
+  @MembersOnly()
+  @Post('tell-work')
+  @HttpCode(200)
+  @ApiOkResponse({ type: WorkReadDto })
+  tellWork(@CurrentFarm() farm: FarmContext, @Body() dto: TellWorkDto) {
+    return this.assist.tellWork(farm, dto.text);
   }
 }

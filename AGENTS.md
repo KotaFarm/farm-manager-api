@@ -746,6 +746,22 @@ staging copy of each on a staging Supabase project.
     never the photo. About $0.005 a photo.
   - Privacy policy and `docs/STORE.md` say harvest photos go to Anthropic
     for this.
+  - **"Tell the app" on Add work** (Gagan, Dec 2026: the voice notes
+    workers send; no new integration, only the same Claude key):
+    `POST /v1/assist/tell-work` (`field:write`, `@MembersOnly`) takes
+    `{ text }` (≤ `MAX_TELL_CHARS` 1,000; the manager speaks with the
+    phone keyboard's mic or types, Hindi / English / mixed) and answers
+    the work form: `date` (last 30 days, never ahead; the prompt gets
+    today's India date), `workerId` (one registered worker who did it
+    alone) or `otherWorker` (a name not in the list), `lines` (work type
+    id, field id or null, people 1–50, hours each 0.5–12 in half hours,
+    2 when not said; at most 10) and `note`. `toWorkRead`
+    (`tell-work.logic.ts`) keeps only ids from the farm's own active work
+    types, fields and workers. The prompt carries those lists
+    (`id | name | local name`; **worker names are sent here**, since the
+    manager names them; the privacy policy says so) and the text. Same
+    switch, monthly cap and daily limit as the photo (`allowed()` in the
+    service; `assist_calls.kind` `tell-work`). About $0.005 a request.
 - **App use (Owner-only insights)** (`src/modules/usage`, agreed with the
   owner Dec 2026, to learn how people use the app and make it simpler):
   phones send what people do in batches (`POST /v1/usage`, any signed-in
