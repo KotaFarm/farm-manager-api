@@ -506,6 +506,23 @@ never reused or renamed.
   from then on; photo dates were already read from their EXIF
   (`photos:dates`). The daily import uploads only photos it hasn't saved,
   so it never puts an original back.
+  First run Dec 5 2026: 424 replaced (1,681 MB → 136 MB), 69 already
+  small, 5 with no identical file in Drive left as they were; the bucket
+  went from 1.99 GB to 0.44 GB.
+- **App photos are copied to Google Drive** (Gagan, Dec 2026: every farm
+  photo in Drive like the AppSheet ones): the nightly "Backup" job
+  `photos-to-drive` runs `npm run photos:to-drive -- --days 7`
+  (`scripts/copy-photos-to-drive.ts`, helpers in
+  `scripts/import/drive-copy.ts`), which saves each photo taken in the app
+  as `Kovana app <India date> <id>.jpg` in the AppSheet folder's
+  `Daily Work_Images` (work entries, photo updates), `Harvest_Images`,
+  `Progress_Images` (tree checks) or `Plantings_Images`, skipping names
+  already there. It goes through a small Apps Script web app running as
+  the farm's Google account (`scripts/drive-copy/Code.gs`, with its setup
+  steps; secrets `DRIVE_COPY_URL`, `DRIVE_COPY_SECRET`) because a service
+  account has no Drive storage and can't own files in a Gmail Drive; the
+  import's service account stays read-only. Without the secrets the job
+  says so and skips. Each copy is one storage read (~0.6 MB egress).
 
 ## Adding an endpoint (checklist)
 
