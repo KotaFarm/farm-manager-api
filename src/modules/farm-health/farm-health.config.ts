@@ -55,6 +55,8 @@ export function farmHealthConfig(env: NodeJS.ProcessEnv = process.env): FarmHeal
  *   FARM_REVIEW_MODEL        default claude-opus-5-5 (photos and the review)
  *   FARM_REVIEW_MONTHLY_USD  hard spend cap per calendar month, all farms (default 1.5)
  *   FARM_REVIEW_PER_ENTRY    photos looked at per entry (default 1)
+ *   FARM_REVIEW_CONTEXT      JSON { "<slug>": "notes" }: what the review should know about
+ *                            each farm's locality (climate, soil, water, local crops, sources)
  *   FARM_HEALTH_API_ORIGIN   as above
  */
 export interface FarmReviewConfig {
@@ -63,6 +65,23 @@ export interface FarmReviewConfig {
   monthlyUsd: number;
   perEntry: number;
   apiOrigin: string | null;
+  /** Notes about each farm's locality, by slug. */
+  context: Record<string, string>;
+}
+
+/** FARM_REVIEW_CONTEXT as { slug: notes }; anything unreadable is ignored. */
+function contextMap(raw: string | undefined): Record<string, string> {
+  try {
+    const v: unknown = JSON.parse(raw ?? '');
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    return Object.fromEntries(
+      Object.entries(v as Record<string, unknown>)
+        .filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1].trim())
+        .map(([k, t]) => [k.trim().toLowerCase(), t.trim().slice(0, 4000)]),
+    );
+  } catch {
+    return {};
+  }
 }
 
 export const REVIEW_MODEL = 'claude-opus-5-5';
@@ -81,5 +100,6 @@ export function farmReviewConfig(env: NodeJS.ProcessEnv = process.env): FarmRevi
     monthlyUsd: num(env.FARM_REVIEW_MONTHLY_USD, 1.5),
     perEntry: Math.max(1, Math.floor(num(env.FARM_REVIEW_PER_ENTRY, 1))),
     apiOrigin: (env.FARM_HEALTH_API_ORIGIN || (host ? `https://${host}` : '')).replace(/\/+$/, '') || null,
+    context: contextMap(env.FARM_REVIEW_CONTEXT),
   };
 }
