@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { ReviewStats } from './farm-review.logic';
+
+/** `farm_health_reports.kind` of the monthly review (the weekly photo report is 'weekly'). */
+const MONTHLY = 'monthly';
 
 /** Data access for the monthly farm review. No rules here. */
 @Injectable()
@@ -30,38 +33,45 @@ export class FarmReviewRepository {
   async spentSince(from: Date): Promise<number> {
     const [notes, reviews] = await Promise.all([
       this.prisma.photoNote.aggregate({ where: { purpose: 'review', createdAt: { gte: from } }, _sum: { costUsd: true } }),
-      this.prisma.farmReview.aggregate({ where: { createdAt: { gte: from } }, _sum: { costUsd: true } }),
+      this.prisma.farmHealthReport.aggregate({ where: { kind: MONTHLY, createdAt: { gte: from } }, _sum: { costUsd: true } }),
     ]);
     return Number(notes._sum.costUsd ?? 0) + Number(reviews._sum.costUsd ?? 0);
   }
 
   pendingReviews() {
-    return this.prisma.farmReview.findMany({ where: { status: 'pending', batchId: { not: null } }, select: { id: true, farmId: true, batchId: true } });
+    return this.prisma.farmHealthReport.findMany({ where: { kind: MONTHLY, status: 'pending', batchId: { not: null } }, select: { id: true, farmId: true, batchId: true } });
   }
 
   /** The newest review of the farm that isn't failed (pending or done), if any since `from`. */
   reviewSince(farmId: string, from: Date) {
-    return this.prisma.farmReview.findFirst({
-      where: { farmId, status: { in: ['pending', 'done'] }, createdAt: { gte: from } },
+    return this.prisma.farmHealthReport.findFirst({
+      where: { farmId, kind: MONTHLY, status: { in: ['pending', 'done'] }, createdAt: { gte: from } },
       orderBy: { createdAt: 'desc' },
       select: { id: true, status: true },
     });
   }
 
   latestDone(farmId: string) {
-    return this.prisma.farmReview.findFirst({
-      where: { farmId, status: 'done' },
+    return this.prisma.farmHealthReport.findFirst({
+      where: { farmId, kind: MONTHLY, status: 'done' },
       orderBy: { createdAt: 'desc' },
       select: { report: true, photos: true, createdAt: true },
     });
   }
 
-  addReview(data: { farmId: string; batchId: string; photos: number; model: string; costUsd: number }) {
-    return this.prisma.farmReview.create({ data: { ...data, status: 'pending' } });
+  /** A review sent today. One per farm and day: a failed one from earlier today is reused. */
+  addReview(data: { farmId: string; day: Date; batchId: string; photos: number; model: string; costUsd: number }) {
+    const { day, ...rest } = data;
+    const row = { ...rest, status: 'pending', report: Prisma.DbNull };
+    return this.prisma.farmHealthReport.upsert({
+      where: { farmId_kind_periodStart: { farmId: data.farmId, kind: MONTHLY, periodStart: day } },
+      create: { ...row, kind: MONTHLY, periodStart: day },
+      update: row,
+    });
   }
 
   finishReview(id: bigint, data: { status: 'done' | 'failed'; report?: Prisma.InputJsonValue; costUsd: number }) {
-    return this.prisma.farmReview.update({ where: { id }, data });
+    return this.prisma.farmHealthReport.update({ where: { id }, data });
   }
 
   /** The farm's records as totals (see ReviewStats): no names of people or customers. */

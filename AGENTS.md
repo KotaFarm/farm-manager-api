@@ -649,8 +649,12 @@ staging copy of each on a staging Supabase project.
     `PRICES` (`farm-health.logic.ts`): update them when adding a model.
   - Tables `photo_notes` (one row per photo looked at: kind + photo id
     unique, so a photo is never paid for twice; status
-    pending / done / failed) and `farm_health_reports` (one per farm and
-    week). Report photos are stored as canonical addresses and signed on
+    pending / done / failed) and `farm_health_reports`, **the one table for
+    every Claude report**: `kind` `weekly` (one per farm and week,
+    `period_start` = the Monday, column `week_start`) or `monthly` (the farm
+    review below), `status` pending / done / failed, `batch_id`, `report`
+    JSON, `cost_usd`; unique (farm, kind, period). Don't add another report
+    table: add a `kind`. Report photos are stored as canonical addresses and signed on
     the way out like every other photo.
   - Photos go to Anthropic for this: the privacy policy and `docs/STORE.md`
     say so. Never send names, worker ids or phone numbers in a prompt:
@@ -671,8 +675,9 @@ staging copy of each on a staging Supabase project.
   a review: headline, sections (crop health, harvests, sales and prices,
   plantings and trees), **one line per crop** (≤ 120 characters, with a
   verdict), field lines, recommendations, what to plant next season, and
-  data gaps. Table `farm_reviews` (status pending / done / failed, `report`
-  JSON, `cost_usd`). Read with `GET /v1/farm-review` (Owners and Managers:
+  data gaps. Stored in `farm_health_reports` with `kind` `monthly`
+  (`period_start` = the day it was sent; a failed one that day is reused;
+  the empty `farm_reviews` table it first had was dropped, Dec 2026). Read with `GET /v1/farm-review` (Owners and Managers:
   `field:write` + `@MembersOnly`). **The app only shows the crop line**, as
   a "Farm review" row when a harvest is opened (`harvests.tsx`); no new
   screen or tab.
