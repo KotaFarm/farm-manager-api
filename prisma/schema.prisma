@@ -60,6 +60,7 @@ model Farm {
   soilTests      SoilTest[]
   partnerKeys    PartnerKey[]
   usageEvents    UsageEvent[]
+  assistCalls    AssistCall[]
 
   @@index([createdById])
   @@map("farms")
@@ -91,6 +92,7 @@ model Profile {
   treesEdited       Tree[]           @relation("TreeEditedBy")
   pushDevices       PushDevice[]
   usageEvents       UsageEvent[]
+  assistCalls       AssistCall[]
   farmsCreated      Farm[]           @relation("FarmCreatedBy")
 
   @@map("profiles")
@@ -851,4 +853,24 @@ model UsageEvent {
   @@index([userId])
   @@index([workerId])
   @@map("usage_events")
+}
+
+/// One "Tell the app" or scale-photo request answered by Claude: kept to cap
+/// the month's spend and each person's requests a day. No text or photo kept.
+model AssistCall {
+  id        BigInt   @id @default(autoincrement())
+  farmId    String   @map("farm_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  /// "entry" (typed or spoken text) or "scale" (photo of a weighing scale).
+  kind      String
+  costUsd   Decimal  @map("cost_usd") @db.Decimal(10, 5)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  farm Farm    @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([farmId, createdAt])
+  @@index([userId, createdAt])
+  @@map("assist_calls")
 }

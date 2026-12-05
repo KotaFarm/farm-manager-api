@@ -599,3 +599,9 @@ export interface UsageSummary {
   people: UsagePerson[];
   events: UsageCount[];
 }
+
+/** What Claude read from a harvest photo (`POST /assist/harvest-photo`): null = couldn't tell. */
+export interface HarvestPhotoRead {
+  kg: number | null;
+  cropId: string | null;
+}

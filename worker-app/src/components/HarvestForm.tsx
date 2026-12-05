@@ -1,7 +1,7 @@
 import { bi, biParts, useLang } from '../lib/lang';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from 'react-native-paper';
+import { ActivityIndicator, Text, TextInput } from 'react-native-paper';
 import { byFarmUse, recentRow, rememberCropPick, searchCrops, suggestCrops, type CropUse } from '../lib/cropSuggest';
 import { CHECK_EVERY_SAVE, todayISO } from '../lib/draft';
 import { GRADES, formatKg, harvestProblem, kgWarning, parseKg, pressKg, usualKg, yesterdayISO } from '../lib/harvest';
@@ -16,6 +16,8 @@ import { DateField } from './records';
 import { formatDate } from '../lib/records/format';
 import { KEYS } from '../lib/storage';
 import { useSaved } from '../lib/useSaved';
+import { photoReadNote } from '../lib/harvestPhoto';
+import type { HarvestPhotoReader } from '../lib/useHarvestPhotoReader';
 
 
 /** What the form hands back when the worker taps Save. */
@@ -50,6 +52,11 @@ export function HarvestForm(props: {
   scope?: string;
   /** Recent harvests already on the phone (owner's saved list), newest first. */
   history?: CropUse[];
+  /**
+   * Owners with the farm's photo reading on: the scale photo goes first and
+   * fills in the weight and crop (only what is still empty).
+   */
+  readPhoto?: HarvestPhotoReader | null;
 }) {
   useLang();
   const p = usePalette();
@@ -69,6 +76,8 @@ export function HarvestForm(props: {
   const [saving, setSaving] = useState(false);
   const [check, setCheck] = useState<CheckRow[] | null>(null);
   const [allOpen, setAllOpen] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [readNote, setReadNote] = useState<{ tone: 'info' | 'warn'; text: string } | null>(null);
 
   // Trees (Neem, Sheesham…) are planted and tracked, not harvested.
   const [added, setAdded] = useState<Crop[]>([]);
@@ -79,8 +88,10 @@ export function HarvestForm(props: {
   // A few dozen uses at most: cheap enough to work out on every render.
   const recentIds = recentRow(suggestCrops(uses, new Set(crops.map((c) => c.id))), crops);
   const searching = query.trim() !== '';
-  const recent = searching ? [] : recentIds.map((id) => crops.find((c) => c.id === id) as Crop);
-  const others = searching ? searchCrops(crops, query) : crops.filter((c) => !recentIds.includes(c.id));
+  // A crop picked from outside the Recent row (e.g. read from the photo) joins it, so it stays in sight.
+  const rowIds = cropId && !recentIds.includes(cropId) && crops.some((c) => c.id === cropId) ? [cropId, ...recentIds] : recentIds;
+  const recent = searching ? [] : rowIds.map((id) => crops.find((c) => c.id === id) as Crop);
+  const others = searching ? searchCrops(crops, query) : crops.filter((c) => !rowIds.includes(c.id));
   // With a Recent row, the rest wait behind "All crops" so the screen stays short.
   const shown = searching || allOpen || recent.length === 0 ? others : [];
   const kg = parseKg(kgText);
@@ -116,6 +127,38 @@ export function HarvestForm(props: {
     );
   }
 
+  /** Photos changed; with reading on, a newly added photo fills in what is still empty. */
+  async function photosChanged(next: PendingPhoto[]) {
+    const added = next.length > photos.length ? next[photos.length] : null;
+    setPhotos(next);
+    const reader = props.readPhoto;
+    if (!added || !reader) return;
+    setReading(true);
+    setReadNote(null);
+    const read = await reader(added);
+    setReading(false);
+    if (typeof read === 'string') {
+      setReadNote({ tone: 'warn', text: read });
+      return;
+    }
+    const found = read.cropId ? crops.find((c) => c.id === read.cropId) : undefined;
+    if (read.kg !== null) setKgText((x) => x || String(read.kg));
+    if (found) setCropId((x) => x ?? found.id);
+    setHint(null);
+    setReadNote(photoReadNote(read, found?.name ?? null));
+  }
+
+  const photoButton = (
+    <PhotoAdd
+      photos={photos}
+      onChange={(next) => void photosChanged(next)}
+      tips="harvest"
+      label="Harvest photo"
+      en={props.readPhoto ? 'Photo of the scale: fills the form' : 'Photo of the scale'}
+      hi="तराज़ू की फोटो"
+    />
+  );
+
   function save() {
     const problem = harvestProblem({ cropId, kg });
     setHint(problem);
@@ -146,6 +189,22 @@ export function HarvestForm(props: {
   return (
     <>
       <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
+        {props.readPhoto ? (
+          <View style={s.readBox} testID="photo-first">
+            {photoButton}
+            {reading ? (
+              <View style={s.readingRow}>
+                <ActivityIndicator size="small" color={p.primary} />
+                <Text style={s.muted}>Reading the photo…</Text>
+              </View>
+            ) : null}
+            {readNote ? (
+              <Banner tone={readNote.tone} testID="photo-read">
+                {readNote.text}
+              </Banner>
+            ) : null}
+          </View>
+        ) : null}
         <Heading en="Which crop?" hi="कौन सी फसल?" />
         {owner || crops.length > SEARCH_FROM || searching ? (
           <TextField
@@ -240,7 +299,7 @@ export function HarvestForm(props: {
           </View>
         )}
 
-        <PhotoAdd photos={photos} onChange={setPhotos} tips="harvest" label="Harvest photo" en="Photo of the scale" hi="तराज़ू की फोटो" />
+        {props.readPhoto ? null : photoButton}
 
         {noteOpen || note ? (
           <TextField
@@ -288,6 +347,8 @@ function makeStyles(p: Palette) {
     optionEn: { fontSize: 14, fontWeight: '700', color: p.text },
     day: { ...box, flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
     dayText: { fontSize: 15, fontWeight: '700', color: p.text },
+    readBox: { gap: 8 },
+    readingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     footer: { padding: 16, backgroundColor: p.surface, borderTopWidth: 1, borderTopColor: p.border },
   });
 }

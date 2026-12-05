@@ -50,6 +50,7 @@ import type {
   ManagedActivityType,
   ActivityTypeInput,
   UsageSummary,
+  HarvestPhotoRead,
 } from './types';
 
 type Body = Record<string, unknown>;
@@ -225,6 +226,13 @@ export const api = {
 
   /** The latest monthly farm review (Owners and Managers). */
   farmReview: (token: string, farmId: string) => request<FarmReviewView>('/farm-review', { token, farmId }),
+
+  /** Whether Claude reads harvest photos for this farm (Owners and Managers). */
+  assistStatus: (token: string, farmId: string) => request<{ on: boolean }>('/assist', { token, farmId }),
+
+  /** Claude reads a harvest photo: the weight on the scale and the crop (either may be null). Nothing is saved. */
+  readHarvestPhoto: (token: string, farmId: string, image: string, mediaType: 'image/jpeg') =>
+    request<HarvestPhotoRead>('/assist/harvest-photo', { method: 'POST', body: { image, mediaType }, token, farmId }),
 
   /** App use from this phone (screen visits and actions), for the Owner's insights. Workers pass no farmId. */
   sendUsage: (token: string, batch: UsageBatch, farmId?: string) =>

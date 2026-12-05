@@ -234,6 +234,8 @@ describe('api client', () => {
     await api.farmHealth('gtok', 'f1');
     await api.farmHealth('gtok', 'f1', '2026-11-30');
     await api.farmReview('gtok', 'f1');
+    await api.assistStatus('gtok', 'f1');
+    await api.readHarvestPhoto('gtok', 'f1', 'QUJD', 'image/jpeg');
     await api.sendUsage('tok', { events: [], platform: 'ios', appVersion: undefined });
     await api.usageSummary('gtok', 'f1');
     await api.usageSummary('gtok', 'f1', 7);
@@ -253,6 +255,8 @@ describe('api client', () => {
       'GET http://localhost:3000/v1/farm-health',
       'GET http://localhost:3000/v1/farm-health?week=2026-11-30',
       'GET http://localhost:3000/v1/farm-review',
+      'GET http://localhost:3000/v1/assist',
+      'POST http://localhost:3000/v1/assist/harvest-photo',
       'POST http://localhost:3000/v1/usage',
       'GET http://localhost:3000/v1/usage?days=30',
       'GET http://localhost:3000/v1/usage?days=7',
