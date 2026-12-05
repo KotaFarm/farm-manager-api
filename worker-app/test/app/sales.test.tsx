@@ -95,7 +95,16 @@ test('one sale, pending and refused marks; empty period', async () => {
   expect(screen.getByText('Not accepted: Unknown crop')).toBeOnTheScreen();
   recordsState.data = base({ sales: [] });
   await rerender(<SalesScreen />);
+  expect(screen.getByText(/^No sales yet\. Tap “\+ Sale”/)).toBeOnTheScreen();
+  // Sales exist, just none in this period.
+  recordsState.data = base({ sales: [sale({ saleDate: '2020-01-02' })] });
+  await rerender(<SalesScreen />);
   expect(screen.getByText('No sales in this period.')).toBeOnTheScreen();
+  // Someone who can't add sales gets no "Tap + Sale".
+  recordsState.can = { ...recordsState.can, sales: false };
+  recordsState.data = base({ sales: [] });
+  await rerender(<SalesScreen />);
+  expect(screen.getByText('No sales yet. They show here as soon as someone records one.')).toBeOnTheScreen();
 });
 
 test('add a sale: amount first, a new buyer by name, sent without empty fields', async () => {

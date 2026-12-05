@@ -275,6 +275,23 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `UsageTracker` records nothing (a preview is the Owner looking, not the
   role using the app). Sign-out ends a preview. A new write path must check
   `previewing()` the same way.
+- **First-time intro** (Gagan, Dec 2026: "keep it very short"):
+  `FirstIntro` (`src/components/FirstIntro.tsx`, mounted in `_layout.tsx`)
+  shows three full-screen cards with Skip, Next and Start, once per person
+  per phone. Only a real sign-in asks for it: `introAfterSignIn('worker' |
+  'owner')` in `login.tsx` (PIN), `useAfterSignIn` (Google, not "Link
+  Google") and `new-farm.tsx`; so people already signed in when this
+  shipped never see it. State in `KEYS.intro` (`src/lib/intro.ts`:
+  `pending` + `seen` list of `worker:<id>` / `owner:<farmId>`); Skip or
+  Start calls `finishIntro`. Workers get `WORKER_SLIDES` (Add work, photos,
+  no signal / fixing for 24 h) in their language (`biParts`); owner-side
+  cards come from `ownerSlides(farm)` by ability, never role name (Today,
+  "+ Add" or "Look around" for a Viewer, More; an Admin gets Workers,
+  Hours, More). Never shown during "View as". The e2e script taps Skip
+  after the PIN login: keep the "Skip" label. Empty lists teach the next
+  step instead ("No harvests yet. Tap “+ Harvest”…", "No sales yet…",
+  "No workers yet… farm code and their PIN"), worded for whether the
+  person can add.
 - **Owners stay signed in too:** `OwnerProvider` opens on the saved farm and
   name at once and checks Google behind it. No signal (or a slow refresh)
   must never sign anyone out: `ownerAccessToken()` throws `ApiError` status 0

@@ -458,7 +458,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   failure uploads `e2e-failure.png`. Nothing live is touched. It finds
   things by their visible text and the PIN pad's `aria-label`s, so when you
   rename a label it uses ("Add work", "Weeding", "Save", "Connect", "Your
-  PIN"), update the script in the same change. Run it locally with the
+  PIN", and "Skip" on the first-time intro shown after the first login), update the script in the same change. Run it locally with the
   commands in the workflow (needs Postgres and Chrome: `CHROME_PATH`).
   `deploy.yml` doesn't call it, on purpose (scheduled-workflow rule below).
 

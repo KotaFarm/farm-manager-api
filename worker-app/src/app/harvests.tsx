@@ -93,7 +93,13 @@ export default function HarvestsScreen() {
           </>
         ) : null}
 
-        {data.recent?.length === 0 ? <Muted>Nothing yet.</Muted> : null}
+        {data.recent?.length === 0 ? (
+          <Muted>
+            {canEdit
+              ? 'No harvests yet. Tap “+ Harvest” to add one. Workers’ harvests show here as soon as they save them.'
+              : 'No harvests yet. They show here as soon as someone adds one.'}
+          </Muted>
+        ) : null}
         {byDay(data.recent ?? [], (h) => h.harvestDate).map((g) => (
           <View key={g.day} style={styles.group}>
             <Text style={rs.dayHeader}>{formatDate(g.day)}</Text>

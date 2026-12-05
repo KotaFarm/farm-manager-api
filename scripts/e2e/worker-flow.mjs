@@ -76,6 +76,11 @@ try {
     const done = await page.$('[aria-label="Log in"]:not([aria-disabled="true"])');
     if (done) await done.click();
   });
+  await step('skips the first-time intro', async () => {
+    // A first sign-in shows three intro cards over the home screen (FirstIntro).
+    await tap('Skip', 20000);
+    await page.waitForFunction(() => !document.body.innerText.includes('Send photos') && !document.body.innerText.includes('Add your work'), { timeout: 10000 });
+  });
   await step('lands on the worker home', async () => {
     await see('Add work', 20000);
   });

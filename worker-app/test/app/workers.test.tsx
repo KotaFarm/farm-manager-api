@@ -114,7 +114,7 @@ test('no workers yet, no readable code yet: the admin can make one straight away
   Object.assign(mockData, { workers: [], joinCode: { code: null, createdAt: null } });
   const user = userEvent.setup();
   await render(<WorkersScreen />);
-  expect(screen.getByText('No workers yet. Tap “+ Worker”.')).toBeOnTheScreen();
+  expect(screen.getByText(/^No workers yet\. Tap “\+ Worker”/)).toBeOnTheScreen();
   expect(screen.getByText('No farm code to show yet.')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Make farm code' }));
   expect(mockData.newJoinCode).toHaveBeenCalled();
