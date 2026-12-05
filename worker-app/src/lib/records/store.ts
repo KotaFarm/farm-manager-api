@@ -1,5 +1,6 @@
 import { ApiError, api } from '../api';
-import { forgetPhotos, uploadPhotos } from '../outbox';
+import { photosSaved, uploadPhotos } from '../outbox';
+import { sendOriginals } from '../driveOriginals';
 import { load, save } from '../storage';
 import type { RecordsSnapshot, TreeCheckView } from '../types';
 import {
@@ -181,6 +182,7 @@ export class RecordsStore {
     try {
       const token = await this.token();
       const allSent = await this.push(token);
+      void sendOriginals(token); // full-size photos to Google Drive, in the background (push throws when it stops)
       if (allSent && (pull || this.refetch || this.isStale())) await this.pull(token);
       this.lastError = null;
       this.online = true;
@@ -246,7 +248,7 @@ export class RecordsStore {
       const photos = op.photos?.length ? await uploadPhotos(token, op.photos, f) : [];
       const body = { ...op.body, clientId: op.clientId, ...(photos.length ? { photos } : {}) };
       const row = await createCall(token, f, op, body);
-      await forgetPhotos(op.photos ?? []);
+      await photosSaved(op.photos ?? [], f);
       fold = (base, ops) => {
         let b = upsert(base, op.kind, row);
         if (op.kind === 'check') b = { ...b, trees: touchTree(b.trees, op.parentId as string, (row as TreeCheckView).checkDate, op.body.health) };

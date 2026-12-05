@@ -101,6 +101,23 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the app's documents folder via `expo-file-system`; `photoFiles.web.ts`:
   IndexedDB, address `idb:<id>`). `readPhoto` reads them for upload,
   `forgetPhoto` deletes them once sent (outbox, records store) or discarded.
+  **The full-size original is kept too** (`PendingPhoto.original` /
+  `originalType`, `<id>-full`) and goes to the farm's Google Drive (Gagan,
+  Dec 2026; see the root `AGENTS.md` → "Every farm photo goes to Google
+  Drive"): once the entry is saved, `photosSaved` (outbox and records
+  store) deletes the shrunk copy and puts the original in line
+  (`src/lib/driveOriginals.ts`, `KEYS.driveOriginals`); after a sync that
+  sent everything, `sendOriginals` sends them one at a time in the
+  background: a ticket from `POST /v1/uploads/drive-original`, then
+  `sendToDrive` (`api.ts`: JSON as `text/plain`, so browsers send it with no
+  CORS preflight). No signal, 401 or Drive not set up (503): all wait for a
+  later sync. Dropped from the phone once in Drive, on a 404 (photo
+  deleted), after `MAX_TRIES` refusals, after `KEEP_DAYS` (14), over
+  `MAX_BYTES`, or past `MAX_WAITING` (60) originals (oldest first); the
+  nightly server copy then puts the app-size photo in Drive. Discarding a
+  photo (`forgetPhotos`) deletes its original too. Never during "View as".
+  Originals use mobile data (3-7 MB each) when there's no Wi-Fi: Wi-Fi-only
+  needs `expo-network`, a native change (new store builds).
   Show any photo with `PhotoImage` / `PhotoStrip` (`src/components/Photos.tsx`,
   they resolve `idb:` addresses); tapping a thumbnail opens the full-screen
   `PhotoViewer`. Never put a local photo address in an `<Image>` directly.

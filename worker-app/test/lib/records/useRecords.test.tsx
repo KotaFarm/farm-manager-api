@@ -9,7 +9,8 @@ import { base, sale } from './fixtures';
 
 jest.mock('../../../src/lib/owner', () => require('../../mocks/owner'));
 jest.mock('../../../src/lib/device', () => ({ newClientId: () => 'new-client-id' }));
-jest.mock('../../../src/lib/outbox', () => ({ uploadPhotos: jest.fn(async () => []), forgetPhotos: jest.fn(async () => undefined) }));
+jest.mock('../../../src/lib/outbox', () => ({ uploadPhotos: jest.fn(async () => []), photosSaved: jest.fn(async () => undefined) }));
+jest.mock('../../../src/lib/driveOriginals', () => ({ sendOriginals: jest.fn(async () => 0) }));
 jest.mock('../../../src/lib/api', () => ({
   ...jest.requireActual('../../../src/lib/api'),
   api: { records: jest.fn(), createSale: jest.fn(), updateSale: jest.fn() },

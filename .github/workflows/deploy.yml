@@ -87,6 +87,8 @@ jobs:
       vercel_bypass_api: ${{ secrets.PROD_VERCEL_BYPASS_API }}
       vercel_bypass_app: ${{ secrets.PROD_VERCEL_BYPASS_APP }}
       backup_passphrase: ${{ secrets.BACKUP_PASSPHRASE }}
+      drive_copy_url: ${{ secrets.DRIVE_COPY_URL }}
+      drive_copy_secret: ${{ secrets.DRIVE_COPY_SECRET }}
 
   # Phone updates go out only after this run's production deploy, and only
   # if the live API already has this commit's API code (checked again in

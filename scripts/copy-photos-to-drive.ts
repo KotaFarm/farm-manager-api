@@ -2,6 +2,9 @@
  * Copy photos taken in the app into the AppSheet Google Drive folders
  * (Daily Work_Images, Harvest_Images, Progress_Images, Plantings_Images), so
  * every farm photo is in Drive like the AppSheet ones (Gagan, Dec 2026).
+ * Phones send the full-size original themselves (src/common/utils/drive-copy.ts);
+ * this is the fallback for photos whose original didn't make it (older app
+ * versions, the phone dropped it): the app-size copy from our storage.
  * Saved as "Kovana app <date> <id>.jpg" through a small Apps Script web app
  * that runs as the farm's Google account (scripts/drive-copy/Code.gs, with
  * the setup steps). Safe to run again: names already in the folder are skipped.
@@ -14,7 +17,7 @@
  */
 import 'dotenv/config';
 import { PhotoSource, PrismaClient } from '@prisma/client';
-import { appPhotoPath, driveName, type AppPhoto, type DriveFolder } from './import/drive-copy';
+import { appPhotoPath, driveName, driveStem, stemOf, type DriveFolder } from '../src/common/utils/drive-copy';
 import { arg, storageConfig } from './import/files';
 
 const prisma = new PrismaClient();
@@ -37,7 +40,7 @@ async function main() {
     prisma.harvestPhoto.findMany({ where, select }),
     prisma.photo.findMany({ where, select: { ...select, treeCheckId: true } }),
   ]);
-  const photos: AppPhoto[] = [
+  const photos: { url: string; folder: DriveFolder; at: Date }[] = [
     ...a.map((x) => ({ ...x, folder: 'Daily Work_Images' as DriveFolder })),
     ...h.map((x) => ({ ...x, folder: 'Harvest_Images' as DriveFolder })),
     ...p.map((x) => ({ ...x, folder: (x.treeCheckId ? 'Progress_Images' : 'Plantings_Images') as DriveFolder })),
@@ -56,9 +59,11 @@ async function main() {
     const path = appPhotoPath(photo.url, bucket);
     if (!path) continue;
     stats.photos++;
-    if (!inDrive.has(photo.folder)) inDrive.set(photo.folder, new Set((await call({ action: 'list', folder: photo.folder })).names));
-    const name = driveName(path, photo.at);
-    if (inDrive.get(photo.folder)!.has(name)) {
+    if (!inDrive.has(photo.folder)) inDrive.set(photo.folder, new Set((await call({ action: 'list', folder: photo.folder })).names?.map(stemOf)));
+    const stem = driveStem(path, photo.at);
+    const name = driveName(stem, /\.(\w+)$/.exec(path)?.[1]);
+    // The phone may have sent the full-size original already (any extension): then skip.
+    if (inDrive.get(photo.folder)!.has(stem)) {
       stats.already++;
       continue;
     }
@@ -71,7 +76,7 @@ async function main() {
       if (!res.ok) throw new Error(String(res.status));
       const bytes = Buffer.from(await res.arrayBuffer());
       await call({ folder: photo.folder, name, type: res.headers.get('content-type') ?? 'image/jpeg', data: bytes.toString('base64') });
-      inDrive.get(photo.folder)!.add(name);
+      inDrive.get(photo.folder)!.add(stem);
       stats.copied++;
     } catch {
       stats.failed++;

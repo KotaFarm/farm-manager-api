@@ -10,6 +10,7 @@ import type { FarmContext } from '../../../src/common/auth/principal';
 import { check } from '../../helpers/validate';
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS_KEY } from '../../../src/common/decorators/can.decorator';
+import type { DriveCopyService } from '../../../src/modules/uploads/drive-copy.service';
 
 function configured(bucket?: string) {
   vi.stubEnv('SUPABASE_URL', 'https://proj.supabase.co/');
@@ -88,7 +89,7 @@ describe('UploadsController', () => {
 
   it('signs uploads for the caller farm', async () => {
     const svc = { createPhotoUpload: vi.fn(async () => 'signed') };
-    const ctl = new UploadsController(svc as unknown as UploadsService);
+    const ctl = new UploadsController(svc as unknown as UploadsService, {} as DriveCopyService);
     expect(await ctl.photo({ farmId: 'f1' } as FarmContext, { contentType: 'image/png' })).toBe('signed');
     expect(svc.createPhotoUpload).toHaveBeenCalledWith('f1', 'image/png');
   });

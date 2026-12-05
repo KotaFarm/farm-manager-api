@@ -4,10 +4,12 @@ import { UploadsController } from './uploads.controller';
 import { PhotosController } from './photos.controller';
 import { PhotoSizesService } from './photo-sizes.service';
 import { UploadsService } from './uploads.service';
+import { DriveCopyRepository } from './drive-copy.repository';
+import { DriveCopyService } from './drive-copy.service';
 
 @Module({
   imports: [AccessModule],
   controllers: [UploadsController, PhotosController],
-  providers: [UploadsService, PhotoSizesService],
+  providers: [UploadsService, PhotoSizesService, DriveCopyService, DriveCopyRepository],
 })
 export class UploadsModule {}

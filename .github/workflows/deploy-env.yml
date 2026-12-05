@@ -29,6 +29,8 @@ on:
       vercel_bypass_api: { required: false }
       vercel_bypass_app: { required: false }
       backup_passphrase: { required: false }            # encrypts the database backup (repo is public)
+      drive_copy_url: { required: false }               # Apps Script that saves photos to Google Drive (scripts/drive-copy/Code.gs)
+      drive_copy_secret: { required: false }
     outputs:
       app_deployed:
         description: A new web app version went live in this run
@@ -107,6 +109,13 @@ jobs:
         run: node scripts/ci/vercel-env.mjs FARM_SIGNUP "${{ inputs.farm_signup }}"
       - name: Harvest photo reading (Claude) for these farms
         run: node scripts/ci/vercel-env.mjs ASSIST_FARMS "${{ inputs.assist_farms }}"
+      - name: Photos to Google Drive (phones send originals with a ticket from the API)
+        env:
+          DRIVE_COPY_URL: ${{ secrets.drive_copy_url }}
+          DRIVE_COPY_SECRET: ${{ secrets.drive_copy_secret }}
+        run: |
+          node scripts/ci/vercel-env.mjs DRIVE_COPY_URL "$DRIVE_COPY_URL"
+          node scripts/ci/vercel-env.mjs DRIVE_COPY_SECRET "$DRIVE_COPY_SECRET"
       # Hobby allows 100 deployments a day: skip the upload when nothing in
       # this part (or its settings) changed since the live version. Run by
       # hand (Actions → Deploy → Run workflow) always deploys.
