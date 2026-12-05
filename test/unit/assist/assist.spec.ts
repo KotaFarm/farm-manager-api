@@ -1,9 +1,10 @@
+import type { AiSpend } from '../../../src/common/ai/ai-spend';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import { assistConfig } from '../../../src/modules/assist/assist.config';
 import { MAX_KG, harvestPhotoEstimateUsd, harvestPhotoRequest, toHarvestPhotoRead } from '../../../src/modules/assist/assist.logic';
 import { AssistRepository } from '../../../src/modules/assist/assist.repository';
-import { ASSIST_BUDGET_MESSAGE, ASSIST_DAILY_MESSAGE, ASSIST_OFF_MESSAGE, AssistService } from '../../../src/modules/assist/assist.service';
+import { ASSIST_BUDGET_MESSAGE, ASSIST_DAILY_MESSAGE, ASSIST_FARM_DAILY_MESSAGE, ASSIST_MINUTE_MESSAGE, ASSIST_OFF_MESSAGE, AssistService } from '../../../src/modules/assist/assist.service';
 import { AssistController } from '../../../src/modules/assist/assist.controller';
 import { HarvestPhotoDto, MAX_IMAGE_CHARS } from '../../../src/modules/assist/dto/assist.dto';
 import type { ClaudeClient } from '../../../src/modules/farm-health/claude.client';
@@ -40,13 +41,13 @@ describe('assistConfig', () => {
 
   it('follows the health report farms by default, with defaults for the rest', () => {
     expect(assistConfig({ ANTHROPIC_API_KEY: 'k', FARM_HEALTH_FARMS: ' Kovana , demo ' })).toEqual({
-      farms: ['kovana', 'demo'], model: 'claude-sonnet-5-5', monthlyUsd: 3, perDay: 60,
+      farms: ['kovana', 'demo'], model: 'claude-sonnet-5-5', monthlyUsd: 3, perDay: 60, perMinute: 6, farmPerDay: 200,
     });
   });
 
   it('reads its own settings and ignores bad numbers', () => {
-    expect(assistConfig({ ANTHROPIC_API_KEY: 'k', ASSIST_FARMS: 'kovana', ASSIST_MODEL: 'claude-haiku-5-5', ASSIST_MONTHLY_USD: '1.5', ASSIST_PER_DAY: '10.7' })).toEqual({
-      farms: ['kovana'], model: 'claude-haiku-5-5', monthlyUsd: 1.5, perDay: 10,
+    expect(assistConfig({ ANTHROPIC_API_KEY: 'k', ASSIST_FARMS: 'kovana', ASSIST_MODEL: 'claude-haiku-5-5', ASSIST_MONTHLY_USD: '1.5', ASSIST_PER_DAY: '10.7', ASSIST_PER_MINUTE: '3', ASSIST_FARM_PER_DAY: '50' })).toEqual({
+      farms: ['kovana'], model: 'claude-haiku-5-5', monthlyUsd: 1.5, perDay: 10, perMinute: 3, farmPerDay: 50,
     });
     expect(assistConfig({ ANTHROPIC_API_KEY: 'k', ASSIST_FARMS: 'kovana', ASSIST_MONTHLY_USD: 'lots', ASSIST_PER_DAY: '-1' })).toMatchObject({ monthlyUsd: 3, perDay: 60 });
   });
@@ -94,9 +95,11 @@ function make() {
   prisma.assistCall.aggregate.mockResolvedValue({ _sum: { costUsd: null } });
   prisma.assistCall.count.mockResolvedValue(0);
   prisma.assistCall.create.mockResolvedValue({ id: 1n });
+  prisma.assistCall.update.mockResolvedValue({ id: 1n });
   const claude = { ask: vi.fn(async (..._a: unknown[]): Promise<unknown> => answer({ kg: 8.4, cropId: '5' })) };
-  const svc = new AssistService(new AssistRepository(prisma as unknown as PrismaService), claude as unknown as ClaudeClient);
-  return { prisma, claude, svc };
+  const ai = { leftSince: vi.fn(async (..._a: unknown[]) => 100) };
+  const svc = new AssistService(new AssistRepository(prisma as unknown as PrismaService), claude as unknown as ClaudeClient, ai as unknown as AiSpend);
+  return { prisma, claude, svc, ai };
 }
 
 describe('AssistService', () => {
@@ -125,13 +128,25 @@ describe('AssistService', () => {
     // Month and day are India days.
     expect(s.prisma.assistCall.aggregate).toHaveBeenCalledWith({ where: { createdAt: { gte: new Date('2026-12-01T00:00:00Z') } }, _sum: { costUsd: true } });
     expect(s.prisma.assistCall.count).toHaveBeenCalledWith({ where: { userId: 'u1', createdAt: { gte: new Date('2026-12-04T18:30:00Z') } } });
-    expect(s.prisma.assistCall.create).toHaveBeenCalledWith({ data: { farmId: FARM, userId: 'u1', kind: 'harvest-photo', costUsd: 0.0043 }, select: { id: true } });
+    expect(s.prisma.assistCall.count).toHaveBeenCalledWith({ where: { userId: 'u1', createdAt: { gte: new Date(NOW - 60_000) } } });
+    expect(s.prisma.assistCall.count).toHaveBeenCalledWith({ where: { farmId: FARM, createdAt: { gte: new Date('2026-12-04T18:30:00Z') } } });
+    expect(s.ai.leftSince).toHaveBeenCalledWith(new Date('2026-12-01T00:00:00Z'));
+    // Counted first with the estimate, then the real cost.
+    expect(s.prisma.assistCall.create).toHaveBeenCalledWith({ data: { farmId: FARM, userId: 'u1', kind: 'harvest-photo', costUsd: harvestPhotoEstimateUsd('claude-sonnet-5-5') }, select: { id: true } });
+    expect(s.prisma.assistCall.update).toHaveBeenCalledWith({ where: { id: 1n }, data: { costUsd: 0.0043 }, select: { id: true } });
   });
 
   it('answers nulls when Claude stops early, still counting the cost', async () => {
     s.claude.ask.mockResolvedValueOnce(answer({ kg: 3 }, 'refusal'));
     expect(await s.svc.harvestPhoto(member, { data: 'A', mediaType: 'image/png' }, NOW)).toEqual({ kg: null, cropId: null });
+    expect(s.prisma.assistCall.update).toHaveBeenCalledWith(expect.objectContaining({ data: { costUsd: expect.any(Number) } }));
+  });
+
+  it('a failed call costs nothing but still counts', async () => {
+    s.claude.ask.mockRejectedValueOnce(new Error('overloaded'));
+    await expect(s.svc.harvestPhoto(member, { data: 'A', mediaType: 'image/png' }, NOW)).rejects.toThrow('overloaded');
     expect(s.prisma.assistCall.create).toHaveBeenCalled();
+    expect(s.prisma.assistCall.update).toHaveBeenCalledWith({ where: { id: 1n }, data: { costUsd: 0 }, select: { id: true } });
   });
 
   it('refuses when off for the farm', async () => {
@@ -140,15 +155,32 @@ describe('AssistService', () => {
     expect(err).toBeInstanceOf(ForbiddenException);
     expect((err as ForbiddenException).getResponse()).toEqual({ code: 'ASSIST_OFF', message: ASSIST_OFF_MESSAGE });
     expect(s.claude.ask).not.toHaveBeenCalled();
+    // Off: not even counted.
+    expect(s.prisma.assistCall.create).not.toHaveBeenCalled();
+  });
+
+  it('stops at the overall cap, the monthly budget, and the minute, day and farm limits; a refusal costs 0', async () => {
+    const refusal = async () => ((await s.svc.harvestPhoto(member, { data: 'A', mediaType: 'image/jpeg' }, NOW).catch((e: unknown) => e)) as HttpException).getResponse();
+    s.ai.leftSince.mockResolvedValueOnce(0);
+    expect(await refusal()).toEqual({ code: 'ASSIST_LIMIT', message: ASSIST_BUDGET_MESSAGE });
+    expect(s.prisma.assistCall.update).toHaveBeenLastCalledWith({ where: { id: 1n }, data: { costUsd: 0 }, select: { id: true } });
+    // Counts include this request's own row: the 7th in a minute is refused.
+    s.prisma.assistCall.count.mockImplementation(async (q: { where: { userId?: string; createdAt: { gte: Date } } }) => (q.where.userId && q.where.createdAt.gte.getTime() === NOW - 60_000 ? 7 : 1));
+    expect(await refusal()).toEqual({ code: 'ASSIST_LIMIT', message: ASSIST_MINUTE_MESSAGE });
+    s.prisma.assistCall.count.mockImplementation(async (q: { where: { userId?: string } }) => (q.where.userId ? 1 : 201));
+    expect(await refusal()).toEqual({ code: 'ASSIST_LIMIT', message: ASSIST_FARM_DAILY_MESSAGE });
+    s.prisma.assistCall.count.mockResolvedValue(6);
+    expect(await s.svc.harvestPhoto(member, { data: 'A', mediaType: 'image/jpeg' }, NOW)).toEqual({ kg: 8.4, cropId: '5' });
+    expect(s.claude.ask).toHaveBeenCalledTimes(1);
   });
 
   it('stops at the monthly budget and the daily limit', async () => {
-    s.prisma.assistCall.aggregate.mockResolvedValueOnce({ _sum: { costUsd: '2.995' } });
+    s.prisma.assistCall.aggregate.mockResolvedValueOnce({ _sum: { costUsd: '3.001' } });
     const budget = (await s.svc.harvestPhoto(member, { data: 'A', mediaType: 'image/jpeg' }, NOW).catch((e: unknown) => e)) as HttpException;
     expect(budget.getStatus()).toBe(429);
     expect(budget.getResponse()).toEqual({ code: 'ASSIST_LIMIT', message: ASSIST_BUDGET_MESSAGE });
 
-    s.prisma.assistCall.count.mockResolvedValueOnce(60);
+    s.prisma.assistCall.count.mockImplementation(async (q: { where: { userId?: string; createdAt: { gte: Date } } }) => (q.where.userId && q.where.createdAt.gte.getTime() !== NOW - 60_000 ? 61 : 1));
     const daily = (await s.svc.harvestPhoto(member, { data: 'A', mediaType: 'image/jpeg' }, NOW).catch((e: unknown) => e)) as HttpException;
     expect(daily.getResponse()).toEqual({ code: 'ASSIST_LIMIT', message: ASSIST_DAILY_MESSAGE });
     expect(s.claude.ask).not.toHaveBeenCalled();

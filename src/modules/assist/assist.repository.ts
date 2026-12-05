@@ -38,7 +38,18 @@ export class AssistRepository {
     return this.prisma.assistCall.count({ where: { userId, createdAt: { gte: from } } });
   }
 
-  saveCall(data: { farmId: string; userId: string; kind: string; costUsd: number }) {
+  /** The farm's requests since `from`, everyone together. */
+  farmCallsSince(farmId: string, from: Date) {
+    return this.prisma.assistCall.count({ where: { farmId, createdAt: { gte: from } } });
+  }
+
+  /** Counted before any check or call, with the estimated cost, so requests sent at once can't slip past the limits. */
+  reserveCall(data: { farmId: string; userId: string; kind: string; costUsd: number }) {
     return this.prisma.assistCall.create({ data, select: { id: true } });
+  }
+
+  /** The real cost once Claude answered (0 when refused or failed: the request still counts). */
+  settleCall(id: bigint, costUsd: number) {
+    return this.prisma.assistCall.update({ where: { id }, data: { costUsd }, select: { id: true } });
   }
 }

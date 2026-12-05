@@ -1,3 +1,4 @@
+import type { AiSpend } from '../../../src/common/ai/ai-spend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { PhotoSource } from '@prisma/client';
@@ -91,8 +92,9 @@ function answer(json: unknown, inTokens = 1000, outTokens = 100, stop = 'end_tur
 function make() {
   const repo = makeRepo();
   const claude = makeClaude();
-  const svc = new FarmHealthService(repo as unknown as FarmHealthRepository, claude as unknown as ClaudeClient);
-  return { svc, repo, claude };
+  const ai = { leftSince: vi.fn(async (..._a: unknown[]) => 100) };
+  const svc = new FarmHealthService(repo as unknown as FarmHealthRepository, claude as unknown as ClaudeClient, ai as unknown as AiSpend);
+  return { svc, repo, claude, ai };
 }
 
 describe('FarmHealthService.runDaily', () => {
@@ -164,6 +166,17 @@ describe('FarmHealthService.runDaily', () => {
     s.repo.spentSince.mockResolvedValueOnce(2);
     expect((await s.svc.runDaily(MONDAY, cfg)).photosSent).toBe(0);
     expect(s.claude.submitBatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('never goes past the overall cap on all Claude features', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => work(100 + i, 100 + i, '2026-12-06', [], `Place ${i}`));
+    s.repo.candidates.mockResolvedValue([many, [], []]);
+    s.repo.spentSince.mockResolvedValueOnce(0.5);
+    s.ai.leftSince.mockResolvedValueOnce(0.008);
+    const out = await s.svc.runDaily(MONDAY, cfg);
+    expect(s.ai.leftSince).toHaveBeenCalledWith(d('2026-12-01'));
+    expect(s.claude.submitBatch.mock.calls[0][0]).toHaveLength(2); // $0.008 left overall / $0.0036
+    expect(out.spentThisMonthUsd).toBe(0.5072);
   });
 
   it('sends nothing without photo links or an API address', async () => {
