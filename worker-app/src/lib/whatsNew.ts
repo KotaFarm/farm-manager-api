@@ -1,0 +1,108 @@
+import { useEffect, useState } from 'react';
+import type { IconName } from '../components/FarmIcons';
+import { useOwner } from './owner';
+import { farmCan } from './permissions';
+import { KEYS, load, save } from './storage';
+import type { MemberFarm } from './types';
+
+/**
+ * Telling people about a new feature (Gagan, Dec 2026: "only whenever we
+ * launch a key feature… follow global standard for great apps"). The rule:
+ *
+ * - Only key features get one (`announce: true`). Routine changes, fixes and
+ *   small polish never do; leave them out of this list or set `false`.
+ * - Shown in context, not on launch: a small tip next to the new control,
+ *   the first time the person reaches that screen (`<FeatureTip id>`).
+ *   A truly big launch may use `big: true`: a short bottom sheet on that
+ *   screen instead.
+ * - At most one tip per app session, dismissible ("Got it" or ✕), and
+ *   never shown again: it counts as seen as soon as it shows.
+ * - Only to people it applies to (`applies`, by permission, never by role
+ *   name), never while an Owner uses "View as". Owner screens are English
+ *   only; Hindi (`titleHi` / `bodyHi`) is for worker screens, like the intro.
+ *
+ * Add one by adding an item with a new `id` (never reuse or rename one:
+ * ids are what each person has seen) and putting `<FeatureTip id>` next to
+ * the control. Owner side for now (`useOwner`).
+ */
+export interface FeatureNews {
+  /** Stable and unique, e.g. `2026-12-harvest-photo`. */
+  id: string;
+  /** Key feature worth telling people about. False = never shown. */
+  announce: boolean;
+  /** A big launch: a bottom sheet instead of the inline tip. */
+  big?: boolean;
+  icon: IconName;
+  title: string;
+  body: string;
+  titleHi?: string;
+  bodyHi?: string;
+  /** Whether it applies to this person: by permission, never by role name. */
+  applies: (farm: MemberFarm | null) => boolean;
+}
+
+export const WHATS_NEW: FeatureNews[] = [
+  {
+    id: '2026-12-harvest-photo',
+    announce: true,
+    applies: (farm) => farmCan(farm, 'field:write'),
+    icon: 'camera',
+    title: 'New: the scale photo fills the form',
+    titleHi: 'नया: तराज़ू की फ़ोटो से फ़ॉर्म भर जाता है',
+    body: 'Take the scale photo first. The weight and the crop fill in by themselves: check them and Save.',
+    bodyHi: 'पहले तराज़ू की फ़ोटो लें। वज़न और फ़सल अपने आप भर जाते हैं: जाँचें और सेव करें।',
+  },
+  {
+    id: '2026-12-tell-work',
+    announce: true,
+    applies: (farm) => farmCan(farm, 'field:write'),
+    icon: 'text',
+    title: 'New: say the work',
+    titleHi: 'नया: काम बोलकर लिखें',
+    body: 'Tap the keyboard mic below and say what was done, in Hindi or English. Then “Fill the form”, check it and Save.',
+    bodyHi: 'नीचे कीबोर्ड का माइक दबाएँ और बोलें क्या काम हुआ। फिर “Fill the form”, जाँचें और सेव करें।',
+  },
+];
+
+type Seen = Record<string, string[]>;
+
+/** The one tip this app session has shown (null = none yet). */
+let sessionTip: string | null = null;
+
+/** For tests: start a fresh app session. */
+export function resetTipSession(): void {
+  sessionTip = null;
+}
+
+async function markSeen(person: string, id: string): Promise<void> {
+  const seen = (await load<Seen>(KEYS.whatsNew)) ?? {};
+  await save(KEYS.whatsNew, { ...seen, [person]: [...(seen[person] ?? []), id] });
+}
+
+/**
+ * The tip to show now for `id` on this screen, or null: announced, applies
+ * to this person, not seen, and no other tip shown this session. Once it
+ * shows it is marked seen, and stays up until `dismiss`.
+ */
+export function useFeatureTip(id: string, items: FeatureNews[] = WHATS_NEW): { item: FeatureNews; dismiss: () => void } | null {
+  const { farm, viewAs } = useOwner();
+  const item = items.find((i) => i.id === id);
+  const person = farm && !viewAs && item?.announce && item.applies(farm) ? `owner:${farm.id}` : null;
+  const [showing, setShowing] = useState(false);
+
+  useEffect(() => {
+    if (!person || sessionTip !== null) return;
+    let live = true;
+    void load<Seen>(KEYS.whatsNew).then((seen) => {
+      if (!live || sessionTip !== null || seen?.[person]?.includes(id)) return;
+      sessionTip = id;
+      setShowing(true);
+      void markSeen(person, id);
+    });
+    return () => {
+      live = false;
+    };
+  }, [person, id]);
+
+  return showing && item ? { item, dismiss: () => setShowing(false) } : null;
+}

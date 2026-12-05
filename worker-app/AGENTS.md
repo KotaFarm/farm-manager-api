@@ -183,6 +183,14 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   (`src/lib/harvestPhoto.ts`) says what was filled and what is left; no
   signal or a server limit shows a message and the form works as before.
   Workers' Add harvest is unchanged.
+- **Feature tips ("what's new")**: rules in root `AGENTS.md` → Announcing
+  new features. `src/lib/whatsNew.ts` (`WHATS_NEW`, `useFeatureTip`: seen
+  ids per person under `KEYS.whatsNew`, one tip per app session via a
+  module flag, marked seen as soon as it shows) and
+  `src/components/FeatureTip.tsx` (inline card with ✕, or a bottom sheet
+  for `big`). Owner side only for now (`useOwner`); a worker-side tip
+  needs the worker id. Placed in `HarvestForm` (scale photo, when
+  `readPhoto` is on) and `WorkForm` (Tell the app, when `tell` is on).
 - **"Tell the app" on Add work** (owners; API in root `AGENTS.md`):
   `useWorkTeller()` (`src/lib/useWorkTeller.ts`) shares the switch with the
   photo reader (`useAssistOn()` in `useHarvestPhotoReader.ts`) and returns
