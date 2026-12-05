@@ -44,9 +44,9 @@ describe('CropsService — managing the list', () => {
   it('adds a crop, trimming names; empty Hindi name is stored as none', async () => {
     await svc.create('f1', { name: ' Kiwi ', localName: ' कीवी ', category: 'FRUIT' as never });
     expect(repo.findByNameOrAlias).toHaveBeenCalledWith('f1', 'Kiwi');
-    expect(repo.add).toHaveBeenCalledWith('f1', { name: 'Kiwi', localName: 'कीवी', category: 'FRUIT', notes: null });
+    expect(repo.add).toHaveBeenCalledWith('f1', { name: 'Kiwi', localName: 'कीवी', category: 'FRUIT', notes: null, description: null, shelfLifeDays: null });
     await svc.create('f1', { name: 'Fig', localName: ' ' });
-    expect(repo.add).toHaveBeenLastCalledWith('f1', { name: 'Fig', localName: null, category: undefined, notes: null });
+    expect(repo.add).toHaveBeenLastCalledWith('f1', { name: 'Fig', localName: null, category: undefined, notes: null, description: null, shelfLifeDays: null });
   });
 
   it('keeps notes on a new crop, trimmed; blank notes are none', async () => {
@@ -54,6 +54,15 @@ describe('CropsService — managing the list', () => {
     expect(repo.add).toHaveBeenLastCalledWith('f1', expect.objectContaining({ name: 'Kiwi', notes: 'Hayward, seed from Pune' }));
     await svc.create('f1', { name: 'Fig', notes: '   ' });
     expect(repo.add).toHaveBeenLastCalledWith('f1', expect.objectContaining({ notes: null }));
+  });
+
+  it('keeps the public description, shelf life and stock override; blank / null clears', async () => {
+    await svc.create('f1', { name: 'Kiwi', description: '  Sweet and tangy ', shelfLifeDays: 7 });
+    expect(repo.add).toHaveBeenLastCalledWith('f1', expect.objectContaining({ description: 'Sweet and tangy', shelfLifeDays: 7 }));
+    await svc.update('f1', '5', { description: ' Tender pods ', shelfLifeDays: 4, stockOverride: 'OUT_OF_STOCK' as never });
+    expect(repo.update).toHaveBeenLastCalledWith(5n, expect.objectContaining({ description: 'Tender pods', shelfLifeDays: 4, stockOverride: 'OUT_OF_STOCK' }), undefined);
+    await svc.update('f1', '5', { description: '  ', shelfLifeDays: null, stockOverride: null });
+    expect(repo.update).toHaveBeenLastCalledWith(5n, expect.objectContaining({ description: null, shelfLifeDays: null, stockOverride: null }), undefined);
   });
 
   it('refuses a name already on the list (or an alias), saying when it is hidden', async () => {
@@ -76,7 +85,7 @@ describe('CropsService — managing the list', () => {
     expect(repo.find).toHaveBeenCalledWith('f1', 5n);
     expect(repo.update).toHaveBeenCalledWith(
       5n,
-      { name: 'Lady Finger', localName: undefined, category: undefined, notes: undefined, active: undefined },
+      { name: 'Lady Finger', localName: undefined, category: undefined, notes: undefined, description: undefined, shelfLifeDays: undefined, stockOverride: undefined, active: undefined },
       'Okra',
     );
   });
@@ -86,7 +95,7 @@ describe('CropsService — managing the list', () => {
     expect(repo.update).toHaveBeenLastCalledWith(5n, expect.objectContaining({ name: 'OKRA' }), undefined);
     await svc.update('f1', '5', { name: 'Okra', localName: '', category: 'HERB' as never, active: true });
     expect(repo.findByNameOrAlias).toHaveBeenCalledTimes(1);
-    expect(repo.update).toHaveBeenLastCalledWith(5n, { name: undefined, localName: null, category: 'HERB', notes: undefined, active: true }, undefined);
+    expect(repo.update).toHaveBeenLastCalledWith(5n, { name: undefined, localName: null, category: 'HERB', notes: undefined, description: undefined, shelfLifeDays: undefined, stockOverride: undefined, active: true }, undefined);
   });
 
   it('a rename may take one of its own aliases, never another crop’s name', async () => {
@@ -99,7 +108,7 @@ describe('CropsService — managing the list', () => {
 
   it('hides or shows a crop again', async () => {
     await svc.update('f1', '5', { active: false });
-    expect(repo.update).toHaveBeenLastCalledWith(5n, { name: undefined, localName: undefined, category: undefined, notes: undefined, active: false }, undefined);
+    expect(repo.update).toHaveBeenLastCalledWith(5n, { name: undefined, localName: undefined, category: undefined, notes: undefined, description: undefined, shelfLifeDays: undefined, stockOverride: undefined, active: false }, undefined);
   });
 
   it('changes notes without renaming; an empty string clears them', async () => {
@@ -224,6 +233,9 @@ describe('crop DTOs', () => {
     expect((await check(CreateCropDto, { name: 'Kiwi', localName: 'कीवी', category: 'FRUIT' })).errors).toHaveLength(0);
     expect((await check(CreateCropDto, { name: '', category: 'CAR' })).properties.sort()).toEqual(['category', 'name']);
     expect((await check(CreateCropDto, { name: 'x'.repeat(81) })).properties).toEqual(['name']);
+    expect((await check(CreateCropDto, { name: 'Kiwi', shelfLifeDays: 0, description: 'x'.repeat(301) })).properties.sort()).toEqual(['description', 'shelfLifeDays']);
+    expect((await check(UpdateCropDto, { shelfLifeDays: null, stockOverride: null })).errors).toHaveLength(0);
+    expect((await check(UpdateCropDto, { shelfLifeDays: 366, stockOverride: 'MAYBE' })).properties.sort()).toEqual(['shelfLifeDays', 'stockOverride']);
     expect((await check(UpdateCropDto, {})).errors).toHaveLength(0);
     expect((await check(UpdateCropDto, { name: '' })).properties).toEqual(['name']);
     expect((await check(UpdateCropDto, { active: 'no' })).properties).toEqual(['active']);

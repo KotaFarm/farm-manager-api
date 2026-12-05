@@ -60,11 +60,12 @@
       <p>
         Records and photos are stored with Supabase in Mumbai, India. The app's server runs on Vercel, also in Mumbai.
         Sign-in uses Google. App updates come from Expo. Crash reports, when turned on, go to Sentry. When a farm turns
-        on the weekly farm health report, a few of its photos each week, with the entry's date, type, field or crop and
-        note (never names or phone numbers), are sent to Anthropic, whose Claude AI describes what they show. When a
-        farm turns on reading harvest photos, an Owner or Manager's harvest photo is sent to Anthropic with the farm's
-        crop names, so Claude can fill in the weight on the scale and the crop; the photo is not kept for this. Anthropic
-        does not use either to train its models. These services
+        on the weekly farm health report or the monthly farm review, its photos, with the entry's date, type, field or
+        crop and note (never names or phone numbers), are sent to Anthropic, whose Claude AI describes what they show;
+        for the monthly review, the farm's harvest, sale, planting and tree totals (never names of people or buyers) go
+        too. When a farm turns on reading harvest photos, an Owner or Manager's harvest photo is sent to Anthropic with
+        the farm's crop names, so Claude can fill in the weight on the scale and the crop; the photo is not kept for
+        this. Anthropic does not use any of it to train its models. These services
         only process the data to provide their service to us.
       </p>
 

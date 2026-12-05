@@ -67,6 +67,8 @@ export class CropsService {
         localName: dto.localName?.trim() || null,
         category: dto.category,
         notes: dto.notes?.trim() || null,
+        description: dto.description?.trim() || null,
+        shelfLifeDays: dto.shelfLifeDays ?? null,
       }),
     );
   }
@@ -87,6 +89,9 @@ export class CropsService {
           localName: dto.localName === undefined ? undefined : dto.localName.trim() || null,
           category: dto.category,
           notes: dto.notes === undefined ? undefined : dto.notes.trim() || null,
+          description: dto.description === undefined ? undefined : dto.description.trim() || null,
+          shelfLifeDays: dto.shelfLifeDays,
+          stockOverride: dto.stockOverride,
           active: dto.active,
         },
         // A case-only change ("okra" → "Okra") needs no alias: names match without case.

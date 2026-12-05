@@ -57,6 +57,7 @@ model Farm {
   deletions      Deletion[]
   photoNotes     PhotoNote[]
   healthReports  FarmHealthReport[]
+  soilTests      SoilTest[]
   partnerKeys    PartnerKey[]
   usageEvents    UsageEvent[]
   assistCalls    AssistCall[]
@@ -152,15 +153,18 @@ model LoginEvent {
 
 // ── Crop master list (one row per real crop, per farm) ────
 model Crop {
-  id         BigInt       @id @default(autoincrement())
-  farmId     String       @map("farm_id") @db.Uuid
-  name       String // canonical display name, e.g. "Coriander"
-  localName  String?      @map("local_name") // Hindi name for the app, e.g. "धनिया"
-  notes      String? // owner's own remarks (variety, where the seed came from…); never public, not sent to workers
-  category   CropCategory @default(OTHER)
-  baselineKg Decimal      @default(0) @map("baseline_kg") @db.Decimal(10, 2)
-  active     Boolean      @default(true)
-  createdAt  DateTime     @default(now()) @map("created_at")
+  id            BigInt         @id @default(autoincrement())
+  farmId        String         @map("farm_id") @db.Uuid
+  name          String // canonical display name, e.g. "Coriander"
+  localName     String?        @map("local_name") // Hindi name for the app, e.g. "धनिया"
+  notes         String? // owner's own remarks (variety, where the seed came from…); never public, not sent to workers
+  category      CropCategory   @default(OTHER)
+  baselineKg    Decimal        @default(0) @map("baseline_kg") @db.Decimal(10, 2)
+  description   String? // one public line for websites ("Glossy purple, picked young"); unlike notes, shown publicly
+  shelfLifeDays Int?           @map("shelf_life_days") // days a picking stays sellable; the public availability window
+  stockOverride StockOverride? @map("stock_override") // owner's manual stock on the website; null = worked out from harvests and sales
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @map("created_at")
 
   farm      Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
   aliases   CropAlias[]
@@ -269,6 +273,7 @@ model Zone {
   lines     ActivityLine[]
   plantings Planting[]
   trees     Tree[]
+  soilTests SoilTest[]
 
   @@unique([farmId, name])
   @@index([cropId])
@@ -656,6 +661,13 @@ enum CropCategory {
   OTHER
 }
 
+// The owner's manual stock for a crop on public websites: overrides the
+// status worked out from harvests and sales until cleared.
+enum StockOverride {
+  AVAILABLE
+  OUT_OF_STOCK
+}
+
 enum HarvestQuality {
   HIGH
   MEDIUM
@@ -720,6 +732,8 @@ model PhotoNote {
   groupLabel String   @map("group_label")
   context    Json // the facts sent with the photo
   status     String // "pending" | "done" | "failed"
+  // "weekly" (farm health report) or "review" (farm review): each has its own monthly cap.
+  purpose    String   @default("weekly")
   batchId    String?  @map("batch_id")
   note       Json? // what Claude saw (null until done)
   costUsd    Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5) // estimate while pending, actual after
@@ -734,21 +748,56 @@ model PhotoNote {
   @@map("photo_notes")
 }
 
-// One weekly report per farm (weeks start on Monday, India time).
+// Claude's reports, one table for both kinds: the weekly photo report (one per
+// farm and week, weeks start on Monday, India time) and the monthly farm
+// review (src/modules/farm-health/farm-review.*; sent as one batch request,
+// so it is "pending" until the answer is in; report.crops holds the one line
+// per crop the app shows Owners and Managers).
 model FarmHealthReport {
-  id        BigInt   @id @default(autoincrement())
-  farmId    String   @map("farm_id") @db.Uuid
-  weekStart DateTime @map("week_start") @db.Date
-  report    Json
-  photos    Int // photos looked at that week
-  model     String
-  costUsd   Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5)
-  createdAt DateTime @default(now()) @map("created_at")
+  id          BigInt   @id @default(autoincrement())
+  farmId      String   @map("farm_id") @db.Uuid
+  kind        String   @default("weekly") // "weekly" (photo report) | "monthly" (farm review)
+  periodStart DateTime @map("week_start") @db.Date // weekly: the week's Monday; monthly: the day it was asked for
+  status      String   @default("done") // "pending" | "done" | "failed"
+  batchId     String?  @map("batch_id") // Anthropic batch while pending
+  report      Json?
+  photos      Int // photos (weekly) or photo notes (monthly) it was written from
+  model       String
+  costUsd     Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5) // estimate while pending, actual after
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
 
   farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
 
-  @@unique([farmId, weekStart])
+  @@unique([farmId, kind, periodStart])
   @@map("farm_health_reports")
+}
+
+// A soil test result: one row per sample in a lab report. `values` keeps
+// the lab's numbers as given ({ "ph": 7.56, "ec": 0.9, "oc": 1.53, "p": 983.3,
+// ... }), `units` how the lab reported them, `report` the lab's own notes.
+// The farm review reads every test (farm-review.repository.ts). Added with
+// SQL or a script for now (no app screen: the owner asked for no clutter).
+model SoilTest {
+  id        BigInt    @id @default(autoincrement())
+  farmId    String    @map("farm_id") @db.Uuid
+  kind      String    @default("soil") // soil | water (irrigation water)
+  sample    String // the lab's sample label, e.g. "S1"
+  zoneId    BigInt?   @map("zone_id") // the field sampled, when known
+  testedOn  DateTime? @map("tested_on") @db.Date
+  lab       String?
+  values    Json
+  units     String?
+  report    String? // the lab's observations, short
+  fileName  String?   @map("file_name") // the report file as the owner has it
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  farm Farm  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone Zone? @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+
+  @@index([farmId])
+  @@index([zoneId])
+  @@map("soil_tests")
 }
 
 /// A key a partner site sends to the public API (X-Api-Key) to be known:

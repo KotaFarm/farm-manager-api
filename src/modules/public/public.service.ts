@@ -4,7 +4,8 @@ import type {
   PublicHarvestListQueryDto,
   PublicHarvestSummaryQueryDto,
 } from './dto/public.dto';
-import { PublicRepository, type PublicHarvestRow, type PublicRange } from './public.repository';
+import { PublicRepository, type PublicHarvestRow, type PublicRange, type PublicTreeRow } from './public.repository';
+import { SALE_GRACE_DAYS, farmToday, shelfLifeDays, stockStatus } from './availability';
 import { decodeCursor, encodeCursor } from '../../common/utils/query.dto';
 
 const DEFAULT_PAGE = 50;
@@ -30,6 +31,23 @@ export function toPublicHarvest(h: PublicHarvestRow) {
     weightKg: Number(h.weightKg),
     grade: h.quality,
     photos: h.photos,
+  };
+}
+
+/** Public shape of a tree: no notes, no who-checked-it. */
+export function toPublicTree(t: PublicTreeRow) {
+  return {
+    id: t.id,
+    tag: t.tag,
+    crop: t.crop,
+    zone: t.zone?.name ?? null,
+    health: t.health,
+    taggedDate: t.taggedDate ? day(t.taggedDate) : null,
+    checks: t.checks.map((c) => ({
+      id: c.id,
+      date: day(c.checkDate),
+      photos: c.photos.map((p) => ({ url: p.url, caption: p.caption, takenAt: p.takenAt ? p.takenAt.toISOString() : null })),
+    })),
   };
 }
 
@@ -122,6 +140,41 @@ export class PublicService {
   async crops(slug: string) {
     const farm = await this.findFarm(slug);
     return { data: await this.repo.listCrops(farm.id) };
+  }
+
+  /**
+   * What's for sale today: per crop only a status (AVAILABLE, LOW,
+   * UNAVAILABLE), never kilograms or sales. See `availability.ts`.
+   */
+  async availability(slug: string, now: Date = new Date()) {
+    const farm = await this.findFarm(slug);
+    const today = farmToday(farm.timezone, now);
+    const crops = await this.repo.saleableCrops(farm.id);
+    const windows = crops.map((c) => ({ id: c.id, days: shelfLifeDays(c) }));
+    const rows = await this.repo.stockWindows(windows, today, SALE_GRACE_DAYS);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return {
+      asOf: today,
+      data: crops.map((c, i) => {
+        const r = byId.get(c.id.toString());
+        return {
+          crop: { id: c.id, name: c.name, category: c.category },
+          localName: c.localName,
+          description: c.description,
+          status: stockStatus(r?.harvestedKg ?? 0, r?.soldKg ?? 0, c.stockOverride),
+          manual: c.stockOverride !== null,
+          shelfLifeDays: windows[i].days,
+          lastHarvestDate: r?.lastHarvest ? day(r.lastHarvest) : null,
+          photo: r?.photoUrl ? { url: r.photoUrl, caption: null } : null,
+        };
+      }),
+    };
+  }
+
+  /** Every tagged tree with its checks (newest first) and their photos. */
+  async trees(slug: string) {
+    const farm = await this.findFarm(slug);
+    return { data: (await this.repo.listTrees(farm.id)).map(toPublicTree) };
   }
 
   private async findFarm(slug: string) {

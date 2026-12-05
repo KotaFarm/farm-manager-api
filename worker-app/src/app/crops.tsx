@@ -3,14 +3,27 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Icon, Text } from 'react-native-paper';
 import { AddFab } from '../components/ownerNav';
-import { EditSheet, OfflineLine, SearchBox } from '../components/records';
+import { EditSheet, OfflineLine, SearchBox, Segmented } from '../components/records';
 import { Banner, Button, Header, Heading, Screen, Tap, TextField } from '../components/ui';
 import { ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
 import { farmCan } from '../lib/permissions';
 import { useCrops } from '../lib/useCrops';
-import type { CropInput, ManagedCrop } from '../lib/types';
+import type { CropInput, ManagedCrop, StockOverride } from '../lib/types';
+
+/** Stock on the farm's website: worked out from harvests and sales, or set by hand. */
+const STOCK = [
+  { value: 'auto', en: 'Automatic' },
+  { value: 'AVAILABLE', en: 'In stock' },
+  { value: 'OUT_OF_STOCK', en: 'Out of stock' },
+];
+
+const STOCK_DONE: Record<string, string> = {
+  auto: 'shows on the website from harvests and sales again.',
+  AVAILABLE: 'shows as in stock on the website.',
+  OUT_OF_STOCK: 'shows as out of stock on the website.',
+};
 
 /** Show a search box once the list is longer than this. */
 const SEARCH_FROM = 10;
@@ -208,6 +221,15 @@ function CropDetail(props: {
     props.onDone(result.removed === 'deleted' ? `${c.name} deleted.` : `${c.name} hidden. Its records keep it.`);
   }
 
+  async function setStock(value: string) {
+    setBusy(true);
+    const stockOverride = value === 'auto' ? null : (value as StockOverride);
+    const message = await props.onUpdate(c.id, { stockOverride });
+    setBusy(false);
+    if (message) return setError(message);
+    props.onDone(`${c.name} ${STOCK_DONE[value]}`);
+  }
+
   async function show() {
     setBusy(true);
     const message = await props.onUpdate(c.id, { active: true });
@@ -236,6 +258,13 @@ function CropDetail(props: {
             }}
           />
           <Text style={styles.muted}>A new name shows on every harvest, sale, planting and tree at once.</Text>
+          {c.active ? (
+            <View style={styles.gap} testID="crop-stock">
+              <Heading en="Stock on the website" />
+              <Segmented options={STOCK} value={c.stockOverride ?? 'auto'} onChange={(v) => void setStock(v)} />
+              <Text style={styles.muted}>{'Automatic: in stock while recent harvests aren’t sold out.'}</Text>
+            </View>
+          ) : null}
           {error ? <Banner tone="error">{error}</Banner> : null}
           {!c.active ? (
             <Button label="Show again" icon="eye" variant="secondary" busy={busy} onPress={() => void show()} />

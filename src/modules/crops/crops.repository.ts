@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type { CropCategory } from '@prisma/client';
+import type { CropCategory, StockOverride } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const PICK = { id: true, name: true, localName: true, category: true } as const;
 
-/** What the Crops screen (members only) sees: PICK plus `active` and the owner's `notes`. Pickers never get notes. */
-const MANAGE = { ...PICK, active: true, notes: true } as const;
+/** What the Crops screen (members only) sees: PICK plus `active`, the owner's `notes` and the public `description` / `shelfLifeDays` / `stockOverride`. Pickers never get notes. */
+const MANAGE = { ...PICK, active: true, notes: true, description: true, shelfLifeDays: true, stockOverride: true } as const;
 
 /** Records that point at a crop. A crop with any of these is hidden, never deleted. */
 const USES = { harvests: true, sales: true, plantings: true, trees: true, zones: true } as const;
@@ -57,14 +57,14 @@ export class CropsRepository {
     });
   }
 
-  add(farmId: string, data: { name: string; localName?: string | null; category?: CropCategory; notes?: string | null }) {
+  add(farmId: string, data: { name: string; localName?: string | null; category?: CropCategory; notes?: string | null; description?: string | null; shelfLifeDays?: number | null }) {
     return this.prisma.crop.create({ data: { farmId, ...data }, select: MANAGE });
   }
 
   /** One write: the new values, plus `keepAlias` (the old name) as an alias if it isn't one yet. */
   update(
     id: bigint,
-    data: { name?: string; localName?: string | null; category?: CropCategory; notes?: string | null; active?: boolean },
+    data: { name?: string; localName?: string | null; category?: CropCategory; notes?: string | null; description?: string | null; shelfLifeDays?: number | null; stockOverride?: StockOverride | null; active?: boolean },
     keepAlias?: string,
   ) {
     return this.prisma.crop.update({

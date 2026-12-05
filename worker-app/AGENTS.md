@@ -433,7 +433,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     that drops while closed is remembered lower), then "This month" numbers, the 7-day
     sales bars (a day without sales is a flat line) and latest sales.
   - **Harvest** (`harvests.tsx`): tap a harvest to see it with its photos
-    (read only); the pencil lets Owners and Managers fix it
+    (read only; Owners and Managers also see a "Farm review" row: the
+    crop's one line from the monthly farm review, via `useCropInsights`,
+    `GET /v1/farm-review`, saved copy, nothing shown on failure; no other
+    screen shows the review, on purpose: the owner asked for no clutter); the pencil lets Owners and Managers fix it
     (kilograms, day, crop, grade, note, or Delete; only changed
     fields are sent, as a `fix-harvest` outbox entry with the farm id, so it
     works offline and a waiting fix still shows after a reload,
@@ -504,7 +507,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   optional Hindi name and notes), edits name / Hindi name / notes ("Save
   changes"; `CropInput.notes`, empty clears), renames (every record shows it, they link by id) and removes (the
   API deletes an unused crop, hides one with records; "Show again" brings it
-  back). Worker and owner pickers pick up changes on their next refresh.
+  back). An active crop's sheet also has **Stock on the website**
+  (`Segmented`: Automatic / In stock / Out of stock → `CropInput.stockOverride`
+  `null` / `AVAILABLE` / `OUT_OF_STOCK`), which kotaearth.com shows through
+  the public availability endpoint. Worker and owner pickers pick up changes on their next refresh.
   Owner screens scroll with `OwnerScroll` (not a bare `ScrollView`): once
   scrolled, `AddFab` / `AddMenu` drop their label to a round "+" so they
   don't cover rows (`FabScrollProvider`, set up by `Screen`).

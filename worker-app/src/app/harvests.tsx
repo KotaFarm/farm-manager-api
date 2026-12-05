@@ -13,6 +13,7 @@ import { formatDate } from '../lib/records/format';
 import { byDay } from '../lib/records/summary';
 import { useOwner } from '../lib/owner';
 import { farmCan } from '../lib/permissions';
+import { useCropInsights } from '../lib/useCropInsights';
 import { useHarvests } from '../lib/useHarvests';
 import type { Crop, Grade, HarvestFix, HarvestView } from '../lib/types';
 
@@ -33,6 +34,7 @@ export default function HarvestsScreen() {
     setEditing(false);
   };
   const data = useHarvests(period, false);
+  const insights = useCropInsights();
   const { refresh } = data;
   const { notify, notice } = useSavedNotice();
 
@@ -135,7 +137,7 @@ export default function HarvestsScreen() {
             }}
           />
         ) : open ? (
-          <HarvestDetails harvest={open} />
+          <HarvestDetails harvest={open} insight={insights[open.crop.id]} />
         ) : null}
       </EditSheet>
       {notice}
@@ -151,8 +153,11 @@ export function harvestLine(h: HarvestView): string {
     .join(' · ');
 }
 
-/** One harvest in the sheet, read only: photos first, then day, weight, grade, note, who. */
-function HarvestDetails({ harvest: h }: { harvest: HarvestView }) {
+/**
+ * One harvest in the sheet, read only: photos first, then day, weight, grade,
+ * the crop's line from the monthly farm review (Owners and Managers), note, who.
+ */
+function HarvestDetails({ harvest: h, insight }: { harvest: HarvestView; insight?: string }) {
   return (
     <Details
       photos={h.photos.map((p) => p.url)}
@@ -160,6 +165,7 @@ function HarvestDetails({ harvest: h }: { harvest: HarvestView }) {
         ['Date', formatDate(h.harvestDate)],
         ['Weight', formatKg(h.weightKg)],
         ['Grade', gradeLabel(h.quality)],
+        ['Farm review', insight],
       ]}
       note={h.notes}
       by={`By ${h.enteredByLabel}`}

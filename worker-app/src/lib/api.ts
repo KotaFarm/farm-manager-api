@@ -20,6 +20,7 @@ import type {
   JoinCode,
   LabourGroup,
   FarmHealthView,
+  FarmReviewView,
   LabourReport,
   ManagedWorker,
   MemberFarm,
@@ -222,6 +223,9 @@ export const api = {
   /** The weekly farm health report from the photos (members only). No week = the latest. */
   farmHealth: (token: string, farmId: string, week?: string) =>
     request<FarmHealthView>(`/farm-health${week ? `?week=${week}` : ''}`, { token, farmId }),
+
+  /** The latest monthly farm review (Owners and Managers). */
+  farmReview: (token: string, farmId: string) => request<FarmReviewView>('/farm-review', { token, farmId }),
 
   /** Whether Claude reads harvest photos for this farm (Owners and Managers). */
   assistStatus: (token: string, farmId: string) => request<{ on: boolean }>('/assist', { token, farmId }),

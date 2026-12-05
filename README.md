@@ -84,7 +84,9 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET | `/public/farms/:slug` | `{ slug, name, timezone, trackingSince }` (first logged harvest date) |
 | GET | `/public/farms/:slug/harvest-summary?groupBy=crop\|month&from&to` | `{ groupBy, from, to, totals: { weightKg, count, baselineKg }, groups: [{ key, label, weightKg, count }] }`; all time (no `from`) includes the pre-tracking baseline (Kovana: 365.9 kg) |
 | GET | `/public/farms/:slug/harvests?from&to&limit&cursor` | `{ data: [{ id, date, crop: { id, name, category }, weightKg, grade, photos: [{ url, caption }] }], nextCursor }`, newest first; `limit` 1–200 (default 50); pass `nextCursor` back as `cursor` (opaque; an old bare-id cursor still works) |
-| GET | `/public/farms/:slug/crops` | `{ data: [{ id, name, localName, category }] }` (crops in use) |
+| GET | `/public/farms/:slug/crops` | `{ data: [{ id, name, localName, category, description }] }` (crops in use) |
+| GET | `/public/farms/:slug/availability` | `{ asOf, data: [{ crop: { id, name, category }, localName, description, status, manual, shelfLifeDays, lastHarvestDate, photo }] }`: what's for sale today, `status` `AVAILABLE` \| `LOW` \| `UNAVAILABLE` (never kilograms or sales); forest trees left out; `manual` when the owner set it by hand |
+| GET | `/public/farms/:slug/trees` | `{ data: [{ id, tag, crop, zone, health, taggedDate, checks: [{ id, date, photos: [{ url, caption, takenAt }] }] }] }`, by tag, checks newest first; no notes |
 
 ### App endpoints (sign-in required)
 
@@ -104,7 +106,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET | `/farms/profile` | member | the farm's name, short name, time zone, area + unit (`acre`/`hectare`), place, state, country, map pin |
 | PATCH | `/farms/profile` | `setup:write` | change the profile (null clears a value; the short name never changes) |
 | GET | `/crops` | worker, member | crops with Hindi names and `recentHarvests` (farm-wide harvests in the last 30 days, so pickers put busy crops first); `?all=true` (members): hidden ones too, with `active`, `uses` and `notes` |
-| POST, PATCH | `/crops`, `/crops/:id` | `field:write`, members | add a crop; rename (old name kept as alias; records link by id), Hindi name, category, `notes` (empty string clears), hide/show (`active`) |
+| POST, PATCH | `/crops`, `/crops/:id` | `field:write`, members | add a crop; rename (old name kept as alias; records link by id), Hindi name, category, `notes` (empty string clears), public `description` (empty clears), `shelfLifeDays` (1–365, null clears), `stockOverride` (PATCH: `AVAILABLE` \| `OUT_OF_STOCK` \| null = automatic), hide/show (`active`) |
 | DELETE | `/crops/:id` | `field:write`, members | deletes an unused crop, hides one with records: `{ removed: 'deleted' \| 'hidden' }` |
 | POST, GET | `/harvests` | add: `field:write`; list: `field:read` | add a harvest (offline-safe `clientId`) / list (workers see their own) |
 | PATCH, DELETE | `/harvests/:id` | `field:write` (workers: own entry, 24 h after saving) | fix or delete a harvest |

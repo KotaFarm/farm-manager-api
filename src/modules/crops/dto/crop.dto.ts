@@ -1,6 +1,6 @@
 import { ShowHiddenDto } from '../../../common/utils/show-hidden.dto';
-import { IsBoolean, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
-import { CropCategory } from '@prisma/client';
+import { IsBoolean, IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { CropCategory, StockOverride } from '@prisma/client';
 
 export class CreateCropDto {
   /** English name shown everywhere, e.g. "Okra". */
@@ -24,6 +24,19 @@ export class CreateCropDto {
   @IsString()
   @MaxLength(2000)
   notes?: string;
+
+  /** One line for the public website, e.g. "Glossy purple, picked young". Shown publicly (unlike notes). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  description?: string;
+
+  /** Days a picking stays sellable (1–365): how far back the public availability counts harvests. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  shelfLifeDays?: number;
 }
 
 export class UpdateCropDto {
@@ -49,6 +62,24 @@ export class UpdateCropDto {
   @IsString()
   @MaxLength(2000)
   notes?: string;
+
+  /** One public line for the website; an empty string removes it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  description?: string;
+
+  /** Days a picking stays sellable (1–365); null removes it (the default window is used). */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  shelfLifeDays?: number | null;
+
+  /** Stock shown on the public website: AVAILABLE or OUT_OF_STOCK whatever the harvests say; null goes back to automatic. */
+  @IsOptional()
+  @IsEnum(StockOverride)
+  stockOverride?: StockOverride | null;
 
   /** false hides the crop from pickers (its records stay); true shows it again. */
   @IsOptional()

@@ -34,7 +34,7 @@ const PHOTOS_PER_GROUP = 3;
 const WEEKS_LISTED = 12;
 
 /** A photo that could be looked at, before any limits. */
-interface Candidate {
+export interface Candidate {
   kind: 'work' | 'harvest' | 'record';
   photoId: bigint;
   url: string;
@@ -109,15 +109,18 @@ export class FarmHealthService {
     ]);
     return {
       on: onFarms.some((f) => f.id === ctx.farmId),
-      report: row ? { weekStart: isoDay(row.weekStart), photos: row.photos, createdAt: row.createdAt, ...(row.report as object) } : null,
-      weeks: weeks.map((w) => isoDay(w.weekStart)),
+      report: row ? { weekStart: isoDay(row.periodStart), photos: row.photos, createdAt: row.createdAt, ...(row.report as object) } : null,
+      weeks: weeks.map((w) => isoDay(w.periodStart)),
     };
   }
 
   // ── 1. Answers ──
 
-  /** Saves the answers of every batch that has ended. Returns how many were saved. */
-  private async collect(): Promise<number> {
+  /**
+   * Saves the answers of every photo batch that has ended (weekly and farm
+   * review photos alike). Returns how many were saved.
+   */
+  async collect(): Promise<number> {
     let saved = 0;
     for (const batchId of await this.repo.pendingBatches()) {
       try {
@@ -269,14 +272,14 @@ function clip(s: string | null | undefined, n = 200): string | null {
   return t ? (t.length > n ? `${t.slice(0, n)}…` : t) : null;
 }
 
-type Candidates = Awaited<ReturnType<FarmHealthRepository['candidates']>>;
+export type Candidates = Awaited<ReturnType<FarmHealthRepository['candidates']>>;
 type Named = { id: bigint; name: string } | null;
 
 function byZone(zone: Named, fallback: { key: string; label: string }) {
   return zone ? { groupKey: `zone:${zone.id}`, groupLabel: zone.name } : { groupKey: fallback.key, groupLabel: fallback.label };
 }
 
-function fromWork(p: Candidates[0][number]): Candidate {
+export function fromWork(p: Candidates[0][number]): Candidate {
   const a = p.activity;
   const zones = [...new Set(a.lines.map((l) => l.zone?.name).filter((z): z is string => !!z))];
   const types = [...new Set(a.lines.map((l) => l.activityType.name))];
@@ -301,7 +304,7 @@ function fromWork(p: Candidates[0][number]): Candidate {
   };
 }
 
-function fromHarvest(p: Candidates[1][number]): Candidate {
+export function fromHarvest(p: Candidates[1][number]): Candidate {
   const h = p.harvest;
   return {
     kind: 'harvest',
@@ -315,7 +318,7 @@ function fromHarvest(p: Candidates[1][number]): Candidate {
   };
 }
 
-function fromRecord(p: Candidates[2][number]): Candidate {
+export function fromRecord(p: Candidates[2][number]): Candidate {
   const pl = p.planting;
   const tc = p.treeCheck;
   const crop = (pl?.crop ?? tc?.tree.crop) as { id: bigint; name: string };

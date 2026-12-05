@@ -363,7 +363,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   The public API's own docs (`/v1/public/docs`) are always served.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly PRs: minor + patch
   grouped per package, majors skipped (plan those), security fixes any time.
-- **Public API** (`src/modules/public`, `/v1/public/farms/:slug[/harvest-summary|/harvests|/crops]`):
+- **Public API** (`src/modules/public`, `/v1/public/farms/:slug[/harvest-summary|/harvests|/crops|/availability|/trees]`):
   read-only, no sign-in, for websites and partners (kotaearth.com). It is
   kept apart from the app's endpoints on purpose: never expose an app
   endpoint to outsiders, add a public one here instead. Rules:
@@ -394,6 +394,28 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
     keyset (`encodeCursor`), so a harvest deleted between pages can't end a
     partner's walk early. A bare harvest id (the old cursor) still works.
     Summaries are one `GROUP BY` query (`harvestGroups`).
+  - **Availability** (`/availability`, `availability.ts`, agreed with the
+    owner Dec 2026; kotaearth.com's produce page and homepage badges): per
+    active crop that isn't `TREE`, only a status, never kilograms or
+    sales. Each crop counts harvests in its shelf life (the last
+    `shelfLifeDays` farm days, today included) and sales in shelf life +
+    `SALE_GRACE_DAYS` (3): sellable = harvested × (1 − `HOME_RESERVE` 0.2),
+    left = sellable − sold; `AVAILABLE` from `LOW_STOCK_KG` (1 kg), `LOW`
+    above 0, else `UNAVAILABLE`. Shelf life: `crops.shelf_life_days`, else a
+    common-sense one by name (`SHELF_BY_NAME`: greens 3, stored roots /
+    garlic 30, dried seeds / dal 180…), else by category. The owner's
+    `crops.stock_override` (`AVAILABLE` | `OUT_OF_STOCK`, app: Crops →
+    "Stock on the website") wins. Sums are one `$queryRaw` with correlated
+    subqueries over the crops' windows (`stockWindows`); the photo is the
+    newest non-Drive harvest photo inside the window. `crops.description`
+    is the one public line per crop (unlike `notes`). The AppSheet harvest
+    import fills `description` / `shelf_life_days` from the Crops tab
+    (`fillCropDetails`, `Description` and any `Shelf Life…` column) only
+    where ours are empty, so a value set in the app is never replaced.
+  - **Trees** (`/trees`, `PUBLIC_TREE_SELECT`; kotaearth.com's trees page):
+    tag, species, field name, health, tagged day, checks newest first with
+    their photos (non-Drive, with `caption` "Full" / "Trunk" / "Leaves" / "Extra" and `takenAt`).
+    Never tree or check notes, or who checked.
   - **Partner keys** (optional `X-Api-Key`, table `partner_keys`, only the
     sha256 stored, `npm run partner:key`): `PartnerKeyGuard` checks the key
     belongs to the farm in the URL and isn't revoked (else 401
@@ -627,13 +649,67 @@ staging copy of each on a staging Supabase project.
     `PRICES` (`farm-health.logic.ts`): update them when adding a model.
   - Tables `photo_notes` (one row per photo looked at: kind + photo id
     unique, so a photo is never paid for twice; status
-    pending / done / failed) and `farm_health_reports` (one per farm and
-    week). Report photos are stored as canonical addresses and signed on
+    pending / done / failed) and `farm_health_reports`, **the one table for
+    every Claude report**: `kind` `weekly` (one per farm and week,
+    `period_start` = the Monday, column `week_start`) or `monthly` (the farm
+    review below), `status` pending / done / failed, `batch_id`, `report`
+    JSON, `cost_usd`; unique (farm, kind, period). Don't add another report
+    table: add a `kind`. Report photos are stored as canonical addresses and signed on
     the way out like every other photo.
   - Photos go to Anthropic for this: the privacy policy and `docs/STORE.md`
     say so. Never send names, worker ids or phone numbers in a prompt:
     only the entry's date, kind, field / crop, note (200 characters) and
     the weight typed in.
+- **Farm review** (`src/modules/farm-health/farm-review.*`, agreed with the
+  owner Dec 2026: "helpful for managers and owners going forward, without
+  cluttering the app"): once a month Claude reads **all-time** records
+  (harvests, sales, plantings, trees, work entries as totals per crop /
+  month; never names of people or buyers) plus every photo note and the
+  farm profile's place / state / area and the farm's locality notes
+  (`FARM_REVIEW_CONTEXT`, JSON `{ "<slug>": "notes" }`, ≤ 4,000 characters
+  each: researched climate, soil, water, local crops, with sources). The
+  owner asked: **never assume a region from a state or city name** (Kota's
+  Hadoti region is not Jaipur), so the prompt uses only those notes and
+  says when advice depends on something unknown; and the farm is young
+  and establishing, so low early yields aren't judged as failure. It writes
+  a review: headline, sections (crop health, harvests, sales and prices,
+  plantings and trees), **one line per crop** (≤ 120 characters, with a
+  verdict), field lines, recommendations, what to plant next season, and
+  data gaps. Stored in `farm_health_reports` with `kind` `monthly`
+  (`period_start` = the day it was sent; a failed one that day is reused;
+  the empty `farm_reviews` table it first had was dropped, Dec 2026). Read with `GET /v1/farm-review` (Owners and Managers:
+  `field:write` + `@MembersOnly`). **The app only shows the crop line**, as
+  a "Farm review" row when a harvest is opened (`harvests.tsx`); no new
+  screen or tab.
+  - **Off unless** `FARM_REVIEW_FARMS` (slugs) and `ANTHROPIC_API_KEY` are
+    set. Vercel Cron calls `GET /v1/cron/farm-review` daily (07:30 India
+    time) with the `CRON_SECRET`; each run: saves photo answers (shared
+    with the weekly report's `collect`) and finished reviews; then, if the
+    month has no review yet: (1) sends photos no note exists for yet
+    (`FARM_REVIEW_PER_ENTRY`, default 1, per entry, newest first) in one
+    batch, (2) once those are in, sends the review as one batch request
+    (model `FARM_REVIEW_MODEL`, default `claude-opus-5-5`, effort high),
+    (3) saves it on the next run. So a month's review lands by the 3rd.
+  - **Soil and water tests** (table `soil_tests`, Dec 2026): one row per
+    sample of a lab report (`kind` `soil` | `water` for irrigation water,
+    `sample`, optional `zone_id` / `tested_on` / `lab`, `values` JSON as the
+    lab gave them, e.g. `{ "ph": 7.56, "ec": 0.9, "oc": 1.53, ... }`,
+    `units`, `report` = the lab's notes, `file_name`). The review reads them
+    all; the prompt says to use the lab's own units and optimum ranges, to
+    say when two labs disagree, and to weigh water EC against soil texture
+    and the irrigation method (drip). No endpoint or app screen yet (rows
+    are added with SQL); the report files are not stored in our bucket.
+    Kovana: Kisaanmitrr / Shailin Farming Solutions (3 samples, no date or
+    units) and KVK Kota, 7 Jul 2026 (4-sample soil average plus irrigation
+    water pH 7.45, EC 2.94 dS/m), added Dec 2026.
+  - **Spend:** `photo_notes.purpose` is `weekly` or `review`; each has its
+    own monthly cap (`FARM_HEALTH_MONTHLY_USD` / `FARM_REVIEW_MONTHLY_USD`,
+    default 1.5). A photo the weekly report already looked at is never paid
+    for again. Kovana: about $0.50-1 a month (new photos + one review).
+  - **By hand** (e.g. the first all-time run): the same endpoint takes
+    `?maxUsd=` (this run's limit instead of the monthly cap, at most 40),
+    `perEntry=` (1-10) and `force=1` (write again this month); call it with
+    the `CRON_SECRET` until it answers `up to date`.
 - **Harvest photo → form** (`src/modules/assist`, Gagan, Dec 2026: make
   managers' entry faster): on the owner's Add harvest the scale photo comes
   first and Claude fills in the weight and the crop; the person checks and
@@ -722,7 +798,9 @@ staging copy of each on a staging Supabase project.
   Each crop's id (BigInt, never reused) is its identity; the name is only
   a label, and `crops (farm_id, name)` is unique only so the list has no
   duplicates. A crop has optional `notes` (the owner's own remarks:
-  variety, seed source…, up to 2000 characters, empty string clears). Only
+  variety, seed source…, up to 2000 characters, empty string clears) and
+  public `description` / `shelfLifeDays` / `stockOverride` (see Public API
+  → Availability). Only
   the members' manage answers (`?all=true`, POST, PATCH; `MANAGE` select
   in `crops.repository.ts`) carry them: the pickers' `GET /v1/crops`, the
   records copy, the public API and the demo-farm copy never do.
