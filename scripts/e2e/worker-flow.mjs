@@ -78,8 +78,16 @@ try {
   });
   await step('skips the first-time intro', async () => {
     // A first sign-in shows three intro cards over the home screen (FirstIntro).
-    await tap('Skip', 20000);
-    await page.waitForFunction(() => !document.body.innerText.includes('Send photos') && !document.body.innerText.includes('Add your work'), { timeout: 10000 });
+    await page.waitForSelector('[aria-label^="Skip"]', { visible: true, timeout: 20000 });
+    // The cards fade in; a tap during the fade can be lost, so tap until they're gone.
+    for (let i = 0; ; i++) {
+      await page.click('[aria-label^="Skip"]').catch(() => {});
+      const gone = await page
+        .waitForFunction(() => !document.body.innerText.includes('Add your work'), { timeout: 3000 })
+        .then(() => true, () => false);
+      if (gone) break;
+      if (i === 4) throw new Error(`Intro still showing: ${(await page.evaluate(() => document.body.innerText)).slice(0, 200)}`);
+    }
   });
   await step('lands on the worker home', async () => {
     await see('Add work', 20000);
