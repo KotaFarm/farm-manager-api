@@ -72,6 +72,8 @@ test('fetches a fresh copy when stale, or when asked; not when fresh', async () 
 });
 
 test('after the first copy it asks only for changes, and takes the whole copy again daily', async () => {
+  // A fixed clock: the copies below are dated, and a real "now" a day later takes the whole copy.
+  jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-04T10:07:00.000Z'));
   const s = makeStore();
   const first = snapshot({ at: '2026-12-04T10:00:00.000Z', full: true });
   mockApi.records.mockResolvedValueOnce(first);

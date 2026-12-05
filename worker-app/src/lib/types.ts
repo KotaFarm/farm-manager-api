@@ -61,13 +61,24 @@ export interface ManagedCrop extends Crop {
   uses: number;
   /** The owner's own remarks (variety, seed source…). Only the Crops screen gets them; missing from older saved lists. */
   notes?: string | null;
+  /** One public line for the farm's website. Missing from older saved lists. */
+  description?: string | null;
+  /** Days a picking stays sellable (website stock); null = a common-sense default. */
+  shelfLifeDays?: number | null;
+  /** Stock on the website set by hand; null/missing = worked out from harvests and sales. */
+  stockOverride?: StockOverride | null;
 }
+
+/** The owner's manual stock for a crop on the website. */
+export type StockOverride = 'AVAILABLE' | 'OUT_OF_STOCK';
 
 export interface CropInput {
   name?: string;
   localName?: string;
   /** Empty string clears them. */
   notes?: string;
+  /** null goes back to automatic. */
+  stockOverride?: StockOverride | null;
   active?: boolean;
 }
 

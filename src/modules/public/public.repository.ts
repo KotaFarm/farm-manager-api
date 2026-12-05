@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { PhotoSource, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { afterCursor, type PageCursor } from '../../common/utils/query.dto';
 import { sqlDay } from '../../common/utils/report-sql';
@@ -23,6 +23,44 @@ export const PUBLIC_HARVEST_SELECT = {
   crop: { select: { id: true, name: true, category: true } },
   photos: { select: { url: true, caption: true }, orderBy: { sortOrder: 'asc' } },
 } satisfies Prisma.HarvestSelect;
+
+/**
+ * What the public may see of a tree: tag, species, field, health, tagged day
+ * and each check's day and photos. Never notes (tree and check notes can hold
+ * private remarks) or who checked it.
+ */
+export const PUBLIC_TREE_SELECT = {
+  id: true,
+  tag: true,
+  taggedDate: true,
+  health: true,
+  crop: { select: { id: true, name: true, category: true } },
+  zone: { select: { name: true } },
+  checks: {
+    orderBy: [{ checkDate: 'desc' }, { id: 'desc' }],
+    select: {
+      id: true,
+      checkDate: true,
+      // AppSheet photos the import couldn't copy keep a Drive page link, not an image.
+      photos: {
+        where: { source: { not: PhotoSource.GOOGLE_DRIVE } },
+        orderBy: { sortOrder: 'asc' },
+        select: { url: true, caption: true, takenAt: true },
+      },
+    },
+  },
+} satisfies Prisma.TreeSelect;
+
+export type PublicTreeRow = Prisma.TreeGetPayload<{ select: typeof PUBLIC_TREE_SELECT }>;
+
+/** One crop's stock window, added up by the database. */
+export interface StockWindowRow {
+  id: string;
+  harvestedKg: number;
+  soldKg: number;
+  lastHarvest: Date | null;
+  photoUrl: string | null;
+}
 
 export type PublicHarvestRow = Prisma.HarvestGetPayload<{ select: typeof PUBLIC_HARVEST_SELECT }>;
 
@@ -113,7 +151,54 @@ export class PublicRepository {
     return this.prisma.crop.findMany({
       where: { farmId, active: true },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, localName: true, category: true },
+      select: { id: true, name: true, localName: true, category: true, description: true },
+    });
+  }
+
+  /** Active crops that can be sold (not forest trees), with what availability needs. */
+  saleableCrops(farmId: string) {
+    return this.prisma.crop.findMany({
+      where: { farmId, active: true, category: { not: 'TREE' } },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true, name: true, localName: true, category: true,
+        description: true, shelfLifeDays: true, stockOverride: true,
+      },
+    });
+  }
+
+  /**
+   * Per crop, over its own window of `days` (today included, `today` is the
+   * farm's day YYYY-MM-DD): kilograms harvested, kilograms sold within
+   * `days + graceDays`, the last harvest day ever and the newest showable
+   * harvest photo inside the window. One query; each value is a correlated
+   * subquery on the crop's indexed rows.
+   */
+  stockWindows(windows: { id: bigint; days: number }[], today: string, graceDays: number) {
+    if (!windows.length) return Promise.resolve([] as StockWindowRow[]);
+    const ids = windows.map((w) => w.id.toString());
+    const days = windows.map((w) => w.days);
+    return this.prisma.$queryRaw<StockWindowRow[]>`
+      WITH w AS (SELECT * FROM unnest(${ids}::bigint[], ${days}::int[]) AS t(id, days))
+      SELECT w.id::text AS id,
+             (SELECT COALESCE(SUM(h.weight_kg), 0)::float8 FROM harvests h
+               WHERE h.crop_id = w.id AND h.harvest_date > ${today}::date - w.days) AS "harvestedKg",
+             (SELECT COALESCE(SUM(s.quantity_kg), 0)::float8 FROM sales s
+               WHERE s.crop_id = w.id AND s.sale_date > ${today}::date - (w.days + ${graceDays}::int)) AS "soldKg",
+             (SELECT MAX(h.harvest_date) FROM harvests h WHERE h.crop_id = w.id) AS "lastHarvest",
+             (SELECT p.url FROM harvest_photos p JOIN harvests h ON h.id = p.harvest_id
+               WHERE h.crop_id = w.id AND h.harvest_date > ${today}::date - w.days
+                 AND p.source <> 'GOOGLE_DRIVE'
+               ORDER BY h.harvest_date DESC, h.id DESC, p.sort_order ASC LIMIT 1) AS "photoUrl"
+      FROM w`;
+  }
+
+  /** Every tree with its checks (newest first) and their photos. Display fields only. */
+  listTrees(farmId: string) {
+    return this.prisma.tree.findMany({
+      where: { farmId },
+      orderBy: { tag: 'asc' },
+      select: PUBLIC_TREE_SELECT,
     });
   }
 }

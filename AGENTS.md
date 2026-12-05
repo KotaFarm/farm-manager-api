@@ -363,7 +363,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   The public API's own docs (`/v1/public/docs`) are always served.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly PRs: minor + patch
   grouped per package, majors skipped (plan those), security fixes any time.
-- **Public API** (`src/modules/public`, `/v1/public/farms/:slug[/harvest-summary|/harvests|/crops]`):
+- **Public API** (`src/modules/public`, `/v1/public/farms/:slug[/harvest-summary|/harvests|/crops|/availability|/trees]`):
   read-only, no sign-in, for websites and partners (kotaearth.com). It is
   kept apart from the app's endpoints on purpose: never expose an app
   endpoint to outsiders, add a public one here instead. Rules:
@@ -394,6 +394,28 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
     keyset (`encodeCursor`), so a harvest deleted between pages can't end a
     partner's walk early. A bare harvest id (the old cursor) still works.
     Summaries are one `GROUP BY` query (`harvestGroups`).
+  - **Availability** (`/availability`, `availability.ts`, agreed with the
+    owner Dec 2026; kotaearth.com's produce page and homepage badges): per
+    active crop that isn't `TREE`, only a status, never kilograms or
+    sales. Each crop counts harvests in its shelf life (the last
+    `shelfLifeDays` farm days, today included) and sales in shelf life +
+    `SALE_GRACE_DAYS` (3): sellable = harvested × (1 − `HOME_RESERVE` 0.2),
+    left = sellable − sold; `AVAILABLE` from `LOW_STOCK_KG` (1 kg), `LOW`
+    above 0, else `UNAVAILABLE`. Shelf life: `crops.shelf_life_days`, else a
+    common-sense one by name (`SHELF_BY_NAME`: greens 3, stored roots /
+    garlic 30, dried seeds / dal 180…), else by category. The owner's
+    `crops.stock_override` (`AVAILABLE` | `OUT_OF_STOCK`, app: Crops →
+    "Stock on the website") wins. Sums are one `$queryRaw` with correlated
+    subqueries over the crops' windows (`stockWindows`); the photo is the
+    newest non-Drive harvest photo inside the window. `crops.description`
+    is the one public line per crop (unlike `notes`). The AppSheet harvest
+    import fills `description` / `shelf_life_days` from the Crops tab
+    (`fillCropDetails`, `Description` and any `Shelf Life…` column) only
+    where ours are empty, so a value set in the app is never replaced.
+  - **Trees** (`/trees`, `PUBLIC_TREE_SELECT`; kotaearth.com's trees page):
+    tag, species, field name, health, tagged day, checks newest first with
+    their photos (non-Drive, with `caption` "Full" / "Trunk" / "Leaves" / "Extra" and `takenAt`).
+    Never tree or check notes, or who checked.
   - **Partner keys** (optional `X-Api-Key`, table `partner_keys`, only the
     sha256 stored, `npm run partner:key`): `PartnerKeyGuard` checks the key
     belongs to the farm in the URL and isn't revoked (else 401
@@ -700,7 +722,9 @@ staging copy of each on a staging Supabase project.
   Each crop's id (BigInt, never reused) is its identity; the name is only
   a label, and `crops (farm_id, name)` is unique only so the list has no
   duplicates. A crop has optional `notes` (the owner's own remarks:
-  variety, seed source…, up to 2000 characters, empty string clears). Only
+  variety, seed source…, up to 2000 characters, empty string clears) and
+  public `description` / `shelfLifeDays` / `stockOverride` (see Public API
+  → Availability). Only
   the members' manage answers (`?all=true`, POST, PATCH; `MANAGE` select
   in `crops.repository.ts`) carry them: the pickers' `GET /v1/crops`, the
   records copy, the public API and the demo-farm copy never do.
