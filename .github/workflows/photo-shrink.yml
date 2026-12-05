@@ -1,0 +1,45 @@
+name: Shrink AppSheet photos
+
+# Replaces the AppSheet camera originals in the farm-photos bucket (3-7 MB
+# each) with app-size copies (1600 px), to keep Supabase storage under the
+# free plan's 1 GB (npm run photos:shrink-appsheet;
+# scripts/shrink-appsheet-photos.ts). Only files whose exact bytes are in the
+# AppSheet Google Drive folder are replaced, so every full-size photo stays
+# in Drive. Gagan agreed, Dec 2026. On demand only, dry run by default.
+#
+# Public repository: the script prints counts only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run (count what would be shrunk, change nothing)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appsheet-import   # never while the import is uploading photos
+  cancel-in-progress: false
+
+jobs:
+  shrink:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_STORAGE_BUCKET: farm-photos
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      DRY: ${{ inputs.dry_run && '--dry-run' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Shrink AppSheet photos
+        run: npm run --silent photos:shrink-appsheet -- --images "${{ vars.APPSHEET_IMAGES_FOLDER_ID }}" $DRY
