@@ -504,6 +504,11 @@ never reused or renamed.
   is not used in unit tests.
 - Test behaviour that matters (rules, errors, security), not just lines.
 - Coverage below 100% fails CI. Exclude nothing to reach it.
+- **App screens smoke test** (`worker-app/test/app/screens-smoke.test.tsx`):
+  every screen under every role and every "View as", with the real
+  sign-in providers, must settle with no errors (see `worker-app/AGENTS.md`
+  → Tests). The browser end-to-end below can't cover owners or "View as"
+  (they need a Google sign-in), so this test is what does.
 - **End-to-end** (`.github/workflows/e2e.yml`, every pull request but
   docs-only ones): on an empty local Postgres it runs the migrations and
   seed, adds worker `E2E` (`npm run worker:add`, which prints the farm

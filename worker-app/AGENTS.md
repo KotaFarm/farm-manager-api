@@ -655,6 +655,19 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `test/mocks/session.ts` stand in for navigation and the logged-in session;
   mock `src/lib/api` with `jest.mock` and define the mock functions inside
   the factory.
+- **Every screen under every role, with the real sign-in plumbing**
+  (`test/app/screens-smoke.test.tsx`, Gagan, Dec 2026, after "View as
+  Worker" looped Home in production while every test passed: the screen
+  tests mock `useSession` / `useOwner` with fixed objects, so a hook that
+  handed out a new function each render could never loop there). It
+  mounts each file in `src/app` (found automatically) inside the real
+  `SessionProvider` + `OwnerProvider`, as a worker, Owner, Manager, Admin,
+  Viewer and the Owner viewing as each of those and as a worker, with no
+  signal, and fails on any console error, a crash, more than
+  `MAX_COMMITS` renders, or a test that never settles (a render loop
+  shows as a timeout on that screen). A new screen, role or "View as"
+  kind must pass it; add a new role or view to `SCENARIOS`. It can't
+  prove a screen shows the right thing: keep the per-screen tests too.
 - Don't use `jest.resetAllMocks()` — it wipes the AsyncStorage mock. Reset
   your own mocks instead.
 - Coverage below 100% fails CI (`src/lib/types.ts` is excluded: types only).
