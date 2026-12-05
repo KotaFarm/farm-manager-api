@@ -494,6 +494,18 @@ never reused or renamed.
   reads every photo. Dec 2026: ~2 GB stored (AppSheet originals 1.7 GB,
   `sizes/` 0.29 GB, app photos 3.5 MB); the egress spike was two backfill
   passes on Dec 5.
+- **AppSheet originals are shrunk in our bucket** (Gagan, Dec 2026, to stay
+  on the free plan): `npm run photos:shrink-appsheet` (Actions → "Shrink
+  AppSheet photos", on demand, dry run by default;
+  `scripts/shrink-appsheet-photos.ts`, plan in `scripts/import/shrink.ts`)
+  writes a 1600 px JPEG (like app photos) over each `…/appsheet/…` original
+  bigger than 700 KB, **only when the AppSheet Drive folder has a file with
+  the same MD5** (Supabase's eTag vs Drive's `md5Checksum`), made from the
+  Drive copy so it costs no Supabase egress. Paths, database links and
+  `sizes/` copies stay. The full-size originals live only in Google Drive
+  from then on; photo dates were already read from their EXIF
+  (`photos:dates`). The daily import uploads only photos it hasn't saved,
+  so it never puts an original back.
 
 ## Adding an endpoint (checklist)
 

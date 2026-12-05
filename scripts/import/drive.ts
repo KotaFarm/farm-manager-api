@@ -20,6 +20,8 @@ export interface DriveFile {
   id: string;
   name: string;
   mimeType: string;
+  /** Drive's MD5 of the file's bytes (binary files only). */
+  md5Checksum?: string;
 }
 
 /** A read-only Drive access token for the service account. */
@@ -59,7 +61,7 @@ export class Drive {
     let pageToken = '';
     do {
       const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
-      const url = `${DRIVE}?q=${q}&fields=nextPageToken,files(id,name,mimeType)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true${pageToken ? `&pageToken=${pageToken}` : ''}`;
+      const url = `${DRIVE}?q=${q}&fields=nextPageToken,files(id,name,mimeType,md5Checksum)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true${pageToken ? `&pageToken=${pageToken}` : ''}`;
       const page = (await (await this.get(url)).json()) as { files: DriveFile[]; nextPageToken?: string };
       out.push(...page.files);
       pageToken = page.nextPageToken ?? '';
