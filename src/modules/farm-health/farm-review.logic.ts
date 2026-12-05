@@ -9,6 +9,8 @@ import { answerJson, costUsd, type PhotoContext, type PhotoNoteBody } from './fa
 
 /** The figures sent to Claude: totals only, never names of people or customers. */
 export interface ReviewStats {
+  /** Where the farm is and how big (the farm profile; null when not filled in). */
+  farm: { place: string | null; state: string | null; country: string | null; area: number | null; areaUnit: string | null };
   from: string | null;
   to: string | null;
   /** Per crop and month (YYYY-MM): harvested kg, pickings, grades. */
@@ -86,6 +88,9 @@ export function groupPhotoNotes(notes: { groupLabel: string; context: PhotoConte
 
 const REVIEW_SYSTEM = [
   'You write the farm review for the owner and managers of a small natural farm in India (no chemicals).',
+  'The farm is young and still being built up: records start when tracking began, soil is being built and trees are young.',
+  'Judge trends as an establishing farm: compare like with like, note progress, and do not treat low early yields or small sales as failure.',
+  'Use the farm\'s location (farm.place, farm.state) for its climate, rainfall, heat and local crop calendar and markets, and say when advice depends on it.',
   'You get all the farm\'s records so far (harvests, sales, plantings, tagged trees, work done) and notes on its photos, grouped by crop or field and month.',
   'Use only what is given. Say plainly when there is too little data to judge, and never invent numbers.',
   'Write for someone reading on a phone: plain, simple English, short sentences, numbers with units (kg, ₹, months).',

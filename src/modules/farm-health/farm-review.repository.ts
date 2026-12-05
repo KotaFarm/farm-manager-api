@@ -67,7 +67,8 @@ export class FarmReviewRepository {
   /** The farm's records as totals (see ReviewStats): no names of people or customers. */
   async stats(farmId: string): Promise<ReviewStats> {
     const p = this.prisma;
-    const [range, harvests, sales, plantings, trees, work] = await Promise.all([
+    const [farm, range, harvests, sales, plantings, trees, work] = await Promise.all([
+      p.farm.findUnique({ where: { id: farmId }, select: { place: true, state: true, country: true, area: true, areaUnit: true } }),
       p.$queryRaw<{ from: string | null; to: string | null }[]>`
         SELECT to_char(MIN(d), 'YYYY-MM-DD') AS "from", to_char(MAX(d), 'YYYY-MM-DD') AS "to" FROM (
           SELECT harvest_date AS d FROM harvests WHERE farm_id = ${farmId}::uuid
@@ -103,6 +104,15 @@ export class FarmReviewRepository {
         FROM activities a JOIN activity_lines l ON l.activity_id = a.id JOIN activity_types t ON t.id = l.activity_type_id
         WHERE a.farm_id = ${farmId}::uuid GROUP BY 1, 2 ORDER BY 1, 2`,
     ]);
-    return { from: range[0]?.from ?? null, to: range[0]?.to ?? null, harvests, sales, plantings, trees, work };
+    return {
+      farm: farm ?? { place: null, state: null, country: null, area: null, areaUnit: null },
+      from: range[0]?.from ?? null,
+      to: range[0]?.to ?? null,
+      harvests,
+      sales,
+      plantings,
+      trees,
+      work,
+    };
   }
 }

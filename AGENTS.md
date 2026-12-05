@@ -660,7 +660,10 @@ staging copy of each on a staging Supabase project.
   owner Dec 2026: "helpful for managers and owners going forward, without
   cluttering the app"): once a month Claude reads **all-time** records
   (harvests, sales, plantings, trees, work entries as totals per crop /
-  month; never names of people or buyers) plus every photo note, and writes
+  month; never names of people or buyers) plus every photo note and the
+  farm profile's place / state / area (so it uses the local climate and
+  crop calendar; the prompt also says the farm is young and establishing,
+  so low early yields aren't judged as failure: the owner asked), and writes
   a review: headline, sections (crop health, harvests, sales and prices,
   plantings and trees), **one line per crop** (≤ 120 characters, with a
   verdict), field lines, recommendations, what to plant next season, and

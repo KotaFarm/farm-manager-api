@@ -30,7 +30,9 @@ const d = (s: string) => new Date(s);
 const PHOTO_USD = 0.0072; // Opus 5.5, batch
 const REVIEW_USD = 0.44;
 
+const PROFILE = { place: 'Jhalipura, Kota', state: 'Rajasthan', country: null, area: 4, areaUnit: 'acre' };
 const STATS: ReviewStats = {
+  farm: PROFILE,
   from: '2026-02-17',
   to: '2026-12-05',
   harvests: [{ cropId: '5', crop: 'Guava', month: '2026-11', kg: 40, pickings: 4, high: 2, low: 0 }],
@@ -118,6 +120,8 @@ describe('farm review logic', () => {
     expect(req).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 32_000, output_config: { effort: 'high', format: { type: 'json_schema' } } });
     expect(req.messages[0].content).toContain('Today is 2026-12-05.');
     expect(req.messages[0].content).toContain('"crop":"Guava"');
+    expect(req.messages[0].content).toContain('"place":"Jhalipura, Kota","state":"Rajasthan"');
+    expect(req.system).toContain('establishing farm');
     expect(reviewEstimateUsd('claude-opus-5-5')).toBeCloseTo(REVIEW_USD);
   });
 
@@ -393,7 +397,8 @@ describe('FarmReviewRepository', () => {
     expect(prisma.photoNote.aggregate).toHaveBeenCalledWith({ where: { purpose: 'review', createdAt: { gte: d('2026-12-01') } }, _sum: { costUsd: true } });
   });
 
-  it('reads the records as totals', async () => {
+  it('reads the records as totals, with where the farm is', async () => {
+    prisma.farm.findUnique.mockResolvedValueOnce(PROFILE).mockResolvedValueOnce(null);
     prisma.$queryRaw
       .mockResolvedValueOnce([{ from: '2026-02-17', to: '2026-12-05' }])
       .mockResolvedValueOnce(STATS.harvests)
@@ -403,7 +408,8 @@ describe('FarmReviewRepository', () => {
       .mockResolvedValueOnce(STATS.work);
     expect(await repo.stats(FARM)).toEqual(STATS);
     prisma.$queryRaw.mockResolvedValue([]);
-    expect(await repo.stats(FARM)).toEqual({ from: null, to: null, harvests: [], sales: [], plantings: [], trees: [], work: [] });
+    expect(prisma.farm.findUnique).toHaveBeenCalledWith({ where: { id: FARM }, select: { place: true, state: true, country: true, area: true, areaUnit: true } });
+    expect(await repo.stats(FARM)).toEqual({ farm: { place: null, state: null, country: null, area: null, areaUnit: null }, from: null, to: null, harvests: [], sales: [], plantings: [], trees: [], work: [] });
   });
 });
 
