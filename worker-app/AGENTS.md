@@ -489,7 +489,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   optional Hindi name and notes), edits name / Hindi name / notes ("Save
   changes"; `CropInput.notes`, empty clears), renames (every record shows it, they link by id) and removes (the
   API deletes an unused crop, hides one with records; "Show again" brings it
-  back). Worker and owner pickers pick up changes on their next refresh.
+  back). An active crop's sheet also has **Stock on the website**
+  (`Segmented`: Automatic / In stock / Out of stock → `CropInput.stockOverride`
+  `null` / `AVAILABLE` / `OUT_OF_STOCK`), which kotaearth.com shows through
+  the public availability endpoint. Worker and owner pickers pick up changes on their next refresh.
   Owner screens scroll with `OwnerScroll` (not a bare `ScrollView`): once
   scrolled, `AddFab` / `AddMenu` drop their label to a round "+" so they
   don't cover rows (`FabScrollProvider`, set up by `Screen`).

@@ -198,6 +198,32 @@ test('a hidden crop can be shown again', async () => {
   expect(screen.getByTestId('crop-notice')).toHaveTextContent(/Mango is back on the lists./);
 });
 
+test('stock on the website: automatic, in stock or out of stock; a refusal is shown', async () => {
+  const user = userEvent.setup();
+  Object.assign(mockData, { crops: [{ ...okra, stockOverride: 'OUT_OF_STOCK' }, kiwi, mango] });
+  const first = await render(<CropsScreen />);
+  await open(user, 'Okra');
+  expect(screen.getByRole('tab', { name: 'Out of stock' })).toBeSelected();
+  mockData.updateCrop.mockResolvedValueOnce('Not allowed');
+  await user.press(screen.getByRole('tab', { name: 'In stock' }));
+  expect(screen.getByText('Not allowed')).toBeOnTheScreen();
+  await user.press(screen.getByRole('tab', { name: 'In stock' }));
+  expect(mockData.updateCrop).toHaveBeenLastCalledWith('5', { stockOverride: 'AVAILABLE' });
+  expect(screen.getByTestId('crop-notice')).toHaveTextContent(/Okra shows as in stock on the website./);
+  await open(user, 'Okra');
+  await user.press(screen.getByRole('tab', { name: 'Automatic' }));
+  expect(mockData.updateCrop).toHaveBeenLastCalledWith('5', { stockOverride: null });
+  expect(screen.getByTestId('crop-notice')).toHaveTextContent(/Okra shows on the website from harvests and sales again./);
+  await open(user, 'Kiwi');
+  expect(screen.getByRole('tab', { name: 'Automatic' })).toBeSelected();
+  await user.press(screen.getByRole('tab', { name: 'Out of stock' }));
+  expect(screen.getByTestId('crop-notice')).toHaveTextContent(/Kiwi shows as out of stock on the website./);
+  // A hidden crop isn't on the website: no stock switch.
+  await open(user, 'Mango');
+  expect(screen.queryByTestId('crop-stock')).toBeNull();
+  await first.unmount();
+});
+
 test('closing a sheet keeps the list', async () => {
   const user = userEvent.setup();
   await render(<CropsScreen />);

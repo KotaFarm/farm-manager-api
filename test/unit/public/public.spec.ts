@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import { HarvestQuality } from '@prisma/client';
-import { PublicService, publicFarms, toPublicHarvest } from '../../../src/modules/public/public.service';
-import { PublicRepository, type PublicHarvestRow } from '../../../src/modules/public/public.repository';
+import { PublicService, publicFarms, toPublicHarvest, toPublicTree } from '../../../src/modules/public/public.service';
+import { PublicRepository, type PublicHarvestRow, type PublicTreeRow } from '../../../src/modules/public/public.repository';
 import { PUBLIC_CACHE, PublicController } from '../../../src/modules/public/public.controller';
 import {
   PublicHarvestListQueryDto,
@@ -36,6 +36,9 @@ function makeService() {
     harvestGroups: vi.fn(async (): Promise<{ key: string; label: string; weightKg: number; count: number }[]> => []),
     cropBaselines: vi.fn(async (): Promise<{ id: bigint; name: string; baselineKg: unknown }[]> => []),
     listCrops: vi.fn(async () => [{ id: 17n, name: 'Okra', localName: 'भिंडी', category: 'VEGETABLE' }]),
+    saleableCrops: vi.fn(async (): Promise<unknown[]> => []),
+    stockWindows: vi.fn(async (): Promise<unknown[]> => []),
+    listTrees: vi.fn(async (): Promise<PublicTreeRow[]> => []),
   };
   return { svc: new PublicService(repo as unknown as PublicRepository), repo };
 }
@@ -154,6 +157,73 @@ describe('PublicService', () => {
   });
 });
 
+describe('public availability', () => {
+  const crop = (id: bigint, name: string, extra: Record<string, unknown> = {}) => ({
+    id, name, localName: null, category: 'VEGETABLE', description: null, shelfLifeDays: null, stockOverride: null, ...extra,
+  });
+
+  it('gives each crop a status from its own window, never kilograms', async () => {
+    const s = makeService();
+    s.repo.saleableCrops.mockResolvedValueOnce([
+      crop(17n, 'Okra', { description: 'Tender pods' }),
+      crop(2n, 'Palak', { shelfLifeDays: 2 }),
+      crop(9n, 'Garlic', { stockOverride: 'AVAILABLE' }),
+      crop(4n, 'Beans'),
+    ]);
+    s.repo.stockWindows.mockResolvedValueOnce([
+      { id: '17', harvestedKg: 10, soldKg: 2, lastHarvest: new Date('2026-12-04'), photoUrl: 'https://p/okra.jpg' },
+      { id: '2', harvestedKg: 1, soldKg: 0.5, lastHarvest: new Date('2026-12-05'), photoUrl: null },
+      { id: '9', harvestedKg: 0, soldKg: 0, lastHarvest: null, photoUrl: null },
+    ]);
+    const out = await s.svc.availability('kovana', new Date('2026-12-05T20:00:00Z'));
+    expect(s.repo.stockWindows).toHaveBeenCalledWith(
+      [{ id: 17n, days: 5 }, { id: 2n, days: 2 }, { id: 9n, days: 30 }, { id: 4n, days: 5 }], '2026-12-06', 3,
+    );
+    expect(out.asOf).toBe('2026-12-06');
+    expect(out.data[0]).toEqual({
+      crop: { id: 17n, name: 'Okra', category: 'VEGETABLE' }, localName: null, description: 'Tender pods',
+      status: 'AVAILABLE', manual: false, shelfLifeDays: 5, lastHarvestDate: '2026-12-04',
+      photo: { url: 'https://p/okra.jpg', caption: null },
+    });
+    expect(out.data.map((d) => [d.status, d.manual])).toEqual([
+      ['AVAILABLE', false], ['LOW', false], ['AVAILABLE', true], ['UNAVAILABLE', false],
+    ]);
+    expect(out.data[3]).toMatchObject({ lastHarvestDate: null, photo: null });
+    for (const d of out.data) for (const k of ['harvestedKg', 'soldKg', 'notes']) expect(d).not.toHaveProperty(k);
+    // The default clock works too.
+    s.repo.saleableCrops.mockResolvedValueOnce([]);
+    expect((await s.svc.availability('kovana')).data).toEqual([]);
+  });
+
+  it('lists trees without notes', async () => {
+    const s = makeService();
+    const tree = {
+      id: 3n, tag: 'S-001', taggedDate: new Date('2026-09-06'), health: 'HEALTHY',
+      crop: { id: 5n, name: 'Shisham', category: 'TREE' }, zone: { name: 'Native Forest' },
+      checks: [{
+        id: 8n, checkDate: new Date('2026-11-01'),
+        photos: [
+          { url: 'https://p/full.jpg', caption: 'Photo Full', takenAt: new Date('2026-11-01T04:00:00Z') },
+          { url: 'https://p/trunk.jpg', caption: 'Photo Trunk', takenAt: null },
+        ],
+      }],
+    } as unknown as PublicTreeRow;
+    s.repo.listTrees.mockResolvedValueOnce([tree, { ...tree, id: 4n, tag: 'S-002', taggedDate: null, zone: null, checks: [] }]);
+    const out = await s.svc.trees('kovana');
+    expect(s.repo.listTrees).toHaveBeenCalledWith('f1');
+    expect(out.data[0]).toEqual({
+      id: 3n, tag: 'S-001', crop: { id: 5n, name: 'Shisham', category: 'TREE' }, zone: 'Native Forest', health: 'HEALTHY',
+      taggedDate: '2026-09-06',
+      checks: [{ id: 8n, date: '2026-11-01', photos: [
+        { url: 'https://p/full.jpg', caption: 'Photo Full', takenAt: '2026-11-01T04:00:00.000Z' },
+        { url: 'https://p/trunk.jpg', caption: 'Photo Trunk', takenAt: null },
+      ] }],
+    });
+    expect(out.data[1]).toMatchObject({ zone: null, taggedDate: null, checks: [] });
+    expect(toPublicTree(tree)).not.toHaveProperty('notes');
+  });
+});
+
 describe('PublicRepository', () => {
   let prisma: PrismaMock;
   let repo: PublicRepository;
@@ -213,6 +283,30 @@ describe('PublicRepository', () => {
     await repo.listCrops('f1');
     expect(prisma.crop.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: 'f1', active: true } }));
   });
+
+  it('reads saleable crops, stock windows in one query, and trees without notes', async () => {
+    prisma.$queryRaw.mockResolvedValue([]);
+    await repo.saleableCrops('f1');
+    expect(prisma.crop.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { farmId: 'f1', active: true, category: { not: 'TREE' } },
+    }));
+    expect(await repo.stockWindows([], '2026-12-05', 3)).toEqual([]);
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    await repo.stockWindows([{ id: 17n, days: 5 }, { id: 2n, days: 3 }], '2026-12-05', 3);
+    const [strings, ...values] = (prisma.$queryRaw as unknown as { mock: { lastCall: unknown } }).mock.lastCall as [TemplateStringsArray, ...unknown[]];
+    const sql = Prisma.sql(strings, ...values);
+    expect(sql.values).toContain('2026-12-05');
+    expect(sql.values).toContainEqual(['17', '2']);
+    expect(sql.values).toContainEqual([5, 3]);
+    expect(sql.sql).toContain("p.source <> 'GOOGLE_DRIVE'");
+
+    await repo.listTrees('f1');
+    const call = vi.mocked(prisma.tree.findMany).mock.lastCall![0] as { where: unknown; select: Record<string, unknown> };
+    expect(call.where).toEqual({ farmId: 'f1' });
+    for (const key of ['notes', 'createdBy', 'enteredBy', 'clientId']) expect(call.select).not.toHaveProperty(key);
+    const checks = call.select.checks as { select: Record<string, unknown> };
+    for (const key of ['notes', 'worker', 'workerId', 'createdBy']) expect(checks.select).not.toHaveProperty(key);
+  });
 });
 
 describe('PublicController', () => {
@@ -222,12 +316,16 @@ describe('PublicController', () => {
       harvestSummary: vi.fn(async () => 's'),
       harvests: vi.fn(async () => 'h'),
       crops: vi.fn(async () => 'c'),
+      availability: vi.fn(async () => 'a'),
+      trees: vi.fn(async () => 't'),
     };
     const ctl = new PublicController(svc as unknown as PublicService);
     expect(await ctl.farm('kovana')).toBe('f');
     expect(await ctl.harvestSummary('kovana', { groupBy: 'month' })).toBe('s');
     expect(await ctl.harvests('kovana', { limit: 2 })).toBe('h');
     expect(await ctl.crops('kovana')).toBe('c');
+    expect(await ctl.availability('kovana')).toBe('a');
+    expect(await ctl.trees('kovana')).toBe('t');
     expect(svc.harvests).toHaveBeenCalledWith('kovana', { limit: 2 });
     expect(PUBLIC_CACHE).toMatch(/^public, /);
   });

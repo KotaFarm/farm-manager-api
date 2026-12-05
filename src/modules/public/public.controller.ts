@@ -11,10 +11,12 @@ import {
 import { ApiErrorDto } from '../../common/http/api-error.dto';
 import { PartnerKeyGuard } from './partner-key.guard';
 import {
+  PublicAvailabilityListDto,
   PublicCropListDto,
   PublicFarmDto,
   PublicHarvestPageDto,
   PublicHarvestSummaryDto,
+  PublicTreeListDto,
 } from './dto/public-responses.dto';
 import { PublicService } from './public.service';
 import { PublicHarvestListQueryDto, PublicHarvestSummaryQueryDto } from './dto/public.dto';
@@ -74,5 +76,21 @@ export class PublicController {
   @ApiOkResponse({ type: PublicCropListDto })
   crops(@Param('slug') slug: string) {
     return this.svc.crops(slug);
+  }
+
+  /** What's for sale now: per crop AVAILABLE, LOW or UNAVAILABLE (never kilograms or sales). */
+  @Get('availability')
+  @Header('Cache-Control', PUBLIC_CACHE)
+  @ApiOkResponse({ type: PublicAvailabilityListDto })
+  availability(@Param('slug') slug: string) {
+    return this.svc.availability(slug);
+  }
+
+  /** Tagged trees with their checks and photos, newest check first. */
+  @Get('trees')
+  @Header('Cache-Control', PUBLIC_CACHE)
+  @ApiOkResponse({ type: PublicTreeListDto })
+  trees(@Param('slug') slug: string) {
+    return this.svc.trees(slug);
   }
 }
