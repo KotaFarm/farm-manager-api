@@ -750,18 +750,6 @@ staging copy of each on a staging Supabase project.
     photo or the words. About $0.005 a photo. Only members with
     `field:write` (Owners, Managers), signed in; inputs are capped
     (`MAX_IMAGE_CHARS`, `MAX_TELL_CHARS`), and the app sends a 1024 px JPEG.
-- **One cap on all Claude spending** (`src/common/ai/ai-spend.ts`, Gagan,
-  Dec 2026): `AI_MONTHLY_USD` (default 5) covers every feature together
-  (`assist_calls` + `photo_notes` + `farm_health_reports` costs this month).
-  Every Claude call checks it before it is sent, on top of the feature's
-  own cap: the assist endpoints, the weekly health batch and the farm
-  review (even a by-hand `maxUsd` run). Raising one feature's own cap above
-  its default (the December 2026 all-time review at
-  `FARM_REVIEW_MONTHLY_USD=15`) raises the overall cap by the same amount
-  (`aiMonthlyCapUsd`), so setting it back shrinks both. Last line of
-  defence: a spend limit on the key itself in the Anthropic Console (the
-  owner sets it). Any new Claude feature must record its cost in one of
-  those tables and check `AiSpend.leftSince` before calling.
   - Privacy policy and `docs/STORE.md` say harvest photos go to Anthropic
     for this.
   - **"Tell the app" on Add work** (Gagan, Dec 2026: the voice notes
@@ -780,6 +768,18 @@ staging copy of each on a staging Supabase project.
     manager names them; the privacy policy says so) and the text. Same
     switch, monthly cap and daily limit as the photo (`allowed()` in the
     service; `assist_calls.kind` `tell-work`). About $0.005 a request.
+- **One cap on all Claude spending** (`src/common/ai/ai-spend.ts`, Gagan,
+  Dec 2026): `AI_MONTHLY_USD` (default 5) covers every feature together
+  (`assist_calls` + `photo_notes` + `farm_health_reports` costs this month).
+  Every Claude call checks it before it is sent, on top of the feature's
+  own cap: the assist endpoints, the weekly health batch and the farm
+  review (even a by-hand `maxUsd` run). Raising one feature's own cap above
+  its default (the December 2026 all-time review at
+  `FARM_REVIEW_MONTHLY_USD=15`) raises the overall cap by the same amount
+  (`aiMonthlyCapUsd`), so setting it back shrinks both. Last line of
+  defence: a spend limit on the key itself in the Anthropic Console (the
+  owner sets it). Any new Claude feature must record its cost in one of
+  those tables and check `AiSpend.leftSince` before calling.
 - **App use (Owner-only insights)** (`src/modules/usage`, agreed with the
   owner Dec 2026, to learn how people use the app and make it simpler):
   phones send what people do in batches (`POST /v1/usage`, any signed-in
