@@ -144,7 +144,7 @@ export class FarmReviewService {
     const est = reviewEstimateUsd(cfg.model);
     const batchId = await this.claude.submitBatch([{ customId: `review-${farmId}`, params: reviewRequest(cfg.model, isoDay(today), stats, photos, about) }]);
     budget.left -= est;
-    await this.repo.addReview({ farmId, batchId, photos: notes.length, model: cfg.model, costUsd: est });
+    await this.repo.addReview({ farmId, day: today, batchId, photos: notes.length, model: cfg.model, costUsd: est });
     return { step: 'review sent' };
   }
 

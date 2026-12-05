@@ -109,8 +109,8 @@ export class FarmHealthService {
     ]);
     return {
       on: onFarms.some((f) => f.id === ctx.farmId),
-      report: row ? { weekStart: isoDay(row.weekStart), photos: row.photos, createdAt: row.createdAt, ...(row.report as object) } : null,
-      weeks: weeks.map((w) => isoDay(w.weekStart)),
+      report: row ? { weekStart: isoDay(row.periodStart), photos: row.photos, createdAt: row.createdAt, ...(row.report as object) } : null,
+      weeks: weeks.map((w) => isoDay(w.periodStart)),
     };
   }
 

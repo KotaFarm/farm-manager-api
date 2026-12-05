@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import type { ClaudeClient } from '../../../src/modules/farm-health/claude.client';
@@ -304,7 +305,7 @@ describe('FarmReviewService.run', () => {
     expect(req.customId).toBe(`review-${FARM}`);
     expect(req.params.messages[0].content).toContain('"group":"Guava","month":"2026-11","photos":1,"avgHealth":4');
     expect(req.params.messages[0].content).toContain('About the farm:\nBlack clay soil.');
-    expect(s.repo.addReview).toHaveBeenCalledWith({ farmId: FARM, batchId: 'batch_1', photos: 1, model: 'claude-opus-5-5', costUsd: expect.closeTo(REVIEW_USD) });
+    expect(s.repo.addReview).toHaveBeenCalledWith({ farmId: FARM, day: d('2026-12-05'), batchId: 'batch_1', photos: 1, model: 'claude-opus-5-5', costUsd: expect.closeTo(REVIEW_USD) });
     expect(out.farms[0].step).toBe('review sent');
     expect(out.budgetLeftUsd).toBeCloseTo(1.5 - REVIEW_USD);
   });
@@ -385,26 +386,32 @@ describe('FarmReviewRepository', () => {
     await repo.doneNotes(FARM);
     expect(prisma.photoNote.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: FARM, status: 'done' } }));
     await repo.pendingReviews();
-    expect(prisma.farmReview.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { status: 'pending', batchId: { not: null } } }));
+    expect(prisma.farmHealthReport.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { kind: 'monthly', status: 'pending', batchId: { not: null } } }));
     await repo.reviewSince(FARM, d('2026-12-01'));
-    expect(prisma.farmReview.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: FARM, status: { in: ['pending', 'done'] }, createdAt: { gte: d('2026-12-01') } } }));
+    expect(prisma.farmHealthReport.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: FARM, kind: 'monthly', status: { in: ['pending', 'done'] }, createdAt: { gte: d('2026-12-01') } } }));
     await repo.latestDone(FARM);
-    expect(prisma.farmReview.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: FARM, status: 'done' } }));
+    expect(prisma.farmHealthReport.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: FARM, kind: 'monthly', status: 'done' } }));
   });
 
   it('saves reviews', async () => {
-    await repo.addReview({ farmId: FARM, batchId: 'b', photos: 2, model: 'm', costUsd: 0.4 });
-    expect(prisma.farmReview.create).toHaveBeenCalledWith({ data: { farmId: FARM, batchId: 'b', photos: 2, model: 'm', costUsd: 0.4, status: 'pending' } });
+    await repo.addReview({ farmId: FARM, day: d('2026-12-05'), batchId: 'b', photos: 2, model: 'm', costUsd: 0.4 });
+    const row = { farmId: FARM, batchId: 'b', photos: 2, model: 'm', costUsd: 0.4, status: 'pending', report: Prisma.DbNull };
+    expect(prisma.farmHealthReport.upsert).toHaveBeenCalledWith({
+      where: { farmId_kind_periodStart: { farmId: FARM, kind: 'monthly', periodStart: d('2026-12-05') } },
+      create: { ...row, kind: 'monthly', periodStart: d('2026-12-05') },
+      update: row,
+    });
     await repo.finishReview(1n, { status: 'failed', costUsd: 0 });
-    expect(prisma.farmReview.update).toHaveBeenCalledWith({ where: { id: 1n }, data: { status: 'failed', costUsd: 0 } });
+    expect(prisma.farmHealthReport.update).toHaveBeenCalledWith({ where: { id: 1n }, data: { status: 'failed', costUsd: 0 } });
   });
 
   it('adds up the review\'s spend for the month', async () => {
     prisma.photoNote.aggregate.mockResolvedValueOnce({ _sum: { costUsd: '0.5' } }).mockResolvedValueOnce({ _sum: { costUsd: null } });
-    prisma.farmReview.aggregate.mockResolvedValueOnce({ _sum: { costUsd: '0.25' } }).mockResolvedValueOnce({ _sum: { costUsd: null } });
+    prisma.farmHealthReport.aggregate.mockResolvedValueOnce({ _sum: { costUsd: '0.25' } }).mockResolvedValueOnce({ _sum: { costUsd: null } });
     expect(await repo.spentSince(d('2026-12-01'))).toBe(0.75);
     expect(await repo.spentSince(d('2026-12-01'))).toBe(0);
     expect(prisma.photoNote.aggregate).toHaveBeenCalledWith({ where: { purpose: 'review', createdAt: { gte: d('2026-12-01') } }, _sum: { costUsd: true } });
+    expect(prisma.farmHealthReport.aggregate).toHaveBeenCalledWith({ where: { kind: 'monthly', createdAt: { gte: d('2026-12-01') } }, _sum: { costUsd: true } });
   });
 
   it('reads the records as totals, with where the farm is', async () => {

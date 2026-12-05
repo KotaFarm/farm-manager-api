@@ -23,6 +23,9 @@ export interface NewPhotoNote {
 }
 
 /** Data access for the weekly farm health report. No rules here. */
+/** `farm_health_reports.kind` of the weekly photo report (the monthly review is 'monthly'). */
+const WEEKLY = 'weekly';
+
 @Injectable()
 export class FarmHealthRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -104,7 +107,7 @@ export class FarmHealthRepository {
   async spentSince(from: Date): Promise<number> {
     const [notes, reports] = await Promise.all([
       this.prisma.photoNote.aggregate({ where: { purpose: 'weekly', createdAt: { gte: from } }, _sum: { costUsd: true } }),
-      this.prisma.farmHealthReport.aggregate({ where: { createdAt: { gte: from } }, _sum: { costUsd: true } }),
+      this.prisma.farmHealthReport.aggregate({ where: { kind: WEEKLY, createdAt: { gte: from } }, _sum: { costUsd: true } }),
     ]);
     return Number(notes._sum.costUsd ?? 0) + Number(reports._sum.costUsd ?? 0);
   }
@@ -119,23 +122,23 @@ export class FarmHealthRepository {
   }
 
   report(farmId: string, weekStart: Date) {
-    return this.prisma.farmHealthReport.findUnique({ where: { farmId_weekStart: { farmId, weekStart } } });
+    return this.prisma.farmHealthReport.findUnique({ where: { farmId_kind_periodStart: { farmId, kind: WEEKLY, periodStart: weekStart } } });
   }
 
   latestReport(farmId: string) {
-    return this.prisma.farmHealthReport.findFirst({ where: { farmId }, orderBy: { weekStart: 'desc' } });
+    return this.prisma.farmHealthReport.findFirst({ where: { farmId, kind: WEEKLY }, orderBy: { periodStart: 'desc' } });
   }
 
   reportWeeks(farmId: string, take: number) {
     return this.prisma.farmHealthReport.findMany({
-      where: { farmId },
-      orderBy: { weekStart: 'desc' },
+      where: { farmId, kind: WEEKLY },
+      orderBy: { periodStart: 'desc' },
       take,
-      select: { weekStart: true },
+      select: { periodStart: true },
     });
   }
 
-  saveReport(data: { farmId: string; weekStart: Date; report: Prisma.InputJsonValue; photos: number; model: string; costUsd: number }) {
-    return this.prisma.farmHealthReport.create({ data });
+  saveReport({ weekStart, ...data }: { farmId: string; weekStart: Date; report: Prisma.InputJsonValue; photos: number; model: string; costUsd: number }) {
+    return this.prisma.farmHealthReport.create({ data: { ...data, kind: WEEKLY, periodStart: weekStart } });
   }
 }

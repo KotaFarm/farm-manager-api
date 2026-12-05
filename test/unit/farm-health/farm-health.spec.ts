@@ -284,8 +284,8 @@ describe('FarmHealthService.view', () => {
 
   it('gives the latest or a chosen week, with the weeks there are', async () => {
     const s = make();
-    s.repo.reportWeeks.mockResolvedValue([{ weekStart: d('2026-11-30') }, { weekStart: d('2026-11-23') }]);
-    s.repo.latestReport.mockResolvedValueOnce({ weekStart: d('2026-11-30'), photos: 9, createdAt: d('2026-12-07T01:00:00Z'), report: { overall: 'Fine', groups: [] } });
+    s.repo.reportWeeks.mockResolvedValue([{ periodStart: d('2026-11-30') }, { periodStart: d('2026-11-23') }]);
+    s.repo.latestReport.mockResolvedValueOnce({ periodStart: d('2026-11-30'), photos: 9, createdAt: d('2026-12-07T01:00:00Z'), report: { overall: 'Fine', groups: [] } });
     expect(await s.svc.view(member, undefined, cfg)).toEqual({
       on: true,
       report: { weekStart: '2026-11-30', photos: 9, createdAt: d('2026-12-07T01:00:00Z'), overall: 'Fine', groups: [] },
@@ -379,17 +379,18 @@ describe('FarmHealthRepository', () => {
     prisma.farmHealthReport.aggregate.mockResolvedValueOnce({ _sum: { costUsd: '0.25' } }).mockResolvedValueOnce({ _sum: { costUsd: null } });
     expect(await repo.spentSince(d('2026-12-01'))).toBe(0.75);
     expect(await repo.spentSince(d('2026-12-01'))).toBe(0);
+    expect(prisma.farmHealthReport.aggregate).toHaveBeenCalledWith({ where: { kind: 'weekly', createdAt: { gte: d('2026-12-01') } }, _sum: { costUsd: true } });
   });
 
   it('reads and saves reports', async () => {
     await repo.report(FARM, d('2026-11-30'));
-    expect(prisma.farmHealthReport.findUnique).toHaveBeenCalledWith({ where: { farmId_weekStart: { farmId: FARM, weekStart: d('2026-11-30') } } });
+    expect(prisma.farmHealthReport.findUnique).toHaveBeenCalledWith({ where: { farmId_kind_periodStart: { farmId: FARM, kind: 'weekly', periodStart: d('2026-11-30') } } });
     await repo.latestReport(FARM);
-    expect(prisma.farmHealthReport.findFirst).toHaveBeenCalledWith({ where: { farmId: FARM }, orderBy: { weekStart: 'desc' } });
+    expect(prisma.farmHealthReport.findFirst).toHaveBeenCalledWith({ where: { farmId: FARM, kind: 'weekly' }, orderBy: { periodStart: 'desc' } });
     await repo.reportWeeks(FARM, 12);
-    expect(prisma.farmHealthReport.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId: FARM }, take: 12 }));
+    expect(prisma.farmHealthReport.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId: FARM, kind: 'weekly' }, take: 12 }));
     await repo.saveReport({ farmId: FARM, weekStart: d('2026-11-30'), report: {}, photos: 1, model: 'm', costUsd: 0 });
-    expect(prisma.farmHealthReport.create).toHaveBeenCalled();
+    expect(prisma.farmHealthReport.create).toHaveBeenCalledWith({ data: { farmId: FARM, report: {}, photos: 1, model: 'm', costUsd: 0, kind: 'weekly', periodStart: d('2026-11-30') } });
   });
 });
 
