@@ -1,3 +1,4 @@
+import type { AiSpend } from '../../../src/common/ai/ai-spend';
 import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
@@ -198,6 +199,7 @@ function make() {
     addNotes: vi.fn(async (..._a: unknown[]) => ({ count: 0 })),
   };
   const health = { collect: vi.fn(async () => 0) };
+  const ai = { leftSince: vi.fn(async (..._a: unknown[]) => 100) };
   const claude = {
     submitBatch: vi.fn(async (..._a: unknown[]) => 'batch_1'),
     batchAnswers: vi.fn(async (..._a: unknown[]): Promise<unknown> => null),
@@ -207,8 +209,9 @@ function make() {
     healthRepo as unknown as FarmHealthRepository,
     health as unknown as FarmHealthService,
     claude as unknown as ClaudeClient,
+    ai as unknown as AiSpend,
   );
-  return { svc, repo, healthRepo, health, claude };
+  return { svc, repo, healthRepo, health, claude, ai };
 }
 
 describe('FarmReviewService.run', () => {
@@ -258,6 +261,14 @@ describe('FarmReviewService.run', () => {
     expect(s.repo.spentSince).not.toHaveBeenCalled();
     expect(s.claude.submitBatch.mock.calls[0][0]).toHaveLength(2);
     expect(out.budgetLeftUsd).toBeCloseTo(MAX_RUN_USD - 2 * PHOTO_USD);
+  });
+
+  it('even a run by hand stops at the overall cap on all Claude features', async () => {
+    s.healthRepo.candidates.mockResolvedValueOnce([[work(3, 2, '2026-11-02'), work(4, 3, '2026-11-03'), work(5, 4, '2026-11-04')], [], []]);
+    s.ai.leftSince.mockResolvedValueOnce(0.015);
+    await s.svc.run({ maxUsd: 30 }, NOW, cfg);
+    expect(s.ai.leftSince).toHaveBeenCalledWith(d('2026-12-01'));
+    expect(s.claude.submitBatch.mock.calls[0][0]).toHaveLength(2);
   });
 
   it('stops where the budget ends, and says so when not even one photo fits', async () => {

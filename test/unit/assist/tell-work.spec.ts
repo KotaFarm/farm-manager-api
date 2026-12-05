@@ -1,3 +1,4 @@
+import type { AiSpend } from '../../../src/common/ai/ai-spend';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpException } from '@nestjs/common';
 import { MAX_HOURS, MAX_LINES, MAX_TELL_CHARS, MAX_WORKERS, tellWorkEstimateUsd, tellWorkRequest, toWorkRead } from '../../../src/modules/assist/tell-work.logic';
@@ -120,13 +121,15 @@ function make() {
   prisma.assistCall.aggregate.mockResolvedValue({ _sum: { costUsd: null } });
   prisma.assistCall.count.mockResolvedValue(0);
   prisma.assistCall.create.mockResolvedValue({ id: 1n });
+  prisma.assistCall.update.mockResolvedValue({ id: 1n });
   const claude = {
     ask: vi.fn(async (..._a: unknown[]): Promise<unknown> =>
       answer({ date: '2026-12-05', workerId: W1, otherWorker: null, note: null, lines: [{ activityTypeId: '1', zoneId: '7', workerCount: 1, hoursEach: 3 }] }),
     ),
   };
-  const svc = new AssistService(new AssistRepository(prisma as unknown as PrismaService), claude as unknown as ClaudeClient);
-  return { prisma, claude, svc };
+  const ai = { leftSince: vi.fn(async (..._a: unknown[]) => 100) };
+  const svc = new AssistService(new AssistRepository(prisma as unknown as PrismaService), claude as unknown as ClaudeClient, ai as unknown as AiSpend);
+  return { prisma, claude, svc, ai };
 }
 
 describe('AssistService.tellWork', () => {
@@ -146,11 +149,12 @@ describe('AssistService.tellWork', () => {
     }
     const req = s.claude.ask.mock.calls[0][0] as { messages: { content: string }[] };
     expect(req.messages[0].content).toContain('Today: 2026-12-05');
-    expect(s.prisma.assistCall.create).toHaveBeenCalledWith({ data: { farmId: FARM, userId: 'u1', kind: 'tell-work', costUsd: expect.any(Number) }, select: { id: true } });
+    expect(s.prisma.assistCall.create).toHaveBeenCalledWith({ data: { farmId: FARM, userId: 'u1', kind: 'tell-work', costUsd: tellWorkEstimateUsd('claude-sonnet-5-5') }, select: { id: true } });
+    expect(s.prisma.assistCall.update).toHaveBeenCalledWith({ where: { id: 1n }, data: { costUsd: expect.any(Number) }, select: { id: true } });
   });
 
   it('shares the daily limit with photo reading', async () => {
-    s.prisma.assistCall.count.mockResolvedValueOnce(60);
+    s.prisma.assistCall.count.mockImplementation(async (q: { where: { userId?: string; createdAt: { gte: Date } } }) => (q.where.userId && q.where.createdAt.gte.getTime() !== NOW - 60_000 ? 61 : 1));
     const err = (await s.svc.tellWork(member, 'weeding', NOW).catch((e: unknown) => e)) as HttpException;
     expect(err.getResponse()).toEqual({ code: 'ASSIST_LIMIT', message: ASSIST_DAILY_MESSAGE });
     expect(s.claude.ask).not.toHaveBeenCalled();

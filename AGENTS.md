@@ -739,11 +739,29 @@ staging copy of each on a staging Supabase project.
     (unset = `FARM_HEALTH_FARMS`; `""` = off). Production sets
     `ASSIST_FARMS` from `deploy.yml` (`kovana`; repo variable wins), through
     `deploy-env.yml` like `FARM_SIGNUP`. 403 `ASSIST_OFF` otherwise.
-  - **Limits:** `ASSIST_MONTHLY_USD` (default 3, all farms; the estimate is
-    checked before calling) and `ASSIST_PER_DAY` per person (default 60,
-    India days); both 429 `ASSIST_LIMIT` with a message the app shows.
-    Table `assist_calls` keeps one row per call (farm, person, kind, cost),
-    never the photo. About $0.005 a photo.
+  - **Limits:** each request is first counted (an `assist_calls` row with
+    its estimated cost, `reserveCall`, so requests sent at once can't slip
+    past), then checked: the overall Claude cap (below), `ASSIST_MONTHLY_USD`
+    (default 3, all farms), `ASSIST_PER_MINUTE` (6) and `ASSIST_PER_DAY` (60,
+    India days) per person, and `ASSIST_FARM_PER_DAY` (200) per farm. Any
+    of them: 429 `ASSIST_LIMIT` with a message the app shows, and the row's
+    cost becomes 0 (it still counts). After Claude answers the row gets the
+    real cost (`settleCall`); a failed call costs 0. The row never holds the
+    photo or the words. About $0.005 a photo. Only members with
+    `field:write` (Owners, Managers), signed in; inputs are capped
+    (`MAX_IMAGE_CHARS`, `MAX_TELL_CHARS`), and the app sends a 1024 px JPEG.
+- **One cap on all Claude spending** (`src/common/ai/ai-spend.ts`, Gagan,
+  Dec 2026): `AI_MONTHLY_USD` (default 5) covers every feature together
+  (`assist_calls` + `photo_notes` + `farm_health_reports` costs this month).
+  Every Claude call checks it before it is sent, on top of the feature's
+  own cap: the assist endpoints, the weekly health batch and the farm
+  review (even a by-hand `maxUsd` run). Raising one feature's own cap above
+  its default (the December 2026 all-time review at
+  `FARM_REVIEW_MONTHLY_USD=15`) raises the overall cap by the same amount
+  (`aiMonthlyCapUsd`), so setting it back shrinks both. Last line of
+  defence: a spend limit on the key itself in the Anthropic Console (the
+  owner sets it). Any new Claude feature must record its cost in one of
+  those tables and check `AiSpend.leftSince` before calling.
   - Privacy policy and `docs/STORE.md` say harvest photos go to Anthropic
     for this.
   - **"Tell the app" on Add work** (Gagan, Dec 2026: the voice notes
