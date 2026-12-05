@@ -87,14 +87,14 @@ export const WORKER_SLIDES: IntroSlide[] = [
     title: 'Send photos',
     titleHi: 'फ़ोटो भेजें',
     body: '“Photo update” sends a photo of the field or plants. For a harvest, take a photo of the scale.',
-    bodyHi: '“फ़ोटो अपडेट” से खेत या पौधों की फ़ोटो भेजें। फ़सल के लिए तराज़ू की फ़ोटो लें।',
+    bodyHi: '“फोटो भेजें” से खेत या पौधों की फ़ोटो भेजें। फ़सल के लिए तराज़ू की फ़ोटो लें।',
   },
   {
     icon: 'cloud-off-outline',
     title: 'No signal? No problem',
     titleHi: 'नेटवर्क नहीं? कोई बात नहीं',
     body: 'Entries wait on your phone and send when there is signal. “Sent ✓” means the owner has it. Tap ✏️ to fix an entry for 24 hours.',
-    bodyHi: 'एंट्री फ़ोन में रहती है और नेटवर्क आने पर भेजी जाती है। “भेजा ✓” मतलब मालिक तक पहुँच गई। 24 घंटे तक ✏️ दबाकर सुधारें।',
+    bodyHi: 'एंट्री फ़ोन में रहती है और नेटवर्क आने पर भेजी जाती है। “भेज दिया ✓” मतलब मालिक तक पहुँच गई। 24 घंटे तक ✏️ दबाकर सुधारें।',
   },
 ];
 

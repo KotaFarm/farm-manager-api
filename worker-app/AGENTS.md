@@ -232,7 +232,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   line), never a hard-coded "English · Hindi" string. `Heading`, `Tile`,
   `CheckBox` and `ActivityGrid` already follow it; a screen that calls
   `bi()` itself calls `useLang()` so it redraws when the language changes.
-  Owner screens stay English only.
+  Owner screens stay English only. The worker's day list (`workerDay`)
+  shows work-type names, "Photo update", "Note" and the grade in Hindi
+  when the phone is set to Hindi only (`say`: the Hindi name if there is
+  one); English and Both keep the short English title.
 - **Worker login** (`login.tsx`): names are big tiles with initials; after a
   tap the name list gives way to a big on-screen number pad (`PinPad`, no
   phone keyboard). ✓ logs in from 4 digits; after the first good login the
@@ -375,7 +378,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   "Photo in Google Drive" button that opens it instead of dropping it.
   Don't add fields to the view that the form doesn't have. Every change
   shows "Saved" with Undo (`useSavedNotice`). Owner screens wait for
-  `owner.ready` before redirecting, so a reload doesn't bounce.
+  `owner.ready` before redirecting, so a reload doesn't bounce. Worker
+  screens that redirect (Add work, Add harvest, Photo update, the name /
+  PIN screen) wait for the session's `ready` the same way: before that, a
+  web reload or "Restart" after an update sent a signed-in worker to the
+  farm code screen. `?add=1` on Sales, Plantings and Trees opens the form
+  once the role is known (`addSeen`), so a reload or link opens it too.
 - Touch targets at least 44px; colours from `src/components/theme.ts`.
 - **UI library: React Native Paper** (MD3). `src/components/ui.tsx`,
   `records.tsx` and `ownerNav.tsx` wrap Paper (Button, TextField, Chip,

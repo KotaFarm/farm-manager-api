@@ -99,7 +99,7 @@ test('an error offers to try again; offline shows the grey line', async () => {
   mockData.error = 'Not allowed';
   const r = await render(<FarmHealthScreen />);
   expect(screen.queryByText('Loading…')).not.toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole('button', { name: 'Try again' }));
+  await userEvent.setup().press(screen.getByRole('button', { name: /Try again/ }));
   expect(mockData.refresh).toHaveBeenCalledTimes(1);
   Object.assign(mockData, { error: null, offline: true });
   await r.rerender(<FarmHealthScreen />);

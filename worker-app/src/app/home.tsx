@@ -303,9 +303,9 @@ function EntryCard({ item, showDate, onRemove, onFix }: { item: DayItem; showDat
       ) : null}
       {item.state === 'refused' ? (
         <>
-          <Text style={styles.cardError}>Not accepted: {item.error}</Text>
+          <Text style={styles.cardError}>{bi('Not accepted', 'स्वीकार नहीं हुआ')}: {item.error}</Text>
           <Tap accessibilityRole="button" onPress={onRemove}>
-            <Text style={styles.removeText}>Remove</Text>
+            <Text style={styles.removeText}>{bi('Remove', 'हटाएँ')}</Text>
           </Tap>
         </>
       ) : null}

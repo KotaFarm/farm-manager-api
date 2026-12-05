@@ -109,7 +109,8 @@ function FarmCode(props: {
           </View>
           <View style={styles.flex}>
             <Button
-              label="Share on WhatsApp"
+              label="WhatsApp"
+              accessibilityLabel="Share on WhatsApp"
               icon="whatsapp"
               variant="secondary"
               onPress={() => void shareOnWhatsApp(joinMessage(props.farmName, props.code as string))}

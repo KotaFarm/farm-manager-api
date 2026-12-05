@@ -246,7 +246,7 @@ describe('Owner Add Harvest', () => {
     expect(screen.queryByText('Which crop?')).not.toBeOnTheScreen();
     mockData.error = 'No internet connection';
     await rerender(<OwnerAddHarvestScreen />);
-    await userEvent.setup().press(screen.getByRole('button', { name: 'Try again' }));
+    await userEvent.setup().press(screen.getByRole('button', { name: /Try again/ }));
     expect(mockData.refresh).toHaveBeenCalled();
   });
 

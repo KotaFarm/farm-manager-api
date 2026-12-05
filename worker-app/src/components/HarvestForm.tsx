@@ -162,7 +162,7 @@ export function HarvestForm(props: {
         {!searching && !allOpen && recent.length > 0 && others.length > 0 ? (
           <TextLink label={t(`All crops (${others.length})`, `सभी फसलें (${others.length})`)} icon="chevron-down" onPress={() => setAllOpen(true)} />
         ) : null}
-        {crops.length === 0 ? <Text style={s.muted}>No crops yet. Ask the owner to add them.</Text> : null}
+        {crops.length === 0 ? <Text style={s.muted}>{t('No crops yet. Ask the owner to add them.', 'अभी कोई फसल नहीं। मालिक से जोड़ने को कहें।')}</Text> : null}
         {searching && others.length === 0 ? <Text style={s.muted}>{t('No crop matches', 'कोई फसल नहीं मिली')}</Text> : null}
         <NewCropLink
           initialName={searching && others.length === 0 ? query : undefined}

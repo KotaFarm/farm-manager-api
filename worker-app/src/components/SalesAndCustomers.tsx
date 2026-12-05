@@ -33,6 +33,12 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
   const { add, sale } = useLocalSearchParams<{ add?: string; sale?: string }>();
   const [period, setPeriod] = useState<Period>('month');
   const [open, setOpenKey] = useState<string | null>(add && r.can.sales ? 'new-sale' : sale ? `sale:${sale}` : null);
+  // A reload or link lands here before the saved sign-in is read: open the form once the role allows it.
+  const [addSeen, setAddSeen] = useState(!!add && r.can.sales);
+  if (add && r.can.sales && !addSeen) {
+    setAddSeen(true);
+    setOpenKey((key) => key ?? 'new-sale');
+  }
   // An existing sale or customer opens read only; the pencil turns this on.
   const [editing, setEditing] = useState(false);
   const setOpen = (key: string | null) => {
@@ -231,7 +237,7 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
           </>
         ) : (
           <>
-            {r.ready && customers.length === 0 ? <Muted>No customers yet.</Muted> : null}
+            {r.ready && customers.length === 0 ? <Muted>{r.can.sales ? 'No customers yet. Tap “+ Customer”, or add a buyer from the sale form.' : 'No customers yet.'}</Muted> : null}
             {customers.map((c) => {
               const st = stats.get(c.id);
               return (

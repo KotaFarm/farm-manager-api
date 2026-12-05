@@ -1,5 +1,6 @@
 import { totalLabourHours, round2 } from './draft';
-import { formatKg, gradeLabel } from './harvest';
+import { GRADES, formatKg } from './harvest';
+import { getLang } from './lang';
 import { isChange, type PendingChange, type PendingCreate, type PendingEntry } from './outbox';
 import type { ActivityView, Grade, HarvestView } from './types';
 
@@ -79,6 +80,9 @@ function fromPending(p: PendingCreate): DayItem {
   };
 }
 
+/** Hindi when the phone is set to Hindi only and there is a Hindi name; English otherwise (titles stay short in "Both"). */
+const say = (en: string, hi?: string | null): string => (getLang() === 'hi' && hi ? hi : en);
+
 const recent = (createdAt: string | undefined, now: number) => !!createdAt && now - new Date(createdAt).getTime() <= FIX_WINDOW_MS;
 
 function fromWork(a: ActivityView, now: number): DayItem {
@@ -89,8 +93,8 @@ function fromWork(a: ActivityView, now: number): DayItem {
     clientId: a.clientId ?? '',
     kind: 'work',
     date: a.activityDate.slice(0, 10),
-    title: unique(a.lines.map((l) => l.activityType.name)).join(', ') || (a.photos.length ? 'Photo update' : 'Note'),
-    details: a.lines.map((l) => `${l.activityType.name}${l.zone ? ` · ${l.zone.name}` : ''} · ${l.workerCount} × ${l.hoursEach} h`),
+    title: unique(a.lines.map((l) => say(l.activityType.name, l.activityType.localName))).join(', ') || (a.photos.length ? say('Photo update', 'फोटो भेजें') : say('Note', 'टिप्पणी')),
+    details: a.lines.map((l) => `${say(l.activityType.name, l.activityType.localName)}${l.zone ? ` · ${l.zone.name}` : ''} · ${l.workerCount} × ${l.hoursEach} h`),
     amount: `${a.labourHours} h`,
     note: a.description,
     photos: a.photos.map((p) => p.url),
@@ -99,7 +103,7 @@ function fromWork(a: ActivityView, now: number): DayItem {
 }
 
 function fromHarvest(h: HarvestView, now: number): DayItem {
-  const grade = gradeLabel(h.quality);
+  const grade = GRADES.find((g) => g.value === h.quality);
   return {
     key: `harvest:${h.id}`,
     id: h.id,
@@ -109,7 +113,7 @@ function fromHarvest(h: HarvestView, now: number): DayItem {
     kind: 'harvest',
     date: h.harvestDate.slice(0, 10),
     title: `${h.crop.name}${h.crop.localName ? ` · ${h.crop.localName}` : ''}`,
-    details: grade ? [`Grade: ${grade}`] : [],
+    details: grade ? [say(`Grade: ${grade.en}`, `गुणवत्ता: ${grade.hi}`)] : [],
     amount: formatKg(h.weightKg),
     note: h.notes,
     photos: h.photos.map((p) => p.url),

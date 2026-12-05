@@ -42,13 +42,20 @@ test('needs a login', async () => {
   expect(screen.getByText('redirect:/login')).toBeOnTheScreen();
 });
 
+test('a reload waits for the saved login instead of sending the worker away', async () => {
+  state.ready = false;
+  state.session = null;
+  await render(<AddHarvestScreen />);
+  expect(screen.queryByText(/redirect:/)).not.toBeOnTheScreen();
+});
+
 test('loading, and a load error with retry', async () => {
   mockCatalog.mockReturnValue({ catalog: null, error: null, refresh });
   const { rerender } = await render(<AddHarvestScreen />);
   expect(screen.queryByText('Which crop?')).not.toBeOnTheScreen();
   mockCatalog.mockReturnValue({ catalog: null, error: 'No internet connection', refresh });
   await rerender(<AddHarvestScreen />);
-  await userEvent.setup().press(screen.getByRole('button', { name: 'Try again' }));
+  await userEvent.setup().press(screen.getByRole('button', { name: /Try again/ }));
   expect(refresh).toHaveBeenCalled();
 });
 

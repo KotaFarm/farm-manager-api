@@ -78,7 +78,7 @@ test('loading, no signal, errors and an empty list', async () => {
   await r.rerender(<CropsScreen />);
   expect(screen.getByText('Not allowed')).toBeOnTheScreen();
   expect(screen.getByText('No crops yet. Tap “+ Crop”.')).toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Try again' }));
+  await user.press(screen.getByRole('button', { name: /Try again/ }));
   expect(mockData.refresh).toHaveBeenCalled();
 });
 

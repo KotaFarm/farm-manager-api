@@ -42,6 +42,12 @@ export default function PlantingsScreen() {
   const [filter, setFilter] = useState<Filter>('GROWING');
   const [find, setFind] = useState('');
   const [open, setOpenId] = useState<string | null>(add && r.can.plantings ? 'new' : null);
+  // A reload or link lands here before the saved sign-in is read: open the form once the role allows it.
+  const [addSeen, setAddSeen] = useState(!!add && r.can.plantings);
+  if (add && r.can.plantings && !addSeen) {
+    setAddSeen(true);
+    setOpenId((id) => id ?? 'new');
+  }
   // A planting opens read only; the pencil turns this on.
   const [editing, setEditing] = useState(false);
   const setOpen = (id: string | null) => {
