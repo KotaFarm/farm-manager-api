@@ -58,6 +58,7 @@ model Farm {
   photoNotes     PhotoNote[]
   healthReports  FarmHealthReport[]
   reviews        FarmReview[]
+  soilTests      SoilTest[]
   partnerKeys    PartnerKey[]
   usageEvents    UsageEvent[]
 
@@ -271,6 +272,7 @@ model Zone {
   lines     ActivityLine[]
   plantings Planting[]
   trees     Tree[]
+  soilTests SoilTest[]
 
   @@unique([farmId, name])
   @@index([cropId])
@@ -760,6 +762,32 @@ model FarmHealthReport {
 
   @@unique([farmId, weekStart])
   @@map("farm_health_reports")
+}
+
+// A soil test result: one row per sample in a lab report. `values` keeps
+// the lab's numbers as given ({ "ph": 7.56, "ec": 0.9, "oc": 1.53, "p": 983.3,
+// ... }), `units` how the lab reported them, `report` the lab's own notes.
+// The farm review reads every test (farm-review.repository.ts). Added with
+// SQL or a script for now (no app screen: the owner asked for no clutter).
+model SoilTest {
+  id        BigInt    @id @default(autoincrement())
+  farmId    String    @map("farm_id") @db.Uuid
+  sample    String // the lab's sample label, e.g. "S1"
+  zoneId    BigInt?   @map("zone_id") // the field sampled, when known
+  testedOn  DateTime? @map("tested_on") @db.Date
+  lab       String?
+  values    Json
+  units     String?
+  report    String? // the lab's observations, short
+  fileName  String?   @map("file_name") // the report file as the owner has it
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  farm Farm  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone Zone? @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+
+  @@index([farmId])
+  @@index([zoneId])
+  @@map("soil_tests")
 }
 
 // The farm review: Claude's all-time look at records and photo notes (monthly,
