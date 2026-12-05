@@ -31,6 +31,7 @@
     "photos:dates": "ts-node scripts/photo-dates.ts",
     "photos:sizes": "ts-node scripts/photo-sizes.ts",
     "photos:shrink-appsheet": "ts-node scripts/shrink-appsheet-photos.ts",
+    "photos:to-drive": "ts-node scripts/copy-photos-to-drive.ts",
     "check": "npm run typecheck && npm run build && npm run test:cov"
   },
   "prisma": {
