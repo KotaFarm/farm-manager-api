@@ -634,6 +634,28 @@ staging copy of each on a staging Supabase project.
     say so. Never send names, worker ids or phone numbers in a prompt:
     only the entry's date, kind, field / crop, note (200 characters) and
     the weight typed in.
+- **Harvest photo → form** (`src/modules/assist`, Gagan, Dec 2026: make
+  managers' entry faster): on the owner's Add harvest the scale photo comes
+  first and Claude fills in the weight and the crop; the person checks and
+  saves as usual. `GET /v1/assist` → `{ on }`; `POST /v1/assist/harvest-photo`
+  (`field:write`, `@MembersOnly`) takes `{ image: base64, mediaType }` (the
+  app sends a 1024 px JPEG; at most `MAX_IMAGE_CHARS`, under the 1 MB body
+  limit) and answers `{ kg, cropId }`, null for anything Claude isn't sure
+  of. The prompt carries only the photo and the farm's active non-tree crops
+  (`id | name | local name`), never names; Claude's crop id must be one of
+  them (`toHarvestPhotoRead`), and the weight 0–`MAX_KG`, 2 decimals.
+  Sonnet 5.5 at low effort, no thinking (`lean`), `max_tokens` 200, JSON schema.
+  - **Off unless** `ANTHROPIC_API_KEY` and the farm's slug in `ASSIST_FARMS`
+    (unset = `FARM_HEALTH_FARMS`; `""` = off). Production sets
+    `ASSIST_FARMS` from `deploy.yml` (`kovana`; repo variable wins), through
+    `deploy-env.yml` like `FARM_SIGNUP`. 403 `ASSIST_OFF` otherwise.
+  - **Limits:** `ASSIST_MONTHLY_USD` (default 3, all farms; the estimate is
+    checked before calling) and `ASSIST_PER_DAY` per person (default 60,
+    India days); both 429 `ASSIST_LIMIT` with a message the app shows.
+    Table `assist_calls` keeps one row per call (farm, person, kind, cost),
+    never the photo. About $0.005 a photo.
+  - Privacy policy and `docs/STORE.md` say harvest photos go to Anthropic
+    for this.
 - **App use (Owner-only insights)** (`src/modules/usage`, agreed with the
   owner Dec 2026, to learn how people use the app and make it simpler):
   phones send what people do in batches (`POST /v1/usage`, any signed-in

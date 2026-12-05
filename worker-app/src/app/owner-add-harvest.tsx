@@ -8,12 +8,15 @@ import { ownerColors } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
 import { useHarvests } from '../lib/useHarvests';
+import { useHarvestPhotoReader } from '../lib/useHarvestPhotoReader';
 
 /** Owner / Manager: record a harvest. Sent straight to the server. */
 export default function OwnerAddHarvestScreen() {
   const router = useRouter();
   const owner = useOwner();
   const data = useHarvests();
+  // Claude reads the scale photo when the farm has it on (null = off).
+  const readPhoto = useHarvestPhotoReader();
   // The farm's recent harvests (saved on the phone) rank the "Recent" crops.
   const history = useMemo(() => (data.recent ?? []).map((h) => ({ cropId: h.crop.id, date: h.harvestDate, kg: h.weightKg })), [data.recent]);
 
@@ -34,7 +37,7 @@ export default function OwnerAddHarvestScreen() {
     <Screen mode="owner">
       <Header badge={modeBadge(owner.farm.role)} title="Add harvest" onBack={leave} />
       {data.crops ? (
-        <HarvestForm crops={data.crops} onSave={save} scope={`farm.${owner.farm.id}`} history={history} />
+        <HarvestForm crops={data.crops} onSave={save} scope={`farm.${owner.farm.id}`} history={history} readPhoto={readPhoto} />
       ) : (
         <View style={styles.loading}>
           {data.error ? (

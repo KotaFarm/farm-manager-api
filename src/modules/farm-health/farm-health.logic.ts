@@ -118,7 +118,7 @@ const PHOTO_SCHEMA = {
  * Lowest-cost settings for a model: no extended thinking where the model
  * allows it off (Sonnet 5.5), low effort everywhere.
  */
-function lean(model: string): Pick<Anthropic.MessageCreateParamsNonStreaming, 'thinking' | 'output_config'> {
+export function lean(model: string): Pick<Anthropic.MessageCreateParamsNonStreaming, 'thinking' | 'output_config'> {
   return model === 'claude-sonnet-5-5' ? { thinking: { type: 'between_tools' } } : {};
 }
 

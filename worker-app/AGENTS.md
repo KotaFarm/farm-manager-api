@@ -164,6 +164,21 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   10 weights (`usualKg`); more than 3× usual and 5 kg more (or above
   `BIG_KG` 50 with no history) shows a warning under the weight
   (`kgWarning`) and the picture check before saving. All offline, no extra request.
+- **Harvest photo fills the form** (owners; API in root `AGENTS.md` →
+  Harvest photo → form): `useHarvestPhotoReader()` (`src/lib/useHarvestPhotoReader.ts`)
+  asks `GET /assist` once per screen (answer saved under
+  `reads.assist.<farmId>`, so the button doesn't flicker) and returns a
+  reader, or null when off or the person can't add harvests (`field:write`).
+  `owner-add-harvest.tsx` passes it to `HarvestForm` as `readPhoto`; then
+  the photo button moves to the top ("Photo of the scale: fills the form",
+  `testID photo-first`). A newly added photo is shrunk to a 1024 px JPEG
+  (`photoForReading` in `device.ts`, base64) and sent; "Reading the
+  photo…" shows meanwhile. It fills only what is still empty (never
+  overwrites a typed weight or a picked crop), and a crop from outside the
+  Recent row joins it so the pick stays in sight. `photoReadNote`
+  (`src/lib/harvestPhoto.ts`) says what was filled and what is left; no
+  signal or a server limit shows a message and the form works as before.
+  Workers' Add harvest is unchanged.
 - **Crop picker on owner forms** (`CropPicker` in `src/components/CropPicker.tsx`,
   used by sale, planting and tree): search box always on top, the usual
   crops first (`ranked`) with the rest behind "All N", and "+ New crop"

@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { LAST_KNOWN_MAX_AGE_MS, PHOTO_MAX_SIDE, PHOTO_QUALITY, GALLERY_MAX, currentLocation, newClientId, pickFromGallery, pickPhoto, shrinkPhoto } from '../../src/lib/device';
+import { LAST_KNOWN_MAX_AGE_MS, PHOTO_MAX_SIDE, PHOTO_QUALITY, GALLERY_MAX, READ_WIDTH, currentLocation, newClientId, photoForReading, pickFromGallery, pickPhoto, shrinkPhoto } from '../../src/lib/device';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }));
 jest.mock('expo-image-picker', () => ({
@@ -159,5 +159,27 @@ describe('currentLocation', () => {
     location.requestForegroundPermissionsAsync.mockResolvedValueOnce({ granted: true } as never);
     location.getCurrentPositionAsync.mockReturnValueOnce(new Promise(() => undefined) as never);
     expect(await currentLocation(10)).toBeNull();
+  });
+});
+
+describe('photoForReading', () => {
+  beforeEach(() => {
+    mockManip.resize.mockReset().mockReturnValue(mockManip);
+    mockManip.renderAsync.mockReset().mockResolvedValue({ saveAsync: mockSave });
+    mockSave.mockReset();
+  });
+
+  test('a 1024 px JPEG as base64', async () => {
+    mockSave.mockResolvedValue({ uri: 'file:///r.jpg', base64: 'QUJD' });
+    expect(await photoForReading('file:///p.jpg')).toBe('QUJD');
+    expect(mockManip.resize).toHaveBeenCalledWith({ width: READ_WIDTH });
+    expect(mockSave).toHaveBeenCalledWith({ compress: PHOTO_QUALITY, format: 'jpeg', base64: true });
+  });
+
+  test('null when there is no base64 or it fails', async () => {
+    mockSave.mockResolvedValue({ uri: 'file:///r.jpg' });
+    expect(await photoForReading('file:///p.jpg')).toBeNull();
+    mockManip.renderAsync.mockRejectedValue(new Error('gone'));
+    expect(await photoForReading('file:///p.jpg')).toBeNull();
   });
 });

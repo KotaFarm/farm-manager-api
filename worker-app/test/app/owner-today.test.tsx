@@ -10,6 +10,7 @@ import { managerFarm, ownerFarm, ownerState } from '../mocks/owner';
 import { recordsState } from '../mocks/records';
 import { base, planting, sale, tree } from '../lib/records/fixtures';
 
+jest.mock('../../src/lib/useHarvestPhotoReader', () => ({ useHarvestPhotoReader: () => null }));
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));

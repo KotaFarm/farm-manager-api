@@ -90,6 +90,20 @@ export async function shrinkPhoto(uri: string, width: number, height: number): P
   }
 }
 
+/** Photos sent to Claude to be read are this wide: enough for scale digits, few tokens. */
+export const READ_WIDTH = 1024;
+
+/** A 1024 px JPEG of a photo as base64, for Claude to read; null if it couldn't be made. */
+export async function photoForReading(uri: string): Promise<string | null> {
+  try {
+    const image = await ImageManipulator.manipulate(uri).resize({ width: READ_WIDTH }).renderAsync();
+    const saved = await image.saveAsync({ compress: PHOTO_QUALITY, format: SaveFormat.JPEG, base64: true });
+    return saved.base64 ?? null;
+  } catch {
+    return null;
+  }
+}
+
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /** A fix this recent is good enough for "where was this work done". */
