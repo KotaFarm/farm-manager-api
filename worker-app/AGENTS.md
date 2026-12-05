@@ -183,6 +183,18 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   (`src/lib/harvestPhoto.ts`) says what was filled and what is left; no
   signal or a server limit shows a message and the form works as before.
   Workers' Add harvest is unchanged.
+- **"Tell the app" on Add work** (owners; API in root `AGENTS.md`):
+  `useWorkTeller()` (`src/lib/useWorkTeller.ts`) shares the switch with the
+  photo reader (`useAssistOn()` in `useHarvestPhotoReader.ts`) and returns
+  a teller, or null. `owner-add-work.tsx` passes `tell` to `WorkForm`,
+  which then shows a "Tell the app" box at the top (`testID tell-box`):
+  the manager speaks with the phone keyboard's mic (no speech service of
+  ours) or types, taps "Fill the form" (`tell-fill`), and the work lines
+  (first one in the pickers, the rest as "This entry" lines, like "Same as
+  yesterday"), the note (added to a typed one, never repeated), the day and
+  who (a registered worker, or "Other" with the name) are filled in. Ids the
+  phone doesn't know are dropped. `tell-note` says what was filled; the
+  person checks and saves as usual. Workers' Add work is unchanged.
 - **Crop picker on owner forms** (`CropPicker` in `src/components/CropPicker.tsx`,
   used by sale, planting and tree): search box always on top, the usual
   crops first (`ranked`) with the rest behind "All N", and "+ New crop"

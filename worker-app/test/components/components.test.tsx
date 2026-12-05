@@ -6,6 +6,7 @@ import { Banner, Button, CheckBox, Header, Heading, Screen, TextField, TextLink,
 import { colors, ownerColors } from '../../src/components/theme';
 
 jest.mock('../../src/lib/useHarvestPhotoReader', () => ({ useHarvestPhotoReader: () => null }));
+jest.mock('../../src/lib/useWorkTeller', () => ({ useWorkTeller: () => null }));
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,

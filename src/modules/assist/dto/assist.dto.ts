@@ -1,4 +1,5 @@
-import { IsIn, IsString, Matches, MaxLength } from 'class-validator';
+import { IsIn, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { MAX_TELL_CHARS } from '../tell-work.logic';
 import { IMAGE_TYPES, type ImageType } from '../assist.logic';
 
 /**
@@ -30,4 +31,33 @@ export class HarvestPhotoReadDto {
   kg!: number | null;
   /** The crop on the scale (one of the farm's crops), null when unsure. */
   cropId!: string | null;
+}
+
+export class TellWorkDto {
+  /** What was said or typed about the work (Hindi, English or both). Not stored: only passed to Claude. */
+  @IsString()
+  @MinLength(2)
+  @MaxLength(MAX_TELL_CHARS)
+  text!: string;
+}
+
+export class WorkLineReadDto {
+  activityTypeId!: string;
+  /** The field, null when not said. */
+  zoneId!: string | null;
+  workerCount!: number;
+  hoursEach!: number;
+}
+
+export class WorkReadDto {
+  /** The day the work was done (YYYY-MM-DD, last 30 days), null when not said. */
+  date!: string | null;
+  /** The registered worker who did it all alone, else null. */
+  workerId!: string | null;
+  /** A person named who isn't a registered worker (temp hire), else null. */
+  otherWorker!: string | null;
+  /** One per work type and field; only work types of this farm. */
+  lines!: WorkLineReadDto[];
+  /** Anything said that doesn't fit the form. */
+  note!: string | null;
 }

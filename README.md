@@ -153,6 +153,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET | `/usage?days=` | `setup:write`, members (Owners) | app use for the last `days` (default 30): per person (last used, active days, screens, actions, minutes) and per screen / action (count, people, minutes) |
 | GET | `/farm-health?week=` | `field:read`, members | the weekly farm health report Claude writes from the photos (latest, or the week starting that Monday), the weeks that have one, and `on` (reports written for this farm) |
 | GET | `/assist` | `field:write`, members | `{ on }`: whether Claude reads harvest photos for this farm |
+| POST | `/assist/tell-work` | `field:write`, members | body `{ text }` (≤ 1,000 characters, Hindi / English) → `{ date, workerId, otherWorker, lines[{ activityTypeId, zoneId, workerCount, hoursEach }], note }` for the work form, ids only from this farm, null / left out when unsure; nothing saved but the cost |
 | POST | `/assist/harvest-photo` | `field:write`, members | body `{ image (base64), mediaType }` → `{ kg, cropId }` read from a harvest photo (scale + produce), either null when unsure; nothing saved but the cost (off unless `ANTHROPIC_API_KEY` + the farm in `ASSIST_FARMS`) |
 | GET | `/cron/farm-health` | Vercel Cron (`CRON_SECRET`) | daily job: collect photo answers, write Monday's report, send new photos (off unless `FARM_HEALTH_FARMS` + `ANTHROPIC_API_KEY`) |
 | POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |
