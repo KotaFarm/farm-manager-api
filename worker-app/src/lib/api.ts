@@ -28,6 +28,7 @@ import type {
   Permission,
   Session,
   SignedUpload,
+  DriveTicket,
   WorkerInvite,
   WorkerPatch,
   Zone,
@@ -200,6 +201,9 @@ export const api = {
 
   signPhotoUpload: (token: string, contentType: string, farmId?: string) =>
     request<SignedUpload>('/uploads/photo', { method: 'POST', body: { contentType }, token, farmId }),
+
+  driveTicket: (token: string, url: string, contentType: string, farmId?: string) =>
+    request<DriveTicket>('/uploads/drive-original', { method: 'POST', body: { url, contentType }, token, farmId }),
 
   // ── Harvests (workers and owners; owners pass their farmId) ──
 
@@ -429,4 +433,35 @@ export async function uploadPhoto(signed: SignedUpload, localUri: string): Promi
     throw new ApiError('No internet connection', 0);
   }
   return signed.publicUrl;
+}
+
+/** A full-size original gets this long to reach Google Drive. */
+export const DRIVE_TIMEOUT_MS = 180_000;
+
+/** The bytes as base64 (the Drive script takes JSON). */
+export function toBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Send one original to the farm's Google Drive with its ticket. Plain text
+ * body, so a browser sends it without a CORS preflight (Apps Script answers
+ * none). Throws ApiError: status 0 when there's no signal, else the refusal.
+ */
+export async function sendToDrive(ticket: DriveTicket, blob: Blob, type: string): Promise<void> {
+  const { uploadUrl, ...fields } = ticket;
+  const data = await toBase64(blob);
+  let res: Response;
+  try {
+    res = await fetchWithin(uploadUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...fields, type, data }) }, DRIVE_TIMEOUT_MS);
+  } catch {
+    throw new ApiError('No internet connection', 0);
+  }
+  const out = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+  if (!res.ok || !out?.ok) throw new ApiError(`Google Drive refused the photo (${out?.error ?? res.status})`, res.ok ? 400 : res.status);
 }

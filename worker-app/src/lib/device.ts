@@ -72,8 +72,12 @@ export async function pickFromGallery(): Promise<PendingPhoto[]> {
 async function keepPicked(asset: ImagePicker.ImagePickerAsset, camera: boolean): Promise<PendingPhoto> {
   const meta = await photoMeta(asset, camera);
   const small = await shrinkPhoto(asset.uri, asset.width, asset.height);
-  const uri = await keepPhoto(small ? small : asset.uri, newClientId());
-  return { uri, mimeType: small ? 'image/jpeg' : (asset.mimeType ?? 'image/jpeg'), ...meta };
+  const id = newClientId();
+  const uri = await keepPhoto(small ? small : asset.uri, id);
+  if (!small) return { uri, mimeType: asset.mimeType ?? 'image/jpeg', ...meta };
+  // The full-size original is kept too: it goes to the farm's Google Drive once saved (lib/driveOriginals.ts).
+  const original = await keepPhoto(asset.uri, `${id}-full`);
+  return { uri, mimeType: 'image/jpeg', ...meta, original, originalType: asset.mimeType ?? 'image/jpeg' };
 }
 
 /** A smaller JPEG copy of the photo, or null if it couldn't be made (then the original is sent). */

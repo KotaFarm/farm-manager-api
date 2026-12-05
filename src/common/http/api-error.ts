@@ -51,6 +51,8 @@ export const ERROR_CODES = {
   ASSIST_OFF: 'ASSIST_OFF',
   /** 429: that help used this month's budget or the person's daily limit. */
   ASSIST_LIMIT: 'ASSIST_LIMIT',
+  /** 503: copying photos to Google Drive isn't set up (DRIVE_COPY_URL / DRIVE_COPY_SECRET). */
+  DRIVE_OFF: 'DRIVE_OFF',
 } as const;
 export type ErrorCode = keyof typeof ERROR_CODES;
 

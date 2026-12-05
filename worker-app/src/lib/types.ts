@@ -228,6 +228,15 @@ export interface SignedUpload {
   publicUrl: string;
 }
 
+/** A one-file ticket to send a photo's full-size original to the farm's Google Drive (POST /v1/uploads/drive-original). */
+export interface DriveTicket {
+  uploadUrl: string;
+  folder: string;
+  name: string;
+  expires: number;
+  signature: string;
+}
+
 // ── Owner screens (Google sign-in) ─────────────────────────
 
 /** 'office' is shown as Admin (see lib/permissions.ts). */
