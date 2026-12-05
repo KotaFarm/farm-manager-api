@@ -305,7 +305,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   (`api.previewWorker`, API refuses its changes) and provides it through
   `PreviewSessionContext` (`src/lib/preview.ts`); `useSession` returns it in
   place of the phone's worker login (its `setSession` / `setDevice` only end
-  the preview, never touch the phone's own login), `/` routes to `/home`,
+  the preview, never touch the phone's own login; the hook memoizes that
+  object, because Home lists `setSession` in its focus effect and a new
+  one each render looped it: "Maximum update depth exceeded", Dec 2026.
+  Any hook a screen puts in effect dependencies must return stable
+  functions), `/` routes to `/home`,
   and the preview ends when the login expires. `ViewAsFrame` (in
   `_layout.tsx`, same tree with or without a preview so navigation never
   resets) shows an amber strip "Viewing as … · nothing is saved" with Exit

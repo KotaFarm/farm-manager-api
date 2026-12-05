@@ -79,8 +79,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 export function useSession(): SessionState {
   const value = useContext(SessionContext);
   const peek = useContext(PreviewSessionContext);
+  // Kept the same between renders: screens list setSession in their effects'
+  // dependencies, and a new one each render looped Home during a preview
+  // ("Maximum update depth exceeded", Dec 2026).
+  const previewed = useMemo(() => {
+    if (!value || !peek) return null;
+    const end = async () => peek.end();
+    return { ...value, session: peek.session, setSession: end, setDevice: end };
+  }, [value, peek]);
   if (!value) throw new Error('useSession must be used inside <SessionProvider>');
-  if (!peek) return value;
-  const end = async () => peek.end();
-  return { ...value, session: peek.session, setSession: end, setDevice: end };
+  return previewed ?? value;
 }

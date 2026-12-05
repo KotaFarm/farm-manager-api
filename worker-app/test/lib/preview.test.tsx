@@ -82,3 +82,17 @@ test("useSession gives a worker preview's login, and signing out of it only ends
   expect(end).toHaveBeenCalledTimes(2);
   expect(await AsyncStorage.getAllKeys()).toEqual([]);
 });
+
+test("a worker preview's login stays the same between renders, so screens don't loop", async () => {
+  const peek = { session: peekSession, end: jest.fn() };
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <SessionProvider>
+      <PreviewSessionContext.Provider value={peek}>{children}</PreviewSessionContext.Provider>
+    </SessionProvider>
+  );
+  const { result, rerender } = await renderHook(() => useSession(), { wrapper });
+  const first = result.current;
+  await rerender(undefined);
+  expect(result.current).toBe(first);
+  expect(result.current.setSession).toBe(first.setSession);
+});
