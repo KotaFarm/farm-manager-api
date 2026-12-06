@@ -76,6 +76,16 @@ test('returns the error message when something fails', async () => {
   expect(await act(() => result.current.removePerson('1'))).toBe("You can't remove yourself.");
 });
 
+test('a saved change is not reported as failed when only the reload fails', async () => {
+  const { result } = await renderHook(() => usePeople());
+  await waitFor(() => expect(result.current.people).toEqual(list));
+  // The role change worked; the list reload after it got no answer.
+  mockApi.people.mockRejectedValueOnce(new ApiError('No internet connection', 0)).mockRejectedValueOnce(new ApiError('No internet connection', 0));
+  expect(await act(() => result.current.setWorkerRole('w1', { role: 'manager' }))).toBeNull();
+  // The screen still says the list couldn't be refreshed, and retries it.
+  await waitFor(() => expect(result.current.offline).toBe(true));
+});
+
 test('looksLikeEmail', () => {
   expect(looksLikeEmail(' a@b.co ')).toBe(true);
   expect(looksLikeEmail('a@b')).toBe(false);

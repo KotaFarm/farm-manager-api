@@ -30,20 +30,6 @@ export function usePeople() {
     [farmId, setPeople, setWorkers],
   );
 
-  const run = useCallback(
-    async (action: (t: string) => Promise<unknown>): Promise<string | null> => {
-      try {
-        const t = await token();
-        await action(t);
-        await load(t);
-        return null;
-      } catch (e) {
-        return (e as ApiError).message;
-      }
-    },
-    [token, load],
-  );
-
   const refresh = useCallback(async () => {
     try {
       await load(await token());
@@ -55,6 +41,27 @@ export function usePeople() {
       setOffline(failed.offline);
     }
   }, [token, load]);
+
+  const run = useCallback(
+    async (action: (t: string) => Promise<unknown>): Promise<string | null> => {
+      let t: string;
+      try {
+        t = await token();
+        await action(t);
+      } catch (e) {
+        return (e as ApiError).message;
+      }
+      // The change is saved: a list that fails to reload must not report it as failed.
+      try {
+        await load(t);
+      } catch {
+        void refresh();
+      }
+      return null;
+    },
+    [token, load, refresh],
+  );
+
   useRetryWhileOffline(offline, refresh);
 
   useEffect(() => {

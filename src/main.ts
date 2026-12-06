@@ -8,7 +8,7 @@ import { etagHook } from './common/http/etag';
 import { securityHeadersHook } from './common/http/security-headers';
 import { createRateLimitHook } from './common/http/rate-limit';
 import { createPhotoBodyHook, createPhotoLinksHook } from './common/http/photo-links';
-import { corsOptionsFor, isProduction } from './common/http/cors';
+import { corsDelegator, isProduction } from './common/http/cors';
 import { appDocument, publicDocument } from './common/http/openapi';
 import { createAppVersionHook } from './common/http/app-version';
 import { startErrorReporting } from './common/monitoring/errors';
@@ -48,8 +48,7 @@ async function bootstrap() {
   // Per request: /v1/public is open to any website, the rest only to the app.
   // @fastify/cors takes a per-request `delegator`; Nest's type doesn't list
   // it (a bare function would be read by Fastify as a plugin-options factory).
-  const delegator = (req: { url?: string }, cb: (err: null, opts: object) => void) => cb(null, corsOptionsFor(req.url));
-  app.enableCors({ delegator } as unknown as Parameters<typeof app.enableCors>[0]);
+  app.enableCors({ delegator: corsDelegator } as unknown as Parameters<typeof app.enableCors>[0]);
 
   // The endpoint list is for developers: hidden on the live API unless
   // API_DOCS=on (it is public in the repo anyway, but no need to serve it).
