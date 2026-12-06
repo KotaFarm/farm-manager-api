@@ -38,8 +38,8 @@ jobs:
       DATABASE_URL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
       REVIEWER_CODE_HASH: ec0186cdafcdd5763b6d666d1036b626173ac1a2bc0441ffb03ddffd045bb658
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
