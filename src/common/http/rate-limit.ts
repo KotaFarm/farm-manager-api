@@ -47,6 +47,8 @@ const MAX_TRACKED = 10_000;
 interface Req {
   method: string;
   url: string;
+  /** The matched route (Fastify): its pattern, e.g. `/v1/worker-auth/login`, whatever spelling was sent. */
+  routeOptions?: { url?: string };
   ip?: string;
   headers: Record<string, string | string[] | undefined>;
 }
@@ -78,9 +80,19 @@ export function tokenSubject(req: Req): string | undefined {
   }
 }
 
+/**
+ * The path to match limits on: the route Fastify matched, else the raw URL.
+ * The raw URL alone can be spelled differently for the same route
+ * (`/v1/worker-auth/%6Cogin` is the login), which slipped past the
+ * sign-in limit.
+ */
+export function routePath(req: Req): string {
+  return req.routeOptions?.url || req.url;
+}
+
 /** The partner key sent to the public API, as a short fingerprint (never the key itself), or undefined. */
 export function partnerKeyOf(req: Req): string | undefined {
-  const key = PUBLIC_PATH.test(req.url) ? first(req.headers['x-api-key']) : undefined;
+  const key = PUBLIC_PATH.test(routePath(req)) ? first(req.headers['x-api-key']) : undefined;
   return key ? createHash('sha256').update(key).digest('hex').slice(0, 32) : undefined;
 }
 
@@ -106,9 +118,10 @@ export function createRateLimitHook(opts: RateLimitOptions = DEFAULT_RATE_LIMIT)
       for (const [k, w] of windows) if (w.resetAt <= t) windows.delete(k);
     }
     const ip = clientIp(req);
-    const subject = SIGN_IN.test(req.url) ? undefined : tokenSubject(req);
+    const signIn = SIGN_IN.test(routePath(req));
+    const subject = signIn ? undefined : tokenSubject(req);
     const partner = partnerKeyOf(req);
-    const hit = SIGN_IN.test(req.url)
+    const hit = signIn
       ? over(`s:${ip}`, opts.signInLimit, t)
       : partner
         ? (over(`p:${partner}`, opts.partnerLimit, t) ?? over(`pn:${ip}`, opts.partnerLimit, t))
