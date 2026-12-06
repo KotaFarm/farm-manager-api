@@ -10,7 +10,7 @@ import { firstName, useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
 import { todayISO } from '../lib/draft';
 import { formatDate, formatInr } from '../lib/records/format';
-import { checkDue, salesByDay, salesInPeriod, salesTotals } from '../lib/records/summary';
+import { checkDue, salesInPeriod, salesTotals } from '../lib/records/summary';
 import { useRecords } from '../lib/records/useRecords';
 import { formatHours } from '../lib/useLabourReport';
 import { useToday } from '../lib/useToday';
@@ -23,14 +23,14 @@ import { TasksCard } from '../components/TasksCard';
 
 /**
  * Owner / Manager home (the Today tab), one phone screen (Gagan, Dec 2026:
- * "make it minimalist"). What changes every day comes first: who worked
- * today, tasks (`TasksCard`: Owners give them, Managers mark them done),
- * what needs attention (only when something does; trees due go straight
- * to checking them; its X hides it until something new needs attention,
- * `useAttentionDismissal`), one sales card (today, the last 7 days as
- * bars, this week and this month) with the latest sales under it (Gagan:
- * sales matter most here), this month's harvest and plantings growing as
- * one row (no hours: "not that important yet"), and a row of the latest
+ * "make it minimalist"). It opens on one row of tiles with today's numbers
+ * (Gagan: "you say today but show data for the week"): sales today, harvest
+ * today and plantings growing, each with this month under it and opening
+ * its screen. Then who worked today, tasks (`TasksCard`: Owners give them,
+ * Managers mark them done), what needs attention (only when something does;
+ * trees due go straight to checking them; its X hides it until something
+ * new needs attention, `useAttentionDismissal`), the latest sales (Gagan:
+ * sales matter most here) and a row of the latest
  * photos. One "+ Add" button offers the daily actions
  * (ownerNav `addActions`). Sales, plantings and trees come from the copy on
  * the phone, so it opens instantly offline; numbers, tasks and photos come
@@ -47,7 +47,6 @@ export default function OwnerHomeScreen() {
   const { sales, plantings, trees } = r.data;
   const month = useMemo(() => salesTotals(salesInPeriod(sales, 'month')), [sales]);
   const todaySales = useMemo(() => salesTotals(sales.filter((s) => s.saleDate.slice(0, 10) === todayISO())), [sales]);
-  const week = useMemo(() => salesByDay(sales, todayISO()), [sales]);
   const unwell = trees.filter((t) => t.health === 'UNHEALTHY').length;
   const due = trees.filter((t) => checkDue(t)).length;
   const refused = r.ops.filter((o) => o.stuck).length;
@@ -82,11 +81,18 @@ export default function OwnerHomeScreen() {
 
   // Only Owners, Managers and Viewers have Today, and they all see sales and the field.
   const growing = plantings.filter((p) => p.status !== 'FINISHED').length;
-  const numbers: { key: string; label: string; value: string; path: string }[] = [
-    { key: 'harvest', label: 'Harvest', value: today ? formatKg(today.harvestKg) : '—', path: '/harvests' },
-    { key: 'growing', label: 'Growing', value: String(growing), path: '/plantings' },
+  // Today first (Gagan: "you say today but show the week"), this month under it.
+  const tiles: { key: string; label: string; value: string; note: string; path: string }[] = [
+    { key: 'sales', label: 'Sales today', value: formatInr(todaySales.amountInr), note: `${formatInr(month.amountInr)} this month`, path: '/sales' },
+    {
+      key: 'harvest',
+      label: 'Harvest today',
+      value: today?.day ? formatKg(today.day.kg) : '—',
+      note: today ? `${formatKg(today.harvestKg)} this month` : '— this month',
+      path: '/harvests',
+    },
+    { key: 'growing', label: 'Growing', value: String(growing), note: `planting${growing === 1 ? '' : 's'}`, path: '/plantings' },
   ];
-  const weekTotal = week.reduce((n, d) => n + d.amountInr, 0);
   const photos = today?.photos ?? [];
   const latest = sales.slice(0, LATEST_SALES);
 
@@ -101,6 +107,25 @@ export default function OwnerHomeScreen() {
         <Text testID="today-line" style={styles.line}>
           {formatDate(todayISO())} · {farm.name}
         </Text>
+
+        <View style={styles.numbers} testID="today-tiles">
+          {tiles.map((t) => (
+            <Tap
+              key={t.key}
+              accessibilityRole="button"
+              accessibilityLabel={`${t.label}: ${t.value}, ${t.note}`}
+              testID={`stat-${t.key}`}
+              onPress={() => router.push(t.path as never)}
+              style={styles.number}
+            >
+              <Text style={styles.numberLabel}>{t.label}</Text>
+              <Text style={styles.numberValue} numberOfLines={1} adjustsFontSizeToFit>
+                {t.value}
+              </Text>
+              <Text style={styles.note}>{t.note}</Text>
+            </Tap>
+          ))}
+        </View>
 
         {today?.day ? <TodayOnFarm day={today.day} onPress={() => router.push('/reports' as never)} /> : null}
 
@@ -141,26 +166,6 @@ export default function OwnerHomeScreen() {
           </View>
         )}
 
-        <Surface elevation={1} style={styles.card}>
-          <Tap
-            accessibilityRole="button"
-            accessibilityLabel={`Sales today: ${formatInr(todaySales.amountInr)}`}
-            testID="stat-sales-today"
-            onPress={() => router.push('/sales' as never)}
-            style={styles.cardTap}
-          >
-            <View style={styles.statHead}>
-              <Icon source="cash-multiple" size={18} color={c.muted} />
-              <Text style={styles.statLabel}>Sales today</Text>
-              <Text style={styles.total}>{formatInr(todaySales.amountInr)}</Text>
-            </View>
-            <WeekBars days={week} />
-            <Text testID="sales-line" style={styles.note}>
-              Last 7 days {formatInr(weekTotal)} · this month {formatInr(month.amountInr)}
-            </Text>
-          </Tap>
-        </Surface>
-
         {latest.length ? (
           <View style={styles.section} testID="latest-sales">
             <Text style={styles.sectionTitle}>Latest sales</Text>
@@ -186,24 +191,6 @@ export default function OwnerHomeScreen() {
           </View>
         ) : null}
 
-        <View style={styles.numbers} testID="this-month">
-          {numbers.map((n) => (
-            <Tap
-              key={n.key}
-              accessibilityRole="button"
-              accessibilityLabel={`${n.label} this month: ${n.value}`}
-              testID={`stat-${n.key}`}
-              onPress={() => router.push(n.path as never)}
-              style={styles.number}
-            >
-              <Text style={styles.numberValue} numberOfLines={1}>
-                {n.value}
-              </Text>
-              <Text style={styles.note}>{n.key === 'growing' ? 'Plantings growing' : `${n.label} this month`}</Text>
-            </Tap>
-          ))}
-        </View>
-
         {photos.length ? (
           <View style={styles.section} testID="latest-photos">
             <View style={styles.head}>
@@ -218,7 +205,7 @@ export default function OwnerHomeScreen() {
   );
 }
 
-/** Sales listed under the sales card (Gagan: sales matter most on Today). */
+/** Sales listed under the tiles (Gagan: sales matter most on Today). */
 export const LATEST_SALES = 3;
 
 /** Photos in Today's one row (the API sends a few spare for ones that fail to load). */
@@ -255,24 +242,6 @@ function TodayOnFarm({ day, onPress }: { day: TodayWork; onPress: () => void }) 
   );
 }
 
-/** Sales on each of the last 7 days as small bars (today last); a day without sales is a flat line. */
-function WeekBars({ days }: { days: { day: string; amountInr: number }[] }) {
-  const max = Math.max(1, ...days.map((d) => d.amountInr));
-  return (
-    <View style={styles.bars} testID="week-trend">
-      {days.map((d) => (
-        <View key={d.day} style={styles.barCol} accessible accessibilityLabel={`${formatDate(d.day)}: ${formatInr(d.amountInr)}`}>
-          {d.amountInr > 0 ? (
-            <View style={[styles.barFill, { height: `${Math.max(4, Math.round((d.amountInr / max) * 100))}%` }]} />
-          ) : (
-            <View style={styles.barNone} />
-          )}
-        </View>
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   body: { padding: 16, gap: 14, paddingBottom: 110 },
   line: { fontSize: 14, color: c.muted },
@@ -288,15 +257,12 @@ const styles = StyleSheet.create({
   personRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   personName: { flex: 1, fontSize: 15, fontWeight: '600', color: c.text },
   personAmount: { fontSize: 15, fontWeight: '700', color: c.primary },
-  bars: { flexDirection: 'row', gap: 8, height: 44, alignItems: 'flex-end' },
-  barCol: { flex: 1, height: '100%', justifyContent: 'flex-end' },
-  barFill: { width: '100%', borderRadius: 4, backgroundColor: c.primary },
-  barNone: { width: '100%', height: 2, borderRadius: 1, backgroundColor: c.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
   rowMain: { flex: 1, gap: 2 },
   rowTitle: { fontSize: 15, fontWeight: '700', color: c.text },
   numbers: { flexDirection: 'row', gap: 10 },
-  number: { flex: 1, padding: 12, gap: 2, minHeight: 64, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
+  number: { flex: 1, minWidth: 0, padding: 12, gap: 2, minHeight: 64, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
+  numberLabel: { fontSize: 12, fontWeight: '600', color: c.muted },
   numberValue: { fontSize: 20, fontWeight: '800', color: c.primary },
   warnRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   warn: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: c.warnBg },

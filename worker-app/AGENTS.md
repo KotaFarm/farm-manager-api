@@ -542,6 +542,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   icon, so no new icon name lands in the font):
   - **Today** (`owner.tsx`), one phone screen (Gagan, Dec 2026: "make it
     minimalist, fast"; it had grown to 1.6 screens with sales four times):
+    first **one row of three tiles with today's numbers** (Gagan: "you say
+    today but show data for the week"): Sales today (records copy), Harvest
+    today (`day.kg` from the API) and Growing (plantings not finished),
+    each with this month under it ("₹… this month", "… kg this month") and
+    opening Sales / Harvest / Plantings; no 7-day chart. Then
     "Today on the farm" (each person's hours and kg today, from the API;
     no "No entry yet" row; a saved copy from another day is not shown),
     Tasks (`TasksCard`, see Tasks above), Needs attention only when
@@ -550,13 +555,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     `useAttentionDismissal` in `src/lib/attention.ts` saves each item's
     count under `KEYS.attentionSeen.<farmId>` and keeps it closed on that
     phone until a new kind of item or a higher count shows up; a count that
-    drops while closed is remembered lower), **one sales card** (today's
-    total, the last 7 days as small bars, a flat line for a day without
-    sales, and "Last 7 days ₹… · this month ₹…"; taps open Sales), then
+    drops while closed is remembered lower), then
     "Latest sales" (`LATEST_SALES` (3) rows, each opens that sale; Gagan
-    wanted sales kept on Today), one row of two numbers (harvest this month,
-    plantings growing; no hours: Gagan, "worker hours are not that
-    important yet", and they stay under More → Reports → Hours) and one row
+    wanted sales kept on Today; no hours tile: Gagan, "worker hours are not
+    that important yet", and they stay under More → Reports → Hours) and one row
     of `PHOTOS_SHOWN` (5) latest photos with "See all". Numbers, who worked today, tasks and photos come from **one
     request**, `useToday` → `GET /v1/today` (saved under
     `KEYS.today.<farmId>`, shown first, retried every 20 s with no signal);
