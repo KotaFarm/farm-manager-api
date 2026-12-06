@@ -55,6 +55,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 
 ### Rules
 
+- **API first, thin app** (Gagan, Dec 2026; root `AGENTS.md` rule 0):
+  business rules (permissions, required fields, state changes, ordering,
+  flags like `overdue`, notifications) live in the API; the app shows what
+  it answers, gates controls with `farmCan`, keeps offline copies and the
+  outbox, and adds form hints. Never add a rule here the API doesn't enforce.
 - **Screens are thin.** `src/app/*` (Expo Router routes) handle layout and
   state; logic lives in `src/lib/` (`api.ts`, `outbox.ts`, `draft.ts`,
   `session.tsx`, `useCatalog.ts`, `device.ts`). Shared UI is in `src/components/`.
@@ -244,8 +249,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   outbox as a `task-done` entry (`PendingTaskDone`, sent by
   `sendTaskDone`; a 404 counts as done) so it works with no signal, and
   the task shows done "· waiting for signal" at once (`withPending`).
-  Open tasks come first (soonest day first; a passed day is red), four
-  before "Show all", then done ones behind "Done (N)" with who and when.
+  The API sends tasks in display order and marks `mine` and `overdue`;
+  the card keeps that order (open ones, a passed day in red, four before
+  "Show all", then done ones behind "Done (N)" with who and when) and only
+  adds what waits on the phone (`withPending`). The photo hint is for the
+  form; the API refuses a done with no photo too.
   Tip: `2026-12-tasks` (`field:write`).
 - **Owner records (Sales, Plantings, Trees) work from a copy on the phone**
   (`src/lib/records/`): `store.ts` keeps the server copy from `GET /records`

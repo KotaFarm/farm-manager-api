@@ -1,6 +1,6 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { Text } from 'react-native';
-import { TASKS_SHOWN, TasksCard, dueOptions, overdue, peopleLine, taskLine } from '../../src/components/TasksCard';
+import { TASKS_SHOWN, TasksCard, dueOptions, peopleLine, taskLine } from '../../src/components/TasksCard';
 import { todayISO } from '../../src/lib/draft';
 import { shiftDate } from '../../src/lib/records/format';
 import type { TaskItem } from '../../src/lib/useTasks';
@@ -24,7 +24,7 @@ const SITA = { id: 'u3', name: 'Sita' };
 
 function task(over: Partial<TaskItem> = {}): TaskItem {
   return {
-    id: '5', title: 'Fix the drip line', notes: null, dueOn: null, assignees: [RAVI], mine: false, done: false, doneOn: null, doneNote: null,
+    id: '5', title: 'Fix the drip line', notes: null, dueOn: null, overdue: false, assignees: [RAVI], mine: false, done: false, doneOn: null, doneNote: null,
     doneAt: null, doneByLabel: null, photos: [], clientId: null, enteredByLabel: 'Gagan', createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z', version: 1, ...over,
   } as TaskView;
@@ -58,13 +58,6 @@ describe('helpers', () => {
     expect(taskLine(task({ done: true, doneOn: '2026-12-05', doneByLabel: 'Sita Devi' }), true)).toMatch(/^Done 5 Dec.* by Sita$/);
     expect(taskLine(task({ done: true, doneOn: null }), true)).toBe('Done ');
     expect(taskLine(task({ done: true, doneOn: '2026-12-05', waiting: true }), true)).toMatch(/waiting for signal$/);
-  });
-
-  test('overdue only while open and past its day', () => {
-    expect(overdue(task({ dueOn: '2026-12-01' }), '2026-12-05')).toBe(true);
-    expect(overdue(task({ dueOn: '2026-12-05' }), '2026-12-05')).toBe(false);
-    expect(overdue(task({ dueOn: '2026-12-01', done: true }), '2026-12-05')).toBe(false);
-    expect(overdue(task(), '2026-12-05')).toBe(false);
   });
 
   test('due choices keep a day that is none of the usual ones', () => {
@@ -199,7 +192,7 @@ describe('TasksCard', () => {
   });
 
   test('a Manager marks their task done with the day and a photo', async () => {
-    Object.assign(mockTasks, { assigns: false, assignees: [], tasks: [task({ mine: true, dueOn: '2026-01-01' })] });
+    Object.assign(mockTasks, { assigns: false, assignees: [], tasks: [task({ mine: true, dueOn: '2026-01-01', overdue: true })] });
     await render(<TasksCard />);
     expect(screen.getByText('Your tasks')).toBeOnTheScreen();
     expect(screen.queryByText('+ Task')).toBeNull();

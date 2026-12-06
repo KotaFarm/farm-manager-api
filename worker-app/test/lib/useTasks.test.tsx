@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { ApiError, api } from '../../src/lib/api';
 import { enqueue, ownerMark, type PendingEntry } from '../../src/lib/outbox';
-import { pendingTaskDones, sortTasks, useTasks, withPending, type TaskItem } from '../../src/lib/useTasks';
+import { pendingTaskDones, useTasks, withPending } from '../../src/lib/useTasks';
 import type { TaskView } from '../../src/lib/types';
 import { managerFarm, ownerFarm, ownerState } from '../mocks/owner';
 
@@ -16,7 +16,7 @@ const mockApi = api as unknown as Record<'tasks' | 'addTask' | 'updateTask' | 'd
 
 export function task(over: Partial<TaskView> = {}): TaskView {
   return {
-    id: '5', title: 'Fix the drip line', notes: null, dueOn: null, assignees: [{ id: 'u2', name: 'Ravi Kumar' }], mine: false,
+    id: '5', title: 'Fix the drip line', notes: null, dueOn: null, overdue: false, assignees: [{ id: 'u2', name: 'Ravi Kumar' }], mine: false,
     done: false, doneOn: null, doneNote: null, doneAt: null, doneByLabel: null, photos: [], clientId: null, enteredByLabel: 'Gagan',
     createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', version: 1, ...over,
   };
@@ -45,21 +45,10 @@ describe('helpers', () => {
     expect(withPending([task()], new Map([['5', doneEntry('5') as never]]))[0].doneNote).toBeNull();
   });
 
-  test('open first (soonest day, then newest), then done (latest first)', () => {
-    const list: TaskItem[] = [
-      task({ id: 'a', done: true, doneOn: '2026-12-01' }),
-      task({ id: 'b', createdAt: '2026-12-02' }),
-      task({ id: 'c', dueOn: '2026-12-09' }),
-      task({ id: 'd', done: true, doneOn: '2026-12-03' }),
-      task({ id: 'e', dueOn: '2026-12-07' }),
-      task({ id: 'f', createdAt: '2026-12-03' }),
-      task({ id: 'g', done: true, doneOn: '2026-12-03', createdAt: '2026-12-02' }),
-      task({ id: 'h', done: true, doneOn: null }),
-    ];
-    expect(sortTasks(list).map((t) => t.id)).toEqual(['e', 'c', 'f', 'b', 'g', 'd', 'a', 'h']);
-    const noDays = [task({ id: 'x', done: true, doneOn: null }), task({ id: 'y', done: true, doneOn: '2026-12-01' })];
-    expect(sortTasks(noDays).map((t) => t.id)).toEqual(['y', 'x']);
-    expect(sortTasks([...noDays].reverse()).map((t) => t.id)).toEqual(['y', 'x']);
+  test('keeps the server’s order, and a done waiting on the phone is no longer overdue', () => {
+    const out = withPending([task({ id: 'b', overdue: true }), task({ id: 'a' })], new Map([['b', doneEntry('b') as never]]));
+    expect(out.map((t) => t.id)).toEqual(['b', 'a']);
+    expect(out[0].overdue).toBe(false);
   });
 
   test('finds tasks marked done that wait on this phone', async () => {

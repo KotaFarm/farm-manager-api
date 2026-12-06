@@ -28,12 +28,19 @@ export function nameOf(p: Who): string {
   return p.fullName?.trim() || p.email?.split('@')[0] || 'Unknown';
 }
 
-export function toTaskView(t: TaskRecord, me?: string) {
+/** Today's date in India ("2026-12-06"): the farm's day, whatever the server's clock zone. */
+export function farmDay(now: Date): string {
+  return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+}
+
+export function toTaskView(t: TaskRecord, me?: string, now = new Date()) {
   return {
     id: t.id,
     title: t.title,
     notes: t.notes,
     dueOn: t.dueOn,
+    /** Still open and its day has passed (India time). */
+    overdue: t.doneOn === null && t.dueOn !== null && t.dueOn.toISOString().slice(0, 10) < farmDay(now),
     assignees: t.assignees.map((a) => ({ id: a.user.id, name: nameOf(a.user) })),
     /** The caller is one of the people it is for. */
     mine: !!me && t.assignees.some((a) => a.user.id === me),
@@ -68,8 +75,10 @@ export class TasksService {
   ) {}
 
   /**
-   * Open tasks and those done in the last `DONE_DAYS`. Owners see every
-   * task and get who they can give one to; others see only theirs.
+   * Open tasks and those done in the last `DONE_DAYS`, in the order the
+   * app shows them (open first, soonest day first; then done, latest
+   * first). Owners see every task and get who they can give one to;
+   * others see only theirs.
    */
   async list(ctx: FarmContext, now = new Date()) {
     const assigns = ctx.permissions.includes(ASSIGNER);
@@ -79,7 +88,7 @@ export class TasksService {
       assigns ? this.repo.members(ctx.farmId, rolesWith(DOER)) : [],
     ]);
     return {
-      data: rows.map((t) => toTaskView(t, me(ctx))),
+      data: rows.map((t) => toTaskView(t, me(ctx), now)),
       assignees: members.map((m) => ({ id: m.user.id, name: nameOf(m.user) })),
     };
   }

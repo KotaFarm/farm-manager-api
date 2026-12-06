@@ -7,8 +7,8 @@ import { isReplayed } from '../../../src/common/http/replay';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
 import type { NotificationsService } from '../../../src/modules/notifications/notifications.service';
 import { TasksController } from '../../../src/modules/tasks/tasks.controller';
-import { TasksRepository, TASK_INCLUDE, type TaskRecord } from '../../../src/modules/tasks/tasks.repository';
-import { DONE_DAYS, NOT_A_DOER, NOT_FOR_YOU, TasksService, nameOf, toTaskView } from '../../../src/modules/tasks/tasks.service';
+import { TasksRepository, TASK_INCLUDE, TASK_ORDER, type TaskRecord } from '../../../src/modules/tasks/tasks.repository';
+import { DONE_DAYS, NOT_A_DOER, NOT_FOR_YOU, TasksService, farmDay, nameOf, toTaskView } from '../../../src/modules/tasks/tasks.service';
 import { CompleteTaskDto, CreateTaskDto, UpdateTaskDto } from '../../../src/modules/tasks/dto/task.dto';
 import { mockPrisma } from '../../helpers/mocks';
 import { check } from '../../helpers/validate';
@@ -76,6 +76,31 @@ describe('task views', () => {
     expect(toTaskView(task()).mine).toBe(false);
     const done = toTaskView(task({ doneOn: new Date('2026-12-05'), finisher: sita }), SITA);
     expect(done).toMatchObject({ done: true, doneByLabel: 'sita' });
+  });
+});
+
+describe('the farm’s day and overdue', () => {
+  it('counts days in India time', () => {
+    expect(farmDay(new Date('2026-12-05T19:00:00Z'))).toBe('2026-12-06');
+    expect(farmDay(new Date('2026-12-05T18:00:00Z'))).toBe('2026-12-05');
+  });
+
+  it('is overdue only while open and past its day', () => {
+    const now = new Date('2026-12-06T06:00:00Z');
+    expect(toTaskView(task({ dueOn: new Date('2026-12-05') }), RAVI, now).overdue).toBe(true);
+    expect(toTaskView(task({ dueOn: new Date('2026-12-06') }), RAVI, now).overdue).toBe(false);
+    expect(toTaskView(task({ dueOn: new Date('2026-12-05'), doneOn: new Date('2026-12-05') }), RAVI, now).overdue).toBe(false);
+    expect(toTaskView(task(), RAVI, now).overdue).toBe(false);
+    expect(typeof toTaskView(task()).overdue).toBe('boolean');
+  });
+
+  it('orders open first (soonest day, none last, newest), then done latest first', () => {
+    expect(TASK_ORDER).toEqual([
+      { doneOn: { sort: 'desc', nulls: 'first' } },
+      { dueOn: { sort: 'asc', nulls: 'last' } },
+      { createdAt: 'desc' },
+      { id: 'desc' },
+    ]);
   });
 });
 
@@ -169,7 +194,7 @@ describe('TasksService', () => {
     repo.find.mockResolvedValue(null);
     await expect(svc.update(owner, '9', {})).rejects.toBeInstanceOf(NotFoundException);
     await expect(svc.remove(owner, '9')).rejects.toBeInstanceOf(NotFoundException);
-    await expect(svc.complete(manager(), '9', { doneOn: '2026-12-05' })).rejects.toBeInstanceOf(NotFoundException);
+    await expect(svc.complete(manager(), '9', { doneOn: '2026-12-05', photos: [] })).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('lets any one of its people mark it done, with the day, note and photos, and tells the rest', async () => {
@@ -186,31 +211,31 @@ describe('TasksService', () => {
   it('lets an Owner mark it done too, and copes with no creator or finisher', async () => {
     const { repo, notifications, svc } = make();
     repo.complete.mockResolvedValueOnce(task({ doneOn: new Date('2026-12-05'), createdBy: null, finisher: null }));
-    await svc.complete(owner, '5', { doneOn: '2026-12-05' });
+    await svc.complete(owner, '5', { doneOn: '2026-12-05', photos: [] });
     expect(repo.complete).toHaveBeenCalledWith('f1', 5n, expect.objectContaining({ doneNote: undefined, photos: [] }));
     expect(notifications.toPeople).toHaveBeenCalledWith(owner, [RAVI, SITA], expect.objectContaining({ body: 'Fix the drip line · by someone' }));
   });
 
   it('refuses someone it is not for, a day ahead, and photos from elsewhere', async () => {
     const { repo, svc } = make();
-    await expect(svc.complete(manager('55555555-5555-4555-8555-555555555555'), '5', { doneOn: '2026-12-05' })).rejects.toThrow(NOT_FOR_YOU);
-    await expect(svc.complete(manager(), '5', { doneOn: '2026-12-08' }, new Date('2026-12-05T12:00:00Z'))).rejects.toBeInstanceOf(BadRequestException);
+    await expect(svc.complete(manager('55555555-5555-4555-8555-555555555555'), '5', { doneOn: '2026-12-05', photos: [] })).rejects.toThrow(NOT_FOR_YOU);
+    await expect(svc.complete(manager(), '5', { doneOn: '2026-12-08', photos: [] }, new Date('2026-12-05T12:00:00Z'))).rejects.toBeInstanceOf(BadRequestException);
     await expect(svc.complete(manager(), '5', { doneOn: '2026-12-05', photos: [{ url: 'https://evil.example/a.jpg' }] })).rejects.toBeInstanceOf(BadRequestException);
     expect(repo.complete).not.toHaveBeenCalled();
-    await expect(svc.complete(manager('55555555-5555-4555-8555-555555555555'), '5', { doneOn: '2026-12-05' })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.complete(manager('55555555-5555-4555-8555-555555555555'), '5', { doneOn: '2026-12-05', photos: [] })).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('answers the done task as it is when it is already done or someone was first', async () => {
     const { repo, notifications, svc } = make();
     repo.find.mockResolvedValueOnce(task({ doneOn: new Date('2026-12-04'), finisher: sita }));
-    const already = await svc.complete(manager(), '5', { doneOn: '2026-12-05' });
+    const already = await svc.complete(manager(), '5', { doneOn: '2026-12-05', photos: [] });
     expect(isReplayed(already)).toBe(true);
     expect(already.doneByLabel).toBe('sita');
     expect(repo.complete).not.toHaveBeenCalled();
 
     repo.complete.mockResolvedValueOnce(null);
     repo.find.mockResolvedValueOnce(task()).mockResolvedValueOnce(task({ doneOn: new Date('2026-12-05'), finisher: sita }));
-    const raced = await svc.complete(manager(), '5', { doneOn: '2026-12-05' });
+    const raced = await svc.complete(manager(), '5', { doneOn: '2026-12-05', photos: [] });
     expect(isReplayed(raced)).toBe(true);
     expect(raced.doneByLabel).toBe('sita');
     expect(notifications.toPeople).not.toHaveBeenCalled();
@@ -235,7 +260,7 @@ describe('TasksRepository', () => {
     await repo.list('f1', since);
     expect(prisma.task.findMany).toHaveBeenCalledWith({
       where: { farmId: 'f1', OR: [{ doneOn: null }, { doneOn: { gte: since } }] },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: TASK_ORDER,
       include: TASK_INCLUDE,
     });
     await repo.list('f1', since, RAVI);
@@ -322,12 +347,12 @@ describe('TasksController', () => {
     c.list(owner);
     c.create(owner, { title: 'x', assigneeIds: [RAVI] });
     c.update(owner, '5', { reopen: true });
-    c.complete(owner, '5', { doneOn: '2026-12-05' });
+    c.complete(owner, '5', { doneOn: '2026-12-05', photos: [] });
     c.remove(owner, '5');
     expect(svc.list).toHaveBeenCalledWith(owner);
     expect(svc.create).toHaveBeenCalledWith(owner, { title: 'x', assigneeIds: [RAVI] });
     expect(svc.update).toHaveBeenCalledWith(owner, '5', { reopen: true });
-    expect(svc.complete).toHaveBeenCalledWith(owner, '5', { doneOn: '2026-12-05' });
+    expect(svc.complete).toHaveBeenCalledWith(owner, '5', { doneOn: '2026-12-05', photos: [] });
     expect(svc.remove).toHaveBeenCalledWith(owner, '5');
   });
 });
@@ -350,6 +375,10 @@ describe('task DTOs', () => {
   it('needs the done day; photos are checked like any other', async () => {
     expect((await check(CompleteTaskDto, { doneOn: '2026-12-05', note: 'ok', photos: [{ url: PHOTO_URL }] })).errors.length).toBe(0);
     expect((await check(CompleteTaskDto, {})).errors.length).not.toBe(0);
+    const noPhoto = await check(CompleteTaskDto, { doneOn: '2026-12-05', photos: [] });
+    expect(noPhoto.properties).toEqual(['photos']);
+    expect(JSON.stringify(noPhoto.errors)).toContain('Add a photo of the finished work.');
+    expect((await check(CompleteTaskDto, { doneOn: '2026-12-05', photos: [] })).properties).toEqual(['photos']);
     expect((await check(CompleteTaskDto, { doneOn: '2026-12-05', photos: [{ url: 'not a url' }] })).errors.length).not.toBe(0);
   });
 });

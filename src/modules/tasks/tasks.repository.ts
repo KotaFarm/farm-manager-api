@@ -13,6 +13,14 @@ export const TASK_INCLUDE = {
   photos: { orderBy: { sortOrder: 'asc' }, select: { url: true, caption: true, takenAt: true } },
 } satisfies Prisma.TaskInclude;
 
+/** Open first (done_on null), then by day, then newest. */
+export const TASK_ORDER: Prisma.TaskOrderByWithRelationInput[] = [
+  { doneOn: { sort: 'desc', nulls: 'first' } },
+  { dueOn: { sort: 'asc', nulls: 'last' } },
+  { createdAt: 'desc' },
+  { id: 'desc' },
+];
+
 export type TaskRecord = Prisma.TaskGetPayload<{ include: typeof TASK_INCLUDE }>;
 
 export interface CreateTaskInput {
@@ -49,7 +57,8 @@ export class TasksRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * Open tasks and those done on or after `doneSince`, newest first. With
+   * Open tasks and those done on or after `doneSince`: open first (soonest
+   * day first, no day last, then newest), then done (latest first). With
    * `userId`, only tasks given to that person.
    */
   list(farmId: string, doneSince: Date, userId?: string) {
@@ -59,7 +68,7 @@ export class TasksRepository {
         OR: [{ doneOn: null }, { doneOn: { gte: doneSince } }],
         ...(userId ? { assignees: { some: { userId } } } : {}),
       },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: TASK_ORDER,
       include: TASK_INCLUDE,
     });
   }

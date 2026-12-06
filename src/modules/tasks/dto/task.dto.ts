@@ -101,11 +101,11 @@ export class CompleteTaskDto {
   @MaxLength(1000)
   note?: string;
 
-  /** Photos of the finished work, uploaded with POST /uploads/photo. The app asks for at least one. */
-  @IsOptional()
+  /** Photos of the finished work (at least one), uploaded with POST /uploads/photo. */
   @IsArray()
+  @ArrayMinSize(1, { message: 'Add a photo of the finished work.' })
   @ArrayMaxSize(MAX_DONE_PHOTOS)
   @ValidateNested({ each: true })
   @Type(() => PhotoInput)
-  photos?: PhotoInput[];
+  photos!: PhotoInput[];
 }

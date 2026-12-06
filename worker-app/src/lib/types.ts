@@ -637,6 +637,8 @@ export interface TaskView {
   notes: string | null;
   /** Day it should be done by ("2026-12-10T00:00:00.000Z"), or null. */
   dueOn: string | null;
+  /** Still open and its day has passed (the API decides, in the farm's time). */
+  overdue: boolean;
   assignees: TaskPerson[];
   /** The signed-in person is one of `assignees`. */
   mine: boolean;
@@ -653,7 +655,7 @@ export interface TaskView {
   version: number;
 }
 
-/** GET /tasks: Owners get every task and who they can give one to; others only theirs and no one. */
+/** GET /tasks, in the order to show (open first, soonest day first; then done, latest first). Owners get every task and who they can give one to; others only theirs and no one. */
 export interface TasksAnswer {
   data: TaskView[];
   assignees: TaskPerson[];

@@ -24,22 +24,14 @@ export function withPending(tasks: TaskView[], pending: Map<string, PendingTaskD
   return tasks.map((t) => {
     const p = pending.get(t.id);
     if (!p || t.done) return t;
-    return { ...t, done: true, doneOn: p.payload.doneOn, doneNote: p.payload.note ?? null, waiting: true };
-  });
-}
-
-/** Open first (due soonest, then newest), then done (latest first). */
-export function sortTasks(tasks: TaskItem[]): TaskItem[] {
-  const due = (t: TaskItem) => t.dueOn ?? '9999';
-  return [...tasks].sort((a, b) => {
-    if (a.done !== b.done) return a.done ? 1 : -1;
-    if (a.done) return (b.doneOn ?? '').localeCompare(a.doneOn ?? '') || b.createdAt.localeCompare(a.createdAt);
-    return due(a).localeCompare(due(b)) || b.createdAt.localeCompare(a.createdAt);
+    return { ...t, done: true, overdue: false, doneOn: p.payload.doneOn, doneNote: p.payload.note ?? null, waiting: true };
   });
 }
 
 /**
- * Tasks on Today. Owners (`setup:write`) see and write every task; people
+ * Tasks on Today. The API decides who sees what, the order, what is
+ * overdue and who may finish a task; this only shows it and adds what
+ * waits on this phone. Owners (`setup:write`) see and write every task; people
  * who add field work see the ones given to them and mark them done. Last
  * time's copy shows at once and with no signal. Writing and changing a task
  * goes straight to the API (the Owner gets the answer at once); marking one
@@ -79,7 +71,7 @@ export function useTasks() {
   // Not an Owner (or an Owner viewing as a Manager): only the tasks given to them.
   const tasks = useMemo(() => {
     const list = withPending(answer?.data ?? [], pending);
-    return sortTasks(assigns ? list : list.filter((t) => t.mine));
+    return assigns ? list : list.filter((t) => t.mine);
   }, [answer, pending, assigns]);
 
   /** Owners: write, change (`reopen: true` opens a done one again) or delete. Resolves to an error message, or null. */

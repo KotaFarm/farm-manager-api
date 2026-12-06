@@ -163,6 +163,16 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 
 ## Architecture rules (do not break)
 
+0. **API first, thin app (Gagan, Dec 2026).** A new feature is built as
+   API endpoints first, then app screens that call them. Business rules live
+   in the API's services: who may see or do what, validation that matters
+   (required photos, allowed dates, who can be assigned), state changes
+   (first "done" wins), ordering and derived flags (e.g. `overdue`, `mine`),
+   and notifications. The app only shows what the API answers, gates
+   controls with `farmCan` for clarity (the API checks again), keeps
+   offline copies and the outbox, and gives form hints; it never decides a
+   rule the API doesn't also enforce. When you find a rule only in the app,
+   move it to the API in the same change.
 1. **Database = storage only.** No triggers, functions, RLS policies or
    defaults that encode business rules. All rules live in services. (Row
    level security is on everywhere with no policies, as a lock only.)
@@ -864,10 +874,13 @@ staging copy of each on a staging Supabase project.
   `field:write` (`rolesWith`, so Managers and Owners); everyone else with
   `field:read` gets only the tasks given to them (`GET /v1/tasks` →
   `{ data, assignees }`, open ones plus those done in the last `DONE_DAYS`
-  30; `assignees` only for Owners). `POST /v1/tasks/:id/done` (`field:write`,
+  30, already in display order (`TASK_ORDER`: open first, soonest day
+  first, no day last, newest; then done, latest first), each with `mine`
+  and `overdue` (open and past its day in India time, `farmDay`);
+  `assignees` only for Owners). `POST /v1/tasks/:id/done` (`field:write`,
   members): one of its people or an Owner; the day (not after today), an
-  optional note and photos (`ownFarmPhotos`; the app asks for at least
-  one). The update has `done_on: null` in its `where`, so when two people
+  optional note and at least one photo (`ownFarmPhotos`; 400 "Add a photo
+  of the finished work." otherwise). The update has `done_on: null` in its `where`, so when two people
   finish at once the first counts and the second's photos are deleted; a
   done task answers as it is (`replayed`), never an error, so a phone's
   waiting entry can't get stuck. Push (`NotificationsService.toPeople`, no

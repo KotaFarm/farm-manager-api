@@ -33,15 +33,11 @@ export function taskLine(t: TaskItem, showPeople: boolean): string {
   return parts.filter(Boolean).join(' · ') || 'No date';
 }
 
-/** True when an open task's day has passed. */
-export function overdue(t: TaskItem, today = todayISO()): boolean {
-  return !t.done && !!t.dueOn && t.dueOn.slice(0, 10) < today;
-}
-
 type Mode = { kind: 'view'; task: TaskItem } | { kind: 'edit'; task: TaskItem | null } | { kind: 'done'; task: TaskItem } | null;
 
 /**
- * Tasks on Today (Gagan, Dec 2026: "minimal, easy to handle, no clutter").
+ * Tasks on Today (Gagan, Dec 2026: "minimal, easy to handle, no clutter";
+ * the API holds the rules, this only shows them).
  * An Owner sees every open task and "+ Task"; a Manager sees only the tasks
  * given to them, each with "Mark done" (the day and a photo). Any one of the
  * people on a task finishes it for all; done ones stay below, behind
@@ -83,7 +79,7 @@ export function TasksCard() {
         <Text style={[styles.title, x.done && styles.titleDone]} numberOfLines={2}>
           {x.title}
         </Text>
-        <Text style={[styles.sub, overdue(x) && styles.late]}>{taskLine(x, t.assigns)}</Text>
+        <Text style={[styles.sub, x.overdue && styles.late]}>{taskLine(x, t.assigns)}</Text>
       </View>
       {!x.done && x.mine ? (
         <Chip compact mode="outlined" icon="check" onPress={() => setMode({ kind: 'done', task: x })} testID={`task-done-${x.id}`} style={styles.doneChip} textStyle={styles.doneChipText}>
