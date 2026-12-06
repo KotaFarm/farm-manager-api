@@ -136,6 +136,7 @@ describe('NotificationsService', () => {
       deleteDevice: vi.fn(async () => ({ count: 1 })),
       deleteTokens: vi.fn(async () => ({ count: 1 })),
       tokensFor: vi.fn(async () => tokens),
+      tokensOf: vi.fn(async () => tokens),
     };
     return { repo, svc: new NotificationsService(repo as unknown as NotificationsRepository) };
   }
@@ -175,6 +176,32 @@ describe('NotificationsService', () => {
     expect(repo.deleteTokens).not.toHaveBeenCalled();
   });
 
+  it('tells named people about a task, never the one doing it, and skips the call when nobody is left', async () => {
+    const { repo, svc } = make();
+    const fetchMock = okFetch([{ status: 'error', details: { error: 'DeviceNotRegistered' } }]);
+    vi.stubGlobal('fetch', fetchMock);
+    const msg = { title: 'New task', body: 'Fix the drip', data: { url: '/owner' }, sound: 'default' as const };
+    svc.toPeople(memberCtx, ['u2', 'u1', 'u2'], msg);
+    await settle();
+    expect(repo.tokensOf).toHaveBeenCalledWith(['u2']);
+    expect(repo.deleteTokens).toHaveBeenCalledWith([TOKEN]);
+    svc.toPeople(memberCtx, ['u1'], msg);
+    svc.toPeople(workerCtx, ['u3'], msg);
+    await settle();
+    expect(repo.tokensOf).toHaveBeenCalledTimes(2);
+    expect(repo.tokensOf).toHaveBeenLastCalledWith(['u3']);
+  });
+
+  it('sends nothing to people with no phone registered', async () => {
+    const { repo, svc } = make([]);
+    const fetchMock = okFetch();
+    vi.stubGlobal('fetch', fetchMock);
+    svc.toPeople(memberCtx, ['u2'], { title: 'Task done', body: 'x', data: {} });
+    await settle();
+    expect(repo.tokensOf).toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('sends nothing when nobody wants it', async () => {
     const { svc } = make([]);
     const fetchMock = okFetch();
@@ -212,6 +239,15 @@ describe('NotificationsRepository', () => {
     expect(prisma.pushDevice.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1', token: TOKEN } });
     await repo.deleteTokens([TOKEN]);
     expect(prisma.pushDevice.deleteMany).toHaveBeenLastCalledWith({ where: { token: { in: [TOKEN] } } });
+  });
+
+  it('finds every phone of named people, without a query for nobody', async () => {
+    const { prisma, repo } = make();
+    prisma.pushDevice.findMany.mockResolvedValue([{ token: TOKEN }]);
+    expect(await repo.tokensOf(['u2'])).toEqual([TOKEN]);
+    expect(prisma.pushDevice.findMany).toHaveBeenCalledWith({ where: { userId: { in: ['u2'] } }, select: { token: true } });
+    expect(await repo.tokensOf([])).toEqual([]);
+    expect(prisma.pushDevice.findMany).toHaveBeenCalledTimes(1);
   });
 
   it('finds tokens of the farm’s members with those roles and the topic on, in one query', async () => {

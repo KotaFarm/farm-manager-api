@@ -81,6 +81,22 @@ export class NotificationsService {
     this.notify(ctx, 'sales', saleMessage(s));
   }
 
+  /**
+   * Tell these people (never the one doing it) about a task: given to them,
+   * or done. Their phones' harvest / sales switches don't apply.
+   */
+  toPeople(ctx: FarmContext, userIds: string[], message: Omit<PushMessage, 'to'>): void {
+    const except = ctx.principal.kind === 'member' ? ctx.principal.userId : undefined;
+    const who = [...new Set(userIds)].filter((id) => id !== except);
+    if (who.length === 0) return;
+    runLater(async () => {
+      const tokens = await this.repo.tokensOf(who);
+      if (tokens.length === 0) return;
+      const gone = await sendExpoPush(tokens.map((to) => ({ to, ...message })));
+      if (gone.length) await this.repo.deleteTokens(gone);
+    });
+  }
+
   private notify(ctx: FarmContext, topic: PushTopic, message: Omit<PushMessage, 'to'>): void {
     const except = ctx.principal.kind === 'member' ? ctx.principal.userId : undefined;
     runLater(async () => {

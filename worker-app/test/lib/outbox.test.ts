@@ -4,12 +4,12 @@ import { discard, enqueue, listPending, ownerMark, syncOutbox, uploadPhotos, typ
 
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { createActivity: jest.fn(), createHarvest: jest.fn(), signPhotoUpload: jest.fn(), updateHarvest: jest.fn(), deleteHarvest: jest.fn(), deleteActivity: jest.fn() },
+  api: { createActivity: jest.fn(), createHarvest: jest.fn(), signPhotoUpload: jest.fn(), updateHarvest: jest.fn(), deleteHarvest: jest.fn(), deleteActivity: jest.fn(), completeTask: jest.fn() },
   uploadPhoto: jest.fn(),
 }));
 const mockApi = api as unknown as {
   createActivity: jest.Mock; createHarvest: jest.Mock; signPhotoUpload: jest.Mock;
-  updateHarvest: jest.Mock; deleteHarvest: jest.Mock; deleteActivity: jest.Mock;
+  updateHarvest: jest.Mock; deleteHarvest: jest.Mock; deleteActivity: jest.Mock; completeTask: jest.Mock;
 };
 const mockUpload = uploadPhoto as jest.Mock;
 const mockForget = jest.fn(async (_uri: string) => undefined);
@@ -30,7 +30,7 @@ const entry = (clientId: string, photos: PendingEntry['photos'] = []): PendingEn
 beforeEach(async () => {
   await AsyncStorage.clear();
   // Reset only our mocks (resetAllMocks would also wipe the AsyncStorage mock).
-  [mockApi.createActivity, mockApi.createHarvest, mockApi.signPhotoUpload, mockApi.updateHarvest, mockApi.deleteHarvest, mockApi.deleteActivity, mockUpload].forEach((m) => m.mockReset());
+  [mockApi.createActivity, mockApi.createHarvest, mockApi.signPhotoUpload, mockApi.updateHarvest, mockApi.deleteHarvest, mockApi.deleteActivity, mockApi.completeTask, mockUpload].forEach((m) => m.mockReset());
 });
 
 test('queue: add, list, discard', async () => {
@@ -231,6 +231,34 @@ test("an owner's entry goes to their farm, only with the owner's sync, and its p
   expect(mockApi.signPhotoUpload).toHaveBeenCalledWith('otok', 'image/jpeg', 'f1');
   expect(mockApi.createActivity).toHaveBeenCalledWith('otok', { ...owned.payload, photos: [{ url: 'https://s/o.jpg', source: 'SUPABASE' }] }, 'f1');
   expect(mockForget).toHaveBeenCalledWith('file:///waiting-photos/o.jpg');
+});
+
+test('a task marked done goes with its photos and note; a task deleted meanwhile counts as done; no signal keeps it', async () => {
+  const done = (id: string, clientId: string, note?: string): PendingEntry => ({
+    kind: 'task-done',
+    id,
+    label: 'Fix the drip line',
+    payload: { clientId, doneOn: '2026-12-05', ...(note ? { note } : {}) },
+    photos: [{ uri: `file:///waiting-photos/${clientId}.jpg`, mimeType: 'image/jpeg' }],
+    queuedAt: 'x',
+    farmId: 'f1',
+    by: ownerMark('f1'),
+  });
+  await enqueue(done('5', 't1', 'all fixed'));
+  await enqueue(done('6', 't2'));
+  mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+  mockUpload.mockResolvedValueOnce('https://s/t1.jpg').mockResolvedValueOnce('https://s/t2.jpg');
+  mockApi.completeTask.mockResolvedValueOnce({}).mockRejectedValueOnce(new ApiError('Task not found', 404));
+  expect(await syncOutbox('otok', ownerMark('f1'))).toMatchObject({ sent: 2, remaining: 0 });
+  expect(mockApi.completeTask).toHaveBeenCalledWith('otok', 'f1', '5', { doneOn: '2026-12-05', note: 'all fixed', photos: [{ url: 'https://s/t1.jpg', source: 'SUPABASE' }] });
+  expect(mockApi.completeTask).toHaveBeenCalledWith('otok', 'f1', '6', { doneOn: '2026-12-05', photos: [{ url: 'https://s/t2.jpg', source: 'SUPABASE' }] });
+  expect(mockForget).toHaveBeenCalledWith('file:///waiting-photos/t2.jpg');
+  expect(await listPending()).toEqual([]);
+
+  await enqueue({ ...done('7', 't3'), photos: [] });
+  mockApi.completeTask.mockRejectedValueOnce(new ApiError('No internet connection', 0));
+  expect(await syncOutbox('otok', ownerMark('f1'))).toMatchObject({ sent: 0, remaining: 1 });
+  expect(mockApi.completeTask).toHaveBeenLastCalledWith('otok', 'f1', '7', { doneOn: '2026-12-05' });
 });
 
 test('discarding an entry deletes its waiting photos too', async () => {

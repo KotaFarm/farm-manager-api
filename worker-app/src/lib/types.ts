@@ -623,3 +623,57 @@ export interface WorkRead {
   lines: { activityTypeId: string; zoneId: string | null; workerCount: number; hoursEach: number }[];
   note: string | null;
 }
+
+// ── Tasks (an Owner gives work to Managers; any one of them marks it done) ──
+
+export interface TaskPerson {
+  id: string;
+  name: string;
+}
+
+export interface TaskView {
+  id: string;
+  title: string;
+  notes: string | null;
+  /** Day it should be done by ("2026-12-10T00:00:00.000Z"), or null. */
+  dueOn: string | null;
+  /** Still open and its day has passed (the API decides, in the farm's time). */
+  overdue: boolean;
+  assignees: TaskPerson[];
+  /** The signed-in person is one of `assignees`. */
+  mine: boolean;
+  done: boolean;
+  doneOn: string | null;
+  doneNote: string | null;
+  doneAt: string | null;
+  doneByLabel: string | null;
+  photos: { url: string; caption: string | null; takenAt: string | null }[];
+  clientId: string | null;
+  enteredByLabel: string | null;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+/** GET /tasks, in the order to show (open first, soonest day first; then done, latest first). Owners get every task and who they can give one to; others only theirs and no one. */
+export interface TasksAnswer {
+  data: TaskView[];
+  assignees: TaskPerson[];
+}
+
+/** Writing or changing a task (Owners). Null clears. */
+export interface TaskInput {
+  title?: string;
+  notes?: string | null;
+  assigneeIds?: string[];
+  dueOn?: string | null;
+  reopen?: boolean;
+  clientId?: string;
+}
+
+/** Marking a task done (sent from the outbox with the photos). */
+export interface TaskDonePayload {
+  clientId: string;
+  doneOn: string;
+  note?: string;
+}

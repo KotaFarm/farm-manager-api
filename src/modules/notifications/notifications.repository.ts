@@ -59,4 +59,11 @@ export class NotificationsRepository {
     });
     return rows.map((r) => r.token);
   }
+
+  /** Every phone of these people (task news has no switch: it is for them by name). One query. */
+  async tokensOf(userIds: string[]): Promise<string[]> {
+    if (userIds.length === 0) return [];
+    const rows = await this.prisma.pushDevice.findMany({ where: { userId: { in: userIds } }, select: { token: true } });
+    return rows.map((r) => r.token);
+  }
 }

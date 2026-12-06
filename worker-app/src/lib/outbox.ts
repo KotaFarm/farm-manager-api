@@ -3,7 +3,7 @@ import { queueOriginals, sendOriginals } from './driveOriginals';
 import { forgetPhoto } from './photoFiles';
 import { PREVIEW_ONLY, previewing } from './preview';
 import { KEYS, load, save } from './storage';
-import type { CreateActivityPayload, CreateHarvestPayload, HarvestFix } from './types';
+import type { CreateActivityPayload, CreateHarvestPayload, HarvestFix, TaskDonePayload } from './types';
 import { trackAction } from './usage';
 
 /**
@@ -82,8 +82,21 @@ export interface PendingChange extends PendingBase {
   payload: { clientId: string } & HarvestFix;
 }
 
+/**
+ * A Manager (or Owner) marking a task done, with the day, a note and photos.
+ * Saved on the phone first like everything else; sent by its own call.
+ */
+export interface PendingTaskDone extends PendingBase {
+  kind: 'task-done';
+  /** The server id of the task. */
+  id: string;
+  payload: TaskDonePayload;
+  /** The task's title, shown while waiting. */
+  label: string;
+}
+
 export type PendingCreate = PendingWork | PendingHarvest;
-export type PendingEntry = PendingCreate | PendingChange;
+export type PendingEntry = PendingCreate | PendingChange | PendingTaskDone;
 
 /** True for a fix or delete of a sent entry (not a new entry). */
 export function isChange(e: PendingEntry): e is PendingChange {
@@ -127,6 +140,8 @@ export function entryAction(entry: PendingEntry): string {
       return 'delete:harvest';
     case 'delete-work':
       return 'delete:work';
+    case 'task-done':
+      return 'done:task';
     default:
       return entry.payload.lines.length ? 'save:work' : 'save:photo';
   }
@@ -190,6 +205,7 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
     }
     try {
       if (isChange(entry)) await sendChange(token, entry);
+      else if (entry.kind === 'task-done') await sendTaskDone(token, entry);
       else {
         const photos = await uploadPhotos(token, entry.photos, entry.farmId);
         const withPhotos = photos.length ? { photos } : {};
@@ -232,6 +248,25 @@ async function sendChange(token: string, entry: PendingChange): Promise<void> {
     if (entry.kind !== 'fix-harvest' && e instanceof ApiError && e.status === 404) return;
     throw e;
   }
+}
+
+/** Send a task's "done" with its photos. A task deleted meanwhile counts as done. */
+async function sendTaskDone(token: string, entry: PendingTaskDone): Promise<void> {
+  const photos = await uploadPhotos(token, entry.photos, entry.farmId);
+  try {
+    await api.completeTask(token, entry.farmId, entry.id, {
+      doneOn: entry.payload.doneOn,
+      ...(entry.payload.note ? { note: entry.payload.note } : {}),
+      ...(photos.length ? { photos } : {}),
+    });
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) {
+      await forgetPhotos(entry.photos);
+      return;
+    }
+    throw e;
+  }
+  await photosSaved(entry.photos, entry.farmId);
 }
 
 /**
