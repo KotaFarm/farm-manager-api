@@ -229,11 +229,21 @@ export class WorkersService {
    * logins end; entries stay). The Gmail stays on the turned-off worker, so
    * changing them back to Worker finds the same record again.
    */
-  async gmailOf(farmId: string, id: string): Promise<string> {
+  /**
+   * A worker's Gmail and, when they have signed in with Google, that account
+   * (`userId`, a profile id): a role change can then make them a member at
+   * once instead of waiting for their next sign-in.
+   */
+  async gmailOf(farmId: string, id: string): Promise<{ email: string; userId: string | null }> {
     const worker = await this.repo.findInFarm(farmId, id);
     if (!worker) throw new NotFoundException('Worker not found');
     if (!worker.email) throw new BadRequestException('Add a Gmail for this worker on the Workers screen first');
-    return worker.email;
+    return { email: worker.email, userId: worker.authUserId };
+  }
+
+  /** The Google account (profile id) linked to this farm's worker with that Gmail, if any. */
+  async linkedAccount(farmId: string, email: string): Promise<string | null> {
+    return (await this.repo.findLinkedByEmail(farmId, email))?.authUserId ?? null;
   }
 
   async retire(farmId: string, id: string) {

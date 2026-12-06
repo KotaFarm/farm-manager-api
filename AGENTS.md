@@ -118,9 +118,17 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
     membership and invite are deleted, so a refused worker change leaves
     their access as it was. You can't make yourself a worker.
   - Change a worker back: `PATCH /v1/people/workers/:workerId` with a member
-    role invites their Gmail with it and turns the worker off (logins end,
-    entries stay, the Gmail stays on the turned-off worker so changing back
-    finds the same record). They become a member at their next sign-in.
+    role turns the worker off (logins end, entries stay, the Gmail stays on
+    the turned-off worker so changing back finds the same record). A worker
+    who has signed in with Google (`workers.auth_user_id`) becomes a member
+    **at once** (`PeopleRepository.addMember`: profile if missing,
+    membership, invite deleted, one transaction), so tasks, "View as" and
+    every member list find them straight away (Dec 2026 bug: Yogendra,
+    made a Manager, was only invited and missing from task people until he
+    signed in again). Otherwise their Gmail is invited with the role and
+    they become a member at their first sign-in. Changing the role of an
+    invite whose Gmail belongs to such a worker does the same
+    (`WorkersService.linkedAccount`).
   - Because a Worker's Gmail is never a member, Google sign-in finds the
     worker before the app would ever offer farm setup.
   - **Worker names:** `JwtAuthGuard` reads the Google name from the

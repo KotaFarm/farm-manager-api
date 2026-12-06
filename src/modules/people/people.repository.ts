@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 
 /** A JSON column value: the list, or Prisma.DbNull to store NULL (use the preset). */
 export type JsonList = Prisma.InputJsonValue | Prisma.NullTypes.DbNull;
@@ -77,5 +77,23 @@ export class PeopleRepository {
 
   deleteInvite(id: bigint) {
     return this.prisma.userInvite.delete({ where: { id } });
+  }
+
+  /**
+   * Make a known Google account (a former worker's) a member now, like their
+   * next sign-in would: the profile if missing, the membership with this
+   * role, and their invite, used up, deleted. One transaction.
+   */
+  async addMember(farmId: string, userId: string, email: string, role: string) {
+    const [, member] = await this.prisma.$transaction([
+      this.prisma.profile.upsert({ where: { id: userId }, create: { id: userId, email }, update: {} }),
+      this.prisma.farmMembership.upsert({
+        where: { userId_farmId: { userId, farmId } },
+        create: { userId, farmId, role },
+        update: { role, permissions: Prisma.DbNull },
+      }),
+      this.prisma.userInvite.deleteMany({ where: { email: { equals: email, mode: 'insensitive' } } }),
+    ]);
+    return member;
   }
 }

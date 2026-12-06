@@ -31,6 +31,14 @@ export class WorkersRepository {
     return this.prisma.worker.findFirst({ where: { id, farmId } });
   }
 
+  /** A worker here (on or off) with this Gmail who has signed in with Google. */
+  findLinkedByEmail(farmId: string, email: string) {
+    return this.prisma.worker.findFirst({
+      where: { farmId, email: { equals: email, mode: 'insensitive' }, authUserId: { not: null } },
+      select: { authUserId: true },
+    });
+  }
+
   /**
    * Whether this email already has a role on the farm (a member or an
    * invite on People & roles). Such an account signs in to the owner app.

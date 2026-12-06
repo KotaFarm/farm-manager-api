@@ -83,6 +83,8 @@ export class PeopleService {
       await this.repo.deleteInvite(invite.id);
       return worker;
     }
+    const userId = await this.workers.linkedAccount(ctx.farmId, invite.email);
+    if (userId) return this.repo.addMember(ctx.farmId, userId, invite.email, memberRole(dto.role));
     return this.repo.updateInvite(invite.id, memberRole(dto.role), Prisma.DbNull);
   }
 
@@ -110,21 +112,27 @@ export class PeopleService {
   }
 
   /**
-   * A worker who signs in with Google gets a member role (Owner, Manager…):
-   * their Gmail is invited with it (they become a member at their next
-   * sign-in) and the worker is turned off, which ends their worker logins.
+   * A worker gets a member role (Owner, Manager…). One who has signed in
+   * with Google (linked account) becomes a member at once, so tasks and
+   * "View as" find them straight away; otherwise their Gmail is invited
+   * with it (a member at their first sign-in). The worker is turned off,
+   * which ends their worker logins.
    * Their entries stay. 'worker' changes nothing.
    */
   async setWorkerRole(ctx: FarmContext, workerId: string, dto: SetWorkerRoleDto) {
-    const email = await this.workers.gmailOf(ctx.farmId, workerId);
+    const { email, userId } = await this.workers.gmailOf(ctx.farmId, workerId);
     if (dto.role === WORKER) return { role: WORKER };
     const existing = await this.repo.findInviteByEmail(email);
     if (existing && existing.farmId !== ctx.farmId) {
       throw new ConflictException('This email is already invited to another farm');
     }
-    const invite = await this.repo.upsertInvite(ctx.farmId, existing?.email ?? email, memberRole(dto.role), Prisma.DbNull);
+    // Signed in with Google before: a member now (tasks, View as… see them at
+    // once). Otherwise an invite, which their first sign-in turns into one.
+    const answer = userId
+      ? await this.repo.addMember(ctx.farmId, userId, email, memberRole(dto.role))
+      : await this.repo.upsertInvite(ctx.farmId, existing?.email ?? email, memberRole(dto.role), Prisma.DbNull);
     await this.workers.retire(ctx.farmId, workerId);
-    return invite;
+    return answer;
   }
 
   /**
