@@ -552,11 +552,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     phone until a new kind of item or a higher count shows up; a count that
     drops while closed is remembered lower), **one sales card** (today's
     total, the last 7 days as small bars, a flat line for a day without
-    sales, and "Last 7 days ₹… · this month ₹…"; taps open Sales), one row
-    of three numbers (harvest and hours this month, plantings growing; hours
-    left out for a role without them) and one row of `PHOTOS_SHOWN` (5)
-    latest photos with "See all". There is no "Latest sales" list (the Sales
-    tab has it). Numbers, who worked today, tasks and photos come from **one
+    sales, and "Last 7 days ₹… · this month ₹…"; taps open Sales), then
+    "Latest sales" (`LATEST_SALES` (3) rows, each opens that sale; Gagan
+    wanted sales kept on Today), one row of two numbers (harvest this month,
+    plantings growing; no hours: Gagan, "worker hours are not that
+    important yet", and they stay under More → Reports → Hours) and one row
+    of `PHOTOS_SHOWN` (5) latest photos with "See all". Numbers, who worked today, tasks and photos come from **one
     request**, `useToday` → `GET /v1/today` (saved under
     `KEYS.today.<farmId>`, shown first, retried every 20 s with no signal);
     the card gets the tasks as `seed` (`TasksCard seed`, `useTasks(seed)`:
@@ -571,8 +572,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     fields are sent, as a `fix-harvest` outbox entry with the farm id, so it
     works offline and a waiting fix still shows after a reload,
     `pendingHarvestFixes`); a Viewer gets no pencil.
-  - **Sales** (`sales.tsx`, sales only). `/sales?sale=<id>` opens that sale
-    (notifications link there).
+  - **Sales** (`sales.tsx`, sales only). `/sales?sale=<id>` opens that sale;
+    each "Latest sales" row on Today and notifications link there.
   - **Field**: Photos · Trees (`SectionTabs`), where tree checks happen.
     **Trees** (`trees.tsx`; Gagan found the long flat list too complex, Dec
     2026): a dashboard card first (`TreeDashboard` in
