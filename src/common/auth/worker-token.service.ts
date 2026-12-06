@@ -8,6 +8,8 @@ import { coded } from '../http/api-error';
 
 export const WORKER_TOKEN_ISSUER = 'farm-manager-api';
 export const WORKER_TOKEN_AUDIENCE = 'farm-worker';
+/** An Owner's "View as" one member (e.g. one Manager): a read-only login as that person. */
+export const MEMBER_PREVIEW_AUDIENCE = 'farm-member-preview';
 const DEFAULT_TTL_DAYS = 30;
 /** An Owner's "View as Worker" login lasts this long, then the preview ends. */
 export const PREVIEW_TTL_MINUTES = 60;
@@ -26,6 +28,13 @@ export interface WorkerClaims {
   preview: boolean;
 }
 
+export interface MemberPreviewClaims {
+  /** The member being previewed (profiles.id). */
+  userId: string;
+  /** The one farm this preview is for. */
+  farmId: string;
+}
+
 /**
  * Issues and checks the API's own login tokens for PIN-logged-in workers.
  * Members keep using Supabase (Google) tokens; the two never overlap
@@ -33,12 +42,57 @@ export interface WorkerClaims {
  */
 @Injectable()
 export class WorkerTokenService {
-  /** True if the token claims to be one of ours (not yet verified). */
+  /** True if the token claims to be one of our worker logins (not yet verified). */
   isWorkerToken(token: string): boolean {
+    return this.claimed(token) === WORKER_TOKEN_AUDIENCE;
+  }
+
+  /** True if the token claims to be one of our "View as" member previews (not yet verified). */
+  isMemberPreviewToken(token: string): boolean {
+    return this.claimed(token) === MEMBER_PREVIEW_AUDIENCE;
+  }
+
+  /** Our tokens' audience, or null for anything that isn't ours (a Supabase token, junk). */
+  private claimed(token: string): string | null {
     try {
-      return decodeJwt(token).iss === WORKER_TOKEN_ISSUER;
+      const { iss, aud } = decodeJwt(token);
+      if (iss !== WORKER_TOKEN_ISSUER) return null;
+      // Worker logins signed before member previews existed carry this audience too.
+      return aud === MEMBER_PREVIEW_AUDIENCE ? MEMBER_PREVIEW_AUDIENCE : WORKER_TOKEN_AUDIENCE;
     } catch {
-      return false;
+      return null;
+    }
+  }
+
+  /**
+   * An Owner's "View as" one member of the farm (a specific Manager): a
+   * read-only, one-hour login as that person on that farm. FarmAccessGuard
+   * lets it GET/HEAD only; no other guard accepts it.
+   */
+  async signMemberPreview(member: { userId: string; farmId: string }): Promise<{ token: string; expiresAt: Date }> {
+    const expiresAt = new Date(Date.now() + PREVIEW_TTL_MINUTES * 60 * 1000);
+    const token = await new SignJWT({ farmId: member.farmId, preview: true })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(member.userId)
+      .setIssuer(WORKER_TOKEN_ISSUER)
+      .setAudience(MEMBER_PREVIEW_AUDIENCE)
+      .setIssuedAt()
+      .setExpirationTime(Math.floor(expiresAt.getTime() / 1000))
+      .sign(this.secret());
+    return { token, expiresAt };
+  }
+
+  async verifyMemberPreview(token: string): Promise<MemberPreviewClaims> {
+    const secret = this.secret();
+    try {
+      const { payload } = await jwtVerify(token, secret, {
+        issuer: WORKER_TOKEN_ISSUER,
+        audience: MEMBER_PREVIEW_AUDIENCE,
+        algorithms: ['HS256'],
+      });
+      return { userId: String(payload.sub), farmId: String(payload.farmId) };
+    } catch {
+      throw coded(UnauthorizedException, 'LOGIN_EXPIRED', 'Preview ended. Open View as again.');
     }
   }
 

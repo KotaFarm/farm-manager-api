@@ -356,7 +356,21 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   one each render looped it: "Maximum update depth exceeded", Dec 2026.
   Any hook a screen puts in effect dependencies must return stable
   functions), `/` routes to `/home`,
-  and the preview ends when the login expires. `ViewAsFrame` (in
+  and the preview ends when the login expires.
+  **One manager (optional):** under the chips, "Or see one manager's own
+  view (their tasks) ›" lists the farm's Managers (`api.people` with
+  `owner.ownToken()`, not yourself); picking one calls
+  `viewAsPerson(memberId)` → `api.previewMember` (`POST /people/:id/preview`,
+  a read-only one-hour login as them) and opens `/owner`. The Manager chip
+  itself stays the generic role view (the default). `viewAs` is then
+  `{ role, person: { id, name, token, expiresAt } }`: `owner.token()`
+  returns their login, so every owner screen shows exactly their answers,
+  while `ownToken()` stays the Owner's (the View as card uses it). Their
+  answers differ from the Owner's, so while `peekingAs()` is set
+  (`preview.ts`) `storage.ts` neither reads nor writes saved farm copies
+  (`farmwork.read*`, `farmwork.today*`, `farmwork.records.*`) and
+  `recordsStore` keeps a separate in-memory store; the strip says
+  "Viewing as Sita (Manager)", and it ends when the login expires. `ViewAsFrame` (in
   `_layout.tsx`, same tree with or without a preview so navigation never
   resets) shows an amber strip "Viewing as … · nothing is saved" with Exit
   on every screen and gives screens below it a zero top inset.
@@ -723,7 +737,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   handed out a new function each render could never loop there). It
   mounts each file in `src/app` (found automatically) inside the real
   `SessionProvider` + `OwnerProvider`, as a worker, Owner, Manager, Admin,
-  Viewer and the Owner viewing as each of those and as a worker, with no
+  Viewer and the Owner viewing as each of those, as one manager and as a worker, with no
   signal, and fails on any console error, a crash, more than
   `MAX_COMMITS` renders, or a test that never settles (a render loop
   shows as a timeout on that screen). A new screen, role or "View as"

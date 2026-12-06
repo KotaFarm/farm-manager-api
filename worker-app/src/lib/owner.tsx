@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState } from 'react-native';
 import { ApiError, api } from './api';
 import { farmCan } from './permissions';
-import { PREVIEW_ONLY, PreviewSessionContext, previewing, setPreviewing } from './preview';
+import { PREVIEW_ONLY, PreviewSessionContext, previewing, setPeekingAs, setPreviewing } from './preview';
 import { forgetPush } from './push';
 import { KEYS, load, remove, removeAll, save } from './storage';
 import {
@@ -33,8 +33,23 @@ export const NOT_AN_OWNER =
 /** The roles an Owner can view the app as ("View as"). `office` is shown as Admin. */
 export type ViewAsRole = 'manager' | 'office' | 'viewer';
 
-/** What the Owner is previewing: a member role, or one worker's screens (read-only login). */
-export type ViewAs = { role: ViewAsRole } | { role: 'worker'; session: Session };
+/**
+ * One member the Owner views the app as (e.g. one Manager): their read-only
+ * one-hour login from `POST /people/:id/preview`, so screens show exactly
+ * what they get (their own tasks).
+ */
+export interface PersonPreview {
+  id: string;
+  name: string;
+  token: string;
+  expiresAt: string;
+}
+
+/**
+ * What the Owner is previewing: a member role (generic, or as one `person`
+ * with that role), or one worker's screens (read-only login).
+ */
+export type ViewAs = { role: ViewAsRole; person?: PersonPreview } | { role: 'worker'; session: Session };
 
 export type SignInResult = { kind: 'owner' } | { kind: 'worker'; session: Session } | { kind: 'linked' } | { kind: 'new' };
 
@@ -56,8 +71,13 @@ interface OwnerState {
   signOut: () => Promise<void>;
   /** Open a farm this person just set up (POST /farms answered with it). */
   adopt: (farm: MemberFarm) => Promise<void>;
-  /** A fresh access token for API calls; signs out only if the session is really gone (offline throws status 0). */
+  /**
+   * A fresh access token for API calls; signs out only if the session is really gone (offline throws status 0).
+   * While viewing the app as one person it is their read-only preview login.
+   */
   token: () => Promise<string>;
+  /** The signed-in person's own token, even while viewing as someone (View as card only). */
+  ownToken: () => Promise<string>;
   /**
    * "View as": what the Owner is previewing, or null. While a member role
    * is previewed, `farm.role` is that role, so every screen shows what it
@@ -70,6 +90,8 @@ interface OwnerState {
   canViewAs: boolean;
   /** Show the owner screens as a Manager, Admin or Viewer would see them. */
   viewAsRole: (role: ViewAsRole) => void;
+  /** Show the owner screens as this one member sees them (asks the API for a read-only login as them). */
+  viewAsPerson: (memberId: string) => Promise<void>;
   /** Show the worker screens as this worker sees them (asks the API for a read-only login). */
   viewAsWorker: (workerId: string) => Promise<void>;
   /** Back to the Owner's own view. */
@@ -87,6 +109,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
 
   const preview = useCallback((next: ViewAs | null) => {
     setPreviewing(next !== null);
+    setPeekingAs(next && next.role !== 'worker' && next.person ? next.person.id : null);
     setViewAs(next);
   }, []);
   const stopViewAs = useCallback(() => preview(null), [preview]);
@@ -235,12 +258,16 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
   );
 
   /** No signal throws an offline ApiError (status 0) and keeps the sign-in; only a real sign-out clears it. */
-  const token = useCallback(async () => {
+  const ownToken = useCallback(async () => {
     const t = await ownerAccessToken();
     if (t) return t;
     await clear();
     throw new ApiError('Signed out. Please sign in again.', 401);
   }, [clear]);
+
+  // Viewing as one person: every screen asks the API with their read-only login.
+  const peek = viewAs && viewAs.role !== 'worker' ? (viewAs.person?.token ?? null) : null;
+  const token = useMemo(() => (peek ? () => Promise.resolve(peek) : ownToken), [peek, ownToken]);
 
   const canViewAs = farmCan(farm, 'setup:write');
 
@@ -259,17 +286,38 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
       setPreviewing(false);
       let session: Session;
       try {
-        session = await api.previewWorker(await token(), farm.id, workerId);
+        session = await api.previewWorker(await ownToken(), farm.id, workerId);
       } finally {
         setPreviewing(was);
       }
       preview({ role: 'worker', session });
     },
-    [farm, canViewAs, token, preview],
+    [farm, canViewAs, ownToken, preview],
   );
 
-  // A worker preview's login lasts an hour: leave the preview when it ends.
-  const until = viewAs?.role === 'worker' ? new Date(viewAs.session.expiresAt).getTime() : null;
+  const viewAsPerson = useCallback(
+    async (memberId: string) => {
+      if (!farm || !canViewAs) return;
+      // Like a worker preview: the one call that isn't a read, made with the Owner's own login.
+      const was = previewing();
+      setPreviewing(false);
+      let answer: Awaited<ReturnType<typeof api.previewMember>>;
+      try {
+        answer = await api.previewMember(await ownToken(), farm.id, memberId);
+      } finally {
+        setPreviewing(was);
+      }
+      preview({
+        role: answer.role as ViewAsRole,
+        person: { id: answer.member.id, name: answer.member.name, token: answer.token, expiresAt: answer.expiresAt },
+      });
+    },
+    [farm, canViewAs, ownToken, preview],
+  );
+
+  // A worker's or one person's preview login lasts an hour: leave the preview when it ends.
+  const expires = viewAs?.role === 'worker' ? viewAs.session.expiresAt : viewAs?.person?.expiresAt;
+  const until = expires ? new Date(expires).getTime() : null;
   useEffect(() => {
     if (until === null) return;
     // setTimeout can't wait longer than ~24.8 days (it would fire at once).
@@ -285,18 +333,18 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({
-      enabled: ownerSignInEnabled, ready, farm: shown, name, signIn, finishSignIn, linkGoogle, signOut, adopt, token,
-      viewAs, realRole: farm?.role ?? null, canViewAs, viewAsRole, viewAsWorker, stopViewAs,
+      enabled: ownerSignInEnabled, ready, farm: shown, name, signIn, finishSignIn, linkGoogle, signOut, adopt, token, ownToken,
+      viewAs, realRole: farm?.role ?? null, canViewAs, viewAsRole, viewAsPerson, viewAsWorker, stopViewAs,
     }),
-    [ready, shown, farm, name, signIn, finishSignIn, linkGoogle, signOut, adopt, token, viewAs, canViewAs, viewAsRole, viewAsWorker, stopViewAs],
+    [ready, shown, farm, name, signIn, finishSignIn, linkGoogle, signOut, adopt, token, ownToken, viewAs, canViewAs, viewAsRole, viewAsPerson, viewAsWorker, stopViewAs],
   );
-  const peek = useMemo(
+  const peekSession = useMemo(
     () => (viewAs?.role === 'worker' ? { session: viewAs.session, end: stopViewAs } : null),
     [viewAs, stopViewAs],
   );
   return (
     <OwnerContext.Provider value={value}>
-      <PreviewSessionContext.Provider value={peek}>{children}</PreviewSessionContext.Provider>
+      <PreviewSessionContext.Provider value={peekSession}>{children}</PreviewSessionContext.Provider>
     </OwnerContext.Provider>
   );
 }

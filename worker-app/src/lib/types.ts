@@ -30,6 +30,17 @@ export interface Session {
   google?: boolean;
 }
 
+/** POST /people/:id/preview: an Owner's read-only one-hour login as one member (e.g. one Manager). */
+export interface MemberPreview {
+  token: string;
+  expiresAt: string;
+  member: { id: string; name: string };
+  /** Their role on the farm now. */
+  role: MemberRole | string;
+  permissions: Permission[];
+  preview: true;
+}
+
 export interface Zone {
   id: string;
   name: string;

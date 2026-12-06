@@ -19,7 +19,8 @@ export interface FarmContext {
   permissions: Permission[];
   principal: Principal;
   /**
-   * True for an Owner's "View as Worker" preview login (read-only). Present
+   * True for an Owner's "View as" preview login, of a worker or of one
+   * member such as a Manager (read-only). Present
    * only then. Anything that counts usage must skip these requests: they
    * are the Owner looking, not the worker using the app.
    */

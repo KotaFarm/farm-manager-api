@@ -175,6 +175,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/people/invites` | `setup:write` | invite a Google email to this farm with a role; role `worker` (+ optional `name`) gives the Gmail to a worker instead |
 | PATCH, DELETE | `/people/invites/:id` | `setup:write` | change or cancel an invite; role `worker` moves it to a worker |
 | PATCH, DELETE | `/people/:id` | `setup:write` | change a person's role / remove their access (you can't stop being an Owner yourself); role `worker` moves them to a worker (linked or made) and ends their member access |
+| POST | `/people/:id/preview` | `setup:write`, members only | Owner's "View as" one person (e.g. one Manager): a read-only one-hour login as that member on this farm (`token`, `expiresAt`, `member: { id, name }`, `role`, `permissions`, `preview: true`); only farm-scoped GETs accept it, every change is 403 `PREVIEW_ONLY`; not yourself (400) |
 | PATCH | `/people/workers/:workerId` | `setup:write` | give a worker with a Gmail a member role: their Gmail is invited with it and the worker is turned off |
 
 **Who can do what.** Each person gets one fixed role; there is no per-person

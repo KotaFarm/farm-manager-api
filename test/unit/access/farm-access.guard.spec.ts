@@ -16,7 +16,9 @@ function setup(required?: string[], membersOnly = false) {
   const farms = { resolveFarmForUser: vi.fn(async () => ({ farmId: 'f1', role: 'admin' })) };
   const tokens = {
     isWorkerToken: vi.fn((t: string) => t.startsWith('worker')),
+    isMemberPreviewToken: vi.fn((t: string) => t.startsWith('peek')),
     verify: vi.fn(async () => ({ workerId: 'w1', farmId: 'f1', version: 2 })),
+    verifyMemberPreview: vi.fn(async () => ({ userId: 'u2', farmId: 'f1' })),
   };
   const access = { findActiveWorker: vi.fn(async () => worker) };
   const member = {
@@ -99,6 +101,43 @@ describe('FarmAccessGuard — workers', () => {
     await expect(guard.canActivate(httpContext(req('Bearer worker-t')))).rejects.toThrow(
       "Your role can't do this. Ask an Owner if you need it.",
     );
+  });
+});
+
+describe('FarmAccessGuard — "View as" one member (e.g. one Manager)', () => {
+  it("acts as that member with their current role on the token's farm, looking only", async () => {
+    const s = setup(['field:read']);
+    s.farms.resolveFarmForUser.mockResolvedValue({ farmId: 'f1', role: 'manager' } as never);
+    for (const method of ['GET', 'head', undefined]) {
+      const r: Record<string, unknown> = { ...req('Bearer peek-t', 'f1'), method };
+      expect(await s.guard.canActivate(httpContext(r))).toBe(true);
+      expect(r.farmContext).toEqual({
+        farmId: 'f1',
+        role: 'manager',
+        permissions: expect.arrayContaining(['field:write', 'field:read']),
+        principal: { kind: 'member', userId: 'u2' },
+        preview: true,
+      });
+    }
+    expect(s.farms.resolveFarmForUser).toHaveBeenCalledWith('u2', 'f1');
+    // Never the Google guard: the token is ours.
+    expect(s.member.canActivate).not.toHaveBeenCalled();
+    for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
+      await expect(s.guard.canActivate(httpContext({ ...req('Bearer peek-t'), method }))).rejects.toMatchObject({
+        response: { code: 'PREVIEW_ONLY' },
+      });
+    }
+  });
+
+  it('refuses another farm, and what their role may not do', async () => {
+    const s = setup(['setup:write']);
+    s.farms.resolveFarmForUser.mockResolvedValue({ farmId: 'f1', role: 'manager' } as never);
+    await expect(s.guard.canActivate(httpContext(req('Bearer peek-t', 'f2')))).rejects.toMatchObject({
+      response: { code: 'NOT_FARM_MEMBER' },
+    });
+    await expect(s.guard.canActivate(httpContext(req('Bearer peek-t')))).rejects.toMatchObject({
+      response: { code: 'ROLE_CANT' },
+    });
   });
 });
 

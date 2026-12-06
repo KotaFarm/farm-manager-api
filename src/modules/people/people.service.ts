@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Prisma } from '@prisma/client';
 import type { FarmContext } from '../../common/auth/principal';
 import { MEMBER_ROLES, OWNER, PRESETS, memberPermissions, memberRole } from '../../common/auth/permissions';
+import { WorkerTokenService } from '../../common/auth/worker-token.service';
 import { WorkersService } from '../workers/workers.service';
 import { PeopleRepository } from './people.repository';
 import { WORKER, type InviteDto, type SetAccessDto, type SetWorkerRoleDto } from './dto/people.dto';
@@ -30,6 +31,7 @@ export class PeopleService {
   constructor(
     private readonly repo: PeopleRepository,
     private readonly workers: WorkersService,
+    private readonly tokens: WorkerTokenService,
   ) {}
 
   /** Members, invites not yet used, and the roles with what each may do. */
@@ -133,6 +135,29 @@ export class PeopleService {
     const member = await this.findMember(ctx, id);
     if (isYou(ctx, member.userId)) throw new ForbiddenException("You can't remove yourself. Ask another Owner.");
     await this.repo.deleteMember(member.id, ctx.farmId, member.user?.email ?? null);
+  }
+
+  /**
+   * An Owner's "View as" one person (e.g. one Manager, to see their own
+   * tasks): a read-only, one-hour login as that member on this farm.
+   * FarmAccessGuard lets it look only (403 PREVIEW_ONLY otherwise) and
+   * marks its requests `preview`, so nothing is saved or counted; minting
+   * it changes nothing about either person. Not yourself (you already see
+   * your own view).
+   */
+  async preview(ctx: FarmContext, id: string) {
+    const member = await this.findMember(ctx, id);
+    if (isYou(ctx, member.userId)) throw new BadRequestException('That is you. Pick someone else.');
+    const { token, expiresAt } = await this.tokens.signMemberPreview({ userId: member.userId, farmId: ctx.farmId });
+    const role = memberRole(member.role);
+    return {
+      token,
+      expiresAt,
+      member: { id: member.id, name: member.user?.fullName?.trim() || member.user?.email || 'Someone' },
+      role,
+      permissions: memberPermissions(role),
+      preview: true,
+    };
   }
 
   private async findMember(ctx: FarmContext, id: string) {

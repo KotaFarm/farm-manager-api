@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { ApiError, api } from '../../src/lib/api';
 import { discard, enqueue, listPending, syncOutbox, type PendingEntry } from '../../src/lib/outbox';
 import { saveOwnerEntry } from '../../src/lib/ownerOutbox';
-import { PREVIEW_ONLY, PreviewSessionContext, previewing, setPreviewing } from '../../src/lib/preview';
+import { PREVIEW_ONLY, PreviewSessionContext, peekingAs, previewing, setPeekingAs, setPreviewing } from '../../src/lib/preview';
+import { KEYS, load, save } from '../../src/lib/storage';
 import { SessionProvider, useSession } from '../../src/lib/session';
 
 jest.mock('../../src/lib/photoFiles', () => ({ forgetPhoto: jest.fn(async () => undefined) }));
@@ -95,4 +96,36 @@ test("a worker preview's login stays the same between renders, so screens don't 
   await rerender(undefined);
   expect(result.current).toBe(first);
   expect(result.current.setSession).toBe(first.setSession);
+});
+
+test("asks the API for a read-only login as one member (e.g. one Manager)", async () => {
+  const answer = { token: 'mtok', expiresAt: '2999-01-01', member: { id: '7', name: 'Sita' }, role: 'manager', permissions: [], preview: true };
+  fetchMock.mockResolvedValueOnce(ok(answer));
+  expect(await api.previewMember('gtok', 'f1', '7')).toEqual(answer);
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toMatch(/\/v1\/people\/7\/preview$/);
+  expect(init).toMatchObject({ method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' }) });
+});
+
+test("viewing as one person never shows or overwrites the Owner's saved farm copies", async () => {
+  await save(`${KEYS.reads}.tasks.f1`, ['owner task']);
+  await save(`${KEYS.today}.f1`, { kg: 1 });
+  await save('farmwork.records.f1', { base: 'owner' });
+  expect(peekingAs()).toBeNull();
+  setPeekingAs('7');
+  try {
+    expect(peekingAs()).toBe('7');
+    expect(await load(`${KEYS.reads}.tasks.f1`)).toBeNull();
+    expect(await load(`${KEYS.today}.f1`)).toBeNull();
+    expect(await load('farmwork.records.f1')).toBeNull();
+    await save(`${KEYS.reads}.tasks.f1`, ['sita task']);
+    await save('farmwork.records.f1', { base: 'sita' });
+    // Other things the phone keeps still work.
+    await save(KEYS.lang, 'hi');
+    expect(await load(KEYS.lang)).toBe('hi');
+  } finally {
+    setPeekingAs(null);
+  }
+  expect(await load(`${KEYS.reads}.tasks.f1`)).toEqual(['owner task']);
+  expect(await load('farmwork.records.f1')).toEqual({ base: 'owner' });
 });

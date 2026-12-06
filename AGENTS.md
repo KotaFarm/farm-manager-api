@@ -277,6 +277,22 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   try and writes nothing. Its `FarmContext` carries `preview: true`:
   anything that counts usage or logins must skip those requests (the app
   also records no app-use events while previewing).
+  **"View as" one person** (optional, under View as → Manager; Gagan,
+  Dec 2026: "see that manager's own tasks", default stays the generic
+  Manager view): `POST /v1/people/:id/preview` (membership id;
+  `setup:write` + `@MembersOnly`; 404 off the farm, 400 for yourself)
+  answers `{ token, expiresAt, member: { id, name }, role, permissions,
+  preview: true }`. The token is the API's own (issuer
+  `WORKER_TOKEN_ISSUER`, audience `MEMBER_PREVIEW_AUDIENCE`, subject = the
+  member's profile id, `farmId`, one hour:
+  `WorkerTokenService.signMemberPreview` / `verifyMemberPreview`;
+  `isWorkerToken` is false for it). Only `FarmAccessGuard` accepts it
+  (`memberPreviewContext`): GET/HEAD only (else 403 `PREVIEW_ONLY`), only
+  its own farm, the member's role read fresh each request
+  (`resolveFarmForUser`: 403 `NOT_FARM_MEMBER` once removed), and
+  `preview: true` on the context with principal = that member, so
+  answers such as tasks' `mine` are theirs. Google-only endpoints
+  (`JwtAuthGuard`: `/farms`, `/auth/*`, push devices) refuse it.
 - **Temporary hires ("Other"):** a member's work entry may carry
   `otherWorker` (`activities.other_worker`, the name typed, up to 60
   characters) instead of `workerId`, for someone who isn't a registered

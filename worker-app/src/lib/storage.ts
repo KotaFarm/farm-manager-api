@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { peekingAs } from './preview';
 
 /** Everything the app keeps on the phone, so it works without signal. */
 export const KEYS = {
@@ -33,7 +34,19 @@ export const KEYS = {
   driveOriginals: 'farmwork.driveOriginals',
 } as const;
 
+/**
+ * Saved copies of what the signed-in person's farm reads answer. While the
+ * Owner views the app as one person (`peekingAs`), those answers are that
+ * person's, so they are neither shown from nor written to the Owner's copies.
+ */
+const FARM_COPIES = ['farmwork.read', 'farmwork.today', 'farmwork.records.'];
+
+function farmCopyDuringPeek(key: string): boolean {
+  return peekingAs() !== null && FARM_COPIES.some((p) => key.startsWith(p));
+}
+
 export async function load<T>(key: string): Promise<T | null> {
+  if (farmCopyDuringPeek(key)) return null;
   const raw = await AsyncStorage.getItem(key);
   if (!raw) return null;
   try {
@@ -44,6 +57,7 @@ export async function load<T>(key: string): Promise<T | null> {
 }
 
 export async function save(key: string, value: unknown): Promise<void> {
+  if (farmCopyDuringPeek(key)) return;
   await AsyncStorage.setItem(key, JSON.stringify(value));
 }
 
