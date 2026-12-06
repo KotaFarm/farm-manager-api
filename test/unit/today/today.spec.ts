@@ -3,6 +3,7 @@ import type { FarmContext } from '../../../src/common/auth/principal';
 import type { ActivitiesService } from '../../../src/modules/activities/activities.service';
 import type { HarvestsService } from '../../../src/modules/harvests/harvests.service';
 import type { PhotoFeedService } from '../../../src/modules/photo-feed/photo-feed.service';
+import type { PlantingsService } from '../../../src/modules/plantings/plantings.service';
 import type { TasksService } from '../../../src/modules/tasks/tasks.service';
 import { TodayController } from '../../../src/modules/today/today.controller';
 import { personName, todayPeople } from '../../../src/modules/today/today.logic';
@@ -34,18 +35,20 @@ function setup() {
   };
   const tasks = { list: vi.fn(async () => ({ data: ['task'], assignees: [] })) };
   const photos = { feed: vi.fn(async () => ({ from: 'a', to: 'b', items: ['photo'], more: false })) };
+  const plantings = { nudges: vi.fn(async () => ({ unlogged: [], check: [] })) };
   const svc = new TodayService(
     harvests as unknown as HarvestsService,
     activities as unknown as ActivitiesService,
     tasks as unknown as TasksService,
     photos as unknown as PhotoFeedService,
+    plantings as unknown as PlantingsService,
   );
-  return { svc, harvests, activities, tasks, photos };
+  return { svc, harvests, activities, tasks, photos, plantings };
 }
 
 describe('TodayService', () => {
   it('answers the month, who worked today, tasks and a few photos in one go', async () => {
-    const { svc, harvests, activities, tasks, photos } = setup();
+    const { svc, harvests, activities, tasks, photos, plantings } = setup();
     const out = await svc.today(owner, now);
     expect(out).toEqual({
       date: '2026-12-07',
@@ -61,6 +64,7 @@ describe('TodayService', () => {
       },
       tasks: { data: ['task'], assignees: [] },
       photos: ['photo'],
+      plantings: { unlogged: [], check: [] },
     });
     expect(harvests.report).toHaveBeenCalledWith(owner, { groupBy: 'month', from: '2026-12-01' });
     expect(harvests.report).toHaveBeenCalledWith(owner, { groupBy: 'worker', from: '2026-12-07' });
@@ -68,6 +72,7 @@ describe('TodayService', () => {
     expect(activities.labourReport).toHaveBeenCalledWith(owner, { groupBy: 'worker', from: '2026-12-07' });
     expect(tasks.list).toHaveBeenCalledWith(owner, now);
     expect(photos.feed).toHaveBeenCalledWith(owner, {}, TODAY_PHOTOS);
+    expect(plantings.nudges).toHaveBeenCalledWith(owner, now);
   });
 
   it('leaves out hours and tasks for a role without them', async () => {

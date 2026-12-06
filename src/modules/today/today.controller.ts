@@ -17,9 +17,12 @@ export class TodayController {
   constructor(private readonly today: TodayService) {}
 
   /**
-   * `{ date, month: { harvestKg, hours }, day: { hours, kg, people }, tasks, photos }`:
+   * `{ date, month: { harvestKg, hours }, day: { hours, kg, people }, tasks, photos, plantings }`:
    * this month's totals, who worked today, tasks (people who add field
-   * work; else null) and the latest photos. `hours` is null without access
+   * work; else null), the latest photos and planting checks
+   * (`{ unlogged, check }`: crops harvested with no planting logged, and
+   * growing plantings whose harvests stopped; people who add field work,
+   * else null). `hours` is null without access
    * to hours.
    */
   @Get()

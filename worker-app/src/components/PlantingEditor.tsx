@@ -14,11 +14,16 @@ export function PlantingEditor(props: {
   zones: Zone[];
   /** Most-planted crop ids first. */
   topCrops?: string[];
+  /** A new planting with this crop already picked. */
+  cropId?: string;
   onSave: (body: Body) => void;
   onCancel: () => void;
   onDelete?: () => void;
 }) {
-  const [f, setF] = useState<PlantingForm>(() => plantingForm(props.planting));
+  const [f, setF] = useState<PlantingForm>(() => {
+    const f = plantingForm(props.planting);
+    return !props.planting && props.cropId ? { ...f, cropId: props.cropId } : f;
+  });
   const [hint, setHint] = useState<string | null>(null);
   const set = (patch: Partial<PlantingForm>) => setF((x) => ({ ...x, ...patch }));
 

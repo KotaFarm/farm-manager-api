@@ -5,6 +5,8 @@ import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { updateOrConflict } from '../../common/http/if-match';
 import { assertOwnReplay, replayed } from '../../common/http/replay';
 import { ownFarmPhotos } from '../../common/utils/photos';
+import { farmDay } from '../tasks/tasks.service';
+import { UNLOGGED_DAYS, daysBefore, plantingNudges, type PlantingNudges } from './planting-check.logic';
 import {
   PlantingsRepository,
   type PlantingRecord,
@@ -81,6 +83,12 @@ export function toCheckView(c: TreeCheckRecord) {
   };
 }
 
+/** Only "Still growing" was sent: a check, not an edit. */
+function onlyChecked(dto: UpdatePlantingDto): boolean {
+  const { stillGrowing, ...rest } = dto;
+  return stillGrowing === true && Object.values(rest).every((v) => v === undefined);
+}
+
 /** Who is writing: a worker's id, or a member's user id. */
 function author(ctx: FarmContext) {
   const p = ctx.principal;
@@ -147,7 +155,24 @@ export class PlantingsService {
     return rows.map(toPlantingView);
   }
 
-  async updatePlanting(ctx: FarmContext, id: string, dto: UpdatePlantingDto, expected?: number) {
+  /**
+   * Today's planting check (`planting-check.logic.ts`): crops harvested
+   * lately with no planting logged, and growing plantings that may be
+   * finished. Only for people who can fix plantings (`field:write`).
+   */
+  async nudges(ctx: FarmContext, now = new Date()): Promise<PlantingNudges | null> {
+    if (!ctx.permissions.includes('field:write')) return null;
+    const today = farmDay(now);
+    const { growing, harvested } = await this.repo.plantingSignals(ctx.farmId, daysBefore(today, UNLOGGED_DAYS));
+    return plantingNudges(growing, harvested, today);
+  }
+
+  /**
+   * `stillGrowing: true` records today as checked. Sent alone it changes
+   * nothing else and leaves `updatedBy` alone, so the AppSheet sync still
+   * owns the planting; any other field is an edit as usual.
+   */
+  async updatePlanting(ctx: FarmContext, id: string, dto: UpdatePlantingDto, expected?: number, now = new Date()) {
     const [planting] = await Promise.all([
       this.repo.findPlanting(ctx.farmId, BigInt(id)),
       this.checkRefs(ctx.farmId, dto.cropId, dto.zoneId),
@@ -162,7 +187,8 @@ export class PlantingsService {
       seedKg: dto.seedKg,
       saplings: dto.saplings,
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
-      updatedBy: editor(ctx.principal),
+      growingCheckedOn: dto.stillGrowing ? new Date(farmDay(now)) : undefined,
+      updatedBy: onlyChecked(dto) ? undefined : editor(ctx.principal),
     }, expected));
     return toPlantingView(updated);
   }

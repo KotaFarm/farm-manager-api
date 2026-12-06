@@ -170,6 +170,17 @@ describe('plantings', () => {
     await expect(svc.updatePlanting(ownerCtx, '2', {})).rejects.toThrow(NotFoundException);
   });
 
+  it('"Still growing" alone records the farm day without counting as an edit', async () => {
+    const { svc, repo } = makeService();
+    const now = new Date('2026-12-06T20:00:00Z');
+    await svc.updatePlanting(ownerCtx, '1', { stillGrowing: true }, undefined, now);
+    expect(repo.updatePlanting).toHaveBeenLastCalledWith(1n, expect.objectContaining({ growingCheckedOn: new Date('2026-12-07'), updatedBy: undefined }), undefined);
+    await svc.updatePlanting(ownerCtx, '1', { stillGrowing: true, notes: 'flowering' }, undefined, now);
+    expect(repo.updatePlanting).toHaveBeenLastCalledWith(1n, expect.objectContaining({ growingCheckedOn: new Date('2026-12-07'), updatedBy: 'u1' }), undefined);
+    await svc.updatePlanting(ownerCtx, '1', { stillGrowing: false });
+    expect(repo.updatePlanting).toHaveBeenLastCalledWith(1n, expect.objectContaining({ growingCheckedOn: undefined, updatedBy: 'u1' }), undefined);
+  });
+
   it('owners delete a planting of this farm only', async () => {
     const { svc, repo } = makeService();
     expect(await svc.removePlanting(ownerCtx, '1')).toBeUndefined();
@@ -446,7 +457,7 @@ describe('plantings validation', () => {
 
   it('allows nulls on update and checks queries', async () => {
     expect((await check(UpdatePlantingDto, { zoneId: null, method: null, status: null, seedKg: null, saplings: null, notes: null })).errors).toHaveLength(0);
-    expect((await check(UpdatePlantingDto, { status: 'DONE', cropId: 'x' })).properties.sort()).toEqual(['cropId', 'status']);
+    expect((await check(UpdatePlantingDto, { status: 'DONE', cropId: 'x', stillGrowing: 'yes' })).properties.sort()).toEqual(['cropId', 'status', 'stillGrowing']);
     expect((await check(PlantingQueryDto, { limit: '5', status: 'GROWING' })).instance.limit).toBe(5);
     expect((await check(PlantingQueryDto, { status: 'x', zoneId: 'y' })).properties.sort()).toEqual(['status', 'zoneId']);
   });

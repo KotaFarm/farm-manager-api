@@ -94,13 +94,10 @@ describe('Plantings', () => {
     expect(recordsState.refresh).toHaveBeenCalled();
     await user.press(screen.getByTestId('sync-dot'));
     expect(recordsState.refresh).toHaveBeenCalledTimes(2);
-    // Plantings is setup data now (More → Farm setup): a back arrow, no Field switcher.
-    expect(screen.queryByRole('tab', { name: 'Trees' })).toBeNull();
-    router.canGoBack.mockReturnValueOnce(false);
-    await user.press(screen.getByRole('button', { name: 'Back' }));
-    expect(router.replace).toHaveBeenCalledWith('/more');
-    await user.press(screen.getByRole('button', { name: 'Back' }));
-    expect(router.back).toHaveBeenCalled();
+    // Plantings change every season: a Field section next to Photos and Trees, no back arrow.
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    await user.press(screen.getByRole('tab', { name: 'Trees' }));
+    expect(router.replace).toHaveBeenCalledWith('/trees');
   });
 
   test('opened from "+ Add" on Today: the new-planting form is already open', async () => {
@@ -108,6 +105,14 @@ describe('Plantings', () => {
     await render(<PlantingsScreen />);
     expect(screen.getByText('New planting')).toBeOnTheScreen();
     expect(screen.queryByTestId('new-planting')).toBeNull();
+  });
+
+  test('from Today\'s "harvested, no planting logged": the form opens with that crop picked', async () => {
+    params.add = '1';
+    params.crop = '40';
+    await render(<PlantingsScreen />);
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Save' }));
+    expect(recordsState.change).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'create', kind: 'planting', body: expect.objectContaining({ cropId: '40' }) }));
   });
 
   test('a reload of "?add=1" opens the form once the saved sign-in shows the role may add', async () => {

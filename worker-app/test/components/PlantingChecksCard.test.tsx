@@ -1,0 +1,78 @@
+import { render, screen, userEvent } from '@testing-library/react-native';
+import { CHECKS_SHOWN, PlantingChecksCard, checkRows } from '../../src/components/PlantingChecksCard';
+import type { PlantingChecks } from '../../src/lib/types';
+import { router } from '../mocks/expo-router';
+import { recordsState } from '../mocks/records';
+import { base, planting } from '../lib/records/fixtures';
+
+jest.mock('expo-router', () => require('../mocks/expo-router'));
+jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));
+
+const ridge = { id: '8', name: 'Ridge Gourd', localName: null };
+const coriander = { id: '6', name: 'Coriander', localName: null };
+const napier = { id: '7', name: 'Napier', localName: null };
+
+const checks: PlantingChecks = {
+  unlogged: [{ crop: ridge, lastHarvest: '2026-12-04' }],
+  check: [
+    { id: '20', crop: napier, zone: null, sowDate: '2026-05-01', lastHarvest: null, reason: 'NO_HARVEST' },
+    { id: '21', crop: coriander, zone: { id: '10', name: 'Vegetable Beds' }, sowDate: '2026-09-26', lastHarvest: '2026-11-07', reason: 'HARVESTS_STOPPED' },
+  ],
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  Object.assign(recordsState, { can: { sales: true, plantings: true, fixEntries: true, trees: true }, data: base() });
+});
+
+test('says what to check, with one tap to act', async () => {
+  const user = userEvent.setup();
+  await render(<PlantingChecksCard checks={checks} />);
+  expect(screen.getByText('Ridge Gourd harvested 4 Dec, but no planting is logged.')).toBeOnTheScreen();
+  expect(screen.getByText('Napier: sown 1 May, no harvest yet. Still growing?')).toBeOnTheScreen();
+  expect(screen.getByText('Coriander (Vegetable Beds): last harvest 7 Nov. Still growing?')).toBeOnTheScreen();
+  expect(screen.queryByText(/more · See plantings/)).toBeNull();
+
+  await user.press(screen.getByTestId('add-planting-8'));
+  expect(router.push).toHaveBeenLastCalledWith('/plantings?add=1&crop=8');
+
+  await user.press(screen.getByRole('button', { name: 'Napier finished' }));
+  expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '20', body: { status: 'FINISHED' } });
+  expect(screen.queryByText(/^Napier/)).toBeNull();
+
+  await user.press(screen.getByRole('button', { name: 'Coriander still growing' }));
+  expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '21', body: { stillGrowing: true } });
+  expect(screen.queryByText(/^Coriander/)).toBeNull();
+});
+
+test('shows a few, then a link to the rest', async () => {
+  const many: PlantingChecks = {
+    unlogged: checks.unlogged,
+    check: [1, 2, 3, 4].map((n) => ({ ...checks.check[1], id: String(30 + n), crop: { ...coriander, name: `Crop ${n}` } })),
+  };
+  await render(<PlantingChecksCard checks={many} />);
+  expect(screen.getAllByText(/Still growing\?|no planting is logged/)).toHaveLength(CHECKS_SHOWN);
+  await userEvent.press(screen.getByText('2 more · See plantings'));
+  expect(router.push).toHaveBeenLastCalledWith('/plantings');
+});
+
+test('nothing to show, or a role that cannot fix plantings: no card', async () => {
+  const { rerender } = await render(<PlantingChecksCard checks={{ unlogged: [], check: [] }} />);
+  expect(screen.queryByTestId('planting-checks')).toBeNull();
+  recordsState.can = { ...recordsState.can, fixEntries: false };
+  await rerender(<PlantingChecksCard checks={checks} />);
+  expect(screen.queryByTestId('planting-checks')).toBeNull();
+});
+
+test('leaves out what the phone already changed since Today came', () => {
+  const local = [
+    planting({ id: '20', status: 'FINISHED' }),
+    planting({ id: '99', crop: { ...ridge }, status: null }),
+  ];
+  expect(checkRows(checks, local, new Set(['21']))).toEqual([]);
+  // A planting marked finished doesn't count as growing for its crop.
+  expect(checkRows(checks, [planting({ id: '99', crop: { ...ridge }, status: 'FINISHED' })], new Set()).map((r) => r.key)).toEqual(['u8', 'c20', 'c21']);
+  // A stopped planting with no last harvest date reads as never harvested.
+  const odd: PlantingChecks = { unlogged: [], check: [{ ...checks.check[1], lastHarvest: null }] };
+  expect(checkRows(odd, [], new Set())[0].text).toBe('Coriander (Vegetable Beds): sown 26 Sep, no harvest yet. Still growing?');
+});

@@ -1,13 +1,14 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { Text } from 'react-native-paper';
 import { PlantingEditor } from '../components/PlantingEditor';
 import { pullToRefresh, Chips, Details, EditSheet, Muted, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { TOUCH, ownerColors as c, radius } from '../components/theme';
-import { AddFab, SyncDot, OwnerScroll } from '../components/ownerNav';
+import { AddFab, SectionTabs, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { Header, Screen, Tap } from '../components/ui';
 import { useOwner } from '../lib/owner';
+import { fieldSections } from '../lib/ownerNav';
 import { formatDate, formatKg } from '../lib/records/format';
 import { compact, diff, plantingForm, plantingBody } from '../lib/records/forms';
 import { localId } from '../lib/records/ops';
@@ -32,13 +33,17 @@ function seedAmount(kg: number | null): string | null {
   return kg < 1 ? `${Math.round(kg * 1000)} g` : formatKg(kg);
 }
 
-/** Owner screen: what was sown where; tap one to see it (photos first), edit with the sheet's pencil, one tap to mark finished, Undo after each change. */
+/**
+ * Field → Plantings: what was sown where; tap one to see it (photos first),
+ * edit with the sheet's pencil, one tap to mark finished, Undo after each
+ * change. `?add=1` opens the new-planting form, `&crop=<id>` with that crop
+ * picked (Today's "harvested, no planting logged" check).
+ */
 export default function PlantingsScreen() {
-  const router = useRouter();
   const owner = useOwner();
   const r = useRecords();
   // "?add=1" opens the new-planting form at once.
-  const { add } = useLocalSearchParams<{ add?: string }>();
+  const { add, crop } = useLocalSearchParams<{ add?: string; crop?: string }>();
   const [filter, setFilter] = useState<Filter>('GROWING');
   const [find, setFind] = useState('');
   const [open, setOpenId] = useState<string | null>(add && r.can.plantings ? 'new' : null);
@@ -113,11 +118,12 @@ export default function PlantingsScreen() {
   return (
     <Screen
       mode="owner"
-      tab="menu"
+      tab="field"
       fab={r.can.plantings && open !== 'new' ? <AddFab label="Planting" onPress={() => setOpen('new')} testID="new-planting" /> : null}
     >
-      <Header badge={modeBadge(owner.farm.role)} title="Plantings" onBack={() => (router.canGoBack() ? router.back() : router.replace('/more'))} right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
+      <Header badge={modeBadge(owner.farm.role)} title="Plantings" right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
       <OwnerScroll testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
+        <SectionTabs sections={fieldSections(owner.farm)} current="plantings" />
         <SyncBar syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
         {r.can.plantings ? null : (
           <Muted>You can look, not add. Adding plantings needs Write on Field (ask the Owner).</Muted>
@@ -178,7 +184,7 @@ export default function PlantingsScreen() {
             <PlantingDetails planting={openPlanting} />
           )
         ) : (
-          <PlantingEditor crops={crops} zones={zones} topCrops={topCrops} onSave={(b) => save(undefined, b)} onCancel={() => setOpen(null)} />
+          <PlantingEditor crops={crops} zones={zones} topCrops={topCrops} cropId={crop} onSave={(b) => save(undefined, b)} onCancel={() => setOpen(null)} />
         )}
       </EditSheet>
       {notice}
