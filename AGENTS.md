@@ -747,8 +747,9 @@ staging copy of each on a staging Supabase project.
     every Claude report**: `kind` `weekly` (one per farm and week,
     `period_start` = the Monday, column `week_start`) or `monthly` (the farm
     review below), `status` pending / done / failed, `batch_id`, `report`
-    JSON, `cost_usd`; unique (farm, kind, period). Don't add another report
-    table: add a `kind`. Report photos are stored as canonical addresses and signed on
+    JSON, `cost_usd`, `document_id` (its readable copy in `farm_documents`,
+    kind `ai_review`, when filed); unique (farm, kind, period). Don't add
+    another report or file table: add a `kind`. Report photos are stored as canonical addresses and signed on
     the way out like every other photo.
   - Photos go to Anthropic for this: the privacy policy and `docs/STORE.md`
     say so. Never send names, worker ids or phone numbers in a prompt:
@@ -788,11 +789,14 @@ staging copy of each on a staging Supabase project.
     sample of a lab report (`kind` `soil` | `water` for irrigation water,
     `sample`, optional `zone_id` / `tested_on` / `lab`, `values` JSON as the
     lab gave them, e.g. `{ "ph": 7.56, "ec": 0.9, "oc": 1.53, ... }`,
-    `units`, `report` = the lab's notes, `file_name`). The review reads them
+    `units`, `report` = the lab's notes, `file_name`, `document_id` = the
+    lab report's file in `farm_documents`, kind `soil_test` / `water_test`).
+    The review reads them
     all; the prompt says to use the lab's own units and optimum ranges, to
     say when two labs disagree, and to weigh water EC against soil texture
     and the irrigation method (drip). No endpoint or app screen yet (rows
-    are added with SQL); the report files are not stored in our bucket.
+    are added with SQL); the files themselves are farm documents, never a
+    second file table.
     Kovana: Kisaanmitrr / Shailin Farming Solutions (3 samples, no date or
     units) and KVK Kota, 7 Jul 2026 (4-sample soil average plus irrigation
     water pH 7.45, EC 2.94 dS/m), added Dec 2026.
