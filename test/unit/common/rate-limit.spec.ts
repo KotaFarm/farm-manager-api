@@ -47,6 +47,19 @@ describe('rate limit', () => {
     expect(await hook(req('/v1/worker-auth/me'), reply())).toBeUndefined(); // not a sign-in
   });
 
+  it('matches the route, not the spelling: an encoded sign-in path counts as a sign-in (real Fastify)', async () => {
+    const { default: fastify } = await import('fastify');
+    const app = fastify();
+    app.addHook('onRequest', createRateLimitHook({ limit: 100, addressLimit: 100, signInLimit: 2, partnerLimit: 5, windowMs: 60_000, now: () => 0 }));
+    app.post('/v1/worker-auth/login', async () => 'ok');
+    const codes: number[] = [];
+    for (const url of ['/v1/worker-auth/login', '/v1/worker-auth/%6Cogin', '/v1/worker-auth/%6c%6f%67in']) {
+      codes.push((await app.inject({ method: 'POST', url, headers: { 'x-real-ip': '9.9.9.9' } })).statusCode);
+    }
+    expect(codes).toEqual([200, 200, 429]);
+    await app.close();
+  });
+
   it('counts signed-in calls per login, with a larger cap for the whole address', async () => {
     const hook = createRateLimitHook({ limit: 2, addressLimit: 3, signInLimit: 1, partnerLimit: 5, windowMs: 60_000, now: () => 0 });
     const as = (sub: string) => ({ ...req('/v1/harvests'), headers: { 'x-real-ip': '9.9.9.9', authorization: `Bearer ${jwt(sub)}` } });

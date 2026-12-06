@@ -417,7 +417,10 @@ never reused or renamed.
   Public API calls with a partner key: 3,000 a minute per key and per
   address (`partnerLimit`).
   Each serverless copy counts on its own, so it slows a flood rather than
-  capping it exactly.
+  capping it exactly. Limits match the route Fastify matched
+  (`routePath`: `req.routeOptions.url`), never the raw URL: an encoded
+  spelling such as `/v1/worker-auth/%6Cogin` reaches the same handler and
+  used to get the 300-a-minute limit instead of the sign-in one.
 - **CORS** (`src/common/http/cors.ts`, `corsOptionsFor`, set per request in
   `main.ts` through @fastify/cors's `delegator`): `/v1/public/...` allows
   every origin (GET/HEAD, no credentials). Everything else: `CORS_ORIGIN` if
