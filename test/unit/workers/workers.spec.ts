@@ -51,6 +51,7 @@ function repoMock() {
     listActive: vi.fn(async () => [{ id: WORKER_ID, name: 'Ramesh' }]),
     findById: vi.fn(),
     findInFarm: vi.fn(),
+    findLinkedByEmail: vi.fn(),
     create: vi.fn(async (_f: string, name: string, _hash: string, _digits: number, _permissions?: string[], _email?: string | null, _phone?: string | null) => ({
       id: WORKER_ID, name, active: true, permissions: null as unknown, email: null as string | null, authUserId: null as string | null,
     })),
@@ -303,7 +304,13 @@ describe('WorkersService — inviting a worker by Gmail (People & roles)', () =>
 
   it('a worker becoming a member: their Gmail, then turned off (logins end)', async () => {
     repo.findInFarm.mockResolvedValueOnce(row({ email: 'r@gmail.com' }));
-    expect(await svc.gmailOf('f1', WORKER_ID)).toBe('r@gmail.com');
+    expect(await svc.gmailOf('f1', WORKER_ID)).toEqual({ email: 'r@gmail.com', userId: null });
+    repo.findInFarm.mockResolvedValueOnce(row({ email: 'r@gmail.com', authUserId: 'u-9' }));
+    expect(await svc.gmailOf('f1', WORKER_ID)).toEqual({ email: 'r@gmail.com', userId: 'u-9' });
+    repo.findLinkedByEmail.mockResolvedValueOnce({ authUserId: 'u-9' });
+    expect(await svc.linkedAccount('f1', 'R@gmail.com')).toBe('u-9');
+    repo.findLinkedByEmail.mockResolvedValueOnce(null);
+    expect(await svc.linkedAccount('f1', 'r@gmail.com')).toBeNull();
     repo.findInFarm.mockResolvedValueOnce(null);
     await expect(svc.gmailOf('f1', WORKER_ID)).rejects.toBeInstanceOf(NotFoundException);
     repo.findInFarm.mockResolvedValueOnce(row());
@@ -697,6 +704,11 @@ describe('WorkersRepository', () => {
     }));
     await repo.findInFarm('f1', 'w1');
     expect(prisma.worker.findFirst).toHaveBeenCalledWith({ where: { id: 'w1', farmId: 'f1' } });
+    await repo.findLinkedByEmail('f1', 'R@gmail.com');
+    expect(prisma.worker.findFirst).toHaveBeenLastCalledWith({
+      where: { farmId: 'f1', email: { equals: 'R@gmail.com', mode: 'insensitive' }, authUserId: { not: null } },
+      select: { authUserId: true },
+    });
     await repo.findById('w1');
     expect(prisma.worker.findUnique).toHaveBeenCalledWith({ where: { id: 'w1' } });
     await repo.findWithFarm('w1');

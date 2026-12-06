@@ -51,6 +51,7 @@ function repoMock() {
     upsertInvite: vi.fn(async () => 'invite'),
     updateInvite: vi.fn(async () => 'invite-updated'),
     deleteInvite: vi.fn(),
+    addMember: vi.fn(async () => 'member-now'),
   };
 }
 
@@ -58,7 +59,8 @@ function workersMock() {
   return {
     invite: vi.fn(async () => 'worker-invited'),
     assignGmail: vi.fn(async () => 'worker'),
-    gmailOf: vi.fn(async () => 'r@gmail.com'),
+    gmailOf: vi.fn(async () => ({ email: 'r@gmail.com', userId: null as string | null })),
+    linkedAccount: vi.fn(async () => null as string | null),
     retire: vi.fn(async () => 'retired'),
   };
 }
@@ -154,6 +156,22 @@ describe('PeopleService', () => {
       expect(workers.gmailOf).toHaveBeenCalledWith('f1', 'w1');
       expect(repo.upsertInvite).toHaveBeenCalledWith('f1', 'r@gmail.com', 'manager', Prisma.DbNull);
       expect(workers.retire).toHaveBeenCalledWith('f1', 'w1');
+    });
+
+    it('a worker who signed in with Google becomes a member at once (tasks see a new Manager straight away)', async () => {
+      workers.gmailOf.mockResolvedValueOnce({ email: 'Yogi@gmail.com', userId: 'u-9' });
+      expect(await svc.setWorkerRole(admin, 'w1', { role: 'manager' })).toBe('member-now');
+      expect(repo.addMember).toHaveBeenCalledWith('f1', 'u-9', 'Yogi@gmail.com', 'manager');
+      expect(repo.upsertInvite).not.toHaveBeenCalled();
+      expect(workers.retire).toHaveBeenCalledWith('f1', 'w1');
+    });
+
+    it('an invite for a former worker who signed in with Google becomes a member when its role is changed', async () => {
+      workers.linkedAccount.mockResolvedValueOnce('u-9');
+      expect(await svc.updateInvite(admin, '8', { role: 'manager' })).toBe('member-now');
+      expect(workers.linkedAccount).toHaveBeenCalledWith('f1', 'New@x.y');
+      expect(repo.addMember).toHaveBeenCalledWith('f1', 'u-9', 'New@x.y', 'manager');
+      expect(repo.updateInvite).not.toHaveBeenCalled();
     });
 
     it('keeps the stored spelling of an existing invite here; another farm\'s invite is refused', async () => {
@@ -292,6 +310,22 @@ describe('PeopleRepository', () => {
     });
     await repo.deleteInvite(8n);
     expect(prisma.userInvite.delete).toHaveBeenCalledWith({ where: { id: 8n } });
+  });
+
+  it('makes a known Google account a member now, like their sign-in would, in one transaction', async () => {
+    prisma.profile.upsert.mockReturnValue('profile');
+    prisma.farmMembership.upsert.mockReturnValue('member');
+    prisma.userInvite.deleteMany.mockReturnValue('drop-invite');
+    prisma.$transaction.mockResolvedValueOnce(['p', 'the-member', 'd']);
+    expect(await repo.addMember('f1', 'u-9', 'Yogi@gmail.com', 'manager')).toBe('the-member');
+    expect(prisma.profile.upsert).toHaveBeenCalledWith({ where: { id: 'u-9' }, create: { id: 'u-9', email: 'Yogi@gmail.com' }, update: {} });
+    expect(prisma.farmMembership.upsert).toHaveBeenCalledWith({
+      where: { userId_farmId: { userId: 'u-9', farmId: 'f1' } },
+      create: { userId: 'u-9', farmId: 'f1', role: 'manager' },
+      update: { role: 'manager', permissions: Prisma.DbNull },
+    });
+    expect(prisma.userInvite.deleteMany).toHaveBeenCalledWith({ where: { email: { equals: 'Yogi@gmail.com', mode: 'insensitive' } } });
+    expect(prisma.$transaction).toHaveBeenLastCalledWith(['profile', 'member', 'drop-invite']);
   });
 });
 
