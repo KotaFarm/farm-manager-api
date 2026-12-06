@@ -291,6 +291,32 @@ test('adds, changes and removes a worker\'s Gmail', async () => {
   expect(screen.queryByLabelText('Gmail for Ramesh')).not.toBeOnTheScreen();
 });
 
+test("adds, changes and removes a worker's mobile number for codes by SMS", async () => {
+  mockData.workers = [{ ...ramesh, phone: '+919876543210' }, babu];
+  const user = userEvent.setup();
+  await render(<WorkersScreen />);
+  await open(user, 'Babu');
+  expect(screen.queryByTestId('phone-w4')).not.toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Add mobile number for Babu' }));
+  await user.type(screen.getByLabelText('Mobile number for Babu'), ' 98765 43210 ');
+  await user.press(screen.getByRole('button', { name: 'Save number' }));
+  expect(mockData.updateWorker).toHaveBeenCalledWith('w4', { phone: '98765 43210' });
+  expect(screen.queryByLabelText('Mobile number for Babu')).not.toBeOnTheScreen();
+  await close(user);
+
+  await open(user, 'Ramesh');
+  expect(screen.getByTestId('phone-w1')).toHaveTextContent('Code by SMS: +919876543210');
+  await user.press(screen.getByRole('button', { name: 'Change mobile number for Ramesh' }));
+  expect(screen.getByLabelText('Mobile number for Ramesh')).toHaveDisplayValue('+919876543210');
+  await user.clear(screen.getByLabelText('Mobile number for Ramesh'));
+  await user.press(screen.getByRole('button', { name: 'Remove number' }));
+  expect(mockData.updateWorker).toHaveBeenLastCalledWith('w1', { phone: '' });
+
+  await user.press(screen.getByRole('button', { name: 'Change mobile number for Ramesh' }));
+  await user.press(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByLabelText('Mobile number for Ramesh')).not.toBeOnTheScreen();
+});
+
 test('renames a worker (shown as their Gmail until now)', async () => {
   const user = userEvent.setup();
   await render(<WorkersScreen />);

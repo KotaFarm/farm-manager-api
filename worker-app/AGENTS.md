@@ -354,6 +354,26 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the PIN or turns the worker off (401 → name list). `SessionProvider` renews a
   login with less than `RENEW_WHEN_LEFT_MS` (25 days) left through
   `api.renewLogin` in the background (errors ignored, tried on the next open).
+- **Sign-in code by SMS** (Gagan, Dec 2026; API side in `../AGENTS.md`):
+  on `login.tsx`, after a worker taps their name, "Forgot PIN? Get a code by
+  SMS (••••3210)" shows when `phoneCodesEnabled()` (the
+  `EXPO_PUBLIC_FIREBASE_*` settings, `src/lib/config.ts`) and the worker has
+  a saved number (`phoneEnd` from device setup). It calls `api.sendCode`,
+  then Firebase Phone Auth texts the number the API answered.
+  **Web:** `PhoneCodeEntry` (`src/components/PhoneCodeEntry.tsx`) runs
+  Firebase's JS SDK inline (`src/lib/phoneCode.web.ts`: invisible
+  reCAPTCHA, `signInWithPhoneNumber`, `confirm`, ID token; the `firebase`
+  package is imported only then, a lazy chunk, like Supabase).
+  **Phones:** Firebase's phone sign-in needs a web page (reCAPTCHA), so
+  `codeByBrowser` (`src/lib/phoneCode.ts`) opens the web app's `/phone-code`
+  page (`src/app/phone-code.tsx`) in a sign-in window with the number and
+  `farmwork://phone-code` in the `#` part (never in server logs); the
+  worker types the code there and the page sends Firebase's ID token back
+  to `farmwork://phone-code#token=…`. That page sends a token **only** to a
+  `farmwork://` address (`APP_RETURN`). No native module, so it ships as
+  an over-the-air update. Then `api.codeLogin` gives the usual worker login.
+  The PIN stays the main way in. Owners add, change or remove the number
+  on Workers (Add mobile / Change mobile).
 - **"View as" (Owners only, for testing):** More → View as (`ViewAsCard`,
   `src/components/ViewAs.tsx`, shown when `owner.canViewAs`, i.e. the
   person's real role has `setup:write`): Manager, Admin, Viewer or Worker

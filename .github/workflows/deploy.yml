@@ -81,6 +81,10 @@ jobs:
       # Same public values as worker-app/eas.json (Google sign-in).
       supabase_url: ${{ vars.PROD_SUPABASE_URL || 'https://lrwqgicdbyipozuxyako.supabase.co' }}
       supabase_key: ${{ vars.PROD_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_1m2n64DiasQztqc_ptyXBA_f_Zwf_8U' }}
+      # Workers' sign-in codes by SMS (Firebase Phone Auth, Gagan Dec 2026). Public values.
+      firebase_project: ${{ vars.FIREBASE_PROJECT_ID || 'kovana-1ea88' }}
+      firebase_api_key: ${{ vars.FIREBASE_API_KEY || 'AIzaSyDCZDH98HuNa43WNY8qUNlyf_o2R3mibqM' }}
+      firebase_app_id: ${{ vars.FIREBASE_APP_ID || '1:19283886242:web:6fb0d7faeef120d79157fb' }}
     secrets:
       vercel_token: ${{ secrets.VERCEL_TOKEN }}
       migration_database_url: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}

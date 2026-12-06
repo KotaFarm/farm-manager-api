@@ -66,6 +66,38 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (`workers.auth_user_id`, set by `POST /v1/worker-auth/link-google` after a
   PIN login) and returns the same worker token. Both start on one sign-in
   screen; the app tries owner membership first.
+- **Worker: sign-in code by SMS** (Gagan, Dec 2026, for workers who forget
+  their PIN; `CodeLoginService`, `src/common/auth/firebase-phone.ts`).
+  Google's **Firebase Phone Auth** (project `kovana-1ea88`, Identity
+  Platform) texts and checks the code from Google's own sender, so there is
+  no DLT registration in India; only India and US numbers are allowed
+  (Identity Platform SMS region allowlist). An owner saves a worker's mobile
+  number on the Workers screen (`workers.phone`, E.164, `normalizePhone`:
+  10 digits = India, US needs +1; unique per farm). Flow: farm code → tap
+  name → "Forgot PIN? Get a code by SMS (••••3210)" →
+  `POST /v1/worker-auth/code` counts the request (a `login_codes` row,
+  reserved before the limits are checked, dropped when refused) and answers
+  the **saved** number (never one typed on the phone) → the app has Firebase
+  text it, the worker types the code → `POST /v1/worker-auth/code-login` with
+  Firebase's ID token. The API checks the token with Google's keys
+  (issuer/audience = `FIREBASE_PROJECT_ID`, `sign_in_provider` phone, typed
+  in the last `MAX_CODE_AGE_SECONDS`), that its `phone_number` is that
+  worker's saved number, and uses up an open request from the last
+  `CODE_MINUTES` (10; first one wins), then answers the same session as a
+  PIN login. PIN tries and locks are untouched. Limits per request
+  (`code-login.service.ts`): one a minute per worker, 3 an hour, 10 a day,
+  50 a farm a day, `SMS_MONTHLY_CODES` (300) a month for all farms.
+  `deviceSetup` lists only `phoneEnd` ("••••3210"), never the number.
+  Off unless `FIREBASE_PROJECT_ID` is set on the API (503 `SMS_OFF`);
+  `/v1/health/ready` says `sms: on|off`. Deploys set it, and the app's
+  `EXPO_PUBLIC_FIREBASE_*` (public web-app values), from `deploy.yml`
+  (repo variables `FIREBASE_PROJECT_ID` / `FIREBASE_API_KEY` /
+  `FIREBASE_APP_ID` win), `preview.yml`, `expo.yml` and `eas.json`.
+  Someone could still call Firebase directly with the public key, so the
+  defences on Google's side matter: reCAPTCHA (Firebase's web phone sign-in
+  needs it), the India/US region allowlist, and a monthly budget alert on
+  the Google Cloud billing account (the owner's). The service-account key
+  that set this up is the owner's; never commit it (this repo is public).
 - **Worker is a role on People & roles** (one Gmail, one role: the app
   opens the owner screens for a member, the worker screens otherwise).
   - Invite as Worker: `POST /v1/workers/invite` (`WorkersService.invite`,
@@ -413,7 +445,7 @@ never reused or renamed.
   shared address, so per-address alone throttled the whole farm). Calls
   without a token: 300 a minute per address (IP from Vercel's
   `x-real-ip`). Sign-in endpoints: 30 a minute per address
-  (`worker-auth/device|login|google|link-google`, `auth/login-event`).
+  (`worker-auth/device|login|code|code-login|google|link-google`, `auth/login-event`).
   Public API calls with a partner key: 3,000 a minute per key and per
   address (`partnerLimit`).
   Each serverless copy counts on its own, so it slows a flood rather than

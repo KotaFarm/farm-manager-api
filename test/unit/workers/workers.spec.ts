@@ -20,9 +20,12 @@ import {
 import { WorkersRepository } from '../../../src/modules/workers/workers.repository';
 import { WorkersController } from '../../../src/modules/workers/workers.controller';
 import { WorkerAuthController } from '../../../src/modules/workers/worker-auth.controller';
+import type { CodeLoginService } from '../../../src/modules/workers/code-login.service';
 import {
+  CodeLoginDto,
   CreateWorkerDto,
   DeviceSetupDto,
+  SendCodeDto,
   InviteWorkerDto,
   LinkGoogleDto,
   RenameSelfDto,
@@ -48,7 +51,7 @@ function repoMock() {
     listActive: vi.fn(async () => [{ id: WORKER_ID, name: 'Ramesh' }]),
     findById: vi.fn(),
     findInFarm: vi.fn(),
-    create: vi.fn(async (_f: string, name: string, _hash: string, _digits: number, _permissions?: string[], _email?: string | null) => ({
+    create: vi.fn(async (_f: string, name: string, _hash: string, _digits: number, _permissions?: string[], _email?: string | null, _phone?: string | null) => ({
       id: WORKER_ID, name, active: true, permissions: null as unknown, email: null as string | null, authUserId: null as string | null,
     })),
     findForGoogle: vi.fn(),
@@ -94,7 +97,7 @@ describe('WorkersService — owner side', () => {
 
   it('creates a worker with a hashed PIN (never the PIN itself)', async () => {
     expect(await svc.create('f1', { name: ' Ramesh ', pin: '135790' })).toEqual({
-      id: WORKER_ID, name: 'Ramesh', active: true, permissions: ['field:write'], email: null, googleLinked: false, hasPin: true,
+      id: WORKER_ID, name: 'Ramesh', active: true, permissions: ['field:write'], email: null, googleLinked: false, hasPin: true, phone: null,
     });
     const [, name, pinHash, digits] = repo.create.mock.calls[0];
     expect(name).toBe('Ramesh');
@@ -182,6 +185,33 @@ describe('WorkersService — owner side', () => {
     repo.findInFarm.mockResolvedValue({ id: WORKER_ID, email: null });
     repo.update.mockRejectedValueOnce(dupEmail);
     await expect(svc.update('f1', WORKER_ID, { email: 'a@gmail.com' })).rejects.toThrow(/already uses this Gmail/);
+  });
+
+  it('saves a mobile number as +91… / +1…, lists it, and empty clears it', async () => {
+    await svc.create('f1', { name: 'R', pin: '135790', phone: '98765 43210' });
+    expect(repo.create.mock.calls[0][6]).toBe('+919876543210');
+    await svc.create('f1', { name: 'R', pin: '135790' });
+    expect(repo.create.mock.calls[1][6]).toBeUndefined();
+    repo.findInFarm.mockResolvedValue({ id: WORKER_ID, email: null });
+    repo.update.mockResolvedValueOnce({ id: WORKER_ID, name: 'R', active: true, phone: '+15552345678' } as never);
+    expect((await svc.update('f1', WORKER_ID, { phone: '+1 (555) 234-5678' })).phone).toBe('+15552345678');
+    expect(repo.update).toHaveBeenLastCalledWith(WORKER_ID, expect.objectContaining({ phone: '+15552345678', bumpTokenVersion: false }));
+    await svc.update('f1', WORKER_ID, { phone: ' ' });
+    expect(repo.update).toHaveBeenLastCalledWith(WORKER_ID, expect.objectContaining({ phone: null }));
+    repo.list.mockResolvedValue([
+      { id: 'a', name: 'A', active: true, lastLoginAt: null, lockedUntil: null, phone: '+919876543210' },
+      { id: 'b', name: 'B', active: true, lastLoginAt: null, lockedUntil: null },
+    ]);
+    expect((await svc.list('f1')).map((w) => w.phone)).toEqual(['+919876543210', null]);
+  });
+
+  it('refuses a number we cannot text, and one another worker has', async () => {
+    await expect(svc.create('f1', { name: 'R', pin: '135790', phone: '12345' })).rejects.toThrow(/Indian mobile number/);
+    expect(repo.create).not.toHaveBeenCalled();
+    const dupPhone = Object.assign(new Error('dup'), { code: 'P2002', meta: { target: ['farm_id', 'phone'] } });
+    repo.findInFarm.mockResolvedValue({ id: WORKER_ID, email: null });
+    repo.update.mockRejectedValueOnce(dupPhone);
+    await expect(svc.update('f1', WORKER_ID, { phone: '9876543210' })).rejects.toThrow(/already has this mobile number/);
   });
 
   it('regenerates the join code, storing it readable and hashed for lookup', async () => {
@@ -322,8 +352,13 @@ describe('WorkersService — PIN login', () => {
   const login = (pin = '1234') => svc.login({ joinCode: 'abcd-efgh', workerId: WORKER_ID, pin });
 
   it('device setup returns the farm and its active workers', async () => {
-    expect(await svc.deviceSetup('abcd efgh')).toEqual({ farm, workers: [{ id: WORKER_ID, name: 'Ramesh' }] });
+    expect(await svc.deviceSetup('abcd efgh')).toEqual({ farm, workers: [{ id: WORKER_ID, name: 'Ramesh', phoneEnd: null }] });
     expect(repo.findFarmByJoinCode).toHaveBeenCalledWith(hashJoinCode('ABCDEFGH'));
+  });
+
+  it('device setup shows only the last digits of a worker\'s number', async () => {
+    repo.listActive.mockResolvedValueOnce([{ id: WORKER_ID, name: 'Ramesh', phone: '+919876543210' }] as never);
+    expect((await svc.deviceSetup('abcd efgh')).workers).toEqual([{ id: WORKER_ID, name: 'Ramesh', phoneEnd: '••••3210' }]);
   });
 
   it('unknown farm codes are rejected', async () => {
@@ -658,7 +693,7 @@ describe('WorkersRepository', () => {
     expect(prisma.worker.findMany).toHaveBeenCalledWith({ where: { farmId: 'f1' }, orderBy: { name: 'asc' } });
     await repo.listActive('f1');
     expect(prisma.worker.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
-      where: { farmId: 'f1', active: true }, select: { id: true, name: true },
+      where: { farmId: 'f1', active: true }, select: { id: true, name: true, phone: true },
     }));
     await repo.findInFarm('f1', 'w1');
     expect(prisma.worker.findFirst).toHaveBeenCalledWith({ where: { id: 'w1', farmId: 'f1' } });
@@ -752,6 +787,8 @@ describe('WorkersRepository', () => {
       where: { id: 'w1' },
       data: { failedPinAttempts: 0, lockedUntil: null, pinLockouts: 0, pinDigits: 4, lastLoginAt: expect.any(Date) },
     });
+    await repo.recordCodeLogin('w1');
+    expect(prisma.worker.update).toHaveBeenLastCalledWith({ where: { id: 'w1' }, data: { lastLoginAt: expect.any(Date) } });
   });
 
   it('stores join codes and finds farms by them', async () => {
@@ -824,7 +861,11 @@ describe('worker controllers', () => {
   });
 
   it('worker-auth endpoints', async () => {
-    const ctl = new WorkerAuthController(svc as unknown as WorkersService);
+    const codes = { send: vi.fn(async () => 'sent'), login: vi.fn(async () => 'code-login') };
+    const ctl = new WorkerAuthController(svc as unknown as WorkersService, codes as unknown as CodeLoginService);
+    expect(await ctl.sendCode({ joinCode: 'X', workerId: WORKER_ID })).toBe('sent');
+    expect(await ctl.codeLogin({ joinCode: 'X', workerId: WORKER_ID, idToken: 'a.b.c' })).toBe('code-login');
+    expect(codes.login).toHaveBeenCalledWith({ joinCode: 'X', workerId: WORKER_ID, idToken: 'a.b.c' });
     expect(await ctl.deviceSetup({ joinCode: 'X' })).toBe('device');
     expect(await ctl.login({ joinCode: 'X', workerId: WORKER_ID, pin: '1234' })).toBe('login');
     expect(ctl.me(ctx)).toBe(ctx);
@@ -868,6 +909,16 @@ describe('worker DTOs', () => {
     expect((await check(InviteWorkerDto, { email: 'r@gmail.com', name: 'R', workerId: WORKER_ID })).errors).toHaveLength(0);
     const bad = await check(InviteWorkerDto, { email: 'nope', name: 'x'.repeat(61), workerId: 'w1' });
     expect(bad.properties.sort()).toEqual(['email', 'name', 'workerId']);
+  });
+
+  it("sign-in codes: a worker id, and Firebase's token; a phone is optional text", async () => {
+    expect((await check(SendCodeDto, { joinCode: 'ABCD-EFGH', workerId: WORKER_ID })).errors).toHaveLength(0);
+    expect((await check(SendCodeDto, { joinCode: 'ABCD-EFGH', workerId: 'x' })).properties).toEqual(['workerId']);
+    const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln';
+    expect((await check(CodeLoginDto, { joinCode: 'ABCD-EFGH', workerId: WORKER_ID, idToken: jwt })).errors).toHaveLength(0);
+    expect((await check(CodeLoginDto, { joinCode: 'ABCD-EFGH', workerId: WORKER_ID, idToken: '123456' })).properties).toEqual(['idToken']);
+    expect((await check(UpdateWorkerDto, { phone: '98765 43210' })).errors).toHaveLength(0);
+    expect((await check(UpdateWorkerDto, { phone: '9'.repeat(30) })).properties).toEqual(['phone']);
   });
 
   it('updates are all optional', async () => {

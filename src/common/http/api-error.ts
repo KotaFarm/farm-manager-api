@@ -53,6 +53,16 @@ export const ERROR_CODES = {
   ASSIST_LIMIT: 'ASSIST_LIMIT',
   /** 503: copying photos to Google Drive isn't set up (DRIVE_COPY_URL / DRIVE_COPY_SECRET). */
   DRIVE_OFF: 'DRIVE_OFF',
+  /** 503: sign-in codes by SMS aren't set up (FIREBASE_PROJECT_ID). */
+  SMS_OFF: 'SMS_OFF',
+  /** 400: the worker has no mobile number saved. */
+  NO_PHONE: 'NO_PHONE',
+  /** 429: too many codes asked for (per worker, per farm or this month). */
+  CODE_LIMIT: 'CODE_LIMIT',
+  /** 401: no code was asked for in the last 10 minutes, or it was used: ask for a new one. */
+  CODE_EXPIRED: 'CODE_EXPIRED',
+  /** 401: the phone sign-in token is invalid, too old, or for another number. */
+  BAD_PHONE_TOKEN: 'BAD_PHONE_TOKEN',
 } as const;
 export type ErrorCode = keyof typeof ERROR_CODES;
 

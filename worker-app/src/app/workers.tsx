@@ -297,6 +297,8 @@ function WorkerRow(props: {
   const note = limited(w.permissions);
   const [resetting, setResetting] = useState(false);
   const [editingEmail, setEditingEmail] = useState(false);
+  const [editingPhone, setEditingPhone] = useState(false);
+  const [phone, setPhone] = useState(w.phone ?? '');
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(w.name);
   const [email, setEmail] = useState(w.email ?? '');
@@ -312,6 +314,7 @@ function WorkerRow(props: {
     if (!message) {
       setResetting(false);
       setEditingEmail(false);
+      setEditingPhone(false);
       setRenaming(false);
       setPin('');
     }
@@ -322,6 +325,11 @@ function WorkerRow(props: {
       <Text style={styles.muted}>{status(w)}</Text>
       {note ? <Text style={styles.muted}>{note}</Text> : null}
       <Text style={styles.muted} testID={`google-${w.id}`}>{googleNote(w) + pinNote(w)}</Text>
+      {w.phone ? (
+        <Text style={styles.muted} testID={`phone-${w.id}`}>
+          Code by SMS: {w.phone}
+        </Text>
+      ) : null}
       {w.shortPin ? (
         <Text style={styles.muted} testID={`shortpin-${w.id}`}>
           Old short PIN: tap Reset PIN and give them a new 6-digit one.
@@ -349,6 +357,21 @@ function WorkerRow(props: {
           />
           <Button label={email.trim() ? 'Save Gmail' : 'Remove Gmail'} onPress={() => update({ email: email.trim() })} busy={busy} />
           <Button label="Cancel" variant="secondary" onPress={() => setEditingEmail(false)} />
+        </View>
+      ) : editingPhone ? (
+        <View style={styles.gap}>
+          <TextField
+            label="Mobile number · मोबाइल नंबर"
+            accessibilityLabel={`Mobile number for ${w.name}`}
+            placeholder="98765 43210"
+            keyboardType="phone-pad"
+            value={phone}
+            onChangeText={setPhone}
+            maxLength={24}
+          />
+          <Text style={styles.muted}>If they forget their PIN, they can get a sign-in code by SMS on this number.</Text>
+          <Button label={phone.trim() ? 'Save number' : 'Remove number'} onPress={() => update({ phone: phone.trim() })} busy={busy} />
+          <Button label="Cancel" variant="secondary" onPress={() => setEditingPhone(false)} />
         </View>
       ) : resetting ? (
         <View style={styles.gap}>
@@ -396,6 +419,18 @@ function WorkerRow(props: {
               onPress={() => {
                 setEmail(w.email ?? '');
                 setEditingEmail(true);
+              }}
+            />
+          </View>
+          <View style={styles.flex}>
+            <Button
+              label={w.phone ? 'Change mobile' : 'Add mobile'}
+              accessibilityLabel={`${w.phone ? 'Change' : 'Add'} mobile number for ${w.name}`}
+              icon="key-variant"
+              variant="secondary"
+              onPress={() => {
+                setPhone(w.phone ?? '');
+                setEditingPhone(true);
               }}
             />
           </View>

@@ -64,6 +64,7 @@ model Farm {
   usageEvents    UsageEvent[]
   tasks          Task[]
   assistCalls    AssistCall[]
+  loginCodes     LoginCode[]
 
   @@index([createdById])
   @@map("farms")
@@ -335,6 +336,9 @@ model Worker {
   // when the worker taps "Link Google" after a PIN login).
   email             String?
   authUserId        String?   @map("auth_user_id") @db.Uuid
+  // Mobile number an owner typed (E.164, e.g. +919876543210) for sign-in
+  // codes by SMS. NULL = none.
+  phone             String?
 
   farm        Farm         @relation(fields: [farmId], references: [id], onDelete: Cascade)
   activities  Activity[]
@@ -342,9 +346,11 @@ model Worker {
   treeChecks  TreeCheck[]
   harvests    Harvest[]
   usageEvents UsageEvent[]
+  loginCodes  LoginCode[]
 
   @@unique([farmId, name])
   @@unique([farmId, email])
+  @@unique([farmId, phone])
   @@unique([farmId, authUserId])
   @@index([email])
   @@index([authUserId])
@@ -963,6 +969,27 @@ model AssistCall {
   @@index([farmId, createdAt])
   @@index([userId, createdAt])
   @@map("assist_calls")
+}
+
+// ── Sign-in codes by SMS (Gagan, Dec 2026) ──
+// One row per code a worker asked for (Firebase Phone Auth sends and checks
+// the code; we never see it). Rows are counted for the send limits, and a
+// phone sign-in counts only with an unused row from the last 10 minutes.
+model LoginCode {
+  id        BigInt    @id @default(autoincrement())
+  farmId    String    @map("farm_id") @db.Uuid
+  workerId  String    @map("worker_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  farm   Farm   @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  worker Worker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([farmId, createdAt])
+  @@index([workerId, createdAt])
+  @@map("login_codes")
 }
 
 // ── Tasks (Gagan, Dec 2026) ──

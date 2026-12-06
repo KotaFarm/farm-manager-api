@@ -17,8 +17,9 @@ describe('HealthRepository', () => {
 describe('HealthService', () => {
   it('is ready when the database answers, and says Drive copy is off without its settings', async () => {
     vi.stubEnv('DRIVE_COPY_URL', '');
+    vi.stubEnv('FIREBASE_PROJECT_ID', '');
     const svc = new HealthService({ ping: vi.fn(async () => undefined) } as unknown as HealthRepository);
-    expect(await svc.ready()).toEqual({ status: 'ok', database: 'ok', driveCopy: 'off', ts: expect.any(String) });
+    expect(await svc.ready()).toEqual({ status: 'ok', database: 'ok', driveCopy: 'off', sms: 'off', ts: expect.any(String) });
     vi.unstubAllEnvs();
   });
 
@@ -29,6 +30,14 @@ describe('HealthService', () => {
     const body = await svc.ready();
     expect(body.driveCopy).toBe('on');
     expect(JSON.stringify(body)).not.toContain('secret');
+    vi.unstubAllEnvs();
+  });
+
+  it('says SMS codes are on when the Firebase project is set', async () => {
+    vi.stubEnv('FIREBASE_PROJECT_ID', 'kovana-farm');
+    const svc = new HealthService({ ping: vi.fn(async () => undefined) } as unknown as HealthRepository);
+    const body = await svc.ready();
+    expect(body.sms).toBe('on');
     vi.unstubAllEnvs();
   });
 

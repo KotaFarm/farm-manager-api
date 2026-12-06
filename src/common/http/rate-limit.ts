@@ -40,7 +40,7 @@ export interface RateLimitOptions {
 export const DEFAULT_RATE_LIMIT: RateLimitOptions = { limit: 300, addressLimit: 1500, signInLimit: 30, partnerLimit: 3000, windowMs: 60_000 };
 
 /** Endpoints where guessing would pay: farm codes, PINs, Google sign-in. */
-const SIGN_IN = /^\/v1\/(worker-auth\/(device|login|google|link-google)|auth\/login-event)\b/;
+const SIGN_IN = /^\/v1\/(worker-auth\/(device|login|google|link-google|code|code-login)|auth\/login-event)\b/;
 
 const MAX_TRACKED = 10_000;
 

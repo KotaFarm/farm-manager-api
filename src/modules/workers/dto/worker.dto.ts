@@ -26,6 +26,12 @@ export class CreateWorkerDto {
   @MaxLength(254)
   email?: string;
 
+  /** Mobile number for sign-in codes by SMS (India or US, e.g. 98765 43210 or +1 555 234 5678); an empty string removes it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
+  phone?: string;
+
   /**
    * Field access on the farm phone ("field:write" or "field:read"). Leave
    * out for the usual (add field entries). Other areas are ignored.
@@ -59,6 +65,12 @@ export class UpdateWorkerDto {
   @IsEmail({}, { message: EMAIL_MESSAGE })
   @MaxLength(254)
   email?: string;
+
+  /** Mobile number for sign-in codes by SMS (India or US, e.g. 98765 43210 or +1 555 234 5678); an empty string removes it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
+  phone?: string;
 
   /** Field access on the farm phone ("field:write" or "field:read"). */
   @IsOptional()
@@ -104,6 +116,18 @@ export class WorkerLoginDto extends DeviceSetupDto {
 
   @Matches(PIN_PATTERN, { message: PIN_MESSAGE })
   pin!: string;
+}
+
+/** Ask for a sign-in code by SMS: answers the number the owner saved for this worker, for Firebase to text. */
+export class SendCodeDto extends DeviceSetupDto {
+  @Matches(/^[0-9a-f-]{36}$/i, { message: 'workerId must be a worker id' })
+  workerId!: string;
+}
+
+/** Sign in after typing the code from the SMS: Firebase's ID token for the verified number. */
+export class CodeLoginDto extends SendCodeDto {
+  @IsJWT({ message: 'Enter the code from the SMS again' })
+  idToken!: string;
 }
 
 export class LinkGoogleDto {

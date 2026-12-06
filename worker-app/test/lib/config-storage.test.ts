@@ -22,6 +22,40 @@ describe('config', () => {
   });
 });
 
+describe('Firebase (codes by SMS) config', () => {
+  const env = { ...process.env };
+  afterEach(() => {
+    process.env = { ...env };
+  });
+
+  test('on only with the API key, project and app id', () => {
+    for (const k of ['API_KEY', 'AUTH_DOMAIN', 'PROJECT_ID', 'APP_ID']) delete process.env[`EXPO_PUBLIC_FIREBASE_${k}`];
+    jest.isolateModules(() => {
+      expect(require('../../src/lib/config').phoneCodesEnabled()).toBe(false);
+    });
+    Object.assign(process.env, {
+      EXPO_PUBLIC_FIREBASE_API_KEY: 'k',
+      EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: 'p.firebaseapp.com',
+      EXPO_PUBLIC_FIREBASE_PROJECT_ID: 'p',
+      EXPO_PUBLIC_FIREBASE_APP_ID: 'a',
+    });
+    jest.isolateModules(() => {
+      const config = require('../../src/lib/config');
+      expect(config.phoneCodesEnabled()).toBe(true);
+      expect(config.FIREBASE_CONFIG).toEqual({ apiKey: 'k', authDomain: 'p.firebaseapp.com', projectId: 'p', appId: 'a' });
+    });
+    process.env.EXPO_PUBLIC_FIREBASE_APP_ID = '';
+    jest.isolateModules(() => {
+      expect(require('../../src/lib/config').phoneCodesEnabled()).toBe(false);
+    });
+    process.env.EXPO_PUBLIC_FIREBASE_APP_ID = 'a';
+    process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID = '';
+    jest.isolateModules(() => {
+      expect(require('../../src/lib/config').phoneCodesEnabled()).toBe(false);
+    });
+  });
+});
+
 describe('supabase config', () => {
   const env = { ...process.env };
   afterEach(() => {

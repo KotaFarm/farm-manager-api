@@ -134,6 +134,8 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/worker-auth/login` | anyone | join code + worker + PIN → worker token |
 | GET | `/worker-auth/me` | worker, member | who this token is |
 | PATCH | `/worker-auth/me` | worker | `{ name }`: the worker changes their own name (409 if another worker has it) |
+| POST | `/worker-auth/code` | anyone | join code + worker → counts a sign-in code request (limits) and answers the number the owner saved, for Firebase to text: `{ phone, sentTo, expiresAt, resendAfterSeconds }`; 400 NO_PHONE, 429 CODE_LIMIT, 503 SMS_OFF |
+| POST | `/worker-auth/code-login` | anyone | join code + worker + Firebase ID token (after the code was typed) → worker token; 401 BAD_PHONE_TOKEN / CODE_EXPIRED |
 | POST | `/worker-auth/google` | Google token | Google sign-in for a worker whose Gmail an owner added (or who linked it) → worker token; 403 if not linked |
 | POST | `/worker-auth/link-google` | Google token + `workerToken` | "Link Google" after a PIN login |
 | POST | `/worker-auth/renew` | worker | a fresh worker token (same shape as login) for one that still works; the app calls it in the background so workers stay signed in |
