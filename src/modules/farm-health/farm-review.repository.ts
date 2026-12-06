@@ -55,7 +55,7 @@ export class FarmReviewRepository {
     return this.prisma.farmHealthReport.findFirst({
       where: { farmId, kind: MONTHLY, status: 'done' },
       orderBy: { createdAt: 'desc' },
-      select: { report: true, photos: true, createdAt: true },
+      select: { id: true, report: true, photos: true, createdAt: true, document: { select: { url: true } } },
     });
   }
 

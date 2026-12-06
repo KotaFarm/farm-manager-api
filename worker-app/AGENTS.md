@@ -596,8 +596,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   - **Harvest** (`harvests.tsx`): tap a harvest to see it with its photos
     (read only; Owners and Managers also see a "Farm review" row: the
     crop's one line from the monthly farm review, via `useCropInsights`,
-    `GET /v1/farm-review`, saved copy, nothing shown on failure; no other
-    screen shows the review, on purpose: the owner asked for no clutter); the pencil lets Owners and Managers fix it
+    `GET /v1/farm-review`, saved copy, nothing shown on failure, with a
+    "See farm review" link to `farm-review.tsx`); the pencil lets Owners and Managers fix it
     (kilograms, day, crop, grade, note, or Delete; only changed
     fields are sent, as a `fix-harvest` outbox entry with the farm id, so it
     works offline and a waiting fix still shows after a reload,
@@ -628,7 +628,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     come from `treeStats` / `groupTrees` in `src/lib/records/summary.ts`,
     worked out on the phone from the records copy (no extra request).
   - **More** (`more.tsx`; old `/team` redirects here): who is signed in,
-    Reports (Farm health: `farm-health.tsx`, the weekly AI report from
+    Reports (Farm review: `farm-review.tsx`, Owners and Managers, the
+    monthly AI review as status lights (good / watch / risk, the word always
+    shown beside the colour) and crops grouped by verdict, tap a crop for its
+    line, "Full report (PDF)" opens the filed copy; `useFarmReview`, saved
+    copy. While a review is new, Today shows one row for it
+    (`FarmReviewRow`: headline + dots) until it is opened on that phone
+    (`useReviewSeen`); never tasks or tips (Gagan, Dec 2026). Farm health: `farm-health.tsx`, the weekly AI report from
     the photos via `useFarmHealth`, week chips, read only; when the API
     answers `on: false` it says the weekly report is off instead of
     promising one on Monday; Hours), Farm setup (Owners only (`setup:write`): Farm profile

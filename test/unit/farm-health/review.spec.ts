@@ -74,6 +74,14 @@ function answer(json: unknown, stop = 'end_turn') {
 
 const REVIEW = {
   headline: 'Guava pays best.',
+  status: [
+    { area: 'sales', level: 'good', line: '₹6,485 since Aug' },
+    { area: 'water', level: 'risk', line: `Salty ${'x'.repeat(100)}` },
+    { area: 'water', level: 'good', line: 'second one ignored' },
+    { area: 'mood', level: 'good', line: 'not an area' },
+    { area: 'soil', level: 'great', line: 'not a level' },
+    'junk',
+  ],
   sections: [{ title: 'Harvests', summary: 'Up.', findings: ['40 kg in Nov'] }, 'junk'],
   crops: [
     { cropId: '5', name: 'Guava', verdict: 'grow more', line: 'Best month Nov · ₹60/kg', detail: 'Sells out.' },
@@ -125,6 +133,7 @@ describe('farm review logic', () => {
     expect(req.messages[0].content).toContain('"crop":"Guava"');
     expect(req.messages[0].content).toContain('"place":"Jhalipura, Kota","state":"Rajasthan"');
     expect(req.system).toContain('establishing farm');
+    expect(req.system).toContain('status: one light per area');
     expect(req.messages[0].content).toContain('"soilTests":[{"kind":"soil","sample":"S1"');
     expect(req.messages[0].content).toContain('About the farm: no notes.');
     expect(reviewRequest('m', '2026-12-05', STATS, [], 'Black clay soil.').messages[0].content).toContain('About the farm:\nBlack clay soil.\n');
@@ -134,6 +143,8 @@ describe('farm review logic', () => {
   it('reads the review, keeping only crops it was sent, once each', () => {
     const body = toReview(answer(REVIEW) as never, new Set(['5', '6']));
     expect(body?.headline).toBe('Guava pays best.');
+    expect(body?.status.map((l) => [l.area, l.level])).toEqual([['water', 'risk'], ['sales', 'good']]);
+    expect(body?.status[0].line).toHaveLength(80);
     expect(body?.sections).toEqual([{ title: 'Harvests', summary: 'Up.', findings: ['40 kg in Nov'] }]);
     expect(body?.crops.map((c) => [c.cropId, c.verdict])).toEqual([['5', 'grow more'], ['6', 'too early']]);
     expect(body?.crops[1].line).toHaveLength(120);
@@ -145,7 +156,7 @@ describe('farm review logic', () => {
     expect(body?.dataGaps).toEqual(['Grades on every harvest']);
 
     const bare = toReview(answer({ headline: 'h', sections: 'x', crops: null, fields: 1, recommendations: [], nextSeason: [], dataGaps: 'x' }) as never, new Set());
-    expect(bare).toEqual({ headline: 'h', sections: [], crops: [], fields: [], recommendations: [], nextSeason: [], dataGaps: [] });
+    expect(bare).toEqual({ headline: 'h', status: [], sections: [], crops: [], fields: [], recommendations: [], nextSeason: [], dataGaps: [] });
     expect(toReview(answer({ sections: [] }) as never, new Set())).toBeNull();
     expect(toReview(answer('5') as never, new Set())).toBeNull();
     expect(toReview(answer(REVIEW, 'max_tokens') as never, new Set())).toBeNull();
@@ -374,8 +385,15 @@ describe('FarmReviewService.view', () => {
     const s = make();
     const ctx = { farmId: FARM } as FarmContext;
     expect(await s.svc.view(ctx, cfg)).toEqual({ on: true, review: null });
-    s.repo.latestDone.mockResolvedValueOnce({ report: { headline: 'h' }, photos: 3, createdAt: d('2026-12-06') });
-    expect(await s.svc.view(ctx, null)).toEqual({ on: false, review: { createdAt: d('2026-12-06'), photos: 3, headline: 'h' } });
+    // An older review has no lights and no filed copy.
+    s.repo.latestDone.mockResolvedValueOnce({ id: 1n, report: { headline: 'h' }, photos: 3, createdAt: d('2026-12-06'), document: null });
+    expect(await s.svc.view(ctx, null)).toEqual({
+      on: false,
+      review: { id: 1n, createdAt: d('2026-12-06'), photos: 3, documentUrl: null, headline: 'h', status: [] },
+    });
+    const lights = [{ area: 'water', level: 'risk', line: 'Salty' }];
+    s.repo.latestDone.mockResolvedValueOnce({ id: 2n, report: { headline: 'h', status: lights }, photos: 3, createdAt: d('2026-12-06'), document: { url: 'https://s/doc.pdf' } });
+    expect((await s.svc.view(ctx, null)).review).toMatchObject({ id: 2n, documentUrl: 'https://s/doc.pdf', status: lights });
     vi.stubEnv('FARM_REVIEW_FARMS', '');
     expect((await s.svc.view(ctx)).on).toBe(false);
   });

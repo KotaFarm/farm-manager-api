@@ -21,6 +21,7 @@ import { PhotoStrip } from '../components/Photos';
 import type { TodayWork } from '../lib/types';
 import { PlantingChecksCard } from '../components/PlantingChecksCard';
 import { TasksCard } from '../components/TasksCard';
+import { FarmReviewRow } from '../components/FarmReviewRow';
 
 /**
  * Owner / Manager home (the Today tab), one phone screen (Gagan, Dec 2026:
@@ -36,6 +37,8 @@ import { TasksCard } from '../components/TasksCard';
  * (ownerNav `addActions`). Sales, plantings and trees come from the copy on
  * the phone, so it opens instantly offline; numbers, tasks and photos come
  * from one request (`useToday`, `GET /today`), its saved copy first.
+ * A new monthly farm review shows as one row (`FarmReviewRow`) until it is
+ * opened on this phone.
  * Only Owners, Managers and Viewers have Today (they all see sales and the
  * field); an Admin is sent to their Workers tab.
  */
@@ -129,6 +132,9 @@ export default function OwnerHomeScreen() {
         </View>
 
         {today?.day ? <TodayOnFarm day={today.day} onPress={() => router.push('/reports' as never)} /> : null}
+
+        {/* A new monthly farm review, until it is opened (Owners and Managers). */}
+        <FarmReviewRow />
 
         {/* Tasks come with Today's one request; until it is known, the card shows its own saved copy. */}
         <TasksCard seed={today ? (today.tasks ?? null) : null} />

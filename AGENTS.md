@@ -806,15 +806,23 @@ staging copy of each on a staging Supabase project.
   Hadoti region is not Jaipur), so the prompt uses only those notes and
   says when advice depends on something unknown; and the farm is young
   and establishing, so low early yields aren't judged as failure. It writes
-  a review: headline, sections (crop health, harvests, sales and prices,
+  a review: headline, **status lights** (`status`: one per area in
+  `STATUS_AREAS` order (water, soil, crops, harvests, sales, trees,
+  records), `level` good / watch / risk, a ≤ 80-character reason; reviews
+  written before Dec 2026 have none), sections (crop health, harvests, sales and prices,
   plantings and trees), **one line per crop** (≤ 120 characters, with a
   verdict), field lines, recommendations, what to plant next season, and
   data gaps. Stored in `farm_health_reports` with `kind` `monthly`
   (`period_start` = the day it was sent; a failed one that day is reused;
   the empty `farm_reviews` table it first had was dropped, Dec 2026). Read with `GET /v1/farm-review` (Owners and Managers:
-  `field:write` + `@MembersOnly`). **The app only shows the crop line**, as
-  a "Farm review" row when a harvest is opened (`harvests.tsx`); no new
-  screen or tab.
+  `field:write` + `@MembersOnly`); the answer adds the review's `id` and
+  `documentUrl` (its PDF in Documents, signed, when filed). **The app shows
+  the outcome, never tasks or tips** (Gagan, Dec 2026): a Farm review
+  screen (`farm-review.tsx`: headline, the lights, crops grouped by
+  verdict, tap for the line, "Full report (PDF)"), reached from More →
+  Reports, from one row on Today while the review is new (`FarmReviewRow`,
+  hidden once opened on that phone), and from the crop's "Farm review" row
+  when a harvest is opened (`harvests.tsx`).
   - **Off unless** `FARM_REVIEW_FARMS` (slugs) and `ANTHROPIC_API_KEY` are
     set. Vercel Cron calls `GET /v1/cron/farm-review` daily (07:30 India
     time) with the `CRON_SECRET`; each run: saves photo answers (shared

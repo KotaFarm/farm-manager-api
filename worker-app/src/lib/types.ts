@@ -222,13 +222,25 @@ export interface FarmHealthView {
   weeks: string[];
 }
 
-/** GET /v1/farm-review: the latest monthly farm review (null before the first one). The app only uses the crop lines. */
+/** A status light of the monthly farm review, in the API's order. */
+export interface FarmReviewLight {
+  area: 'water' | 'soil' | 'crops' | 'harvests' | 'sales' | 'trees' | 'records';
+  level: 'good' | 'watch' | 'risk';
+  line: string;
+}
+
+/** GET /v1/farm-review: the latest monthly farm review (null before the first one). The app shows the lights and the crop lines. */
 export interface FarmReviewView {
   on: boolean;
   review: {
+    id: string;
     createdAt: string;
     headline: string;
+    /** Empty on reviews written before the lights. */
+    status: FarmReviewLight[];
     crops: { cropId: string; name: string; verdict: string; line: string; detail: string }[];
+    /** The full report in Documents (a signed link), when filed. */
+    documentUrl: string | null;
   } | null;
 }
 

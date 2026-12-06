@@ -86,7 +86,7 @@ test('tabs, sections and + Add follow permissions', () => {
   expect(teamSections(ownerFarm)[0].note).toBe('Farm code, add workers, reset PINs');
   expect(teamSections(managerFarm)[0].note).toBe('Who works here and the farm code');
   expect(teamSections({ ...managerFarm, role: 'viewer' })[0].note).toBe('Who works here');
-  expect(reportSections(ownerFarm).map((s) => s.key)).toEqual(['farm-health', 'reports']);
+  expect(reportSections(ownerFarm).map((s) => s.key)).toEqual(['farm-review', 'farm-health', 'reports']);
   expect(setupSections({ ...managerFarm, role: 'viewer' }).map((s) => s.key)).toEqual(['crops', 'customers']);
   // "+ Add" offers only the daily things.
   expect(addActions(ownerFarm).map((a) => a.key)).toEqual(['work', 'harvest', 'sale', 'photo', 'check', 'planting']);
