@@ -142,7 +142,7 @@ function fromRefusedChange(c: PendingChange): DayItem {
 /** Sort the worker's entries into today and earlier, and add up today's hours and kg. */
 export function workerDay(args: { pending: PendingEntry[]; work: ActivityView[]; harvests: HarvestView[]; today: string; now?: number }): WorkerDay {
   const now = args.now ?? Date.now();
-  const creates = args.pending.filter((p): p is PendingCreate => !isChange(p));
+  const creates = args.pending.filter((p): p is PendingCreate => !isChange(p) && p.kind !== 'task-done');
   const changes = args.pending.filter(isChange);
   const live = changes.filter((c) => !c.stuck);
   const deleted = new Set(live.filter((c) => c.kind !== 'fix-harvest').map((c) => `${c.kind === 'delete-work' ? 'work' : 'harvest'}:${c.id}`));

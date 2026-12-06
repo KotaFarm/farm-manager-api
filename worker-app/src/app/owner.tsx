@@ -20,10 +20,12 @@ import { useOwnerWaiting } from '../lib/ownerOutbox';
 import { usePhotoFeed } from '../lib/usePhotoFeed';
 import { PhotoStrip } from '../components/Photos';
 import type { TodayWork } from '../lib/todayWork';
+import { TasksCard } from '../components/TasksCard';
 
 /**
  * Owner / Manager home (the Today tab). What changes every day comes first:
- * who worked today, today's sales, the latest photos and what needs
+ * who worked today, tasks (`TasksCard`: Owners give them, Managers mark
+ * them done), today's sales, the latest photos and what needs
  * attention (trees due go straight to checking them; its X hides it until
  * something new needs attention, `useAttentionDismissal`), then this month's
  * numbers, the 7-day sales bars and the latest sales. One "+ Add" button
@@ -100,6 +102,8 @@ export default function OwnerHomeScreen() {
         </Text>
 
         {today?.day ? <TodayOnFarm day={today.day} onPress={() => router.push('/reports' as never)} /> : null}
+
+        <TasksCard />
 
         <Surface elevation={1} style={styles.trendCard}>
           <Tap accessibilityRole="button" accessibilityLabel={`Sales today: ${formatInr(todaySales.amountInr)}`} testID="stat-sales-today" onPress={() => router.push('/sales' as never)} style={styles.trend}>

@@ -149,6 +149,7 @@ test('names outbox entries as actions', () => {
   expect(entryAction({ ...base, kind: 'fix-harvest' } as PendingEntry)).toBe('edit:harvest');
   expect(entryAction({ ...base, kind: 'delete-harvest' } as PendingEntry)).toBe('delete:harvest');
   expect(entryAction({ ...base, kind: 'delete-work' } as PendingEntry)).toBe('delete:work');
+  expect(entryAction({ ...base, kind: 'task-done' } as PendingEntry)).toBe('done:task');
 });
 
 test('forms: opened and saved on that screen', () => {

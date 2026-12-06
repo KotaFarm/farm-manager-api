@@ -60,6 +60,7 @@ model Farm {
   soilTests      SoilTest[]
   partnerKeys    PartnerKey[]
   usageEvents    UsageEvent[]
+  tasks          Task[]
   assistCalls    AssistCall[]
 
   @@index([createdById])
@@ -93,6 +94,10 @@ model Profile {
   pushDevices       PushDevice[]
   usageEvents       UsageEvent[]
   assistCalls       AssistCall[]
+  tasksCreated      Task[]           @relation("TaskCreatedBy")
+  tasksEdited       Task[]           @relation("TaskEditedBy")
+  tasksDone         Task[]           @relation("TaskDoneBy")
+  taskAssignments   TaskAssignee[]
   farmsCreated      Farm[]           @relation("FarmCreatedBy")
 
   @@map("profiles")
@@ -612,6 +617,8 @@ model Photo {
   sortOrder   Int         @default(0) @map("sort_order")
   plantingId  BigInt?     @map("planting_id")
   treeCheckId BigInt?     @map("tree_check_id")
+  /// A task's "done" photos (tasks.done_on set).
+  taskId      BigInt?     @map("task_id")
   // When and where the photo was taken (its EXIF data, or the phone at the shot). Null when unknown.
   takenAt     DateTime?   @map("taken_at")
   latitude    Decimal?    @db.Decimal(9, 6)
@@ -621,9 +628,11 @@ model Photo {
   farm      Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
   planting  Planting?  @relation(fields: [plantingId], references: [id], onDelete: Cascade)
   treeCheck TreeCheck? @relation(fields: [treeCheckId], references: [id], onDelete: Cascade)
+  task      Task?      @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@index([plantingId])
   @@index([treeCheckId])
+  @@index([taskId])
   @@index([farmId])
   @@map("photos")
 }
@@ -873,4 +882,56 @@ model AssistCall {
   @@index([farmId, createdAt])
   @@index([userId, createdAt])
   @@map("assist_calls")
+}
+
+// ── Tasks (Gagan, Dec 2026) ──
+// An Owner writes a task and gives it to one or more people who can add
+// field work (Managers, Owners). Any one of them marks it done, with the
+// day and a photo; done_by / done_at say who and when. Open = done_on null.
+model Task {
+  id        BigInt    @id @default(autoincrement())
+  farmId    String    @map("farm_id") @db.Uuid
+  title     String
+  notes     String?
+  /// Optional day it should be done by.
+  dueOn     DateTime? @map("due_on") @db.Date
+  /// The day the work was done (the person picks it). Null while open.
+  doneOn    DateTime? @map("done_on") @db.Date
+  doneNote  String?   @map("done_note")
+  doneBy    String?   @map("done_by") @db.Uuid
+  doneAt    DateTime? @map("done_at")
+  clientId  String?   @map("client_id")
+  createdBy String?   @map("created_by") @db.Uuid
+  updatedBy String?   @map("updated_by") @db.Uuid
+  version   Int       @default(1)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  farm      Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  enteredBy Profile?       @relation("TaskCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+  editedBy  Profile?       @relation("TaskEditedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+  finisher  Profile?       @relation("TaskDoneBy", fields: [doneBy], references: [id], onDelete: SetNull)
+  assignees TaskAssignee[]
+  photos    Photo[]
+
+  @@unique([farmId, clientId])
+  @@index([farmId, doneOn])
+  @@index([farmId, updatedAt])
+  @@index([createdBy])
+  @@index([updatedBy])
+  @@index([doneBy])
+  @@map("tasks")
+}
+
+/// Who a task is for: one row per person.
+model TaskAssignee {
+  taskId BigInt @map("task_id")
+  userId String @map("user_id") @db.Uuid
+
+  task Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, userId])
+  @@index([userId])
+  @@map("task_assignees")
 }

@@ -31,7 +31,7 @@ export class DriveCopyService {
     const [work, harvest, other] = path ? await this.repo.findPhoto(farmId, url) : [null, null, null];
     const found = work ?? harvest ?? other;
     if (!path || !found) throw new NotFoundException('Photo not found');
-    const folder: DriveFolder = work ? 'Daily Work_Images' : harvest ? 'Harvest_Images' : other!.treeCheckId ? 'Progress_Images' : 'Plantings_Images';
+    const folder: DriveFolder = work || other?.taskId ? 'Daily Work_Images' : harvest ? 'Harvest_Images' : other!.treeCheckId ? 'Progress_Images' : 'Plantings_Images';
     const name = driveName(driveStem(path, found.takenAt ?? found.createdAt), PHOTO_TYPES[contentType]);
     const expires = Math.floor(now / 1000) + DRIVE_TICKET_SECONDS;
     return { uploadUrl: cfg.url, folder, name, expires, signature: driveTicketSignature(cfg.secret, folder, name, expires) };

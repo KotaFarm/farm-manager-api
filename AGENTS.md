@@ -850,6 +850,31 @@ staging copy of each on a staging Supabase project.
   defence: a spend limit on the key itself in the Anthropic Console (the
   owner sets it). Any new Claude feature must record its cost in one of
   those tables and check `AiSpend.leftSince` before calling.
+- **Tasks** (`src/modules/tasks`, Gagan, Dec 2026: "assign a task to a
+  specific manager… minimal, no clutter"; he chose several people per task,
+  any one of them finishing it for all). Tables `tasks` (title, notes,
+  `due_on`, `done_on` / `done_note` / `done_by` / `done_at`; open =
+  `done_on` null; `created_by` / `updated_by`, `version`, `client_id`) and
+  `task_assignees` (task × profile). "Done" photos are rows of the shared
+  `photos` table with `task_id` (cascade with the task); they go to Drive's
+  `Daily Work_Images` (`DriveCopyService`, `copy-photos-to-drive.ts`).
+  Abilities, never role names: writing, changing (`reopen: true` clears the
+  done part and its photos), deleting and seeing every task need
+  `setup:write` (Owners); a task can be given only to members whose role has
+  `field:write` (`rolesWith`, so Managers and Owners); everyone else with
+  `field:read` gets only the tasks given to them (`GET /v1/tasks` →
+  `{ data, assignees }`, open ones plus those done in the last `DONE_DAYS`
+  30; `assignees` only for Owners). `POST /v1/tasks/:id/done` (`field:write`,
+  members): one of its people or an Owner; the day (not after today), an
+  optional note and photos (`ownFarmPhotos`; the app asks for at least
+  one). The update has `done_on: null` in its `where`, so when two people
+  finish at once the first counts and the second's photos are deleted; a
+  done task answers as it is (`replayed`), never an error, so a phone's
+  waiting entry can't get stuck. Push (`NotificationsService.toPeople`, no
+  per-phone switch: these are for them by name, never the person acting):
+  "New task" to its people (on create, and to people added later), "Task
+  done" to the Owner who wrote it and the other people on it; both open
+  `/owner`. App side: `worker-app/AGENTS.md` → Tasks.
 - **App use (Owner-only insights)** (`src/modules/usage`, agreed with the
   owner Dec 2026, to learn how people use the app and make it simpler):
   phones send what people do in batches (`POST /v1/usage`, any signed-in
@@ -934,7 +959,8 @@ staging copy of each on a staging Supabase project.
   periods, other groupings' groups and workers never include it. This is
   why the app's All Time total matches the website's Harvest Meter while
   the AppSheet Harvest tab alone is ~366 kg less.
-- **Push notifications** (`src/modules/notifications`): Owners and Managers
+- **Push notifications** (`src/modules/notifications`; task news to named
+  people is `toPeople`, see Tasks): Owners and Managers
   get "New harvest" / "New sale" on their phones when someone else's entry
   reaches the server (so an entry saved offline notifies once it syncs).
   `HarvestsService.create` / `SalesService.create` call
