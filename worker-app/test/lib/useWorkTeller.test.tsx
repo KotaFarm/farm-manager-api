@@ -33,6 +33,9 @@ test('failures become a message to show', async () => {
   const tell = await onTeller();
   mockApi.tellWork.mockRejectedValueOnce(new ApiError('No internet connection', 0));
   expect(await tell('x')).toBe(TELL_OFFLINE);
+  // Online but no answer: say so, not "no signal".
+  mockApi.tellWork.mockRejectedValueOnce(new ApiError("Couldn't reach the farm server. Check your signal and try again.", 0));
+  expect(await tell('x')).toBe("Couldn't reach the farm server. Check your signal and try again. Fill in the form by hand.");
   mockApi.tellWork.mockRejectedValueOnce(new ApiError('The form helper is paused until next month.', 429));
   expect(await tell('x')).toBe('The form helper is paused until next month.');
   mockApi.tellWork.mockRejectedValueOnce(new ApiError('The form helper is off for this farm.', 403));

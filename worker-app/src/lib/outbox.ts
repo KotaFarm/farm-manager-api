@@ -147,9 +147,17 @@ export function entryAction(entry: PendingEntry): string {
   }
 }
 
+/**
+ * Entries dropped while a send may be running: the run must neither send
+ * them nor put them back when it saves what is left (a deleted waiting
+ * entry used to come back, or reach the server without its photo).
+ */
+const dropped = new Set<string>();
+
 /** Drop an entry the server will never accept (e.g. its zone was deleted). */
 export async function discard(clientId: string): Promise<void> {
   if (previewing()) return; // a preview never drops what waits on this phone
+  if (running) dropped.add(clientId);
   const all = await listPending();
   await save(KEYS.outbox, all.filter((e) => e.payload.clientId !== clientId));
   await forgetPhotos(all.find((e) => e.payload.clientId === clientId)?.photos ?? []);
@@ -187,7 +195,6 @@ export function syncOutbox(token: string, by?: string): Promise<SyncResult> {
 async function runSync(token: string, by?: string): Promise<SyncResult> {
   const queue = await listPending();
   const keep: PendingEntry[] = [];
-  let others = 0;
   let sent = 0;
   let stop = false;
   let needsLogin = false;
@@ -196,9 +203,9 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
   for (const entry of queue) {
     if (!mine(entry, by)) {
       keep.push(entry); // someone else's: sent with their login, not this one
-      others += 1;
       continue;
     }
+    if (dropped.has(entry.payload.clientId)) continue; // discarded since this run began
     if (stop) {
       keep.push(entry);
       continue;
@@ -226,14 +233,16 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
     }
   }
 
-  // Entries added while we were sending must not be lost.
+  // Entries added while we were sending must not be lost, and ones discarded meanwhile must not come back.
   const seen = new Set(queue.map((e) => e.payload.clientId));
-  const added = (await listPending()).filter((e) => !seen.has(e.payload.clientId));
-  await save(KEYS.outbox, [...keep, ...added]);
+  const added = (await listPending()).filter((e) => !seen.has(e.payload.clientId) && !dropped.has(e.payload.clientId));
+  const kept = keep.filter((e) => !dropped.has(e.payload.clientId));
+  dropped.clear();
+  await save(KEYS.outbox, [...kept, ...added]);
   // Full-size originals go last, in the background, once the entries are in.
   if (!stop && !needsLogin) void sendOriginals(token);
 
-  return { sent, remaining: keep.length - others + added.filter((e) => mine(e, by)).length, needsLogin, error };
+  return { sent, remaining: kept.filter((e) => mine(e, by)).length + added.filter((e) => mine(e, by)).length, needsLogin, error };
 }
 
 /** Send one fix. Deleting something already gone counts as done. */

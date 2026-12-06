@@ -15,7 +15,8 @@ jest.mock('expo-image-manipulator', () => ({
   SaveFormat: { JPEG: 'jpeg' },
 }));
 const mockKeep = jest.fn(async (uri: string, name: string) => `kept:${name}:${uri}`);
-jest.mock('../../src/lib/photoFiles', () => ({ keepPhoto: (uri: string, name: string) => mockKeep(uri, name) }));
+const mockRead = jest.fn(async (_uri: string) => ({ size: 3 }) as unknown as Blob);
+jest.mock('../../src/lib/photoFiles', () => ({ keepPhoto: (uri: string, name: string) => mockKeep(uri, name), readPhoto: (uri: string) => mockRead(uri) }));
 jest.mock('expo-location', () => ({
   requestForegroundPermissionsAsync: jest.fn(),
   getCurrentPositionAsync: jest.fn(),
@@ -181,6 +182,24 @@ describe('photoForReading', () => {
     expect(await photoForReading('file:///p.jpg')).toBe('QUJD');
     expect(mockManip.resize).toHaveBeenCalledWith({ width: READ_WIDTH });
     expect(mockSave).toHaveBeenCalledWith({ compress: PHOTO_QUALITY, format: 'jpeg', base64: true });
+  });
+
+  test('a photo kept in the browser (idb:) is read through a blob: link, freed afterwards', async () => {
+    // Before: the manipulator was given "idb:…", which no browser can load, so the web app always said "Couldn't read the photo".
+    const { ImageManipulator } = jest.requireMock('expo-image-manipulator') as { ImageManipulator: { manipulate: jest.Mock } };
+    const create = jest.fn(() => 'blob:https://app/1');
+    const revoke = jest.fn();
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+    mockSave.mockResolvedValue({ uri: 'file:///r.jpg', base64: 'QUJD' });
+    expect(await photoForReading('idb:photo-1')).toBe('QUJD');
+    expect(mockRead).toHaveBeenCalledWith('idb:photo-1');
+    expect(ImageManipulator.manipulate).toHaveBeenLastCalledWith('blob:https://app/1');
+    expect(revoke).toHaveBeenCalledWith('blob:https://app/1');
+    // Gone from the browser: null, nothing to free.
+    mockRead.mockRejectedValueOnce(new Error('Photo is gone'));
+    revoke.mockClear();
+    expect(await photoForReading('idb:photo-2')).toBeNull();
+    expect(revoke).not.toHaveBeenCalled();
   });
 
   test('null when there is no base64 or it fails', async () => {

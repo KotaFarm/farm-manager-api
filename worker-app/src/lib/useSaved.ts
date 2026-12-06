@@ -9,14 +9,18 @@ import { load, save } from './storage';
  * answer that has already arrived.
  */
 export function useSaved<T>(key: string | null, initial: T): [T, (next: T) => void] {
-  const [value, setValue] = useState<T>(initial);
-  const fresh = useRef<string | null>(null);
+  // One value per key: after the key changes (another period, week, farm…)
+  // the screen never shows the old key's numbers under the new label, and a
+  // late answer for the old key can't overwrite the new one.
+  const [values, setValues] = useState<Record<string, T>>({});
+  const fresh = useRef<Set<string>>(new Set());
+  const slot = key ?? '';
 
   useEffect(() => {
     if (!key) return;
     let live = true;
     void load<T>(key).then((saved) => {
-      if (live && saved !== null && fresh.current !== key) setValue(saved);
+      if (live && saved !== null && !fresh.current.has(key)) setValues((v) => ({ ...v, [key]: saved }));
     });
     return () => {
       live = false;
@@ -25,11 +29,11 @@ export function useSaved<T>(key: string | null, initial: T): [T, (next: T) => vo
 
   const set = useCallback(
     (next: T) => {
-      fresh.current = key;
-      setValue(next);
+      fresh.current.add(slot);
+      setValues((v) => ({ ...v, [slot]: next }));
       if (key) void save(key, next);
     },
-    [key],
+    [key, slot],
   );
-  return [value, set];
+  return [slot in values ? values[slot] : initial, set];
 }

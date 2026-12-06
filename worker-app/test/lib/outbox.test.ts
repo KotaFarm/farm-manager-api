@@ -320,3 +320,29 @@ test('discarding a photo deletes its original too', async () => {
   expect(mockForget).toHaveBeenCalledWith('file:///s.jpg');
   expect(mockForget).toHaveBeenCalledWith('file:///f.jpg');
 });
+
+test('an entry discarded while a send is running is neither sent nor put back', async () => {
+  await enqueue(entry('a'));
+  await enqueue(entry('b'));
+  await enqueue(entry('c'));
+  // "a" takes a while (weak signal); meanwhile the worker deletes waiting entry "b", and "c" is refused.
+  let finishA: () => void = () => undefined;
+  mockApi.createActivity
+    .mockImplementationOnce(() => new Promise<void>((r) => (finishA = r)))
+    .mockRejectedValueOnce(new ApiError('That field was deleted', 400));
+  const run = syncOutbox('tok');
+  await new Promise((r) => setTimeout(r, 0));
+  await discard('b');
+  finishA();
+  const out = await run;
+  expect(mockApi.createActivity.mock.calls.map((c) => c[1].clientId)).toEqual(['a', 'c']);
+  expect((await listPending()).map((e) => e.payload.clientId)).toEqual(['c']);
+  expect(out).toMatchObject({ sent: 1, remaining: 1 });
+  // Discarding with no send running leaves nothing behind for the next run.
+  await enqueue(entry('d'));
+  await discard('d');
+  await enqueue(entry('e'));
+  mockApi.createActivity.mockResolvedValue({});
+  await syncOutbox('tok');
+  expect(mockApi.createActivity.mock.calls.at(-1)?.[1].clientId).toBe('e');
+});

@@ -120,6 +120,19 @@ describe('useFarmDocuments', () => {
     expect(result.current.offline).toBe(false);
   });
 
+  test('a document that saved is not shown as failed when the list reload fails (tapping again added a copy)', async () => {
+    const signed = { uploadUrl: 'https://s/u', method: 'PUT', headers: {}, publicUrl: 'https://s/public/farm-photos/f1/documents/a.pdf' };
+    mockApi.documentUpload.mockResolvedValue(signed);
+    mockUpload.mockResolvedValue(signed.publicUrl);
+    const { result } = await renderHook(() => useFarmDocuments());
+    await waitFor(() => expect(result.current.documents).toEqual([doc]));
+    mockApi.documents.mockRejectedValue(new ApiError('No internet connection', 0));
+    await act(async () => {
+      expect(await result.current.add({ uri: 'blob:1', mimeType: 'application/pdf' }, { title: 'Lease', kind: 'lease' })).toBeNull();
+    });
+    await waitFor(() => expect(result.current.offline).toBe(true));
+  });
+
   test('adds (upload, then record), updates and deletes, then reloads; failures come back as messages', async () => {
     const signed = { uploadUrl: 'https://s/u', method: 'PUT', headers: {}, publicUrl: 'https://s/public/farm-photos/f1/documents/a.pdf' };
     mockApi.documentUpload.mockResolvedValue(signed);

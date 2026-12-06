@@ -265,6 +265,15 @@ describe('Owner Add Harvest', () => {
     expect(mockData.refresh).toHaveBeenCalled();
   });
 
+  test('first visit with no signal: says so and retries, not an endless spinner', async () => {
+    Object.assign(mockData, { offline: true });
+    await render(<OwnerAddHarvestScreen />);
+    mockData.refresh.mockClear();
+    await userEvent.setup().press(screen.getByTestId('offline-line'));
+    expect(screen.getByText('Offline · will load when there is signal')).toBeOnTheScreen();
+    expect(mockData.refresh).toHaveBeenCalled();
+  });
+
   test('owners pick the day on a calendar (today by default) and see English only', async () => {
     const user = userEvent.setup();
     mockData.crops = [{ id: '17', name: 'Okra', localName: 'भिंडी' }];

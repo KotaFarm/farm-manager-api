@@ -46,3 +46,20 @@ test('removeAll forgets saved reads only', async () => {
   await removeAll(KEYS.reads);
   expect(await AsyncStorage.getAllKeys()).toEqual([KEYS.device]);
 });
+
+test("a new key never shows the old key's value, and a late answer for the old key stays with it", async () => {
+  // Hours: "This month" → "This year" with no signal used to show the month's numbers labelled as the year.
+  const { result, rerender } = await renderHook(({ k }: { k: string }) => useSaved<number | null>(k, null), { initialProps: { k: 'month' } });
+  await act(async () => result.current[1](12));
+  const setMonth = result.current[1];
+  await rerender({ k: 'year' });
+  expect(result.current[0]).toBeNull();
+  // The month's answer arrives late: the year's screen is untouched.
+  await act(async () => setMonth(13));
+  expect(result.current[0]).toBeNull();
+  await act(async () => result.current[1](140));
+  expect(result.current[0]).toBe(140);
+  // Back to the month: its own latest value.
+  await rerender({ k: 'month' });
+  expect(result.current[0]).toBe(13);
+});

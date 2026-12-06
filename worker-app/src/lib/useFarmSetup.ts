@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, api } from './api';
+import { api } from './api';
+import { saveThenReload } from './saveThenReload';
 import { readFailure, useRetryWhileOffline } from './offline';
 import { useOwner } from './owner';
 import { KEYS } from './storage';
@@ -71,17 +72,9 @@ export function useFarmSetup() {
 
   /** Run a change, then reload. Resolves to an error message or null. */
   const run = useCallback(
-    async (action: (t: string) => Promise<unknown>): Promise<string | null> => {
-      try {
-        const t = await token();
-        await action(t);
-        await load(t);
-        return null;
-      } catch (e) {
-        return (e as ApiError).message;
-      }
-    },
-    [token, load],
+    (action: (t: string) => Promise<unknown>): Promise<string | null> =>
+      saveThenReload(token, action, load, () => void refresh()),
+    [token, load, refresh],
   );
 
   const saveProfile = useCallback(

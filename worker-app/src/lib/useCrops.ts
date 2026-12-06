@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, api } from './api';
+import { api } from './api';
+import { saveThenReload } from './saveThenReload';
 import { readFailure, useRetryWhileOffline } from './offline';
 import { useOwner } from './owner';
 import { KEYS } from './storage';
@@ -17,7 +18,8 @@ export function useCrops() {
   const { farm, token } = useOwner();
   const farmId = farm?.id as string;
   // Last time's list shows at once (and with no signal).
-  const [crops, setCrops] = useSaved<ManagedCrop[] | null>(farmId ? `${KEYS.reads}.crops.${farmId}` : null, null);
+  // Its own key: the harvest screens keep the pickers' list (active crops only, no `active`) under `.crops.`.
+  const [crops, setCrops] = useSaved<ManagedCrop[] | null>(farmId ? `${KEYS.reads}.allCrops.${farmId}` : null, null);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
 
@@ -42,17 +44,9 @@ export function useCrops() {
 
   /** Run a change, then reload the list. Resolves to an error message or null. */
   const run = useCallback(
-    async (action: (t: string) => Promise<unknown>): Promise<string | null> => {
-      try {
-        const t = await token();
-        await action(t);
-        setCrops(await api.allCrops(t, farmId));
-        return null;
-      } catch (e) {
-        return (e as ApiError).message;
-      }
-    },
-    [token, farmId, setCrops],
+    (action: (t: string) => Promise<unknown>): Promise<string | null> =>
+      saveThenReload(token, action, async (t) => setCrops(await api.allCrops(t, farmId)), () => void refresh()),
+    [token, farmId, setCrops, refresh],
   );
 
   const addCrop = useCallback((input: CropInput) => run((t) => api.addCrop(t, farmId, input)), [run, farmId]);

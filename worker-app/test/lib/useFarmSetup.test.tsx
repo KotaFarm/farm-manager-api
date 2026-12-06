@@ -100,6 +100,16 @@ test('every change goes to the API, then reloads; a refusal comes back as a mess
   expect(message).toBe('A zone with this name already exists');
 });
 
+test('a change that saved is not shown as failed when the reload fails', async () => {
+  const { result } = await renderHook(() => useFarmSetup());
+  await waitFor(() => expect(result.current.profile).toEqual(profile));
+  mockApi.allZones.mockRejectedValue(new ApiError('No internet connection', 0));
+  await act(async () => {
+    expect(await result.current.addZone({ name: 'Beds' })).toBeNull();
+  });
+  await waitFor(() => expect(result.current.offline).toBe(true));
+});
+
 test('a saved copy from an older app version has no infrastructure yet', async () => {
   mockApi.allAssets.mockReturnValueOnce(new Promise(() => undefined));
   await save('farmwork.read.setup.f1', { profile, zones: [orchard], types: [weeding] });

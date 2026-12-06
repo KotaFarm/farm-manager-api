@@ -116,6 +116,21 @@ test('makes a new farm code and shows it', async () => {
   expect(result.current.joinCode?.code).toBe('NEWC-ODE1');
 });
 
+test('a worker change that saved is not shown as failed when the list reload fails; a refused new code is', async () => {
+  const { result } = await renderHook(() => useWorkers());
+  await waitFor(() => expect(result.current.workers).not.toBeNull());
+  mockApi.workers.mockRejectedValue(new ApiError('No internet connection', 0));
+  await act(async () => {
+    expect(await result.current.updateWorker('w1', { pin: '246810' })).toBeNull();
+    expect(await result.current.addWorker('Sita', '246810')).toBeNull();
+  });
+  await waitFor(() => expect(result.current.offline).toBe(true));
+  mockApi.newJoinCode.mockRejectedValueOnce(new ApiError('Your role can’t do this.', 403));
+  await act(async () => {
+    expect(await result.current.newJoinCode()).toBe('Your role can’t do this.');
+  });
+});
+
 test('new PINs are exactly 6 digits', () => {
   expect(validPin('1234')).toBe(false);
   expect(validPin('12345')).toBe(false);

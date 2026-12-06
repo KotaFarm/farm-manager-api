@@ -2,7 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as Location from 'expo-location';
-import { keepPhoto } from './photoFiles';
+import { keepPhoto, readPhoto } from './photoFiles';
 import { exifMeta, localIso, type PhotoMeta } from './photoMeta';
 import type { PendingPhoto } from './outbox';
 
@@ -99,14 +99,23 @@ export const READ_WIDTH = 1024;
 
 /** A 1024 px JPEG of a photo as base64, for Claude to read; null if it couldn't be made. */
 export async function photoForReading(uri: string): Promise<string | null> {
+  // On the web a kept photo is `idb:<name>` (photoFiles.web.ts), which a
+  // browser can't load as an image: hand the manipulator a blob: link to its bytes.
+  let link: string | null = null;
   try {
-    const image = await ImageManipulator.manipulate(uri).resize({ width: READ_WIDTH }).renderAsync();
+    if (uri.startsWith(KEPT_ON_WEB)) link = URL.createObjectURL(await readPhoto(uri));
+    const image = await ImageManipulator.manipulate(link ?? uri).resize({ width: READ_WIDTH }).renderAsync();
     const saved = await image.saveAsync({ compress: PHOTO_QUALITY, format: SaveFormat.JPEG, base64: true });
     return saved.base64 ?? null;
   } catch {
     return null;
+  } finally {
+    if (link) URL.revokeObjectURL(link);
   }
 }
+
+/** How photoFiles.web.ts addresses a photo kept in the browser. */
+const KEPT_ON_WEB = 'idb:';
 
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
