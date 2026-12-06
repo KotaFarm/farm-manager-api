@@ -83,8 +83,9 @@ describe('DriveCopyService.ticket', () => {
     const url = URL_OF('f1/activities/2026-12/aaaa.jpg');
     const noDate = { takenAt: null, createdAt: seen.createdAt };
     expect((await service([null, noDate, null]).svc.ticket('f1', url, 'image/jpeg', NOW)).folder).toBe('Harvest_Images');
-    expect((await service([null, null, { ...noDate, treeCheckId: 5n }]).svc.ticket('f1', url, 'image/jpeg', NOW)).folder).toBe('Progress_Images');
-    const planting = await service([null, null, { ...noDate, treeCheckId: null }]).svc.ticket('f1', url, 'image/jpeg', NOW);
+    expect((await service([null, null, { ...noDate, treeCheckId: 5n, taskId: null }]).svc.ticket('f1', url, 'image/jpeg', NOW)).folder).toBe('Progress_Images');
+    expect((await service([null, null, { ...noDate, treeCheckId: null, taskId: 4n }]).svc.ticket('f1', url, 'image/jpeg', NOW)).folder).toBe('Daily Work_Images');
+    const planting = await service([null, null, { ...noDate, treeCheckId: null, taskId: null }]).svc.ticket('f1', url, 'image/jpeg', NOW);
     expect(planting).toMatchObject({ folder: 'Plantings_Images', name: 'Kovana app 2026-12-05 aaaa.jpg' });
   });
 

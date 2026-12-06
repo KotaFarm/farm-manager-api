@@ -57,6 +57,10 @@ import type {
   UsageSummary,
   HarvestPhotoRead,
   WorkRead,
+  TaskDonePayload,
+  TaskInput,
+  TasksAnswer,
+  TaskView,
 } from './types';
 
 type Body = Record<string, unknown>;
@@ -245,6 +249,22 @@ export const api = {
 
   /** "Tell the app": Claude turns what was said or typed about the work into the work form's fields. Nothing is saved. */
   tellWork: (token: string, farmId: string, text: string) => request<WorkRead>('/assist/tell-work', { method: 'POST', body: { text }, token, farmId }),
+
+  // ── Tasks (Owners write them; any one of the Managers named marks it done) ──
+
+  /** Open tasks and those done in the last 30 days (Owners: all, with who they can give one to; others: theirs). */
+  tasks: (token: string, farmId: string) => request<TasksAnswer>('/tasks', { token, farmId }),
+
+  addTask: (token: string, farmId: string, input: TaskInput) => request<TaskView>('/tasks', { method: 'POST', body: { ...input }, token, farmId }),
+
+  updateTask: (token: string, farmId: string, id: string, input: TaskInput) =>
+    request<TaskView>(`/tasks/${id}`, { method: 'PATCH', body: { ...input }, token, farmId }),
+
+  deleteTask: (token: string, farmId: string, id: string) => request<void>(`/tasks/${id}`, { method: 'DELETE', token, farmId }),
+
+  /** Mark done with the day, note and photos. The first one counts; a repeat answers the task as it is. */
+  completeTask: (token: string, farmId: string | undefined, id: string, body: Omit<TaskDonePayload, 'clientId'> & { photos?: unknown[] }) =>
+    request<TaskView>(`/tasks/${id}/done`, { method: 'POST', body, token, farmId }),
 
   /** App use from this phone (screen visits and actions), for the Owner's insights. Workers pass no farmId. */
   sendUsage: (token: string, batch: UsageBatch, farmId?: string) =>

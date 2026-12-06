@@ -1,0 +1,200 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { rolesWith } from '../../common/auth/permissions';
+import type { FarmContext } from '../../common/auth/principal';
+import { personLabel } from '../../common/utils/audit';
+import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { replayed } from '../../common/http/replay';
+import { ownFarmPhotos } from '../../common/utils/photos';
+import { NotificationsService } from '../notifications/notifications.service';
+import { TasksRepository, type TaskRecord } from './tasks.repository';
+import type { CompleteTaskDto, CreateTaskDto, UpdateTaskDto } from './dto/task.dto';
+
+/** Done tasks stay on the list this many days. */
+export const DONE_DAYS = 30;
+const DAY_MS = 86_400_000;
+
+/** Who a task can be given to: people whose role adds field work (Managers, Owners). */
+const DOER = 'field:write' as const;
+/** Who writes, changes and deletes tasks and sees everyone's (Owners). */
+const ASSIGNER = 'setup:write' as const;
+
+export const NOT_FOR_YOU = 'This task is for someone else.';
+export const NOT_A_DOER = 'Tasks can be given only to Managers and Owners of this farm.';
+
+type Who = { id: string; fullName: string | null; email: string | null };
+
+/** "Gagan Mani", else the part of the email before @. */
+export function nameOf(p: Who): string {
+  return p.fullName?.trim() || p.email?.split('@')[0] || 'Unknown';
+}
+
+/** Today's date in India ("2026-12-06"): the farm's day, whatever the server's clock zone. */
+export function farmDay(now: Date): string {
+  return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+}
+
+export function toTaskView(t: TaskRecord, me?: string, now = new Date()) {
+  return {
+    id: t.id,
+    title: t.title,
+    notes: t.notes,
+    dueOn: t.dueOn,
+    /** Still open and its day has passed (India time). */
+    overdue: t.doneOn === null && t.dueOn !== null && t.dueOn.toISOString().slice(0, 10) < farmDay(now),
+    assignees: t.assignees.map((a) => ({ id: a.user.id, name: nameOf(a.user) })),
+    /** The caller is one of the people it is for. */
+    mine: !!me && t.assignees.some((a) => a.user.id === me),
+    done: t.doneOn !== null,
+    doneOn: t.doneOn,
+    doneNote: t.doneNote,
+    doneAt: t.doneAt,
+    doneByLabel: t.finisher ? nameOf(t.finisher) : null,
+    photos: t.photos,
+    clientId: t.clientId,
+    enteredByLabel: personLabel(t.enteredBy),
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+    version: t.version,
+  };
+}
+
+/** Members only (the controller says so), so the caller always has a user id. */
+function me(ctx: FarmContext): string {
+  return (ctx.principal as { userId: string }).userId;
+}
+
+/**
+ * Tasks: an Owner gives work to one or more Managers; any one of them marks
+ * it done with the day and a photo, and then it is done for everyone.
+ */
+@Injectable()
+export class TasksService {
+  constructor(
+    private readonly repo: TasksRepository,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  /**
+   * Open tasks and those done in the last `DONE_DAYS`, in the order the
+   * app shows them (open first, soonest day first; then done, latest
+   * first). Owners see every task and get who they can give one to;
+   * others see only theirs.
+   */
+  async list(ctx: FarmContext, now = new Date()) {
+    const assigns = ctx.permissions.includes(ASSIGNER);
+    const since = new Date(now.getTime() - DONE_DAYS * DAY_MS);
+    const [rows, members] = await Promise.all([
+      this.repo.list(ctx.farmId, since, assigns ? undefined : me(ctx)),
+      assigns ? this.repo.members(ctx.farmId, rolesWith(DOER)) : [],
+    ]);
+    return {
+      data: rows.map((t) => toTaskView(t, me(ctx), now)),
+      assignees: members.map((m) => ({ id: m.user.id, name: nameOf(m.user) })),
+    };
+  }
+
+  /** Write a task. Safe to retry with the same clientId. */
+  async create(ctx: FarmContext, dto: CreateTaskDto) {
+    const [existing] = await Promise.all([
+      dto.clientId ? this.repo.findByClientId(ctx.farmId, dto.clientId) : null,
+      this.checkAssignees(ctx.farmId, dto.assigneeIds),
+    ]);
+    if (existing) return replayed(toTaskView(existing, me(ctx)));
+    try {
+      const created = await this.repo.create({
+        farmId: ctx.farmId,
+        title: dto.title.trim(),
+        notes: dto.notes?.trim() || undefined,
+        dueOn: dto.dueOn ? new Date(dto.dueOn) : undefined,
+        clientId: dto.clientId,
+        createdBy: me(ctx),
+        assigneeIds: dto.assigneeIds,
+      });
+      this.notifications.toPeople(ctx, dto.assigneeIds, {
+        title: 'New task',
+        body: created.title,
+        data: { url: '/owner', kind: 'task', id: String(created.id) },
+        sound: 'default',
+      });
+      return toTaskView(created, me(ctx));
+    } catch (e) {
+      if (dto.clientId && isUniqueViolation(e)) {
+        const again = await this.repo.findByClientId(ctx.farmId, dto.clientId);
+        if (again) return replayed(toTaskView(again, me(ctx)));
+      }
+      throw e;
+    }
+  }
+
+  /** Change the words, the day, who it is for, or open it again. */
+  async update(ctx: FarmContext, id: string, dto: UpdateTaskDto) {
+    const [task] = await Promise.all([
+      this.findOrThrow(ctx.farmId, id),
+      dto.assigneeIds ? this.checkAssignees(ctx.farmId, dto.assigneeIds) : null,
+    ]);
+    const updated = await this.repo.update(task.id, {
+      title: dto.title?.trim(),
+      notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
+      dueOn: dto.dueOn === undefined ? undefined : dto.dueOn === null ? null : new Date(dto.dueOn),
+      assigneeIds: dto.assigneeIds,
+      reopen: dto.reopen,
+      updatedBy: me(ctx),
+    });
+    const before = new Set(task.assignees.map((a) => a.user.id));
+    const added = (dto.assigneeIds ?? []).filter((u) => !before.has(u));
+    if (added.length) {
+      this.notifications.toPeople(ctx, added, {
+        title: 'New task',
+        body: updated.title,
+        data: { url: '/owner', kind: 'task', id: String(updated.id) },
+        sound: 'default',
+      });
+    }
+    return toTaskView(updated, me(ctx));
+  }
+
+  /**
+   * Mark it done. Any one of the people it is for (or an Owner) can; the
+   * first one counts. Done already (a retry, or someone else was first):
+   * answers the task as it is, so a phone's waiting entry never gets stuck.
+   */
+  async complete(ctx: FarmContext, id: string, dto: CompleteTaskDto, now = new Date()) {
+    const task = await this.findOrThrow(ctx.farmId, id);
+    const mine = task.assignees.some((a) => a.user.id === me(ctx));
+    if (!mine && !ctx.permissions.includes(ASSIGNER)) throw new ForbiddenException(NOT_FOR_YOU);
+    if (task.doneOn) return replayed(toTaskView(task, me(ctx)));
+    const doneOn = new Date(dto.doneOn);
+    if (doneOn.getTime() > now.getTime() + DAY_MS) throw new BadRequestException('The done day can’t be after today.');
+    const done = await this.repo.complete(ctx.farmId, task.id, {
+      doneOn,
+      doneNote: dto.note?.trim() || undefined,
+      doneBy: me(ctx),
+      photos: ownFarmPhotos(ctx.farmId, dto.photos),
+    });
+    if (!done) return replayed(toTaskView((await this.findOrThrow(ctx.farmId, id)), me(ctx)));
+    const who = done.finisher ? nameOf(done.finisher) : 'someone';
+    this.notifications.toPeople(
+      ctx,
+      [...(done.createdBy ? [done.createdBy] : []), ...done.assignees.map((a) => a.user.id)],
+      { title: 'Task done', body: `${done.title} · by ${who}`, data: { url: '/owner', kind: 'task', id: String(done.id) }, sound: 'default' },
+    );
+    return toTaskView(done, me(ctx));
+  }
+
+  async remove(ctx: FarmContext, id: string): Promise<void> {
+    const task = await this.findOrThrow(ctx.farmId, id);
+    await this.repo.delete(task.id);
+  }
+
+  private async findOrThrow(farmId: string, id: string) {
+    const task = await this.repo.find(farmId, BigInt(id));
+    if (!task) throw new NotFoundException('Task not found');
+    return task;
+  }
+
+  /** Everyone named must be a member of this farm whose role adds field work. */
+  private async checkAssignees(farmId: string, userIds: string[]): Promise<void> {
+    const found = await this.repo.members(farmId, rolesWith(DOER), userIds);
+    if (found.length !== new Set(userIds).size) throw new BadRequestException(NOT_A_DOER);
+  }
+}

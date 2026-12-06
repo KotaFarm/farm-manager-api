@@ -55,6 +55,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 
 ### Rules
 
+- **API first, thin app** (Gagan, Dec 2026; root `AGENTS.md` rule 0):
+  business rules (permissions, required fields, state changes, ordering,
+  flags like `overdue`, notifications) live in the API; the app shows what
+  it answers, gates controls with `farmCan`, keeps offline copies and the
+  outbox, and adds form hints. Never add a rule here the API doesn't enforce.
 - **Screens are thin.** `src/app/*` (Expo Router routes) handle layout and
   state; logic lives in `src/lib/` (`api.ts`, `outbox.ts`, `draft.ts`,
   `session.tsx`, `useCatalog.ts`, `device.ts`). Shared UI is in `src/components/`.
@@ -207,7 +212,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `src/components/FeatureTip.tsx` (inline card with ✕, or a bottom sheet
   for `big`). Owner side only for now (`useOwner`); a worker-side tip
   needs the worker id. Placed in `HarvestForm` (scale photo, when
-  `readPhoto` is on) and `WorkForm` (Tell the app, when `tell` is on).
+  `readPhoto` is on), `WorkForm` (Tell the app, when `tell` is on) and
+  `TasksCard` (tasks).
 - **"Tell the app" on Add work** (owners; API in root `AGENTS.md`):
   `useWorkTeller()` (`src/lib/useWorkTeller.ts`) shares the switch with the
   photo reader (`useAssistOn()` in `useHarvestPhotoReader.ts`) and returns
@@ -226,6 +232,29 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   prefilled with the search when nothing matches. Use it for any new crop
   field. `PickChips` (other long lists) shows a search box once "All N" is
   opened (`search={false}` turns that off).
+- **Tasks** (API in root `AGENTS.md` → Tasks): one card on Today,
+  `TasksCard` (`src/components/TasksCard.tsx`), data from `useTasks`
+  (`src/lib/useTasks.ts`, `GET /tasks`, saved copy under
+  `reads.tasks.<farmId>`, only for people with `field:write`). No new
+  screen or tab (Gagan: minimal, no clutter). Owners (`setup:write`) see
+  "Tasks" with "+ Task": a sheet with what to do, "For" (one or more people,
+  chips; one Manager is picked already), "Do by" chips (No date / Today /
+  Tomorrow / In a week) and optional details; tapping a task shows it
+  (`Details`), the pencil edits or deletes, and a done one has "Open
+  again". These go straight to the API like Crops. Everyone else sees
+  "Your tasks" (only tasks given to them, also during "View as Manager"),
+  and nothing at all when they have none. A task of yours has a "Done"
+  chip (and "Mark done" in its sheet): the day (`DateField`, today), a
+  photo (`PhotoAdd`, required) and a note; it goes through the owner
+  outbox as a `task-done` entry (`PendingTaskDone`, sent by
+  `sendTaskDone`; a 404 counts as done) so it works with no signal, and
+  the task shows done "· waiting for signal" at once (`withPending`).
+  The API sends tasks in display order and marks `mine` and `overdue`;
+  the card keeps that order (open ones, a passed day in red, four before
+  "Show all", then done ones behind "Done (N)" with who and when) and only
+  adds what waits on the phone (`withPending`). The photo hint is for the
+  form; the API refuses a done with no photo too.
+  Tip: `2026-12-tasks` (`field:write`).
 - **Owner records (Sales, Plantings, Trees) work from a copy on the phone**
   (`src/lib/records/`): `store.ts` keeps the server copy from `GET /records`
   plus a queue of changes applied on top, so edits show at once and are sent
@@ -477,6 +506,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     that phone until a new kind of item or a higher count shows up; a count
     that drops while closed is remembered lower), then "This month" numbers, the 7-day
     sales bars (a day without sales is a flat line) and latest sales.
+    Tasks (`TasksCard`, see Tasks above) sit right under "Today on the farm".
   - **Harvest** (`harvests.tsx`): tap a harvest to see it with its photos
     (read only; Owners and Managers also see a "Farm review" row: the
     crop's one line from the monthly farm review, via `useCropInsights`,
@@ -662,7 +692,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   to the background; it starts again on return). Saves, edits and deletes
   are noted centrally, not per button: `enqueue` in `outbox.ts`
   (`entryAction`: `save:work`, `save:photo`, `save:harvest`,
-  `edit:harvest`, `delete:work|harvest`) and `RecordsStore.change`
+  `edit:harvest`, `delete:work|harvest`, `done:task`) and `RecordsStore.change`
   (`save|edit|delete:<sale|customer|planting|tree|check>`). A new kind of
   save elsewhere should call `trackAction('<verb>:<thing>')`. Events wait in
   `KEYS.usage` (newest `USAGE_KEEP` 500), marked with whose they are

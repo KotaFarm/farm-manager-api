@@ -62,6 +62,16 @@ export const WHATS_NEW: FeatureNews[] = [
     body: 'Tap the keyboard mic below and say what was done, in Hindi or English. Then “Fill the form”, check it and Save.',
     bodyHi: 'नीचे कीबोर्ड का माइक दबाएँ और बोलें क्या काम हुआ। फिर “Fill the form”, जाँचें और सेव करें।',
   },
+  {
+    id: '2026-12-tasks',
+    announce: true,
+    applies: (farm) => farmCan(farm, 'field:write'),
+    icon: 'account-check',
+    title: 'New: tasks',
+    titleHi: 'नया: काम सौंपें',
+    bodyHi: 'मालिक यहाँ एक या ज़्यादा मैनेजर को काम देते हैं। कोई भी Done दबाए, तारीख और फ़ोटो डाले, तो काम सबके लिए पूरा।',
+    body: 'Owners give a task to one or more Managers here. Any one of them taps Done, adds the day and a photo, and it is done for everyone.',
+  },
 ];
 
 type Seen = Record<string, string[]>;

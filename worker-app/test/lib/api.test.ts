@@ -262,6 +262,11 @@ describe('api client', () => {
     await api.assistStatus('gtok', 'f1');
     await api.readHarvestPhoto('gtok', 'f1', 'QUJD', 'image/jpeg');
     await api.tellWork('gtok', 'f1', 'nirai 2 ghante');
+    await api.tasks('gtok', 'f1');
+    await api.addTask('gtok', 'f1', { title: 'Fix', assigneeIds: ['u2'] });
+    await api.updateTask('gtok', 'f1', '5', { reopen: true });
+    await api.deleteTask('gtok', 'f1', '5');
+    await api.completeTask('gtok', 'f1', '5', { doneOn: '2026-12-05' });
     await api.sendUsage('tok', { events: [], platform: 'ios', appVersion: undefined });
     await api.usageSummary('gtok', 'f1');
     await api.usageSummary('gtok', 'f1', 7);
@@ -285,6 +290,11 @@ describe('api client', () => {
       'GET http://localhost:3000/v1/assist',
       'POST http://localhost:3000/v1/assist/harvest-photo',
       'POST http://localhost:3000/v1/assist/tell-work',
+      'GET http://localhost:3000/v1/tasks',
+      'POST http://localhost:3000/v1/tasks',
+      'PATCH http://localhost:3000/v1/tasks/5',
+      'DELETE http://localhost:3000/v1/tasks/5',
+      'POST http://localhost:3000/v1/tasks/5/done',
       'POST http://localhost:3000/v1/usage',
       'GET http://localhost:3000/v1/usage?days=30',
       'GET http://localhost:3000/v1/usage?days=7',

@@ -38,12 +38,12 @@ async function main() {
   const [a, h, p] = await Promise.all([
     prisma.activityPhoto.findMany({ where, select }),
     prisma.harvestPhoto.findMany({ where, select }),
-    prisma.photo.findMany({ where, select: { ...select, treeCheckId: true } }),
+    prisma.photo.findMany({ where, select: { ...select, treeCheckId: true, taskId: true } }),
   ]);
   const photos: { url: string; folder: DriveFolder; at: Date }[] = [
     ...a.map((x) => ({ ...x, folder: 'Daily Work_Images' as DriveFolder })),
     ...h.map((x) => ({ ...x, folder: 'Harvest_Images' as DriveFolder })),
-    ...p.map((x) => ({ ...x, folder: (x.treeCheckId ? 'Progress_Images' : 'Plantings_Images') as DriveFolder })),
+    ...p.map((x) => ({ ...x, folder: (x.taskId ? 'Daily Work_Images' : x.treeCheckId ? 'Progress_Images' : 'Plantings_Images') as DriveFolder })),
   ].map((x) => ({ url: x.url, folder: x.folder, at: x.takenAt ?? x.createdAt }));
 
   const call = async (body: object) => {

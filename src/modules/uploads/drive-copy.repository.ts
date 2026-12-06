@@ -12,7 +12,7 @@ export class DriveCopyRepository {
     return Promise.all([
       this.prisma.activityPhoto.findFirst({ where: { url, activity: { farmId } }, select: SEEN }),
       this.prisma.harvestPhoto.findFirst({ where: { url, harvest: { farmId } }, select: SEEN }),
-      this.prisma.photo.findFirst({ where: { url, farmId }, select: { ...SEEN, treeCheckId: true } }),
+      this.prisma.photo.findFirst({ where: { url, farmId }, select: { ...SEEN, treeCheckId: true, taskId: true } }),
     ]);
   }
 }

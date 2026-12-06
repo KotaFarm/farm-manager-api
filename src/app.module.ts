@@ -22,6 +22,7 @@ import { FarmDefinitionModule } from './modules/farm-definition/farm-definition.
 import { FarmHealthModule } from './modules/farm-health/farm-health.module';
 import { UsageModule } from './modules/usage/usage.module';
 import { AssistModule } from './modules/assist/assist.module';
+import { TasksModule } from './modules/tasks/tasks.module';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { AssistModule } from './modules/assist/assist.module';
     FarmHealthModule,
     UsageModule,
     AssistModule,
+    TasksModule,
     HealthModule,
   ],
 })

@@ -87,3 +87,8 @@ test('a phone set to Hindi shows Hindi work names and labels; English or Both ke
   setCurrentLang('both');
   expect(show().today.find((i) => i.key === 'work:h')?.title).toBe('Weeding');
 });
+
+test('a task marked done on the phone is not a work entry of the day', () => {
+  const done = { kind: 'task-done', id: '5', label: 'Fix', payload: { clientId: 't1', doneOn: '2026-11-29' }, photos: [], queuedAt: '2026-11-29T09:00:00Z' } as PendingEntry;
+  expect(day([done]).today.map((i) => i.key)).toEqual(day([]).today.map((i) => i.key));
+});
