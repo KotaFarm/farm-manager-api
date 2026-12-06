@@ -711,6 +711,8 @@ export interface TaskView {
   mine: boolean;
   /** The signed-in person may change, open again or delete it (the API decides: Owners, or whoever wrote it). */
   canChange: boolean;
+  /** The signed-in person may mark it done (the API decides: its people, whoever wrote it, or an Owner). */
+  canFinish: boolean;
   done: boolean;
   doneOn: string | null;
   doneNote: string | null;

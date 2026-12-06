@@ -65,7 +65,8 @@ type Mode =
  * An Owner sees every open task and gives tasks with "+ Task"; a Manager
  * sees only the tasks given to them, each with "Mark done" (the day and a
  * photo), and "+ Task" writes one for themselves (no people picker). Edit,
- * delete and "Open again" show only where the API says `canChange`. Any one
+ * delete and "Open again" show only where the API says `canChange`, "Done" where
+ * it says `canFinish` (its people, whoever wrote it, or an Owner). Any one
  * of the people on a task finishes it for all; done ones stay below, behind
  * "Done (N)", with who and when.
  */
@@ -115,7 +116,7 @@ export function TasksCard({ seed }: { seed?: TasksAnswer | null }) {
           {taskLine(x, t.assigns)}
         </Text>
       </View>
-      {!x.done && x.mine ? (
+      {!x.done && x.canFinish ? (
         <Chip
           compact
           mode="outlined"
@@ -246,7 +247,7 @@ function TaskDetails(props: {
         ]}
         note={x.notes}
       />
-      {!x.done && x.mine ? (
+      {!x.done && x.canFinish ? (
         <Button
           label="Mark done"
           icon="check"

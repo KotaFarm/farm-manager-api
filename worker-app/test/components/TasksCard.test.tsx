@@ -24,7 +24,7 @@ const SITA = { id: 'u3', name: 'Sita' };
 
 function task(over: Partial<TaskItem> = {}): TaskItem {
   return {
-    id: '5', title: 'Fix the drip line', notes: null, dueOn: null, overdue: false, assignees: [RAVI], mine: false, canChange: true, done: false, doneOn: null, doneNote: null,
+    id: '5', title: 'Fix the drip line', notes: null, dueOn: null, overdue: false, assignees: [RAVI], mine: false, canChange: true, canFinish: false, done: false, doneOn: null, doneNote: null,
     doneAt: null, doneByLabel: null, photos: [], clientId: null, enteredByLabel: 'Gagan', createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z', version: 1, ...over,
   } as TaskView;
@@ -89,13 +89,13 @@ describe('TasksCard', () => {
   });
 
   test('a Manager changes a task they wrote', async () => {
-    Object.assign(mockTasks, { assigns: false, assignees: [], tasks: [task({ mine: true, canChange: true, done: true, doneOn: '2026-12-05' })] });
+    Object.assign(mockTasks, { assigns: false, assignees: [], tasks: [task({ mine: true, canFinish: true, canChange: true, done: true, doneOn: '2026-12-05' })] });
     await render(<TasksCard />);
     await userEvent.press(screen.getByText('Done (1)'));
     await userEvent.press(screen.getByTestId('task-5'));
     await userEvent.press(screen.getByText('Open again'));
     expect(mockTasks.save).toHaveBeenCalledWith('5', { reopen: true });
-    mockTasks.tasks = [task({ mine: true, canChange: true })];
+    mockTasks.tasks = [task({ mine: true, canFinish: true, canChange: true })];
     await render(<TasksCard />);
     await userEvent.press(screen.getByTestId('task-5'));
     await userEvent.press(screen.getByTestId('sheet-edit'));
@@ -193,7 +193,7 @@ describe('TasksCard', () => {
   });
 
   test('a Manager whose tasks are all done is told so', async () => {
-    Object.assign(mockTasks, { assigns: false, tasks: [task({ mine: true, done: true, doneOn: '2026-12-05' })] });
+    Object.assign(mockTasks, { assigns: false, tasks: [task({ mine: true, canFinish: true, done: true, doneOn: '2026-12-05' })] });
     await render(<TasksCard />);
     expect(screen.getByText('All done.')).toBeOnTheScreen();
   });
@@ -209,6 +209,16 @@ describe('TasksCard', () => {
     await userEvent.press(screen.getByText('Hide done (1)'));
   });
 
+  test('an Owner marks a task they gave done; no Done where the API says no', async () => {
+    mockTasks.tasks = [task({ canFinish: true }), task({ id: '6', title: 'Not yours' })];
+    await render(<TasksCard />);
+    expect(screen.queryByTestId('task-done-6')).toBeNull();
+    await userEvent.press(screen.getByTestId('task-done-5'));
+    await userEvent.press(screen.getByText('Add test photo'));
+    await userEvent.press(screen.getByLabelText('Mark done'));
+    expect(mockTasks.complete).toHaveBeenCalledWith(mockTasks.tasks[0], expect.objectContaining({ doneOn: todayISO() }));
+  });
+
   test('long lists: the first few, then Show all', async () => {
     mockTasks.tasks = Array.from({ length: TASKS_SHOWN + 2 }, (_, i) => task({ id: String(i), title: `Task ${i}` }));
     await render(<TasksCard />);
@@ -218,7 +228,7 @@ describe('TasksCard', () => {
   });
 
   test('a Manager marks their task done with the day and a photo', async () => {
-    Object.assign(mockTasks, { assigns: false, assignees: [], tasks: [task({ mine: true, canChange: false, dueOn: '2026-01-01', overdue: true })] });
+    Object.assign(mockTasks, { assigns: false, assignees: [], tasks: [task({ mine: true, canFinish: true, canChange: false, dueOn: '2026-01-01', overdue: true })] });
     await render(<TasksCard />);
     expect(screen.getByText('Your tasks')).toBeOnTheScreen();
     await userEvent.press(screen.getByTestId('task-5'));
@@ -235,7 +245,7 @@ describe('TasksCard', () => {
   });
 
   test('from the open task too, and Cancel goes back to it', async () => {
-    Object.assign(mockTasks, { assigns: false, tasks: [task({ mine: true })] });
+    Object.assign(mockTasks, { assigns: false, tasks: [task({ mine: true, canFinish: true })] });
     await render(<TasksCard />);
     await userEvent.press(screen.getByTestId('task-5'));
     await userEvent.press(screen.getByTestId('task-mark-done'));
