@@ -101,15 +101,36 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the app's documents folder via `expo-file-system`; `photoFiles.web.ts`:
   IndexedDB, address `idb:<id>`). `readPhoto` reads them for upload,
   `forgetPhoto` deletes them once sent (outbox, records store) or discarded.
+  **The full-size original is kept too** (`PendingPhoto.original` /
+  `originalType`, `<id>-full`) and goes to the farm's Google Drive (Gagan,
+  Dec 2026; see the root `AGENTS.md` → "Every farm photo goes to Google
+  Drive"): once the entry is saved, `photosSaved` (outbox and records
+  store) deletes the shrunk copy and puts the original in line
+  (`src/lib/driveOriginals.ts`, `KEYS.driveOriginals`); after a sync that
+  sent everything, `sendOriginals` sends them one at a time in the
+  background: a ticket from `POST /v1/uploads/drive-original`, then
+  `sendToDrive` (`api.ts`: JSON as `text/plain`, so browsers send it with no
+  CORS preflight). No signal, 401 or Drive not set up (503): all wait for a
+  later sync. Dropped from the phone once in Drive, on a 404 (photo
+  deleted), after `MAX_TRIES` refusals, after `KEEP_DAYS` (14), over
+  `MAX_BYTES`, or past `MAX_WAITING` (60) originals (oldest first); the
+  nightly server copy then puts the app-size photo in Drive. Discarding a
+  photo (`forgetPhotos`) deletes its original too. Never during "View as".
+  Originals use mobile data (3-7 MB each) when there's no Wi-Fi: Wi-Fi-only
+  needs `expo-network`, a native change (new store builds).
   Show any photo with `PhotoImage` / `PhotoStrip` (`src/components/Photos.tsx`,
   they resolve `idb:` addresses); tapping a thumbnail opens the full-screen
   `PhotoViewer`. Never put a local photo address in an `<Image>` directly.
   `PhotoImage` asks the API for a smaller copy of server photos
-  (`sizedUri`: adds `&w=400` for tiles, `size="full"` → `&w=1600` in the
-  viewer, which also prefetches the photos either side). Server photos
-  average ~3 MB as originals, so never show one without `sizedUri`. The
-  answer has a stable address all day and a long cache time, so the
-  phone's image cache keeps it. (`expo-image` with a path-based `cacheKey`
+  (`sizedUri`: adds `&w=400` for tiles, `size="full"` → `&w=1280`, a
+  WebP made ahead of time, in the viewer). Opening a photo must feel
+  instant: thumbnails start the full copy on finger-down (`onPressIn` →
+  `prefetchFull`, in `PhotoStrip` and the Photos grid), the viewer shows
+  the tile already on the phone (softened, `blur`, with a spinner) under
+  the sharp copy until its `onLoad`, and prefetches the photos either side.
+  Server photos are 3-7 MB as originals, so never show one without
+  `sizedUri`. The answer has a stable address all week and a long cache
+  time, so the phone's image cache (and Vercel's edge) keeps it. (`expo-image` with a path-based `cacheKey`
   would keep it across days too, but it is a native module: needs a new build.)
 - **When and where a photo was taken** go with it (owners measure growth
   by photo date). `pickPhoto` / `pickFromGallery` ask the picker for
@@ -164,6 +185,41 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   10 weights (`usualKg`); more than 3× usual and 5 kg more (or above
   `BIG_KG` 50 with no history) shows a warning under the weight
   (`kgWarning`) and the picture check before saving. All offline, no extra request.
+- **Harvest photo fills the form** (owners; API in root `AGENTS.md` →
+  Harvest photo → form): `useHarvestPhotoReader()` (`src/lib/useHarvestPhotoReader.ts`)
+  asks `GET /assist` once per screen (answer saved under
+  `reads.assist.<farmId>`, so the button doesn't flicker) and returns a
+  reader, or null when off or the person can't add harvests (`field:write`).
+  `owner-add-harvest.tsx` passes it to `HarvestForm` as `readPhoto`; then
+  the photo button moves to the top ("Photo of the scale: fills the form",
+  `testID photo-first`). A newly added photo is shrunk to a 1024 px JPEG
+  (`photoForReading` in `device.ts`, base64) and sent; "Reading the
+  photo…" shows meanwhile. It fills only what is still empty (never
+  overwrites a typed weight or a picked crop), and a crop from outside the
+  Recent row joins it so the pick stays in sight. `photoReadNote`
+  (`src/lib/harvestPhoto.ts`) says what was filled and what is left; no
+  signal or a server limit shows a message and the form works as before.
+  Workers' Add harvest is unchanged.
+- **Feature tips ("what's new")**: rules in root `AGENTS.md` → Announcing
+  new features. `src/lib/whatsNew.ts` (`WHATS_NEW`, `useFeatureTip`: seen
+  ids per person under `KEYS.whatsNew`, one tip per app session via a
+  module flag, marked seen as soon as it shows) and
+  `src/components/FeatureTip.tsx` (inline card with ✕, or a bottom sheet
+  for `big`). Owner side only for now (`useOwner`); a worker-side tip
+  needs the worker id. Placed in `HarvestForm` (scale photo, when
+  `readPhoto` is on) and `WorkForm` (Tell the app, when `tell` is on).
+- **"Tell the app" on Add work** (owners; API in root `AGENTS.md`):
+  `useWorkTeller()` (`src/lib/useWorkTeller.ts`) shares the switch with the
+  photo reader (`useAssistOn()` in `useHarvestPhotoReader.ts`) and returns
+  a teller, or null. `owner-add-work.tsx` passes `tell` to `WorkForm`,
+  which then shows a "Tell the app" box at the top (`testID tell-box`):
+  the manager speaks with the phone keyboard's mic (no speech service of
+  ours) or types, taps "Fill the form" (`tell-fill`), and the work lines
+  (first one in the pickers, the rest as "This entry" lines, like "Same as
+  yesterday"), the note (added to a typed one, never repeated), the day and
+  who (a registered worker, or "Other" with the name) are filled in. Ids the
+  phone doesn't know are dropped. `tell-note` says what was filled; the
+  person checks and saves as usual. Workers' Add work is unchanged.
 - **Crop picker on owner forms** (`CropPicker` in `src/components/CropPicker.tsx`,
   used by sale, planting and tree): search box always on top, the usual
   crops first (`ranked`) with the rest behind "All N", and "+ New crop"
@@ -266,7 +322,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   (`api.previewWorker`, API refuses its changes) and provides it through
   `PreviewSessionContext` (`src/lib/preview.ts`); `useSession` returns it in
   place of the phone's worker login (its `setSession` / `setDevice` only end
-  the preview, never touch the phone's own login), `/` routes to `/home`,
+  the preview, never touch the phone's own login; the hook memoizes that
+  object, because Home lists `setSession` in its focus effect and a new
+  one each render looped it: "Maximum update depth exceeded", Dec 2026.
+  Any hook a screen puts in effect dependencies must return stable
+  functions), `/` routes to `/home`,
   and the preview ends when the login expires. `ViewAsFrame` (in
   `_layout.tsx`, same tree with or without a preview so navigation never
   resets) shows an amber strip "Viewing as … · nothing is saved" with Exit
@@ -626,6 +686,19 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `test/mocks/session.ts` stand in for navigation and the logged-in session;
   mock `src/lib/api` with `jest.mock` and define the mock functions inside
   the factory.
+- **Every screen under every role, with the real sign-in plumbing**
+  (`test/app/screens-smoke.test.tsx`, Gagan, Dec 2026, after "View as
+  Worker" looped Home in production while every test passed: the screen
+  tests mock `useSession` / `useOwner` with fixed objects, so a hook that
+  handed out a new function each render could never loop there). It
+  mounts each file in `src/app` (found automatically) inside the real
+  `SessionProvider` + `OwnerProvider`, as a worker, Owner, Manager, Admin,
+  Viewer and the Owner viewing as each of those and as a worker, with no
+  signal, and fails on any console error, a crash, more than
+  `MAX_COMMITS` renders, or a test that never settles (a render loop
+  shows as a timeout on that screen). A new screen, role or "View as"
+  kind must pass it; add a new role or view to `SCENARIOS`. It can't
+  prove a screen shows the right thing: keep the per-screen tests too.
 - Don't use `jest.resetAllMocks()` — it wipes the AsyncStorage mock. Reset
   your own mocks instead.
 - Coverage below 100% fails CI (`src/lib/types.ts` is excluded: types only).

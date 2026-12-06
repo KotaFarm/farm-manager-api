@@ -2,7 +2,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator } from 'react-native-paper';
-import { WorkForm, type WorkDraft } from '../components/WorkForm';
+import { WorkForm, type WorkDraft, type WorkTold } from '../components/WorkForm';
 import { Chips, DateField, Field, OfflineLine } from '../components/records';
 import { Banner, Button, Header, Screen, TextField } from '../components/ui';
 import { ownerColors } from '../components/theme';
@@ -10,6 +10,7 @@ import { todayISO } from '../lib/draft';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
 import { useOwnerWork } from '../lib/useOwnerWork';
+import { useWorkTeller } from '../lib/useWorkTeller';
 
 const NOBODY = 'me';
 /** Someone who isn't a registered worker (a temporary hire). */
@@ -25,6 +26,8 @@ export default function OwnerAddWorkScreen() {
   const [date, setDate] = useState(todayISO());
   const [who, setWho] = useState<string>(NOBODY);
   const [otherName, setOtherName] = useState('');
+  // "Tell the app" when the farm has the form help on (null = off).
+  const teller = useWorkTeller();
 
   // Wait for the saved sign-in before deciding (a reload lands here directly).
 
@@ -39,6 +42,19 @@ export default function OwnerAddWorkScreen() {
     const error = await data.add(d, date, by);
     if (!error) leave();
     return error;
+  }
+
+  /** What was said fills the day and who here; the work lines go to the form. */
+  async function tell(text: string): Promise<WorkTold | string> {
+    const r = await (teller as NonNullable<typeof teller>)(text);
+    if (typeof r === 'string') return r;
+    if (r.date) setDate(r.date);
+    if (r.workerId && data.workers.some((w) => w.id === r.workerId)) setWho(r.workerId);
+    else if (r.otherWorker) {
+      setWho(OTHER);
+      setOtherName(r.otherWorker);
+    }
+    return { lines: r.lines.map((l) => ({ ...l, zoneId: l.zoneId ?? undefined })), note: r.note };
   }
 
   const extra = (
@@ -64,7 +80,7 @@ export default function OwnerAddWorkScreen() {
   return (
     <Screen mode="owner">
       {data.catalog ? (
-        <WorkForm catalog={data.catalog} last={data.last} title="Add work" badge={badge} extra={extra} onLeave={leave} onSave={save} />
+        <WorkForm catalog={data.catalog} last={data.last} title="Add work" badge={badge} extra={extra} onLeave={leave} onSave={save} tell={teller ? tell : null} />
       ) : (
         <>
           <Header badge={badge} title="Add work" onBack={leave} />

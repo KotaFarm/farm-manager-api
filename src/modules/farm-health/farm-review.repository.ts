@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { ReviewStats } from './farm-review.logic';
+
+/** `farm_health_reports.kind` of the monthly review (the weekly photo report is 'weekly'). */
+const MONTHLY = 'monthly';
 
 /** Data access for the monthly farm review. No rules here. */
 @Injectable()
@@ -30,44 +33,51 @@ export class FarmReviewRepository {
   async spentSince(from: Date): Promise<number> {
     const [notes, reviews] = await Promise.all([
       this.prisma.photoNote.aggregate({ where: { purpose: 'review', createdAt: { gte: from } }, _sum: { costUsd: true } }),
-      this.prisma.farmReview.aggregate({ where: { createdAt: { gte: from } }, _sum: { costUsd: true } }),
+      this.prisma.farmHealthReport.aggregate({ where: { kind: MONTHLY, createdAt: { gte: from } }, _sum: { costUsd: true } }),
     ]);
     return Number(notes._sum.costUsd ?? 0) + Number(reviews._sum.costUsd ?? 0);
   }
 
   pendingReviews() {
-    return this.prisma.farmReview.findMany({ where: { status: 'pending', batchId: { not: null } }, select: { id: true, farmId: true, batchId: true } });
+    return this.prisma.farmHealthReport.findMany({ where: { kind: MONTHLY, status: 'pending', batchId: { not: null } }, select: { id: true, farmId: true, batchId: true } });
   }
 
   /** The newest review of the farm that isn't failed (pending or done), if any since `from`. */
   reviewSince(farmId: string, from: Date) {
-    return this.prisma.farmReview.findFirst({
-      where: { farmId, status: { in: ['pending', 'done'] }, createdAt: { gte: from } },
+    return this.prisma.farmHealthReport.findFirst({
+      where: { farmId, kind: MONTHLY, status: { in: ['pending', 'done'] }, createdAt: { gte: from } },
       orderBy: { createdAt: 'desc' },
       select: { id: true, status: true },
     });
   }
 
   latestDone(farmId: string) {
-    return this.prisma.farmReview.findFirst({
-      where: { farmId, status: 'done' },
+    return this.prisma.farmHealthReport.findFirst({
+      where: { farmId, kind: MONTHLY, status: 'done' },
       orderBy: { createdAt: 'desc' },
       select: { report: true, photos: true, createdAt: true },
     });
   }
 
-  addReview(data: { farmId: string; batchId: string; photos: number; model: string; costUsd: number }) {
-    return this.prisma.farmReview.create({ data: { ...data, status: 'pending' } });
+  /** A review sent today. One per farm and day: a failed one from earlier today is reused. */
+  addReview(data: { farmId: string; day: Date; batchId: string; photos: number; model: string; costUsd: number }) {
+    const { day, ...rest } = data;
+    const row = { ...rest, status: 'pending', report: Prisma.DbNull };
+    return this.prisma.farmHealthReport.upsert({
+      where: { farmId_kind_periodStart: { farmId: data.farmId, kind: MONTHLY, periodStart: day } },
+      create: { ...row, kind: MONTHLY, periodStart: day },
+      update: row,
+    });
   }
 
   finishReview(id: bigint, data: { status: 'done' | 'failed'; report?: Prisma.InputJsonValue; costUsd: number }) {
-    return this.prisma.farmReview.update({ where: { id }, data });
+    return this.prisma.farmHealthReport.update({ where: { id }, data });
   }
 
   /** The farm's records as totals (see ReviewStats): no names of people or customers. */
   async stats(farmId: string): Promise<ReviewStats> {
     const p = this.prisma;
-    const [farm, range, harvests, sales, plantings, trees, work] = await Promise.all([
+    const [farm, range, harvests, sales, plantings, trees, work, soil] = await Promise.all([
       p.farm.findUnique({ where: { id: farmId }, select: { place: true, state: true, country: true, area: true, areaUnit: true } }),
       p.$queryRaw<{ from: string | null; to: string | null }[]>`
         SELECT to_char(MIN(d), 'YYYY-MM-DD') AS "from", to_char(MAX(d), 'YYYY-MM-DD') AS "to" FROM (
@@ -103,6 +113,11 @@ export class FarmReviewRepository {
         SELECT t.name AS type, to_char(a.activity_date, 'YYYY-MM') AS month, COUNT(DISTINCT a.id)::int AS entries
         FROM activities a JOIN activity_lines l ON l.activity_id = a.id JOIN activity_types t ON t.id = l.activity_type_id
         WHERE a.farm_id = ${farmId}::uuid GROUP BY 1, 2 ORDER BY 1, 2`,
+      p.soilTest.findMany({
+        where: { farmId },
+        orderBy: [{ testedOn: 'asc' }, { id: 'asc' }],
+        select: { kind: true, sample: true, testedOn: true, lab: true, values: true, units: true, report: true, zone: { select: { name: true } } },
+      }),
     ]);
     return {
       farm: farm ?? { place: null, state: null, country: null, area: null, areaUnit: null },
@@ -113,6 +128,16 @@ export class FarmReviewRepository {
       plantings,
       trees,
       work,
+      soilTests: soil.map((t) => ({
+        kind: t.kind,
+        sample: t.sample,
+        field: t.zone?.name ?? null,
+        testedOn: t.testedOn ? t.testedOn.toISOString().slice(0, 10) : null,
+        lab: t.lab,
+        values: t.values,
+        units: t.units,
+        report: t.report,
+      })),
     };
   }
 }

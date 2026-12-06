@@ -21,6 +21,7 @@ import { FarmSetupModule } from './modules/farm-setup/farm-setup.module';
 import { FarmDefinitionModule } from './modules/farm-definition/farm-definition.module';
 import { FarmHealthModule } from './modules/farm-health/farm-health.module';
 import { UsageModule } from './modules/usage/usage.module';
+import { AssistModule } from './modules/assist/assist.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { UsageModule } from './modules/usage/usage.module';
     NotificationsModule,
     FarmHealthModule,
     UsageModule,
+    AssistModule,
     HealthModule,
   ],
 })

@@ -5,7 +5,8 @@ import { FULL_COPY_MS, RecordsStore, recordsKey, recordsStore, resetStores, STAL
 import { setPreviewing } from '../../../src/lib/preview';
 import { base, check, customer, planting, sale, tree } from './fixtures';
 
-jest.mock('../../../src/lib/outbox', () => ({ uploadPhotos: jest.fn(), forgetPhotos: jest.fn(async () => undefined) }));
+jest.mock('../../../src/lib/outbox', () => ({ uploadPhotos: jest.fn(), photosSaved: jest.fn(async () => undefined) }));
+jest.mock('../../../src/lib/driveOriginals', () => ({ sendOriginals: jest.fn(async () => 0) }));
 jest.mock('../../../src/lib/api', () => {
   const actual = jest.requireActual('../../../src/lib/api');
   const names = ['records', 'createSale', 'updateSale', 'deleteSale', 'createCustomer', 'updateCustomer', 'createPlanting', 'updatePlanting', 'deletePlanting', 'createTree', 'updateTree', 'createTreeCheck'];

@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import type { FarmContext } from '../../common/auth/principal';
 import { photoLinkConfig } from '../../common/http/photo-links';
 import { reportError } from '../../common/monitoring/errors';
+import { AiSpend } from '../../common/ai/ai-spend';
 import { ClaudeClient } from './claude.client';
 import { farmReviewConfig, type FarmReviewConfig } from './farm-health.config';
 import { costUsd, isoDay, istDay, monthStartOf, photoEstimateUsd, photoRequest, weekStartOf, type PhotoContext, type PhotoNoteBody } from './farm-health.logic';
@@ -53,6 +54,7 @@ export class FarmReviewService {
     private readonly healthRepo: FarmHealthRepository,
     private readonly health: FarmHealthService,
     private readonly claude: ClaudeClient,
+    private readonly ai: AiSpend,
   ) {}
 
   async run(opts: ReviewRunOptions = {}, now = Date.now(), cfg: FarmReviewConfig | null = farmReviewConfig()): Promise<ReviewRunSummary> {
@@ -61,8 +63,12 @@ export class FarmReviewService {
     const photoAnswersSaved = await this.health.collect();
     const reviewsSaved = await this.collectReviews();
     const month = monthStartOf(today);
-    const left = opts.maxUsd !== undefined ? Math.min(Math.max(0, opts.maxUsd), MAX_RUN_USD) : cfg.monthlyUsd - (await this.repo.spentSince(month));
-    const budget = { left };
+    const [own, overallLeft] = await Promise.all([
+      opts.maxUsd !== undefined ? Math.min(Math.max(0, opts.maxUsd), MAX_RUN_USD) : this.repo.spentSince(month).then((spent) => cfg.monthlyUsd - spent),
+      this.ai.leftSince(month),
+    ]);
+    // Even a by-hand run never goes past the overall cap on all Claude features.
+    const budget = { left: Math.min(own, overallLeft) };
     const perEntry = Math.max(1, Math.floor(opts.perEntry ?? cfg.perEntry));
     const farms: ReviewRunSummary['farms'] = [];
     for (const farm of await this.repo.farmsBySlug(cfg.farms)) {
@@ -144,7 +150,7 @@ export class FarmReviewService {
     const est = reviewEstimateUsd(cfg.model);
     const batchId = await this.claude.submitBatch([{ customId: `review-${farmId}`, params: reviewRequest(cfg.model, isoDay(today), stats, photos, about) }]);
     budget.left -= est;
-    await this.repo.addReview({ farmId, batchId, photos: notes.length, model: cfg.model, costUsd: est });
+    await this.repo.addReview({ farmId, day: today, batchId, photos: notes.length, model: cfg.model, costUsd: est });
     return { step: 'review sent' };
   }
 

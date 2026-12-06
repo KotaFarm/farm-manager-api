@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { LAST_KNOWN_MAX_AGE_MS, PHOTO_MAX_SIDE, PHOTO_QUALITY, GALLERY_MAX, currentLocation, newClientId, pickFromGallery, pickPhoto, shrinkPhoto } from '../../src/lib/device';
+import { LAST_KNOWN_MAX_AGE_MS, PHOTO_MAX_SIDE, PHOTO_QUALITY, GALLERY_MAX, READ_WIDTH, currentLocation, newClientId, photoForReading, pickFromGallery, pickPhoto, shrinkPhoto } from '../../src/lib/device';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }));
 jest.mock('expo-image-picker', () => ({
@@ -41,7 +41,14 @@ describe('pickPhoto', () => {
   test('uses the camera when allowed, shrinks a big photo to a JPEG and keeps it safe', async () => {
     picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true } as never);
     picker.launchCameraAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///a.png', mimeType: 'image/png', width: 4000, height: 3000 }] } as never);
-    expect(await pickPhoto()).toEqual({ uri: 'kept:uuid-1:file:///cache/small.jpg', mimeType: 'image/jpeg', takenAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/) });
+    expect(await pickPhoto()).toEqual({
+      uri: 'kept:uuid-1:file:///cache/small.jpg',
+      mimeType: 'image/jpeg',
+      takenAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/),
+      // The full-size original is kept for Google Drive, with its own type.
+      original: 'kept:uuid-1-full:file:///a.png',
+      originalType: 'image/png',
+    });
     expect(picker.launchCameraAsync).toHaveBeenCalledWith({ mediaTypes: ['images'], quality: 1, exif: true });
     expect(mockManip.resize).toHaveBeenCalledWith({ width: PHOTO_MAX_SIDE });
     expect(mockSave).toHaveBeenCalledWith({ compress: PHOTO_QUALITY, format: 'jpeg' });
@@ -80,7 +87,7 @@ describe('pickPhoto', () => {
       mediaTypes: ['images'], quality: 1, exif: true, allowsMultipleSelection: true, selectionLimit: GALLERY_MAX, orderedSelection: true,
     });
     expect(got).toHaveLength(GALLERY_MAX);
-    expect(got[0]).toEqual({ uri: 'kept:uuid-1:file:///cache/s1.jpg', mimeType: 'image/jpeg' });
+    expect(got[0]).toEqual({ uri: 'kept:uuid-1:file:///cache/s1.jpg', mimeType: 'image/jpeg', original: 'kept:uuid-1-full:file:///g0.jpg', originalType: 'image/jpeg' });
     expect(got[1].uri).toBe('kept:uuid-1:file:///cache/s2.jpg');
     picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: true, assets: null } as never);
     expect(await pickFromGallery()).toEqual([]);
@@ -120,7 +127,7 @@ describe('when and where a photo was taken', () => {
     expect(a).toMatchObject({ takenAt: '2026-11-20T07:00:00+05:30', latitude: 25.18, longitude: 75.83 });
     expect(new Date(b.takenAt as string).toISOString()).toBe('2026-11-21T01:30:00.000Z');
     expect(b.latitude).toBeUndefined();
-    expect(c).toEqual({ uri: 'kept:uuid-1:file:///cache/small.jpg', mimeType: 'image/jpeg' });
+    expect(c).toMatchObject({ uri: 'kept:uuid-1:file:///cache/small.jpg', mimeType: 'image/jpeg' });
     expect(location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   });
 });
@@ -159,5 +166,27 @@ describe('currentLocation', () => {
     location.requestForegroundPermissionsAsync.mockResolvedValueOnce({ granted: true } as never);
     location.getCurrentPositionAsync.mockReturnValueOnce(new Promise(() => undefined) as never);
     expect(await currentLocation(10)).toBeNull();
+  });
+});
+
+describe('photoForReading', () => {
+  beforeEach(() => {
+    mockManip.resize.mockReset().mockReturnValue(mockManip);
+    mockManip.renderAsync.mockReset().mockResolvedValue({ saveAsync: mockSave });
+    mockSave.mockReset();
+  });
+
+  test('a 1024 px JPEG as base64', async () => {
+    mockSave.mockResolvedValue({ uri: 'file:///r.jpg', base64: 'QUJD' });
+    expect(await photoForReading('file:///p.jpg')).toBe('QUJD');
+    expect(mockManip.resize).toHaveBeenCalledWith({ width: READ_WIDTH });
+    expect(mockSave).toHaveBeenCalledWith({ compress: PHOTO_QUALITY, format: 'jpeg', base64: true });
+  });
+
+  test('null when there is no base64 or it fails', async () => {
+    mockSave.mockResolvedValue({ uri: 'file:///r.jpg' });
+    expect(await photoForReading('file:///p.jpg')).toBeNull();
+    mockManip.renderAsync.mockRejectedValue(new Error('gone'));
+    expect(await photoForReading('file:///p.jpg')).toBeNull();
   });
 });

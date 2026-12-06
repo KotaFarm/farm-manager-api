@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { ApiError, appHeaders, PhotoMissingError, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, api, errorMessage, uploadPhoto } from '../../src/lib/api';
+import { ApiError, appHeaders, DRIVE_TIMEOUT_MS, PhotoMissingError, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, api, errorMessage, sendToDrive, toBase64, uploadPhoto } from '../../src/lib/api';
 
 const mockConstants: { expoConfig: { version?: string } | null } = { expoConfig: { version: '1.4.0' } };
 jest.mock('expo-constants', () => ({
@@ -253,11 +253,15 @@ describe('api client', () => {
     await api.harvestReport('gtok', 'f1', 'crop');
     await api.harvestReport('gtok', 'f1', 'month', '2026-11-01');
     await api.signPhotoUpload('gtok', 'image/jpeg', 'f1');
+    await api.driveTicket('gtok', 'https://s/p.jpg', 'image/heic', 'f1');
     await api.labourReport('gtok', 'f1', 'worker');
     await api.labourReport('gtok', 'f1', 'zone', '2026-11-01');
     await api.farmHealth('gtok', 'f1');
     await api.farmHealth('gtok', 'f1', '2026-11-30');
     await api.farmReview('gtok', 'f1');
+    await api.assistStatus('gtok', 'f1');
+    await api.readHarvestPhoto('gtok', 'f1', 'QUJD', 'image/jpeg');
+    await api.tellWork('gtok', 'f1', 'nirai 2 ghante');
     await api.sendUsage('tok', { events: [], platform: 'ios', appVersion: undefined });
     await api.usageSummary('gtok', 'f1');
     await api.usageSummary('gtok', 'f1', 7);
@@ -272,11 +276,15 @@ describe('api client', () => {
       'GET http://localhost:3000/v1/reports/harvest?groupBy=crop',
       'GET http://localhost:3000/v1/reports/harvest?groupBy=month&from=2026-11-01',
       'POST http://localhost:3000/v1/uploads/photo',
+      'POST http://localhost:3000/v1/uploads/drive-original',
       'GET http://localhost:3000/v1/reports/labour?groupBy=worker',
       'GET http://localhost:3000/v1/reports/labour?groupBy=zone&from=2026-11-01',
       'GET http://localhost:3000/v1/farm-health',
       'GET http://localhost:3000/v1/farm-health?week=2026-11-30',
       'GET http://localhost:3000/v1/farm-review',
+      'GET http://localhost:3000/v1/assist',
+      'POST http://localhost:3000/v1/assist/harvest-photo',
+      'POST http://localhost:3000/v1/assist/tell-work',
       'POST http://localhost:3000/v1/usage',
       'GET http://localhost:3000/v1/usage?days=30',
       'GET http://localhost:3000/v1/usage?days=7',
@@ -413,5 +421,62 @@ describe('time limit', () => {
     await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
     await check;
     jest.useRealTimers();
+  });
+});
+
+describe('sendToDrive', () => {
+  class FakeReader {
+    result: string | null = null;
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    error: Error | null = null;
+    readAsDataURL(b: Blob) {
+      void b.arrayBuffer().then((buf) => {
+        this.result = `data:${b.type};base64,${btoa(String.fromCharCode(...new Uint8Array(buf)))}`;
+        this.onload?.();
+      });
+    }
+  }
+  beforeAll(() => {
+    (globalThis as { FileReader?: unknown }).FileReader = FakeReader;
+  });
+  const ticket = { uploadUrl: 'https://script/exec', folder: 'Harvest_Images', name: 'Kovana app 2026-12-05 abc.jpg', expires: 99, signature: 'sig' };
+  const blob = new Blob(['hi'], { type: 'image/jpeg' });
+
+  test('posts the ticket and the base64 bytes as plain text (no CORS preflight)', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true }) });
+    await sendToDrive(ticket, blob, 'image/jpeg');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://script/exec');
+    expect(init.headers).toEqual({ 'Content-Type': 'text/plain;charset=utf-8' });
+    expect(JSON.parse(init.body)).toEqual({ folder: 'Harvest_Images', name: ticket.name, expires: 99, signature: 'sig', type: 'image/jpeg', data: 'aGk=' });
+    expect(DRIVE_TIMEOUT_MS).toBeGreaterThan(UPLOAD_TIMEOUT_MS);
+  });
+
+  test('a refusal says why; an error page is its status; no signal is status 0', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: false, error: 'forbidden' }) });
+    await expect(sendToDrive(ticket, blob, 'image/jpeg')).rejects.toMatchObject({ status: 400, message: expect.stringContaining('forbidden') });
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => { throw new Error('html'); } });
+    await expect(sendToDrive(ticket, blob, 'image/jpeg')).rejects.toMatchObject({ status: 500 });
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    await expect(sendToDrive(ticket, blob, 'image/jpeg')).rejects.toMatchObject({ status: 0 });
+  });
+
+  test('a file that cannot be read fails', async () => {
+    const real = globalThis.FileReader;
+    class Broken {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      error = new Error('unreadable');
+      readAsDataURL() {
+        setTimeout(() => this.onerror?.(), 0);
+      }
+    }
+    globalThis.FileReader = Broken as unknown as typeof FileReader;
+    try {
+      await expect(toBase64(blob)).rejects.toThrow('unreadable');
+    } finally {
+      globalThis.FileReader = real;
+    }
   });
 });

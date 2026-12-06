@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import type { FarmContext } from '../../common/auth/principal';
 import { photoLinkConfig, toSignedLinks, type PhotoLinkConfig } from '../../common/http/photo-links';
 import { reportError } from '../../common/monitoring/errors';
+import { AiSpend } from '../../common/ai/ai-spend';
 import { ClaudeClient } from './claude.client';
 import { farmHealthConfig, type FarmHealthConfig } from './farm-health.config';
 import {
@@ -74,14 +75,18 @@ export class FarmHealthService {
   constructor(
     private readonly repo: FarmHealthRepository,
     private readonly claude: ClaudeClient,
+    private readonly ai: AiSpend,
   ) {}
 
   async runDaily(now = Date.now(), cfg: FarmHealthConfig | null = farmHealthConfig()): Promise<RunSummary> {
     if (!cfg) return { enabled: false, answersSaved: 0, photosSent: 0, reports: 0, spentThisMonthUsd: 0 };
     const today = istDay(now);
     const answersSaved = await this.collect();
-    const [farms, spent] = await Promise.all([this.repo.farmsBySlug(cfg.farms), this.repo.spentSince(monthStartOf(today))]);
-    const budget = { left: cfg.monthlyUsd - spent };
+    const month = monthStartOf(today);
+    const [farms, spent, overallLeft] = await Promise.all([this.repo.farmsBySlug(cfg.farms), this.repo.spentSince(month), this.ai.leftSince(month)]);
+    // Its own cap, and never past the overall cap on all Claude features.
+    const budget = { left: Math.min(cfg.monthlyUsd - spent, overallLeft) };
+    const start = budget.left;
     let photosSent = 0;
     let reports = 0;
     for (const farm of farms) {
@@ -92,7 +97,7 @@ export class FarmHealthService {
         await reportError(e);
       }
     }
-    const spentThisMonthUsd = Math.round((cfg.monthlyUsd - budget.left) * 10_000) / 10_000;
+    const spentThisMonthUsd = Math.round((spent + start - budget.left) * 10_000) / 10_000;
     return { enabled: true, answersSaved, photosSent, reports, spentThisMonthUsd };
   }
 
@@ -109,8 +114,8 @@ export class FarmHealthService {
     ]);
     return {
       on: onFarms.some((f) => f.id === ctx.farmId),
-      report: row ? { weekStart: isoDay(row.weekStart), photos: row.photos, createdAt: row.createdAt, ...(row.report as object) } : null,
-      weeks: weeks.map((w) => isoDay(w.weekStart)),
+      report: row ? { weekStart: isoDay(row.periodStart), photos: row.photos, createdAt: row.createdAt, ...(row.report as object) } : null,
+      weeks: weeks.map((w) => isoDay(w.periodStart)),
     };
   }
 

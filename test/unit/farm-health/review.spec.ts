@@ -1,3 +1,5 @@
+import type { AiSpend } from '../../../src/common/ai/ai-spend';
+import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import type { ClaudeClient } from '../../../src/modules/farm-health/claude.client';
@@ -43,6 +45,7 @@ const STATS: ReviewStats = {
   plantings: [{ cropId: '6', crop: 'Okra', field: 'Beds', sown: '2026-09-01', method: 'SEED', status: 'ACTIVE', seedKg: 0.5, saplings: null }],
   trees: [{ cropId: '7', crop: 'Neem', field: null, health: 'HEALTHY', trees: 12 }],
   work: [{ type: 'Weeding', month: '2026-11', entries: 6 }],
+  soilTests: [{ kind: 'soil', sample: 'S1', field: null, testedOn: null, lab: 'Kisaanmitrr', values: { ph: 7.56 }, units: null, report: 'Fit for agriculture' }],
 };
 
 function links() {
@@ -122,6 +125,7 @@ describe('farm review logic', () => {
     expect(req.messages[0].content).toContain('"crop":"Guava"');
     expect(req.messages[0].content).toContain('"place":"Jhalipura, Kota","state":"Rajasthan"');
     expect(req.system).toContain('establishing farm');
+    expect(req.messages[0].content).toContain('"soilTests":[{"kind":"soil","sample":"S1"');
     expect(req.messages[0].content).toContain('About the farm: no notes.');
     expect(reviewRequest('m', '2026-12-05', STATS, [], 'Black clay soil.').messages[0].content).toContain('About the farm:\nBlack clay soil.\n');
     expect(reviewEstimateUsd('claude-opus-5-5')).toBeCloseTo(REVIEW_USD);
@@ -195,6 +199,7 @@ function make() {
     addNotes: vi.fn(async (..._a: unknown[]) => ({ count: 0 })),
   };
   const health = { collect: vi.fn(async () => 0) };
+  const ai = { leftSince: vi.fn(async (..._a: unknown[]) => 100) };
   const claude = {
     submitBatch: vi.fn(async (..._a: unknown[]) => 'batch_1'),
     batchAnswers: vi.fn(async (..._a: unknown[]): Promise<unknown> => null),
@@ -204,8 +209,9 @@ function make() {
     healthRepo as unknown as FarmHealthRepository,
     health as unknown as FarmHealthService,
     claude as unknown as ClaudeClient,
+    ai as unknown as AiSpend,
   );
-  return { svc, repo, healthRepo, health, claude };
+  return { svc, repo, healthRepo, health, claude, ai };
 }
 
 describe('FarmReviewService.run', () => {
@@ -257,6 +263,14 @@ describe('FarmReviewService.run', () => {
     expect(out.budgetLeftUsd).toBeCloseTo(MAX_RUN_USD - 2 * PHOTO_USD);
   });
 
+  it('even a run by hand stops at the overall cap on all Claude features', async () => {
+    s.healthRepo.candidates.mockResolvedValueOnce([[work(3, 2, '2026-11-02'), work(4, 3, '2026-11-03'), work(5, 4, '2026-11-04')], [], []]);
+    s.ai.leftSince.mockResolvedValueOnce(0.015);
+    await s.svc.run({ maxUsd: 30 }, NOW, cfg);
+    expect(s.ai.leftSince).toHaveBeenCalledWith(d('2026-12-01'));
+    expect(s.claude.submitBatch.mock.calls[0][0]).toHaveLength(2);
+  });
+
   it('stops where the budget ends, and says so when not even one photo fits', async () => {
     s.healthRepo.candidates.mockResolvedValue([[work(3, 2, '2026-11-02'), work(4, 3, '2026-11-03'), work(5, 4, '2026-11-04')], [], []]);
     await s.svc.run({ maxUsd: 0.015 }, NOW, cfg);
@@ -302,7 +316,7 @@ describe('FarmReviewService.run', () => {
     expect(req.customId).toBe(`review-${FARM}`);
     expect(req.params.messages[0].content).toContain('"group":"Guava","month":"2026-11","photos":1,"avgHealth":4');
     expect(req.params.messages[0].content).toContain('About the farm:\nBlack clay soil.');
-    expect(s.repo.addReview).toHaveBeenCalledWith({ farmId: FARM, batchId: 'batch_1', photos: 1, model: 'claude-opus-5-5', costUsd: expect.closeTo(REVIEW_USD) });
+    expect(s.repo.addReview).toHaveBeenCalledWith({ farmId: FARM, day: d('2026-12-05'), batchId: 'batch_1', photos: 1, model: 'claude-opus-5-5', costUsd: expect.closeTo(REVIEW_USD) });
     expect(out.farms[0].step).toBe('review sent');
     expect(out.budgetLeftUsd).toBeCloseTo(1.5 - REVIEW_USD);
   });
@@ -383,30 +397,42 @@ describe('FarmReviewRepository', () => {
     await repo.doneNotes(FARM);
     expect(prisma.photoNote.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: FARM, status: 'done' } }));
     await repo.pendingReviews();
-    expect(prisma.farmReview.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { status: 'pending', batchId: { not: null } } }));
+    expect(prisma.farmHealthReport.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { kind: 'monthly', status: 'pending', batchId: { not: null } } }));
     await repo.reviewSince(FARM, d('2026-12-01'));
-    expect(prisma.farmReview.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: FARM, status: { in: ['pending', 'done'] }, createdAt: { gte: d('2026-12-01') } } }));
+    expect(prisma.farmHealthReport.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: FARM, kind: 'monthly', status: { in: ['pending', 'done'] }, createdAt: { gte: d('2026-12-01') } } }));
     await repo.latestDone(FARM);
-    expect(prisma.farmReview.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: FARM, status: 'done' } }));
+    expect(prisma.farmHealthReport.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: FARM, kind: 'monthly', status: 'done' } }));
   });
 
   it('saves reviews', async () => {
-    await repo.addReview({ farmId: FARM, batchId: 'b', photos: 2, model: 'm', costUsd: 0.4 });
-    expect(prisma.farmReview.create).toHaveBeenCalledWith({ data: { farmId: FARM, batchId: 'b', photos: 2, model: 'm', costUsd: 0.4, status: 'pending' } });
+    await repo.addReview({ farmId: FARM, day: d('2026-12-05'), batchId: 'b', photos: 2, model: 'm', costUsd: 0.4 });
+    const row = { farmId: FARM, batchId: 'b', photos: 2, model: 'm', costUsd: 0.4, status: 'pending', report: Prisma.DbNull };
+    expect(prisma.farmHealthReport.upsert).toHaveBeenCalledWith({
+      where: { farmId_kind_periodStart: { farmId: FARM, kind: 'monthly', periodStart: d('2026-12-05') } },
+      create: { ...row, kind: 'monthly', periodStart: d('2026-12-05') },
+      update: row,
+    });
     await repo.finishReview(1n, { status: 'failed', costUsd: 0 });
-    expect(prisma.farmReview.update).toHaveBeenCalledWith({ where: { id: 1n }, data: { status: 'failed', costUsd: 0 } });
+    expect(prisma.farmHealthReport.update).toHaveBeenCalledWith({ where: { id: 1n }, data: { status: 'failed', costUsd: 0 } });
   });
 
   it('adds up the review\'s spend for the month', async () => {
     prisma.photoNote.aggregate.mockResolvedValueOnce({ _sum: { costUsd: '0.5' } }).mockResolvedValueOnce({ _sum: { costUsd: null } });
-    prisma.farmReview.aggregate.mockResolvedValueOnce({ _sum: { costUsd: '0.25' } }).mockResolvedValueOnce({ _sum: { costUsd: null } });
+    prisma.farmHealthReport.aggregate.mockResolvedValueOnce({ _sum: { costUsd: '0.25' } }).mockResolvedValueOnce({ _sum: { costUsd: null } });
     expect(await repo.spentSince(d('2026-12-01'))).toBe(0.75);
     expect(await repo.spentSince(d('2026-12-01'))).toBe(0);
     expect(prisma.photoNote.aggregate).toHaveBeenCalledWith({ where: { purpose: 'review', createdAt: { gte: d('2026-12-01') } }, _sum: { costUsd: true } });
+    expect(prisma.farmHealthReport.aggregate).toHaveBeenCalledWith({ where: { kind: 'monthly', createdAt: { gte: d('2026-12-01') } }, _sum: { costUsd: true } });
   });
 
   it('reads the records as totals, with where the farm is', async () => {
     prisma.farm.findUnique.mockResolvedValueOnce(PROFILE).mockResolvedValueOnce(null);
+    prisma.soilTest.findMany
+      .mockResolvedValueOnce([
+        { kind: 'soil', sample: 'S1', testedOn: null, lab: 'Kisaanmitrr', values: { ph: 7.56 }, units: null, report: 'Fit for agriculture', zone: null },
+        { kind: 'water', sample: 'S2', testedOn: d('2026-11-20'), lab: null, values: { ph: 7.5 }, units: 'ppm', report: null, zone: { name: 'Beds' } },
+      ])
+      .mockResolvedValueOnce([]);
     prisma.$queryRaw
       .mockResolvedValueOnce([{ from: '2026-02-17', to: '2026-12-05' }])
       .mockResolvedValueOnce(STATS.harvests)
@@ -414,10 +440,14 @@ describe('FarmReviewRepository', () => {
       .mockResolvedValueOnce(STATS.plantings)
       .mockResolvedValueOnce(STATS.trees)
       .mockResolvedValueOnce(STATS.work);
-    expect(await repo.stats(FARM)).toEqual(STATS);
+    expect(await repo.stats(FARM)).toEqual({
+      ...STATS,
+      soilTests: [...STATS.soilTests, { kind: 'water', sample: 'S2', field: 'Beds', testedOn: '2026-11-20', lab: null, values: { ph: 7.5 }, units: 'ppm', report: null }],
+    });
+    expect(prisma.soilTest.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId: FARM } }));
     prisma.$queryRaw.mockResolvedValue([]);
     expect(prisma.farm.findUnique).toHaveBeenCalledWith({ where: { id: FARM }, select: { place: true, state: true, country: true, area: true, areaUnit: true } });
-    expect(await repo.stats(FARM)).toEqual({ farm: { place: null, state: null, country: null, area: null, areaUnit: null }, from: null, to: null, harvests: [], sales: [], plantings: [], trees: [], work: [] });
+    expect(await repo.stats(FARM)).toEqual({ farm: { place: null, state: null, country: null, area: null, areaUnit: null }, from: null, to: null, harvests: [], sales: [], plantings: [], trees: [], work: [], soilTests: [] });
   });
 });
 

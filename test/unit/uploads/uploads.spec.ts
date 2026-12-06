@@ -10,6 +10,7 @@ import type { FarmContext } from '../../../src/common/auth/principal';
 import { check } from '../../helpers/validate';
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS_KEY } from '../../../src/common/decorators/can.decorator';
+import type { DriveCopyService } from '../../../src/modules/uploads/drive-copy.service';
 
 function configured(bucket?: string) {
   vi.stubEnv('SUPABASE_URL', 'https://proj.supabase.co/');
@@ -123,7 +124,7 @@ describe('UploadsController', () => {
 
   it('signs uploads for the caller farm', async () => {
     const svc = { createPhotoUpload: vi.fn(async () => 'signed') };
-    const ctl = new UploadsController(svc as unknown as UploadsService);
+    const ctl = new UploadsController(svc as unknown as UploadsService, {} as DriveCopyService);
     expect(await ctl.photo({ farmId: 'f1' } as FarmContext, { contentType: 'image/png' })).toBe('signed');
     expect(svc.createPhotoUpload).toHaveBeenCalledWith('f1', 'image/png');
   });
@@ -214,8 +215,17 @@ describe('PhotosController', () => {
     await ctl.open({ p: PATH, e: String(e), s: signature(cfg, PATH, e), w: '400' }, reply, now);
     expect(sizes.sized).toHaveBeenCalledWith(PATH, '400');
     expect(sent.body).toBe(img);
-    expect(sent.headers).toEqual({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=1000, immutable' });
+    expect(sent.headers).toEqual({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=1000, s-maxage=1000, immutable' });
     expect(uploads.viewUrl).not.toHaveBeenCalled();
+  });
+
+  it('sends the full-screen copy as WebP', async () => {
+    const { ctl, sizes, cfg } = setup(Buffer.from('webp'));
+    const e = linkExpiry(Date.now());
+    const { reply, sent } = fakeReply();
+    await ctl.open({ p: PATH, e: String(e), s: signature(cfg, PATH, e), w: '1280' }, reply);
+    expect(sizes.sized).toHaveBeenCalledWith(PATH, '1280');
+    expect(sent.headers['Content-Type']).toBe('image/webp');
   });
 
   it('falls back to the original when a photo cannot be shrunk', async () => {

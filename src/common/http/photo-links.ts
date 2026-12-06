@@ -9,8 +9,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * On the way out, every JSON or CSV answer has those addresses swapped for a
  * signed API link, /v1/photos?p=<path>&e=<expiry>&s=<signature>, which
  * redirects to a 10-minute Supabase link (PhotosController). Links last
- * about a week (until midnight UTC, plus LINK_DAYS) and stay the same all
- * day, so ETags and 304s keep working.
+ * one to two weeks (until the end of the week, UTC, plus LINK_DAYS) and stay
+ * the same all week, so ETags, 304s and image caches keep working.
  *
  * On the way in, a request body that sends one of our links back (an owner
  * editing a record from the saved copy) is turned back into the canonical
@@ -38,9 +38,17 @@ export function photoLinkConfig(env: NodeJS.ProcessEnv = process.env): PhotoLink
   };
 }
 
-/** Expiry (unix seconds) of links made at `now`: the end of today (UTC) plus LINK_DAYS. */
+/**
+ * Expiry (unix seconds) of links made at `now`: the end of this week
+ * (Sunday midnight UTC) plus LINK_DAYS, so 7-14 days. A photo's link stays
+ * the same all week, so phones and Vercel's edge keep the image a week
+ * instead of fetching it again every day.
+ */
 export function linkExpiry(now: number): number {
-  return ((Math.floor(now / DAY_MS) + 1 + LINK_DAYS) * DAY_MS) / 1000;
+  const day = Math.floor(now / DAY_MS);
+  // Day 0 (1 Jan 1970) was a Thursday: (day + 3) % 7 counts days since Monday.
+  const nextMonday = day - ((day + 3) % 7) + 7;
+  return ((nextMonday + LINK_DAYS) * DAY_MS) / 1000;
 }
 
 export function signature(cfg: PhotoLinkConfig, path: string, expiry: number): string {

@@ -1,4 +1,5 @@
 import { ApiError, PhotoMissingError, api, uploadPhoto } from './api';
+import { queueOriginals, sendOriginals } from './driveOriginals';
 import { forgetPhoto } from './photoFiles';
 import { PREVIEW_ONLY, previewing } from './preview';
 import { KEYS, load, save } from './storage';
@@ -22,6 +23,13 @@ export interface PendingPhoto {
   takenAt?: string;
   latitude?: number;
   longitude?: number;
+  /**
+   * The full-size original, kept on the phone when the photo was shrunk:
+   * once the entry is saved it goes to the farm's Google Drive
+   * (lib/driveOriginals.ts), then it is deleted.
+   */
+  original?: string;
+  originalType?: string;
 }
 
 interface PendingBase {
@@ -132,8 +140,17 @@ export async function discard(clientId: string): Promise<void> {
   await forgetPhotos(all.find((e) => e.payload.clientId === clientId)?.photos ?? []);
 }
 
-/** Delete the phone's copies of photos that are no longer needed. */
+/** Delete the phone's copies of photos that are no longer needed (originals too). */
 export async function forgetPhotos(photos: PendingPhoto[]): Promise<void> {
+  await Promise.all(photos.flatMap((p) => [forgetPhoto(p.uri), ...(p.original ? [forgetPhoto(p.original)] : [])]));
+}
+
+/**
+ * The entry with these photos is saved: delete the shrunk copies and put
+ * the originals in line for Google Drive (lib/driveOriginals.ts).
+ */
+export async function photosSaved(photos: PendingPhoto[], farmId?: string): Promise<void> {
+  await queueOriginals(photos, farmId);
   await Promise.all(photos.map((p) => forgetPhoto(p.uri)));
 }
 
@@ -178,7 +195,7 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
         const withPhotos = photos.length ? { photos } : {};
         if (entry.kind === 'harvest') await api.createHarvest(token, { ...entry.payload, ...withPhotos }, entry.farmId);
         else await api.createActivity(token, { ...entry.payload, ...withPhotos }, entry.farmId);
-        await forgetPhotos(entry.photos);
+        await photosSaved(entry.photos, entry.farmId);
       }
       sent += 1;
     } catch (e) {
@@ -197,6 +214,8 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
   const seen = new Set(queue.map((e) => e.payload.clientId));
   const added = (await listPending()).filter((e) => !seen.has(e.payload.clientId));
   await save(KEYS.outbox, [...keep, ...added]);
+  // Full-size originals go last, in the background, once the entries are in.
+  if (!stop && !needsLogin) void sendOriginals(token);
 
   return { sent, remaining: keep.length - others + added.filter((e) => mine(e, by)).length, needsLogin, error };
 }

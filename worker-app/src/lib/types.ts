@@ -228,6 +228,15 @@ export interface SignedUpload {
   publicUrl: string;
 }
 
+/** A one-file ticket to send a photo's full-size original to the farm's Google Drive (POST /v1/uploads/drive-original). */
+export interface DriveTicket {
+  uploadUrl: string;
+  folder: string;
+  name: string;
+  expires: number;
+  signature: string;
+}
+
 // ── Owner screens (Google sign-in) ─────────────────────────
 
 /** 'office' is shown as Admin (see lib/permissions.ts). */
@@ -654,4 +663,19 @@ export interface UsageSummary {
   since: string;
   people: UsagePerson[];
   events: UsageCount[];
+}
+
+/** What Claude read from a harvest photo (`POST /assist/harvest-photo`): null = couldn't tell. */
+export interface HarvestPhotoRead {
+  kg: number | null;
+  cropId: string | null;
+}
+
+/** "Tell the app" on Add work: the form's fields from what was said (null = not said). */
+export interface WorkRead {
+  date: string | null;
+  workerId: string | null;
+  otherWorker: string | null;
+  lines: { activityTypeId: string; zoneId: string | null; workerCount: number; hoursEach: number }[];
+  note: string | null;
 }

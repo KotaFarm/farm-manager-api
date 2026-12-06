@@ -14,6 +14,12 @@ const mockApi = api as unknown as {
 const mockUpload = uploadPhoto as jest.Mock;
 const mockForget = jest.fn(async (_uri: string) => undefined);
 jest.mock('../../src/lib/photoFiles', () => ({ forgetPhoto: (uri: string) => mockForget(uri) }));
+const mockQueue = jest.fn(async (..._a: unknown[]) => undefined);
+const mockSendOriginals = jest.fn(async (_t: string) => 0);
+jest.mock('../../src/lib/driveOriginals', () => ({
+  queueOriginals: (...a: unknown[]) => mockQueue(...a),
+  sendOriginals: (t: string) => mockSendOriginals(t),
+}));
 
 const entry = (clientId: string, photos: PendingEntry['photos'] = []): PendingEntry => ({
   payload: { activityDate: '2026-11-29', clientId, lines: [{ activityTypeId: '2', workerCount: 1, hoursEach: 1 }] },
@@ -255,4 +261,34 @@ test('when and where a photo was taken go with it; half a place does not', async
     { url: 'https://s/d.jpg', source: 'SUPABASE', takenAt: '2026-12-01T09:14:22+05:30', latitude: 25.18, longitude: 75.83 },
     { url: 'https://s/d.jpg', source: 'SUPABASE' },
   ]);
+});
+
+test("a saved photo's original waits for Google Drive; the originals go after the queue is sent", async () => {
+  mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+  mockUpload.mockResolvedValue('https://s/1.jpg');
+  mockApi.createActivity.mockResolvedValue({});
+  mockForget.mockClear();
+  mockSendOriginals.mockClear();
+  await enqueue({ ...entry('o', [{ uri: 'file:///small.jpg', mimeType: 'image/jpeg', original: 'file:///full.jpg', originalType: 'image/heic' }]), farmId: 'f1' });
+  await syncOutbox('tok');
+  expect(mockQueue).toHaveBeenCalledWith([expect.objectContaining({ original: 'file:///full.jpg', uploadedUrl: 'https://s/1.jpg' })], 'f1');
+  expect(mockForget).toHaveBeenCalledWith('file:///small.jpg');
+  expect(mockForget).not.toHaveBeenCalledWith('file:///full.jpg');
+  expect(mockSendOriginals).toHaveBeenCalledWith('tok');
+});
+
+test('no signal: the originals wait too', async () => {
+  mockApi.createActivity.mockRejectedValue(new ApiError('No internet connection', 0));
+  mockSendOriginals.mockClear();
+  await enqueue(entry('n'));
+  await syncOutbox('tok');
+  expect(mockSendOriginals).not.toHaveBeenCalled();
+});
+
+test('discarding a photo deletes its original too', async () => {
+  mockForget.mockClear();
+  await enqueue(entry('d', [{ uri: 'file:///s.jpg', mimeType: 'image/jpeg', original: 'file:///f.jpg' }]));
+  await discard('d');
+  expect(mockForget).toHaveBeenCalledWith('file:///s.jpg');
+  expect(mockForget).toHaveBeenCalledWith('file:///f.jpg');
 });

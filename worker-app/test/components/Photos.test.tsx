@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, userEvent } from '@testing-library/react-native';
 import { Image } from 'react-native';
-import { PhotoStrip, sizedUri, useBrokenPhotos } from '../../src/components/Photos';
+import { PhotoStrip, PhotoViewer, prefetchFull, sizedUri, useBrokenPhotos } from '../../src/components/Photos';
 import { useShownUri } from '../../src/lib/photoFiles';
 
 jest.mock('../../src/lib/photoFiles', () => ({ useShownUri: jest.fn((u: string) => (u.startsWith('idb:gone') ? undefined : u)) }));
@@ -59,7 +59,7 @@ describe('smaller copies', () => {
 
   test('signed photo links ask for a size; other addresses are left alone', () => {
     expect(sizedUri(link, 'tile')).toBe(`${link}&w=400`);
-    expect(sizedUri(link, 'full')).toBe(`${link}&w=1600`);
+    expect(sizedUri(link, 'full')).toBe(`${link}&w=1280`);
     expect(sizedUri(`${link}&w=400`, 'full')).toBe(`${link}&w=400`);
     expect(sizedUri('file:///waiting-photos/x.jpg', 'tile')).toBe('file:///waiting-photos/x.jpg');
     expect(sizedUri('https://drive.google.com/view?id=1', 'tile')).toBe('https://drive.google.com/view?id=1');
@@ -71,11 +71,36 @@ describe('smaller copies', () => {
     await render(<PhotoStrip uris={uris} label="Farm photo" />);
     expect(screen.getAllByLabelText('Farm photo')[0].props.source).toEqual({ uri: `${uris[0]}&w=400` });
     await userEvent.press(screen.getByLabelText('Farm photo 2 of 3, open'));
-    expect(screen.getByLabelText('Photo 2 of 3').props.source).toEqual({ uri: `${uris[1]}&w=1600` });
-    expect(prefetch).toHaveBeenCalledWith(`${uris[0]}&w=1600`);
-    expect(prefetch).toHaveBeenCalledWith(`${uris[2]}&w=1600`);
+    // Finger-down already started the tapped photo's sharp copy.
+    expect(prefetch).toHaveBeenCalledWith(`${uris[1]}&w=1280`);
+    expect(screen.getByLabelText('Photo 2 of 3').props.source).toEqual({ uri: `${uris[1]}&w=1280` });
+    expect(prefetch).toHaveBeenCalledWith(`${uris[0]}&w=1280`);
+    expect(prefetch).toHaveBeenCalledWith(`${uris[2]}&w=1280`);
     prefetch.mockRejectedValue(new Error('offline'));
     await userEvent.press(screen.getByLabelText('Next photo'));
     expect(screen.getByText('3 / 3')).toBeTruthy();
+  });
+
+  test('the viewer shows the tile at once, softened, until the sharp copy has loaded', async () => {
+    jest.spyOn(Image, 'prefetch').mockResolvedValue(true);
+    const uris = [`${link}1`, `${link}2`];
+    await render(<PhotoViewer uris={uris} start={0} onClose={() => undefined} />);
+    const tile = screen.getByLabelText('Loading photo');
+    expect(tile.props.source).toEqual({ uri: `${uris[0]}&w=400` });
+    expect(tile.props.blurRadius).toBe(2);
+    expect(screen.getByLabelText('Loading the sharp photo')).toBeTruthy();
+    await act(() => fireEvent(screen.getByLabelText('Photo 1 of 2'), 'load'));
+    expect(screen.queryByLabelText('Loading photo')).toBeNull();
+    expect(screen.queryByLabelText('Loading the sharp photo')).toBeNull();
+    // The next photo starts soft again.
+    await userEvent.press(screen.getByLabelText('Next photo'));
+    expect(screen.getByLabelText('Loading photo').props.source).toEqual({ uri: `${uris[1]}&w=400` });
+  });
+
+  test('prefetching skips photos that are not on the server', () => {
+    const prefetch = jest.spyOn(Image, 'prefetch').mockResolvedValue(true);
+    prefetch.mockClear();
+    prefetchFull('file:///waiting-photos/x.jpg');
+    expect(prefetch).not.toHaveBeenCalled();
   });
 });

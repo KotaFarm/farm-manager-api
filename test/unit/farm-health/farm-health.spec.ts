@@ -1,3 +1,4 @@
+import type { AiSpend } from '../../../src/common/ai/ai-spend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { PhotoSource } from '@prisma/client';
@@ -91,8 +92,9 @@ function answer(json: unknown, inTokens = 1000, outTokens = 100, stop = 'end_tur
 function make() {
   const repo = makeRepo();
   const claude = makeClaude();
-  const svc = new FarmHealthService(repo as unknown as FarmHealthRepository, claude as unknown as ClaudeClient);
-  return { svc, repo, claude };
+  const ai = { leftSince: vi.fn(async (..._a: unknown[]) => 100) };
+  const svc = new FarmHealthService(repo as unknown as FarmHealthRepository, claude as unknown as ClaudeClient, ai as unknown as AiSpend);
+  return { svc, repo, claude, ai };
 }
 
 describe('FarmHealthService.runDaily', () => {
@@ -164,6 +166,17 @@ describe('FarmHealthService.runDaily', () => {
     s.repo.spentSince.mockResolvedValueOnce(2);
     expect((await s.svc.runDaily(MONDAY, cfg)).photosSent).toBe(0);
     expect(s.claude.submitBatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('never goes past the overall cap on all Claude features', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => work(100 + i, 100 + i, '2026-12-06', [], `Place ${i}`));
+    s.repo.candidates.mockResolvedValue([many, [], []]);
+    s.repo.spentSince.mockResolvedValueOnce(0.5);
+    s.ai.leftSince.mockResolvedValueOnce(0.008);
+    const out = await s.svc.runDaily(MONDAY, cfg);
+    expect(s.ai.leftSince).toHaveBeenCalledWith(d('2026-12-01'));
+    expect(s.claude.submitBatch.mock.calls[0][0]).toHaveLength(2); // $0.008 left overall / $0.0036
+    expect(out.spentThisMonthUsd).toBe(0.5072);
   });
 
   it('sends nothing without photo links or an API address', async () => {
@@ -284,8 +297,8 @@ describe('FarmHealthService.view', () => {
 
   it('gives the latest or a chosen week, with the weeks there are', async () => {
     const s = make();
-    s.repo.reportWeeks.mockResolvedValue([{ weekStart: d('2026-11-30') }, { weekStart: d('2026-11-23') }]);
-    s.repo.latestReport.mockResolvedValueOnce({ weekStart: d('2026-11-30'), photos: 9, createdAt: d('2026-12-07T01:00:00Z'), report: { overall: 'Fine', groups: [] } });
+    s.repo.reportWeeks.mockResolvedValue([{ periodStart: d('2026-11-30') }, { periodStart: d('2026-11-23') }]);
+    s.repo.latestReport.mockResolvedValueOnce({ periodStart: d('2026-11-30'), photos: 9, createdAt: d('2026-12-07T01:00:00Z'), report: { overall: 'Fine', groups: [] } });
     expect(await s.svc.view(member, undefined, cfg)).toEqual({
       on: true,
       report: { weekStart: '2026-11-30', photos: 9, createdAt: d('2026-12-07T01:00:00Z'), overall: 'Fine', groups: [] },
@@ -379,17 +392,18 @@ describe('FarmHealthRepository', () => {
     prisma.farmHealthReport.aggregate.mockResolvedValueOnce({ _sum: { costUsd: '0.25' } }).mockResolvedValueOnce({ _sum: { costUsd: null } });
     expect(await repo.spentSince(d('2026-12-01'))).toBe(0.75);
     expect(await repo.spentSince(d('2026-12-01'))).toBe(0);
+    expect(prisma.farmHealthReport.aggregate).toHaveBeenCalledWith({ where: { kind: 'weekly', createdAt: { gte: d('2026-12-01') } }, _sum: { costUsd: true } });
   });
 
   it('reads and saves reports', async () => {
     await repo.report(FARM, d('2026-11-30'));
-    expect(prisma.farmHealthReport.findUnique).toHaveBeenCalledWith({ where: { farmId_weekStart: { farmId: FARM, weekStart: d('2026-11-30') } } });
+    expect(prisma.farmHealthReport.findUnique).toHaveBeenCalledWith({ where: { farmId_kind_periodStart: { farmId: FARM, kind: 'weekly', periodStart: d('2026-11-30') } } });
     await repo.latestReport(FARM);
-    expect(prisma.farmHealthReport.findFirst).toHaveBeenCalledWith({ where: { farmId: FARM }, orderBy: { weekStart: 'desc' } });
+    expect(prisma.farmHealthReport.findFirst).toHaveBeenCalledWith({ where: { farmId: FARM, kind: 'weekly' }, orderBy: { periodStart: 'desc' } });
     await repo.reportWeeks(FARM, 12);
-    expect(prisma.farmHealthReport.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId: FARM }, take: 12 }));
+    expect(prisma.farmHealthReport.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId: FARM, kind: 'weekly' }, take: 12 }));
     await repo.saveReport({ farmId: FARM, weekStart: d('2026-11-30'), report: {}, photos: 1, model: 'm', costUsd: 0 });
-    expect(prisma.farmHealthReport.create).toHaveBeenCalled();
+    expect(prisma.farmHealthReport.create).toHaveBeenCalledWith({ data: { farmId: FARM, report: {}, photos: 1, model: 'm', costUsd: 0, kind: 'weekly', periodStart: d('2026-11-30') } });
   });
 });
 

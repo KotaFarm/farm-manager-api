@@ -72,8 +72,12 @@ export async function pickFromGallery(): Promise<PendingPhoto[]> {
 async function keepPicked(asset: ImagePicker.ImagePickerAsset, camera: boolean): Promise<PendingPhoto> {
   const meta = await photoMeta(asset, camera);
   const small = await shrinkPhoto(asset.uri, asset.width, asset.height);
-  const uri = await keepPhoto(small ? small : asset.uri, newClientId());
-  return { uri, mimeType: small ? 'image/jpeg' : (asset.mimeType ?? 'image/jpeg'), ...meta };
+  const id = newClientId();
+  const uri = await keepPhoto(small ? small : asset.uri, id);
+  if (!small) return { uri, mimeType: asset.mimeType ?? 'image/jpeg', ...meta };
+  // The full-size original is kept too: it goes to the farm's Google Drive once saved (lib/driveOriginals.ts).
+  const original = await keepPhoto(asset.uri, `${id}-full`);
+  return { uri, mimeType: 'image/jpeg', ...meta, original, originalType: asset.mimeType ?? 'image/jpeg' };
 }
 
 /** A smaller JPEG copy of the photo, or null if it couldn't be made (then the original is sent). */
@@ -85,6 +89,20 @@ export async function shrinkPhoto(uri: string, width: number, height: number): P
     const image = await step.renderAsync();
     const saved = await image.saveAsync({ compress: PHOTO_QUALITY, format: SaveFormat.JPEG });
     return saved.uri;
+  } catch {
+    return null;
+  }
+}
+
+/** Photos sent to Claude to be read are this wide: enough for scale digits, few tokens. */
+export const READ_WIDTH = 1024;
+
+/** A 1024 px JPEG of a photo as base64, for Claude to read; null if it couldn't be made. */
+export async function photoForReading(uri: string): Promise<string | null> {
+  try {
+    const image = await ImageManipulator.manipulate(uri).resize({ width: READ_WIDTH }).renderAsync();
+    const saved = await image.saveAsync({ compress: PHOTO_QUALITY, format: SaveFormat.JPEG, base64: true });
+    return saved.base64 ?? null;
   } catch {
     return null;
   }

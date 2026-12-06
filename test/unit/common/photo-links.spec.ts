@@ -30,10 +30,13 @@ describe('photo links', () => {
     expect(photoLinkConfig()).toBeNull(); // tests have no storage set up
   });
 
-  it('links last until midnight UTC plus a week, and stay the same all day (so ETags hold)', () => {
+  it('links last until the end of the week (UTC) plus a week, and stay the same all week (so caches hold)', () => {
+    // NOW is Wednesday 2 Dec 2026; the week ends at Monday 7 Dec, 00:00 UTC.
     const e = linkExpiry(NOW);
-    expect(e * 1000).toBe(Date.UTC(2026, 11, 3 + LINK_DAYS));
-    expect(linkExpiry(Date.UTC(2026, 11, 2, 23, 59))).toBe(e);
+    expect(e * 1000).toBe(Date.UTC(2026, 11, 7 + LINK_DAYS));
+    expect(linkExpiry(Date.UTC(2026, 10, 30, 0, 0))).toBe(e); // Monday, first minute
+    expect(linkExpiry(Date.UTC(2026, 11, 6, 23, 59))).toBe(e); // Sunday, last minute
+    expect(linkExpiry(Date.UTC(2026, 11, 7, 0, 0))).toBe(e + 7 * 86400); // next week: new links
   });
 
   it('swaps stored photo addresses for signed API links, and back', () => {

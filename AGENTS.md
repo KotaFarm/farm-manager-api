@@ -148,9 +148,14 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (`worker-app/AGENTS.md`). Measure with the "Performance" workflow
   (`scripts/perf/measure.mjs`: weak 3G open times, offline open, headers).
 - **Photos load small copies.** Tiles and strips ask for a 400 px copy,
-  the full-screen viewer a 1600 px one (`/v1/photos?…&w=`, see Security
+  the full-screen viewer a 1280 px WebP one (`/v1/photos?…&w=`, see Security
   rules → Farm photos); the Photos grid draws 36 tiles and more as you
-  scroll. Never show an original photo in a list.
+  scroll. Never show an original photo in a list. Opening a photo must
+  feel instant (Gagan, Dec 2026: it took 3-8 s from the US): the viewer
+  copy is made ahead of time, cached at Vercel's edge, fetched on
+  finger-down, and the tile on the phone shows underneath until it lands
+  (`worker-app/AGENTS.md`). Don't make the viewer copy bigger without
+  measuring it from the US.
 - **Phones never wait on the network to save.** Writes go to the outbox
   first (owner forms wait at most 1.5 s for a quick refusal, then close);
   reads show the saved copy first (`useCatalog`). Location uses the
@@ -269,6 +274,19 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   the labour report's `by:` grouping use it (`by:other:<lower-case name>`),
   so a temp hire's hours don't count as the owner's.
 
+## Announcing new features (Gagan, Dec 2026)
+
+Only **key** features are announced, and only inside the app, the way the
+best apps do it: a small tip next to the new control the first time the
+person reaches that screen (`<FeatureTip id>`, items in
+`worker-app/src/lib/whatsNew.ts`), never a pop-up on launch. At most one
+tip per app session, dismissible, never shown again, only to the roles it
+applies to (by permission), never during "View as". A truly big launch may
+use `big: true` (a short bottom sheet on that screen). Routine changes,
+fixes and polish get no announcement (`announce: false` or no item). When
+you ship a key feature, add its item and tip in the same change; ids are
+never reused or renamed.
+
 ## Security rules
 
 - Never commit secrets. Real values live in `.env` (git-ignored) and Vercel.
@@ -292,16 +310,25 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   `src/common/http/photo-links.ts`: an onSend hook (before the ETag) swaps
   those addresses in JSON/CSV answers for signed links
   `/v1/photos?p=<path>&e=<expiry>&s=<hmac>` (key derived from
-  `WORKER_JWT_SECRET`; valid until midnight UTC + 7 days, same all day so
-  ETags hold); `PhotosController` checks the signature and redirects to a
-  10-minute Supabase link. With `&w=400` (tiles) or `&w=1600` (full
-  screen) it answers with a small JPEG instead (`PhotoSizesService`, sharp,
-  at most 3 shrinks at once per server copy): made from the original the
+  `WORKER_JWT_SECRET`; valid until the end of the week (Monday 00:00 UTC)
+  + 7 days, the same all week so ETags and image caches hold);
+  `PhotosController` checks the signature and redirects to a
+  10-minute Supabase link. With `&w=` it answers with a small copy instead
+  (`PhotoSizesService`, sharp, at most 3 shrinks at once per server copy;
+  `SIZE_SPECS`): `400` tiles and `1024` (farm health) JPEG short side,
+  `1280` the full-screen viewer, WebP long side (~3× smaller than the old
+  `1600` JPEG, which older apps still ask for). Made from the original the
   first time and kept in the bucket under `sizes/<w>/<path>` (outside every
-  farm folder, so no signed link can name it; the photo backup skips it),
-  sent with `private, max-age=<until the link expires>, immutable` so
-  phones keep it. A photo sharp can't read (HEIC) falls back to the redirect.
-  Imported AppSheet originals average ~3 MB, so tiles must never load the
+  farm folder, so no signed link can name it; the photo backup skips it);
+  making a `400` tile from an original also makes the `1280` copy in the
+  background, so it's ready before anyone taps, and `npm run photos:sizes`
+  (Actions → "Photo sizes", on demand, dry run by default) made both for
+  photos stored before. Sent with `public, max-age=<until the link
+  expires>, s-maxage=…, immutable`, so phones and Vercel's edge keep it (a
+  repeat from the same region never reaches Mumbai; the signed address is
+  the only key, so `public` exposes nothing more than the link does).
+  A photo sharp can't read (HEIC) falls back to the redirect.
+  Imported AppSheet originals are 3-7 MB, so tiles must never load the
   original. A preHandler hook turns signed links sent back in
   a body into the canonical address, so nothing expiring is ever stored.
   Never return or store raw storage addresses some other way. The
@@ -454,7 +481,59 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   night (03:00 India time) and copies every photo on Sundays
   (`scripts/ci/backup-photos.mjs`), encrypted with `BACKUP_PASSPHRASE`, kept
   30 days as workflow artifacts. Restore steps are at the top of the
-  workflow. Deploys still back up first too.
+  workflow. Deploys still back up first too. The photo copy skips the
+  AppSheet imports (`…/appsheet/…`, copies of the farm's AppSheet Google
+  Drive folder) unless a manual run ticks `with_appsheet`.
+- **Supabase free plan** (org "Kota Farm"): 1 GB storage, 5.5 GB egress a
+  month; over it, Fair Use restrictions apply. Every byte the API, a script
+  or a workflow downloads from the bucket counts as egress (Vercel is
+  outside Supabase). One pass over every original (`photos:sizes` on all
+  photos, a full photo backup) is ~1.7 GB, so: never loop over originals
+  for something a `sizes/` copy can do, run backfills once (and with
+  `--days` when possible), and check Supabase → Usage after any job that
+  reads every photo. Dec 2026: ~2 GB stored (AppSheet originals 1.7 GB,
+  `sizes/` 0.29 GB, app photos 3.5 MB); the egress spike was two backfill
+  passes on Dec 5.
+- **AppSheet originals are shrunk in our bucket** (Gagan, Dec 2026, to stay
+  on the free plan): `npm run photos:shrink-appsheet` (Actions → "Shrink
+  AppSheet photos", on demand, dry run by default;
+  `scripts/shrink-appsheet-photos.ts`, plan in `scripts/import/shrink.ts`)
+  writes a 1600 px JPEG (like app photos) over each `…/appsheet/…` original
+  bigger than 700 KB, **only when the AppSheet Drive folder has a file with
+  the same MD5** (Supabase's eTag vs Drive's `md5Checksum`), made from the
+  Drive copy so it costs no Supabase egress. Paths, database links and
+  `sizes/` copies stay. The full-size originals live only in Google Drive
+  from then on; photo dates were already read from their EXIF
+  (`photos:dates`). The daily import uploads only photos it hasn't saved,
+  so it never puts an original back.
+  First run Dec 5 2026: 424 replaced (1,681 MB → 136 MB), 69 already
+  small, 5 with no identical file in Drive left as they were; the bucket
+  went from 1.99 GB to 0.44 GB.
+- **Every farm photo goes to Google Drive** (Gagan, Dec 2026: all photos in
+  the farm's Drive like the AppSheet ones, full size, from whichever phone
+  took them), into the AppSheet folder's `Daily Work_Images` (work entries,
+  photo updates), `Harvest_Images`, `Progress_Images` (tree checks) or
+  `Plantings_Images`, named `Kovana app <India date> <id>.<ext>`
+  (`src/common/utils/drive-copy.ts`). It goes through a small Apps Script
+  web app running as the farm's Google account (`scripts/drive-copy/Code.gs`,
+  with its setup steps) because a service account has no Drive storage and
+  can't own files in a Gmail Drive; the import's service account stays
+  read-only. Settings: `DRIVE_COPY_URL` + `DRIVE_COPY_SECRET`, GitHub
+  secrets that `deploy.yml` also puts on the API in Vercel; unset = off.
+  - **Phones send the full-size original** (`worker-app/AGENTS.md` →
+    Photos): after the entry is saved, `POST /v1/uploads/drive-original`
+    (`field:write`; `DriveCopyService`) checks the photo is on one of the
+    farm's entries and answers a ticket for that one file: folder, name,
+    expiry (`DRIVE_TICKET_SECONDS`, 30 min) and an HMAC of them with the
+    secret, which the script checks. The secret never reaches a phone, and a
+    ticket can only add that file. 503 `DRIVE_OFF` when not set up, 404 for
+    a photo not on the farm's entries.
+  - **Fallback, nightly:** the "Backup" job `photos-to-drive` runs
+    `npm run photos:to-drive -- --days 7` (`scripts/copy-photos-to-drive.ts`),
+    which copies the app-size photo from our storage for any photo with no
+    file of the same name (any extension) in Drive yet: older apps, or an
+    original the phone gave up on. Without the secrets it says so and skips.
+    Each copy is one storage read (~0.6 MB egress).
 
 ## Adding an endpoint (checklist)
 
@@ -477,6 +556,11 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   is not used in unit tests.
 - Test behaviour that matters (rules, errors, security), not just lines.
 - Coverage below 100% fails CI. Exclude nothing to reach it.
+- **App screens smoke test** (`worker-app/test/app/screens-smoke.test.tsx`):
+  every screen under every role and every "View as", with the real
+  sign-in providers, must settle with no errors (see `worker-app/AGENTS.md`
+  → Tests). The browser end-to-end below can't cover owners or "View as"
+  (they need a Google sign-in), so this test is what does.
 - **End-to-end** (`.github/workflows/e2e.yml`, every pull request but
   docs-only ones): on an empty local Postgres it runs the migrations and
   seed, adds worker `E2E` (`npm run worker:add`, which prints the farm
@@ -649,8 +733,12 @@ staging copy of each on a staging Supabase project.
     `PRICES` (`farm-health.logic.ts`): update them when adding a model.
   - Tables `photo_notes` (one row per photo looked at: kind + photo id
     unique, so a photo is never paid for twice; status
-    pending / done / failed) and `farm_health_reports` (one per farm and
-    week). Report photos are stored as canonical addresses and signed on
+    pending / done / failed) and `farm_health_reports`, **the one table for
+    every Claude report**: `kind` `weekly` (one per farm and week,
+    `period_start` = the Monday, column `week_start`) or `monthly` (the farm
+    review below), `status` pending / done / failed, `batch_id`, `report`
+    JSON, `cost_usd`; unique (farm, kind, period). Don't add another report
+    table: add a `kind`. Report photos are stored as canonical addresses and signed on
     the way out like every other photo.
   - Photos go to Anthropic for this: the privacy policy and `docs/STORE.md`
     say so. Never send names, worker ids or phone numbers in a prompt:
@@ -671,8 +759,9 @@ staging copy of each on a staging Supabase project.
   a review: headline, sections (crop health, harvests, sales and prices,
   plantings and trees), **one line per crop** (≤ 120 characters, with a
   verdict), field lines, recommendations, what to plant next season, and
-  data gaps. Table `farm_reviews` (status pending / done / failed, `report`
-  JSON, `cost_usd`). Read with `GET /v1/farm-review` (Owners and Managers:
+  data gaps. Stored in `farm_health_reports` with `kind` `monthly`
+  (`period_start` = the day it was sent; a failed one that day is reused;
+  the empty `farm_reviews` table it first had was dropped, Dec 2026). Read with `GET /v1/farm-review` (Owners and Managers:
   `field:write` + `@MembersOnly`). **The app only shows the crop line**, as
   a "Farm review" row when a harvest is opened (`harvests.tsx`); no new
   screen or tab.
@@ -685,6 +774,18 @@ staging copy of each on a staging Supabase project.
     batch, (2) once those are in, sends the review as one batch request
     (model `FARM_REVIEW_MODEL`, default `claude-opus-5-5`, effort high),
     (3) saves it on the next run. So a month's review lands by the 3rd.
+  - **Soil and water tests** (table `soil_tests`, Dec 2026): one row per
+    sample of a lab report (`kind` `soil` | `water` for irrigation water,
+    `sample`, optional `zone_id` / `tested_on` / `lab`, `values` JSON as the
+    lab gave them, e.g. `{ "ph": 7.56, "ec": 0.9, "oc": 1.53, ... }`,
+    `units`, `report` = the lab's notes, `file_name`). The review reads them
+    all; the prompt says to use the lab's own units and optimum ranges, to
+    say when two labs disagree, and to weigh water EC against soil texture
+    and the irrigation method (drip). No endpoint or app screen yet (rows
+    are added with SQL); the report files are not stored in our bucket.
+    Kovana: Kisaanmitrr / Shailin Farming Solutions (3 samples, no date or
+    units) and KVK Kota, 7 Jul 2026 (4-sample soil average plus irrigation
+    water pH 7.45, EC 2.94 dS/m), added Dec 2026.
   - **Spend:** `photo_notes.purpose` is `weekly` or `review`; each has its
     own monthly cap (`FARM_HEALTH_MONTHLY_USD` / `FARM_REVIEW_MONTHLY_USD`,
     default 1.5). A photo the weekly report already looked at is never paid
@@ -693,6 +794,62 @@ staging copy of each on a staging Supabase project.
     `?maxUsd=` (this run's limit instead of the monthly cap, at most 40),
     `perEntry=` (1-10) and `force=1` (write again this month); call it with
     the `CRON_SECRET` until it answers `up to date`.
+- **Harvest photo → form** (`src/modules/assist`, Gagan, Dec 2026: make
+  managers' entry faster): on the owner's Add harvest the scale photo comes
+  first and Claude fills in the weight and the crop; the person checks and
+  saves as usual. `GET /v1/assist` → `{ on }`; `POST /v1/assist/harvest-photo`
+  (`field:write`, `@MembersOnly`) takes `{ image: base64, mediaType }` (the
+  app sends a 1024 px JPEG; at most `MAX_IMAGE_CHARS`, under the 1 MB body
+  limit) and answers `{ kg, cropId }`, null for anything Claude isn't sure
+  of. The prompt carries only the photo and the farm's active non-tree crops
+  (`id | name | local name`), never names; Claude's crop id must be one of
+  them (`toHarvestPhotoRead`), and the weight 0–`MAX_KG`, 2 decimals.
+  Sonnet 5.5 at low effort, no thinking (`lean`), `max_tokens` 200, JSON schema.
+  - **Off unless** `ANTHROPIC_API_KEY` and the farm's slug in `ASSIST_FARMS`
+    (unset = `FARM_HEALTH_FARMS`; `""` = off). Production sets
+    `ASSIST_FARMS` from `deploy.yml` (`kovana`; repo variable wins), through
+    `deploy-env.yml` like `FARM_SIGNUP`. 403 `ASSIST_OFF` otherwise.
+  - **Limits:** each request is first counted (an `assist_calls` row with
+    its estimated cost, `reserveCall`, so requests sent at once can't slip
+    past), then checked: the overall Claude cap (below), `ASSIST_MONTHLY_USD`
+    (default 3, all farms), `ASSIST_PER_MINUTE` (6) and `ASSIST_PER_DAY` (60,
+    India days) per person, and `ASSIST_FARM_PER_DAY` (200) per farm. Any
+    of them: 429 `ASSIST_LIMIT` with a message the app shows, and the row's
+    cost becomes 0 (it still counts). After Claude answers the row gets the
+    real cost (`settleCall`); a failed call costs 0. The row never holds the
+    photo or the words. About $0.005 a photo. Only members with
+    `field:write` (Owners, Managers), signed in; inputs are capped
+    (`MAX_IMAGE_CHARS`, `MAX_TELL_CHARS`), and the app sends a 1024 px JPEG.
+  - Privacy policy and `docs/STORE.md` say harvest photos go to Anthropic
+    for this.
+  - **"Tell the app" on Add work** (Gagan, Dec 2026: the voice notes
+    workers send; no new integration, only the same Claude key):
+    `POST /v1/assist/tell-work` (`field:write`, `@MembersOnly`) takes
+    `{ text }` (≤ `MAX_TELL_CHARS` 1,000; the manager speaks with the
+    phone keyboard's mic or types, Hindi / English / mixed) and answers
+    the work form: `date` (last 30 days, never ahead; the prompt gets
+    today's India date), `workerId` (one registered worker who did it
+    alone) or `otherWorker` (a name not in the list), `lines` (work type
+    id, field id or null, people 1–50, hours each 0.5–12 in half hours,
+    2 when not said; at most 10) and `note`. `toWorkRead`
+    (`tell-work.logic.ts`) keeps only ids from the farm's own active work
+    types, fields and workers. The prompt carries those lists
+    (`id | name | local name`; **worker names are sent here**, since the
+    manager names them; the privacy policy says so) and the text. Same
+    switch, monthly cap and daily limit as the photo (`allowed()` in the
+    service; `assist_calls.kind` `tell-work`). About $0.005 a request.
+- **One cap on all Claude spending** (`src/common/ai/ai-spend.ts`, Gagan,
+  Dec 2026): `AI_MONTHLY_USD` (default 5) covers every feature together
+  (`assist_calls` + `photo_notes` + `farm_health_reports` costs this month).
+  Every Claude call checks it before it is sent, on top of the feature's
+  own cap: the assist endpoints, the weekly health batch and the farm
+  review (even a by-hand `maxUsd` run). Raising one feature's own cap above
+  its default (the December 2026 all-time review at
+  `FARM_REVIEW_MONTHLY_USD=15`) raises the overall cap by the same amount
+  (`aiMonthlyCapUsd`), so setting it back shrinks both. Last line of
+  defence: a spend limit on the key itself in the Anthropic Console (the
+  owner sets it). Any new Claude feature must record its cost in one of
+  those tables and check `AiSpend.leftSince` before calling.
 - **App use (Owner-only insights)** (`src/modules/usage`, agreed with the
   owner Dec 2026, to learn how people use the app and make it simpler):
   phones send what people do in batches (`POST /v1/usage`, any signed-in

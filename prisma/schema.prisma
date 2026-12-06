@@ -59,9 +59,10 @@ model Farm {
   deletions      Deletion[]
   photoNotes     PhotoNote[]
   healthReports  FarmHealthReport[]
-  reviews        FarmReview[]
+  soilTests      SoilTest[]
   partnerKeys    PartnerKey[]
   usageEvents    UsageEvent[]
+  assistCalls    AssistCall[]
 
   @@index([createdById])
   @@map("farms")
@@ -93,6 +94,7 @@ model Profile {
   treesEdited       Tree[]           @relation("TreeEditedBy")
   pushDevices       PushDevice[]
   usageEvents       UsageEvent[]
+  assistCalls       AssistCall[]
   farmsCreated      Farm[]           @relation("FarmCreatedBy")
   documentsAdded    FarmDocument[]   @relation("DocumentCreatedBy")
 
@@ -278,6 +280,7 @@ model Zone {
   trees     Tree[]
   assets    FarmAsset[]
   documents FarmDocument[]
+  soilTests SoilTest[]
 
   @@unique([farmId, name])
   @@index([cropId])
@@ -816,43 +819,56 @@ model PhotoNote {
   @@map("photo_notes")
 }
 
-// One weekly report per farm (weeks start on Monday, India time).
+// Claude's reports, one table for both kinds: the weekly photo report (one per
+// farm and week, weeks start on Monday, India time) and the monthly farm
+// review (src/modules/farm-health/farm-review.*; sent as one batch request,
+// so it is "pending" until the answer is in; report.crops holds the one line
+// per crop the app shows Owners and Managers).
 model FarmHealthReport {
-  id        BigInt   @id @default(autoincrement())
-  farmId    String   @map("farm_id") @db.Uuid
-  weekStart DateTime @map("week_start") @db.Date
-  report    Json
-  photos    Int // photos looked at that week
-  model     String
-  costUsd   Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5)
-  createdAt DateTime @default(now()) @map("created_at")
+  id          BigInt   @id @default(autoincrement())
+  farmId      String   @map("farm_id") @db.Uuid
+  kind        String   @default("weekly") // "weekly" (photo report) | "monthly" (farm review)
+  periodStart DateTime @map("week_start") @db.Date // weekly: the week's Monday; monthly: the day it was asked for
+  status      String   @default("done") // "pending" | "done" | "failed"
+  batchId     String?  @map("batch_id") // Anthropic batch while pending
+  report      Json?
+  photos      Int // photos (weekly) or photo notes (monthly) it was written from
+  model       String
+  costUsd     Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5) // estimate while pending, actual after
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
 
   farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
 
-  @@unique([farmId, weekStart])
+  @@unique([farmId, kind, periodStart])
   @@map("farm_health_reports")
 }
 
-// The farm review: Claude's all-time look at records and photo notes (monthly,
-// src/modules/farm-health/farm-review.*). Sent as one batch request, so a row
-// is "pending" until the answer is in. report.crops holds the one line per
-// crop the app shows Owners and Managers.
-model FarmReview {
-  id        BigInt   @id @default(autoincrement())
-  farmId    String   @map("farm_id") @db.Uuid
-  status    String // "pending" | "done" | "failed"
-  batchId   String?  @map("batch_id")
-  report    Json?
-  photos    Int // photo notes it was written from
-  model     String
-  costUsd   Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5) // estimate while pending, actual after
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+// A soil test result: one row per sample in a lab report. `values` keeps
+// the lab's numbers as given ({ "ph": 7.56, "ec": 0.9, "oc": 1.53, "p": 983.3,
+// ... }), `units` how the lab reported them, `report` the lab's own notes.
+// The farm review reads every test (farm-review.repository.ts). Added with
+// SQL or a script for now (no app screen: the owner asked for no clutter).
+model SoilTest {
+  id        BigInt    @id @default(autoincrement())
+  farmId    String    @map("farm_id") @db.Uuid
+  kind      String    @default("soil") // soil | water (irrigation water)
+  sample    String // the lab's sample label, e.g. "S1"
+  zoneId    BigInt?   @map("zone_id") // the field sampled, when known
+  testedOn  DateTime? @map("tested_on") @db.Date
+  lab       String?
+  values    Json
+  units     String?
+  report    String? // the lab's observations, short
+  fileName  String?   @map("file_name") // the report file as the owner has it
+  createdAt DateTime  @default(now()) @map("created_at")
 
-  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farm Farm  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone Zone? @relation(fields: [zoneId], references: [id], onDelete: SetNull)
 
-  @@index([farmId, createdAt(sort: Desc)])
-  @@map("farm_reviews")
+  @@index([farmId])
+  @@index([zoneId])
+  @@map("soil_tests")
 }
 
 /// A key a partner site sends to the public API (X-Api-Key) to be known:
@@ -908,4 +924,24 @@ model UsageEvent {
   @@index([userId])
   @@index([workerId])
   @@map("usage_events")
+}
+
+/// One "Tell the app" or scale-photo request answered by Claude: kept to cap
+/// the month's spend and each person's requests a day. No text or photo kept.
+model AssistCall {
+  id        BigInt   @id @default(autoincrement())
+  farmId    String   @map("farm_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  /// "entry" (typed or spoken text) or "scale" (photo of a weighing scale).
+  kind      String
+  costUsd   Decimal  @map("cost_usd") @db.Decimal(10, 5)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  farm Farm    @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([farmId, createdAt])
+  @@index([userId, createdAt])
+  @@map("assist_calls")
 }

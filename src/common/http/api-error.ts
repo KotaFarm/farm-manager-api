@@ -47,6 +47,12 @@ export const ERROR_CODES = {
   BAD_API_KEY: 'BAD_API_KEY',
   /** An Owner's "View as" preview login: it can look but never save. */
   PREVIEW_ONLY: 'PREVIEW_ONLY',
+  /** Claude's help on forms (harvest photo → form) is off for this farm. */
+  ASSIST_OFF: 'ASSIST_OFF',
+  /** 429: that help used this month's budget or the person's daily limit. */
+  ASSIST_LIMIT: 'ASSIST_LIMIT',
+  /** 503: copying photos to Google Drive isn't set up (DRIVE_COPY_URL / DRIVE_COPY_SECRET). */
+  DRIVE_OFF: 'DRIVE_OFF',
 } as const;
 export type ErrorCode = keyof typeof ERROR_CODES;
 

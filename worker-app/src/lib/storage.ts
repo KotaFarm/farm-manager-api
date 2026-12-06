@@ -27,6 +27,10 @@ export const KEYS = {
   usage: 'farmwork.usage',
   /** The first-time intro (`IntroState`, lib/intro.ts): waiting after a sign-in, and who has seen it. */
   intro: 'farmwork.intro',
+  /** Feature tips each person has seen (`Record<person, id[]>`, lib/whatsNew.ts). */
+  whatsNew: 'farmwork.whatsNew',
+  /** Full-size photos waiting to go to Google Drive (`DriveOriginal[]`, lib/driveOriginals.ts). */
+  driveOriginals: 'farmwork.driveOriginals',
 } as const;
 
 export async function load<T>(key: string): Promise<T | null> {

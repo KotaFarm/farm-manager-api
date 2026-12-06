@@ -1,7 +1,7 @@
 import { bi, useLang } from '../lib/lang';
 import { useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Icon, Surface, Text, TouchableRipple } from 'react-native-paper';
+import { ActivityIndicator, Icon, Surface, Text, TouchableRipple } from 'react-native-paper';
 import { CHECK_EVERY_SAVE, LONG_HOURS, MANY_WORKERS, labourHours, lineFrom, sameAsLabel, stepHours, stepWorkers, todayISO, usableLines, workLabel, workLooksOdd, type LastWork } from '../lib/draft';
 import { yesterdayISO } from '../lib/harvest';
 import type { PendingPhoto } from '../lib/outbox';
@@ -9,9 +9,16 @@ import { formatDate } from '../lib/records/format';
 import type { ActivityType, LineInput, Zone } from '../lib/types';
 import { ActivityGrid, Stepper, ZoneChips } from './pickers';
 import { EntryCheck, type CheckRow } from './EntryCheck';
+import { FeatureTip } from './FeatureTip';
 import { PhotoAdd } from './PhotoAdd';
 import { radius, useMode, usePalette } from './theme';
 import { Banner, Button, Header, Heading, Tap, TextField, TextLink } from './ui';
+
+/** What "Tell the app" fills in on the form itself (the owner screen handles who and which day). */
+export interface WorkTold {
+  lines: LineInput[];
+  note: string | null;
+}
 
 export interface WorkDraft {
   lines: LineInput[];
@@ -41,6 +48,11 @@ export function WorkForm(props: {
   extra?: ReactNode;
   onLeave: () => void;
   onSave: (draft: WorkDraft) => Promise<string | null>;
+  /**
+   * Owners with the form help on: say (keyboard mic) or type what was done
+   * and it fills the form. Answers what to fill, or a message to show.
+   */
+  tell?: ((text: string) => Promise<WorkTold | string>) | null;
 }) {
   useLang();
   const p = usePalette();
@@ -65,6 +77,9 @@ export function WorkForm(props: {
   const [hint, setHint] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [check, setCheck] = useState<CheckRow[] | null>(null);
+  const [told, setTold] = useState('');
+  const [telling, setTelling] = useState(false);
+  const [tellNote, setTellNote] = useState<{ tone: 'info' | 'warn'; text: string } | null>(null);
 
   const current = lineFrom({ activityTypeId, zoneId, workerCount: workers, hoursEach: hours });
   const typeName = (id: string) => catalog.activityTypes.find((a) => a.id === id)?.name ?? 'Work';
@@ -84,6 +99,43 @@ export function WorkForm(props: {
     setHours(first.hoursEach);
     setLines(rest);
     setHint(null);
+  }
+
+  /** "Tell the app": fill the form from what was said; the person checks it and saves as usual. */
+  async function fillFromWords() {
+    const teller = props.tell as (text: string) => Promise<WorkTold | string>;
+    if (told.trim().length < 2) {
+      setTellNote({ tone: 'warn', text: 'Say or type what was done first.' });
+      return;
+    }
+    setTelling(true);
+    setTellNote(null);
+    const r = await teller(told);
+    setTelling(false);
+    if (typeof r === 'string') {
+      setTellNote({ tone: 'warn', text: r });
+      return;
+    }
+    // Only work types and fields this phone knows (the catalog may be a moment old).
+    const known = r.lines
+      .filter((l) => catalog.activityTypes.some((a) => a.id === l.activityTypeId))
+      .map((l) => ({ ...l, zoneId: l.zoneId && catalog.zones.some((z) => z.id === l.zoneId) ? l.zoneId : undefined }));
+    if (known.length) {
+      const [first, ...rest] = known;
+      setActivityTypeId(first.activityTypeId);
+      setZoneId(first.zoneId ?? null);
+      setWorkers(first.workerCount);
+      setHours(first.hoursEach);
+      setLines(rest);
+      setHint(null);
+    }
+    const extraNote = r.note;
+    if (extraNote) setNote((x) => (x.includes(extraNote) ? x : [x, extraNote].filter(Boolean).join('\n')));
+    setTellNote(
+      known.length
+        ? { tone: 'info', text: `Filled in: ${workLabel(known, typeName, zoneName)}. Check it before saving.` }
+        : { tone: 'warn', text: 'Couldn’t tell which work. Pick it below.' },
+    );
   }
 
   function addMore() {
@@ -130,6 +182,33 @@ export function WorkForm(props: {
     <>
       <Header title={props.title} subtitle={props.subtitle} badge={props.badge} onBack={props.onLeave} />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        {props.tell ? (
+          <View style={styles.tellBox} testID="tell-box">
+            <FeatureTip id="2026-12-tell-work" />
+            <TextField
+              label="Tell the app"
+              accessibilityLabel="Tell the app"
+              multiline
+              placeholder="Speak with the keyboard mic or type: “3 log, bhindi khet, 4 ghante nirai”"
+              value={told}
+              onChangeText={setTold}
+              maxLength={1000}
+            />
+            {telling ? (
+              <View style={styles.tellingRow}>
+                <ActivityIndicator size="small" color={p.primary} />
+                <Text style={{ color: p.muted }}>Filling in the form…</Text>
+              </View>
+            ) : (
+              <Button label="Fill the form" icon="text" variant="secondary" onPress={() => void fillFromWords()} testID="tell-fill" />
+            )}
+            {tellNote ? (
+              <Banner tone={tellNote.tone} testID="tell-note">
+                {tellNote.text}
+              </Banner>
+            ) : null}
+          </View>
+        ) : null}
         {props.extra}
         {lines.length > 0 ? (
           <View style={[styles.card, { backgroundColor: p.surface, borderColor: p.border }]}>
@@ -249,6 +328,8 @@ const styles = StyleSheet.create({
   sameTitle: { fontSize: 16, fontWeight: '800' },
   sameMeta: { fontSize: 13 },
   steppers: { flexDirection: 'row', gap: 10 },
+  tellBox: { gap: 8 },
+  tellingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   total: { fontSize: 13 },
   links: { flexDirection: 'row', justifyContent: 'space-around', flexWrap: 'wrap', gap: 8 },
   footer: { padding: 16, borderTopWidth: 1 },

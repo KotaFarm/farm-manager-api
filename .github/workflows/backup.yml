@@ -1,7 +1,10 @@
 name: Backup
 
-# Nightly copy of the live database, and a weekly copy of every photo, kept
-# as encrypted workflow artifacts for 30 days. Deploys also back up first
+# Nightly copy of the live database, and a weekly copy of every photo taken
+# in the app, kept as encrypted workflow artifacts for 30 days. AppSheet
+# imports are left out (they are copies of the farm's AppSheet Google Drive
+# folder, and ~1.7 GB a week would exceed Supabase's free egress) unless a
+# manual run ticks "with_appsheet". Deploys also back up first
 # (deploy-env.yml); this covers days with no deploy and the photos.
 #
 # This repo is public and anyone signed in to GitHub can download its
@@ -25,6 +28,14 @@ on:
     inputs:
       photos:
         description: Also back up photos now
+        type: boolean
+        default: false
+      drive_days:
+        description: Copy app photos from the last N days to Google Drive (default 7)
+        type: string
+        default: '7'
+      with_appsheet:
+        description: Include the AppSheet imports (~1.7 GB of Supabase egress; the free plan allows 5.5 GB a month)
         type: boolean
         default: false
 
@@ -82,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$BACKUP_PASSPHRASE" ]; then echo "::error::Set the BACKUP_PASSPHRASE secret."; exit 1; fi
-          node scripts/ci/backup-photos.mjs photos
+          node scripts/ci/backup-photos.mjs photos ${{ inputs.with_appsheet && '--with-appsheet' || '' }}
           tar czf - photos | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o "photos-$(date -u +%F).tar.gz.gpg" 3<<<"$BACKUP_PASSPHRASE"
           rm -rf photos
           ls -lh photos-*.gpg | awk '{print "Backup size:", $5}'
@@ -93,3 +104,26 @@ jobs:
           path: photos-*.tar.gz.gpg
           retention-days: 30
           if-no-files-found: error
+
+  photos-to-drive:
+    # Copies photos taken in the app (last 7 days) into the AppSheet Google
+    # Drive folders, next to the AppSheet photos (scripts/copy-photos-to-drive.ts,
+    # through the Apps Script in scripts/drive-copy/Code.gs). Skipped until the
+    # DRIVE_COPY_URL and DRIVE_COPY_SECRET secrets are set.
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+      SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_STORAGE_BUCKET: farm-photos
+      DRIVE_COPY_URL: ${{ secrets.DRIVE_COPY_URL }}
+      DRIVE_COPY_SECRET: ${{ secrets.DRIVE_COPY_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Copy new app photos to Google Drive
+        run: npm run --silent photos:to-drive -- --days ${{ inputs.drive_days || 7 }}
