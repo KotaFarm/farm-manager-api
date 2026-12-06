@@ -766,10 +766,12 @@ model FarmDocument {
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
-  farm      Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  zone      Zone?      @relation(fields: [zoneId], references: [id], onDelete: SetNull)
-  asset     FarmAsset? @relation(fields: [assetId], references: [id], onDelete: SetNull)
-  createdBy Profile?   @relation("DocumentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  farm      Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone      Zone?              @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  asset     FarmAsset?         @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  createdBy Profile?           @relation("DocumentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  soilTests SoilTest[]
+  reports   FarmHealthReport[]
 
   @@index([farmId, kind])
   @@index([zoneId])
@@ -844,12 +846,15 @@ model FarmHealthReport {
   photos      Int // photos (weekly) or photo notes (monthly) it was written from
   model       String
   costUsd     Decimal  @default(0) @map("cost_usd") @db.Decimal(10, 5) // estimate while pending, actual after
+  documentId  BigInt?  @map("document_id") // its readable copy in farm_documents (kind ai_review), when filed
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
 
-  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farm     Farm          @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  document FarmDocument? @relation(fields: [documentId], references: [id], onDelete: SetNull)
 
   @@unique([farmId, kind, periodStart])
+  @@index([documentId])
   @@map("farm_health_reports")
 }
 
@@ -859,24 +864,27 @@ model FarmHealthReport {
 // The farm review reads every test (farm-review.repository.ts). Added with
 // SQL or a script for now (no app screen: the owner asked for no clutter).
 model SoilTest {
-  id        BigInt    @id @default(autoincrement())
-  farmId    String    @map("farm_id") @db.Uuid
-  kind      String    @default("soil") // soil | water (irrigation water)
-  sample    String // the lab's sample label, e.g. "S1"
-  zoneId    BigInt?   @map("zone_id") // the field sampled, when known
-  testedOn  DateTime? @map("tested_on") @db.Date
-  lab       String?
-  values    Json
-  units     String?
-  report    String? // the lab's observations, short
-  fileName  String?   @map("file_name") // the report file as the owner has it
-  createdAt DateTime  @default(now()) @map("created_at")
+  id         BigInt    @id @default(autoincrement())
+  farmId     String    @map("farm_id") @db.Uuid
+  kind       String    @default("soil") // soil | water (irrigation water)
+  sample     String // the lab's sample label, e.g. "S1"
+  zoneId     BigInt?   @map("zone_id") // the field sampled, when known
+  testedOn   DateTime? @map("tested_on") @db.Date
+  lab        String?
+  values     Json
+  units      String?
+  report     String? // the lab's observations, short
+  fileName   String?   @map("file_name") // the report file as the owner has it
+  documentId BigInt?   @map("document_id") // the lab report in farm_documents
+  createdAt  DateTime  @default(now()) @map("created_at")
 
-  farm Farm  @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  zone Zone? @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  farm     Farm          @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone     Zone?         @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  document FarmDocument? @relation(fields: [documentId], references: [id], onDelete: SetNull)
 
   @@index([farmId])
   @@index([zoneId])
+  @@index([documentId])
   @@map("soil_tests")
 }
 
