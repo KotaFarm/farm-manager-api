@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, api } from '../../../src/lib/api';
 import { uploadPhotos } from '../../../src/lib/outbox';
 import { FULL_COPY_MS, RecordsStore, recordsKey, recordsStore, resetStores, STALE_MS } from '../../../src/lib/records/store';
-import { setPreviewing } from '../../../src/lib/preview';
+import { setPeekingAs, setPreviewing } from '../../../src/lib/preview';
 import { base, check, customer, planting, sale, tree } from './fixtures';
 
 jest.mock('../../../src/lib/outbox', () => ({ uploadPhotos: jest.fn(), photosSaved: jest.fn(async () => undefined) }));
@@ -347,6 +347,18 @@ test('one store per farm', () => {
   const first = recordsStore('a');
   resetStores();
   expect(recordsStore('a')).not.toBe(first);
+  // Viewing as one person: their own copy, never mixed with the Owner's.
+  const own = recordsStore('a');
+  setPeekingAs('7');
+  try {
+    const theirs = recordsStore('a');
+    expect(theirs).not.toBe(own);
+    expect(theirs.farmId).toBe('a');
+    expect(recordsStore('a')).toBe(theirs);
+  } finally {
+    setPeekingAs(null);
+  }
+  expect(recordsStore('a')).toBe(own);
 });
 
 test('"View as" preview: no change is made or sent, nothing waiting is dropped, reads still come', async () => {

@@ -13,10 +13,12 @@ export const ownerState: {
   signOut: jest.Mock;
   adopt: jest.Mock;
   token: jest.Mock;
+  ownToken: jest.Mock;
   viewAs: ViewAs | null;
   realRole: string | null;
   canViewAs: boolean;
   viewAsRole: jest.Mock;
+  viewAsPerson: jest.Mock;
   viewAsWorker: jest.Mock;
   stopViewAs: jest.Mock;
 } = {
@@ -30,10 +32,12 @@ export const ownerState: {
   signOut: jest.fn(async () => undefined),
   adopt: jest.fn(async () => undefined),
   token: jest.fn(async () => 'gtok'),
+  ownToken: jest.fn(async () => 'gtok'),
   viewAs: null,
   realRole: null,
   canViewAs: false,
   viewAsRole: jest.fn(),
+  viewAsPerson: jest.fn(async () => undefined),
   viewAsWorker: jest.fn(async () => undefined),
   stopViewAs: jest.fn(),
 };

@@ -56,7 +56,9 @@ export class FarmAccessGuard implements CanActivate {
     const farmContext =
       token && this.workerTokens.isWorkerToken(token)
         ? await this.workerContext(token, requestedFarmId, req.method)
-        : await this.memberContext(context, req, requestedFarmId);
+        : token && this.workerTokens.isMemberPreviewToken(token)
+          ? await this.memberPreviewContext(token, requestedFarmId, req.method)
+          : await this.memberContext(context, req, requestedFarmId);
 
     const required = this.reflector.getAllAndOverride<Permission[]>(PERMISSIONS_KEY, [
       context.getHandler(),
@@ -96,6 +98,31 @@ export class FarmAccessGuard implements CanActivate {
       permissions: expandPermissions(workerPermissions(worker.permissions)),
       principal: { kind: 'worker', workerId: worker.id, name: worker.name },
       ...(claims.preview ? { preview: true as const } : {}),
+    };
+  }
+
+  /**
+   * An Owner's "View as" one member (e.g. one Manager): that person's role
+   * on the token's farm, read fresh each time (a role change or removal
+   * shows at once), looking only. Only this guard accepts such a login:
+   * Google-only endpoints (JwtAuthGuard) refuse it as an invalid token.
+   */
+  private async memberPreviewContext(token: string, requestedFarmId?: string, method?: string): Promise<FarmContext> {
+    const claims = await this.workerTokens.verifyMemberPreview(token);
+    if (!READS.includes((method ?? 'GET').toUpperCase())) {
+      throw coded(ForbiddenException, 'PREVIEW_ONLY', PREVIEW_ONLY_MESSAGE);
+    }
+    if (requestedFarmId && requestedFarmId !== claims.farmId) {
+      throw coded(ForbiddenException, 'NOT_FARM_MEMBER', 'You are not a member of the requested farm');
+    }
+    // 403 NOT_FARM_MEMBER once they are no longer on the farm.
+    const membership = await this.farms.resolveFarmForUser(claims.userId, claims.farmId);
+    return {
+      farmId: membership.farmId,
+      role: memberRole(membership.role),
+      permissions: expandPermissions(memberPermissions(membership.role)),
+      principal: { kind: 'member', userId: claims.userId },
+      preview: true,
     };
   }
 

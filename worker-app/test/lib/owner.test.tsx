@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { ApiError, api } from '../../src/lib/api';
 import { KEYS } from '../../src/lib/storage';
 import { NOT_AN_OWNER, OwnerProvider, firstName, useOwner } from '../../src/lib/owner';
-import { PREVIEW_ONLY, PreviewSessionContext, previewing, setPreviewing } from '../../src/lib/preview';
+import { PREVIEW_ONLY, PreviewSessionContext, peekingAs, previewing, setPreviewing } from '../../src/lib/preview';
 import { useContext } from 'react';
 import * as sb from '../../src/lib/supabase';
 
@@ -23,7 +23,7 @@ jest.mock('../../src/lib/supabase', () => ({
 }));
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { myFarms: jest.fn(), recordLogin: jest.fn(), workerGoogleLogin: jest.fn(), linkGoogle: jest.fn(), previewWorker: jest.fn() },
+  api: { myFarms: jest.fn(), recordLogin: jest.fn(), workerGoogleLogin: jest.fn(), linkGoogle: jest.fn(), previewWorker: jest.fn(), previewMember: jest.fn() },
 }));
 
 const mocked = sb as unknown as {
@@ -40,6 +40,7 @@ const recordLogin = api.recordLogin as jest.Mock;
 const workerGoogleLogin = api.workerGoogleLogin as jest.Mock;
 const linkGoogle = api.linkGoogle as jest.Mock;
 const previewWorker = api.previewWorker as jest.Mock;
+const previewMember = api.previewMember as jest.Mock;
 const workerSession = { token: 'wtok', expiresAt: '2099-01-01', worker: { id: 'w1', name: 'Ramesh' }, farm: kovana };
 
 const wrapper = ({ children }: { children: ReactNode }) => <OwnerProvider>{children}</OwnerProvider>;
@@ -59,7 +60,7 @@ beforeEach(async () => {
     return { remove: removeListener } as unknown as ReturnType<typeof AppState.addEventListener>;
   });
   mockFlags.enabled = true;
-  [mocked.signInWithGoogle, mocked.finishGoogleSignIn, mocked.ownerAccessToken, mocked.signOutOwner, myFarms, recordLogin, workerGoogleLogin, linkGoogle, previewWorker, mocked.autoRefresh].forEach((f) =>
+  [mocked.signInWithGoogle, mocked.finishGoogleSignIn, mocked.ownerAccessToken, mocked.signOutOwner, myFarms, recordLogin, workerGoogleLogin, linkGoogle, previewWorker, previewMember, mocked.autoRefresh].forEach((f) =>
     f.mockReset(),
   );
   recordLogin.mockResolvedValue(undefined);
@@ -476,6 +477,69 @@ describe('View as (Owner previews another role)', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  test('as one Manager: their read-only login answers every screen; the Owner\'s own login stays for View as', async () => {
+    const sita = { token: 'mtok', expiresAt: '2999-01-01T00:00:00Z', member: { id: '7', name: 'Sita' }, role: 'manager', permissions: [], preview: true };
+    previewMember.mockImplementation(async () => {
+      expect(previewing()).toBe(false); // the one call that isn't a read
+      return sita;
+    });
+    const { result } = await signedIn();
+    await act(async () => result.current.owner.viewAsRole('viewer'));
+    await act(async () => result.current.owner.viewAsPerson('7'));
+    expect(previewMember).toHaveBeenCalledWith('gtok', 'f1', '7');
+    expect(result.current.owner.viewAs).toEqual({
+      role: 'manager',
+      person: { id: '7', name: 'Sita', token: 'mtok', expiresAt: '2999-01-01T00:00:00Z' },
+    });
+    expect(result.current.owner.farm).toMatchObject({ id: 'f1', role: 'manager' });
+    expect(result.current.owner.realRole).toBe('owner');
+    expect(await result.current.owner.token()).toBe('mtok');
+    expect(await result.current.owner.ownToken()).toBe('gtok');
+    expect(result.current.peek).toBeNull();
+    expect(previewing()).toBe(true);
+    expect(peekingAs()).toBe('7');
+    // Switching back to the generic Manager (the default) uses the Owner's login again.
+    await act(async () => result.current.owner.viewAsRole('manager'));
+    expect(await result.current.owner.token()).toBe('gtok');
+    expect(peekingAs()).toBeNull();
+    await act(async () => result.current.owner.viewAsPerson('7'));
+    await act(async () => result.current.owner.stopViewAs());
+    expect(peekingAs()).toBeNull();
+    expect(await result.current.owner.token()).toBe('gtok');
+  });
+
+  test('one-person preview: refused leaves things as they were, only Owners, and it ends with its login', async () => {
+    previewMember.mockRejectedValueOnce(new ApiError('Person not found', 404));
+    const { result } = await signedIn();
+    await act(async () => {
+      await expect(result.current.owner.viewAsPerson('9')).rejects.toThrow('Person not found');
+    });
+    expect(result.current.owner.viewAs).toBeNull();
+    expect(previewing()).toBe(false);
+    jest.useFakeTimers();
+    try {
+      previewMember.mockResolvedValue({ token: 'mtok', expiresAt: new Date(Date.now() + 60_000).toISOString(), member: { id: '7', name: 'Sita' }, role: 'manager', permissions: [], preview: true });
+      await act(async () => result.current.owner.viewAsPerson('7'));
+      expect(result.current.owner.viewAs?.role).toBe('manager');
+      await act(async () => {
+        jest.advanceTimersByTime(60_001);
+      });
+      expect(result.current.owner.viewAs).toBeNull();
+      expect(peekingAs()).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a Manager, or nobody, can\'t view as one person', async () => {
+    const { result } = await signedIn({ ...kovana, role: 'manager' });
+    await act(async () => result.current.owner.viewAsPerson('7'));
+    expect(previewMember).not.toHaveBeenCalled();
+    const none = await mount();
+    await act(async () => none.result.current.viewAsPerson('7'));
+    expect(previewMember).not.toHaveBeenCalled();
   });
 
   test('Link Google is refused while previewing, and signing out ends the preview', async () => {

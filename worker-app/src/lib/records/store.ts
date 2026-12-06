@@ -21,7 +21,7 @@ import {
   type Op,
   type Shown,
 } from './ops';
-import { previewing } from '../preview';
+import { peekingAs, previewing } from '../preview';
 import { trackAction } from '../usage';
 
 /** App-use verbs for record changes (`save:sale`, `edit:tree`, `delete:planting`…). */
@@ -353,12 +353,18 @@ function deleteCall(token: string, f: string, kind: 'sale' | 'planting', id: str
 
 const stores = new Map<string, RecordsStore>();
 
-/** The one store for a farm (shared by every screen). */
+/**
+ * The one store for a farm (shared by every screen). While the Owner views
+ * the app as one person, a separate store holds that person's copy, so it
+ * never mixes with the Owner's.
+ */
 export function recordsStore(farmId: string): RecordsStore {
-  let s = stores.get(farmId);
+  const peek = peekingAs();
+  const key = peek ? `${farmId}|peek:${peek}` : farmId;
+  let s = stores.get(key);
   if (!s) {
     s = new RecordsStore(farmId);
-    stores.set(farmId, s);
+    stores.set(key, s);
   }
   return s;
 }

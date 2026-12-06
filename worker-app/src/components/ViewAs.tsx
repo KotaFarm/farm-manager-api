@@ -8,14 +8,16 @@ import { Banner, Button, Tap } from './ui';
 import { api } from '../lib/api';
 import { useOwner, type ViewAs, type ViewAsRole } from '../lib/owner';
 import { ROLE_LABELS } from '../lib/permissions';
-import type { ManagedWorker } from '../lib/types';
+import type { FarmPerson, ManagedWorker, MemberRole } from '../lib/types';
 
 /** The member roles an Owner can preview, in the order the More card lists them. */
 const ROLES: ViewAsRole[] = ['manager', 'office', 'viewer'];
 
-/** "Manager", "Admin", "Viewer", or "Ramesh (Worker)". */
+/** "Manager", "Admin", "Viewer", "Sita (Manager)" or "Ramesh (Worker)". */
 export function viewAsLabel(v: ViewAs): string {
-  return v.role === 'worker' ? `${v.session.worker.name} (Worker)` : ROLE_LABELS[v.role].en;
+  if (v.role === 'worker') return `${v.session.worker.name} (Worker)`;
+  const role = ROLE_LABELS[v.role as MemberRole]?.en ?? v.role;
+  return v.person ? `${v.person.name} (${role})` : role;
 }
 
 /**
@@ -65,6 +67,7 @@ export function ViewAsCard() {
   const owner = useOwner();
   const router = useRouter();
   const [workers, setWorkers] = useState<ManagedWorker[] | null>(null);
+  const [managers, setManagers] = useState<FarmPerson[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (!owner.canViewAs || !owner.farm) return null;
@@ -76,11 +79,38 @@ export function ViewAsCard() {
     router.replace('/owner');
   }
 
+  /** Optional: one Manager's own view (their tasks). The Manager chip stays the generic view. */
+  async function pickManager() {
+    setError(null);
+    setWorkers(null);
+    setBusy('managers');
+    try {
+      const list = await api.people(await owner.ownToken(), farmId);
+      setManagers(list.members.filter((m) => m.role === 'manager' && !m.isYou));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy(null);
+  }
+
+  async function asManager(m: FarmPerson) {
+    setError(null);
+    setBusy(m.id);
+    try {
+      await owner.viewAsPerson(m.id);
+      router.replace('/owner');
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(null);
+    }
+  }
+
   async function pickWorker() {
     setError(null);
+    setManagers(null);
     setBusy('worker');
     try {
-      const list = await api.workers(await owner.token(), farmId);
+      const list = await api.workers(await owner.ownToken(), farmId);
       setWorkers(list.filter((w) => w.active));
     } catch (e) {
       setError((e as Error).message);
@@ -103,6 +133,7 @@ export function ViewAsCard() {
   function back() {
     owner.stopViewAs();
     setWorkers(null);
+    setManagers(null);
   }
 
   return (
@@ -113,10 +144,40 @@ export function ViewAsCard() {
       </Text>
       <View style={styles.row}>
         {ROLES.map((role) => (
-          <Chip key={role} label={ROLE_LABELS[role].en} on={v?.role === role} onPress={() => asRole(role)} />
+          <Chip key={role} label={ROLE_LABELS[role].en} on={v?.role === role && !('person' in v && v.person)} onPress={() => asRole(role)} />
         ))}
         <Chip label="Worker" on={v?.role === 'worker'} onPress={() => void pickWorker()} />
       </View>
+      <Tap
+        accessibilityRole="button"
+        accessibilityLabel="View as one manager"
+        testID="view-as-pick-manager"
+        onPress={() => void pickManager()}
+        style={styles.link}
+      >
+        <Text style={styles.linkText}>{"Or see one manager's own view (their tasks) ›"}</Text>
+      </Tap>
+      {busy === 'managers' ? <Text style={styles.note}>Loading managers…</Text> : null}
+      {managers ? (
+        managers.length ? (
+          <View testID="view-as-managers">
+            {managers.map((m) => (
+              <List.Item
+                key={m.id}
+                title={m.name || m.email || 'Manager'}
+                accessibilityRole="button"
+                accessibilityLabel={`View as ${m.name || m.email || 'Manager'}`}
+                onPress={() => void asManager(m)}
+                disabled={busy !== null}
+                left={(lp) => <List.Icon {...lp} icon="account-key" color={c.primary} />}
+                style={styles.worker}
+              />
+            ))}
+          </View>
+        ) : (
+          <Text style={styles.note}>No managers yet. Invite one on People & roles first.</Text>
+        )
+      ) : null}
       {busy === 'worker' ? <Text style={styles.note}>Loading workers…</Text> : null}
       {workers ? (
         workers.length ? (
@@ -184,4 +245,6 @@ const styles = StyleSheet.create({
   chipText: { fontWeight: '700', color: c.primary },
   chipTextOn: { color: c.onPrimary },
   worker: { minHeight: 52, justifyContent: 'center' },
+  link: { minHeight: 40, justifyContent: 'center' },
+  linkText: { fontSize: 14, fontWeight: '700', color: c.primary },
 });

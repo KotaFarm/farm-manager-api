@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
-import { Can } from '../../common/decorators/can.decorator';
+import { Can, MembersOnly } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
 import { IdParamPipe } from '../../common/utils/id-param.pipe';
@@ -50,6 +50,18 @@ export class PeopleController {
     @Body() dto: SetWorkerRoleDto,
   ) {
     return this.people.setWorkerRole(farm, workerId, dto);
+  }
+
+  /**
+   * Owner's "View as" this person (e.g. one Manager): a read-only, one-hour
+   * login as them on this farm, so the Owner sees exactly their screens and
+   * tasks. Every change made with it is refused (403 PREVIEW_ONLY).
+   */
+  @MembersOnly()
+  @Post(':id/preview')
+  @HttpCode(200)
+  preview(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string) {
+    return this.people.preview(farm, id);
   }
 
   /** Change a person's role (you can't stop being an Owner yourself); 'worker' moves them to a worker. */

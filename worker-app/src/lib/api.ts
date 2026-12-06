@@ -5,6 +5,7 @@ import { readPhoto } from './photoFiles';
 import { PREVIEW_ONLY, previewing } from './preview';
 import type { UsageBatch } from './usage';
 import type {
+  MemberPreview,
   AccessInput,
   ActivityType,
   ActivityView,
@@ -370,6 +371,10 @@ export const api = {
   /** Owner's "View as Worker": a read-only one-hour login as this worker (the API refuses its changes). */
   previewWorker: (token: string, farmId: string, workerId: string) =>
     request<Session>(`/workers/${workerId}/preview`, { method: 'POST', body: {}, token, farmId }),
+
+  /** Owner's "View as" one person (e.g. one Manager): a read-only one-hour login as them (the API refuses its changes). */
+  previewMember: (token: string, farmId: string, memberId: string) =>
+    request<MemberPreview>(`/people/${memberId}/preview`, { method: 'POST', body: {}, token, farmId }),
 
   joinCode: (token: string, farmId: string) => request<JoinCode>('/workers/join-code', { token, farmId }),
 

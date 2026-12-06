@@ -10,6 +10,8 @@ import { PeopleRepository } from '../../../src/modules/people/people.repository'
 import { PeopleController } from '../../../src/modules/people/people.controller';
 import { InviteDto, SetAccessDto, SetWorkerRoleDto } from '../../../src/modules/people/dto/people.dto';
 import type { WorkersService } from '../../../src/modules/workers/workers.service';
+import type { WorkerTokenService } from '../../../src/common/auth/worker-token.service';
+import { MEMBERS_ONLY_KEY } from '../../../src/common/decorators/can.decorator';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
 import { mockPrisma, type PrismaMock } from '../../helpers/mocks';
 import { check } from '../../helpers/validate';
@@ -65,10 +67,45 @@ describe('PeopleService', () => {
   let repo: ReturnType<typeof repoMock>;
   let workers: ReturnType<typeof workersMock>;
   let svc: PeopleService;
+  let tokens: { signMemberPreview: ReturnType<typeof vi.fn> };
   beforeEach(() => {
     repo = repoMock();
     workers = workersMock();
-    svc = new PeopleService(repo as unknown as PeopleRepository, workers as unknown as WorkersService);
+    tokens = { signMemberPreview: vi.fn(async () => ({ token: 'peek', expiresAt: new Date(0) })) };
+    svc = new PeopleService(
+      repo as unknown as PeopleRepository,
+      workers as unknown as WorkersService,
+      tokens as unknown as WorkerTokenService,
+    );
+  });
+
+  describe('"View as" one person', () => {
+    it('gives the Owner a read-only login as that member, with their name and role', async () => {
+      repo.findMember.mockResolvedValueOnce({ id: 2n, userId: 'u2', role: 'supervisor', user: { email: 'm@x.y', fullName: ' Sita ' } } as never);
+      expect(await svc.preview(admin, '2')).toEqual({
+        token: 'peek',
+        expiresAt: new Date(0),
+        member: { id: 2n, name: 'Sita' },
+        role: 'manager',
+        permissions: PRESETS.manager,
+        preview: true,
+      });
+      expect(repo.findMember).toHaveBeenCalledWith('f1', 2n);
+      expect(tokens.signMemberPreview).toHaveBeenCalledWith({ userId: 'u2', farmId: 'f1' });
+      // Nothing about either person changes.
+      expect(repo.updateMember).not.toHaveBeenCalled();
+    });
+
+    it('names them by email, else "Someone"; refuses yourself and people not on the farm', async () => {
+      repo.findMember.mockResolvedValueOnce({ id: 2n, userId: 'u2', role: 'viewer', user: { email: 'm@x.y', fullName: null } } as never);
+      expect((await svc.preview(admin, '2')).member.name).toBe('m@x.y');
+      repo.findMember.mockResolvedValueOnce({ id: 2n, userId: 'u2', role: 'viewer', user: null } as never);
+      expect((await svc.preview(admin, '2')).member.name).toBe('Someone');
+      await expect(svc.preview(admin, '1')).rejects.toBeInstanceOf(BadRequestException);
+      repo.findMember.mockResolvedValueOnce(null as never);
+      await expect(svc.preview(admin, '9')).rejects.toBeInstanceOf(NotFoundException);
+      expect(tokens.signMemberPreview).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('Worker as a role', () => {
@@ -270,6 +307,7 @@ describe('PeopleController', () => {
       updateMember: vi.fn(async () => 'um'),
       removeMember: vi.fn(async () => undefined),
       setWorkerRole: vi.fn(async () => 'swr'),
+      preview: vi.fn(async () => 'peek'),
     };
     const ctl = new PeopleController(svc as unknown as PeopleService);
     const body = { role: 'manager' as const };
@@ -283,6 +321,10 @@ describe('PeopleController', () => {
     expect(svc.setWorkerRole).toHaveBeenCalledWith(admin, 'w1', { role: 'viewer' });
     expect(svc.removeInvite).toHaveBeenCalledWith(admin, '8');
     expect(svc.removeMember).toHaveBeenCalledWith(admin, '2');
+    expect(await ctl.preview(admin, '2')).toBe('peek');
+    expect(svc.preview).toHaveBeenCalledWith(admin, '2');
+    // Google sign-ins only: a preview can't start another preview (it can't POST anyway).
+    expect(new Reflector().get(MEMBERS_ONLY_KEY, PeopleController.prototype.preview)).toBe(true);
   });
 });
 

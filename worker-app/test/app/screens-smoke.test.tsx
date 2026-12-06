@@ -19,7 +19,7 @@ import { Profiler, useEffect, type ComponentType, type ReactNode } from 'react';
 import { OwnerProvider, useOwner } from '../../src/lib/owner';
 import { SessionProvider } from '../../src/lib/session';
 import { KEYS } from '../../src/lib/storage';
-import { setPreviewing } from '../../src/lib/preview';
+import { setPeekingAs, setPreviewing } from '../../src/lib/preview';
 import { resetTipSession } from '../../src/lib/whatsNew';
 import type { MemberFarm, Session } from '../../src/lib/types';
 
@@ -59,6 +59,7 @@ const SCREENS: Record<string, ComponentType> = (() => {
 const farm = { id: 'f1', name: 'Kovana Natural Farm', slug: 'kovana' };
 const workerSession: Session = { token: 'wtok', expiresAt: '2999-01-01T00:00:00Z', worker: { id: 'w1', name: 'Ramesh' }, farm };
 const previewSession: Session = { ...workerSession, token: 'ptok', expiresAt: '2999-01-01T00:00:00Z' };
+const managerPreview = { token: 'mtok', expiresAt: '2999-01-01T00:00:00Z', member: { id: '7', name: 'Sita' }, role: 'manager', permissions: [], preview: true };
 const member = (role: string): MemberFarm => ({ ...farm, role });
 
 type Scenario = { name: string; worker?: boolean; role?: string; view?: (o: OwnerState) => unknown };
@@ -71,6 +72,7 @@ const SCENARIOS: Scenario[] = [
   { name: 'owner viewing as manager', role: 'owner', view: (o) => o.viewAsRole('manager') },
   { name: 'owner viewing as admin', role: 'owner', view: (o) => o.viewAsRole('office') },
   { name: 'owner viewing as viewer', role: 'owner', view: (o) => o.viewAsRole('viewer') },
+  { name: 'owner viewing as one manager', role: 'owner', view: (o) => o.viewAsPerson('7') },
   { name: 'owner viewing as worker', role: 'owner', view: (o) => o.viewAsWorker('w1') },
 ];
 
@@ -96,15 +98,19 @@ afterAll(() => process.off('unhandledRejection', onUnhandled));
 beforeEach(async () => {
   errors.length = 0;
   setPreviewing(false);
+  setPeekingAs(null);
   resetTipSession();
   await AsyncStorage.clear();
   jest.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
     errors.push(args.map(String).join(' '));
   });
-  // No signal, except the one call "View as Worker" needs.
+  // No signal, except the one call each "View as" login needs.
   globalThis.fetch = jest.fn(async (url: RequestInfo | URL) => {
     if (String(url).endsWith('/workers/w1/preview')) {
       return { ok: true, status: 200, text: async () => JSON.stringify(previewSession) } as Response;
+    }
+    if (String(url).endsWith('/people/7/preview')) {
+      return { ok: true, status: 200, text: async () => JSON.stringify(managerPreview) } as Response;
     }
     throw new TypeError('Network request failed');
   }) as typeof fetch;
