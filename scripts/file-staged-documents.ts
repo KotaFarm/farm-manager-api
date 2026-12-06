@@ -8,14 +8,20 @@
  *
  * The files reach the server through a short-lived staging table that an
  * operator fills with SQL (this repository is public, so files are never
- * committed):
+ * committed in the clear):
  *
  *   CREATE TABLE IF NOT EXISTS staged_documents (
  *     id serial PRIMARY KEY, farm_slug text NOT NULL, title text NOT NULL,
  *     kind text NOT NULL, content_type text NOT NULL, notes text,
- *     data bytea NOT NULL, soil_test_ids bigint[] NOT NULL DEFAULT '{}',
+ *     data bytea, source_url text, aes_key text,
+ *     soil_test_ids bigint[] NOT NULL DEFAULT '{}',
  *     report_ids bigint[] NOT NULL DEFAULT '{}');
  *   ALTER TABLE staged_documents ENABLE ROW LEVEL SECURITY;
+ *
+ * Either `data` holds the file, or `source_url` is where to fetch it
+ * (e.g. a temporary branch) encrypted with AES-256-GCM under `aes_key`
+ * (hex; the file is iv(12) | tag(16) | ciphertext). The key lives only in
+ * this private table, which is dropped once everything is filed.
  *
  * Each filed row is deleted from it, and the table is dropped once empty.
  *
@@ -25,7 +31,7 @@
  * counts only. GitHub Actions → "File staged documents" runs it.
  */
 import 'dotenv/config';
-import { randomUUID } from 'node:crypto';
+import { createDecipheriv, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { DOCUMENT_KINDS } from '../src/modules/farm-definition/kinds';
 import { DOCUMENT_TYPES } from '../src/modules/uploads/uploads.service';
@@ -40,10 +46,28 @@ type Staged = {
   kind: string;
   content_type: string;
   notes: string | null;
-  data: Buffer;
+  data: Buffer | null;
+  source_url: string | null;
+  aes_key: string | null;
   soil_test_ids: bigint[];
   report_ids: bigint[];
 };
+
+/** The staged file's bytes: as stored, or fetched and decrypted. Null when unreadable. */
+async function fileOf(row: Staged): Promise<Buffer | null> {
+  if (row.data?.length) return row.data;
+  if (!row.source_url?.startsWith('https://') || !row.aes_key) return null;
+  const res = await fetch(row.source_url).catch(() => null);
+  if (!res?.ok) return null;
+  const box = Buffer.from(await res.arrayBuffer());
+  try {
+    const d = createDecipheriv('aes-256-gcm', Buffer.from(row.aes_key, 'hex'), box.subarray(0, 12));
+    d.setAuthTag(box.subarray(12, 28));
+    return Buffer.concat([d.update(box.subarray(28)), d.final()]);
+  } catch {
+    return null;
+  }
+}
 
 async function main() {
   const dryRun = process.argv.includes('--dry-run');
@@ -59,7 +83,8 @@ async function main() {
   for (const row of rows) {
     const ext = DOCUMENT_TYPES[row.content_type as keyof typeof DOCUMENT_TYPES];
     const farm = await prisma.farm.findUnique({ where: { slug: row.farm_slug }, select: { id: true } });
-    if (!ext || !(row.kind in DOCUMENT_KINDS) || !farm || !row.data?.length) {
+    const data = ext && row.kind in DOCUMENT_KINDS && farm ? await fileOf(row) : null;
+    if (!data || !farm) {
       stats.skipped++;
       continue;
     }
@@ -69,7 +94,7 @@ async function main() {
     const res = await fetch(`${base}/storage/v1/object/${bucket}/${path}`, {
       method: 'POST',
       headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': row.content_type, 'x-upsert': 'false' },
-      body: new Uint8Array(row.data),
+      body: new Uint8Array(data),
     }).catch(() => null);
     if (!res?.ok) {
       stats.skipped++;
