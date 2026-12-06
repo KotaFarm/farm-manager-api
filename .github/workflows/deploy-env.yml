@@ -23,6 +23,9 @@ on:
       sentry_dsn_app: { type: string, default: '' }
       supabase_url: { type: string, default: '' }        # app's Google sign-in (public value); empty = Vercel's
       supabase_key: { type: string, default: '' }        # Supabase publishable key (public by design)
+      firebase_project: { type: string, default: '' }    # Firebase project for workers' sign-in codes by SMS (FIREBASE_PROJECT_ID on the API); empty = off / leave as is
+      firebase_api_key: { type: string, default: '' }    # Firebase web app's public settings (in every copy of the app)
+      firebase_app_id: { type: string, default: '' }
     secrets:
       vercel_token: { required: true }
       migration_database_url: { required: true }        # Supabase SESSION pooler (IPv4), port 5432
@@ -109,6 +112,8 @@ jobs:
         run: node scripts/ci/vercel-env.mjs FARM_SIGNUP "${{ inputs.farm_signup }}"
       - name: Harvest photo reading (Claude) for these farms
         run: node scripts/ci/vercel-env.mjs ASSIST_FARMS "${{ inputs.assist_farms }}"
+      - name: Sign-in codes by SMS (Firebase project)
+        run: node scripts/ci/vercel-env.mjs FIREBASE_PROJECT_ID "${{ inputs.firebase_project }}"
       - name: Photos to Google Drive (phones send originals with a ticket from the API)
         env:
           DRIVE_COPY_URL: ${{ secrets.drive_copy_url }}
@@ -122,7 +127,7 @@ jobs:
       - name: Does it need a deploy?
         id: need
         env:
-          SETTINGS: ${{ inputs.sentry_dsn_api }} ${{ inputs.farm_signup }} ${{ inputs.assist_farms }}
+          SETTINGS: ${{ inputs.sentry_dsn_api }} ${{ inputs.farm_signup }} ${{ inputs.assist_farms }} ${{ inputs.firebase_project }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' }}
         run: node scripts/ci/needs-deploy.mjs "${{ inputs.api_url }}" api
       - name: Build
@@ -210,6 +215,10 @@ jobs:
           PUBLIC_EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
           PUBLIC_EXPO_PUBLIC_SUPABASE_URL: ${{ inputs.supabase_url }}
           PUBLIC_EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ inputs.supabase_key }}
+          PUBLIC_EXPO_PUBLIC_FIREBASE_API_KEY: ${{ inputs.firebase_api_key }}
+          PUBLIC_EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ inputs.firebase_project && format('{0}.firebaseapp.com', inputs.firebase_project) || '' }}
+          PUBLIC_EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ inputs.firebase_project }}
+          PUBLIC_EXPO_PUBLIC_FIREBASE_APP_ID: ${{ inputs.firebase_app_id }}
         run: |
           npx $VERCEL_CLI pull --yes --environment=production --token="$VERCEL_TOKEN"
           node scripts/ci/public-env.mjs .vercel/.env.production.local

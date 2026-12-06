@@ -13,3 +13,17 @@ export const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 
 
 /** Sentry project for crash reports. Empty: reporting is off. Public by design (it only allows sending reports). */
 export const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN || '';
+
+/**
+ * Firebase (Google) sends and checks workers' sign-in codes by SMS (public
+ * web-app values from the Firebase console). Unset = no "code by SMS" option.
+ */
+export const FIREBASE_CONFIG = {
+  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || '',
+  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || '',
+  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || '',
+  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID || '',
+};
+export function phoneCodesEnabled(): boolean {
+  return !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId && FIREBASE_CONFIG.appId);
+}

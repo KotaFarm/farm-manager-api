@@ -9,6 +9,16 @@ export interface Farm {
 export interface WorkerSummary {
   id: string;
   name: string;
+  /** Last digits of their mobile number ("••••3210") when they can get a sign-in code by SMS. */
+  phoneEnd?: string | null;
+}
+
+/** A sign-in code was asked for: the saved number for Firebase to text, and its last digits to show. */
+export interface CodeRequest {
+  phone: string;
+  sentTo: string;
+  expiresAt: string;
+  resendAfterSeconds: number;
 }
 
 /** A phone set up for a farm (via its join code). */
@@ -321,6 +331,8 @@ export interface ManagedWorker {
   email?: string | null;
   /** True once they have signed in with Google. */
   googleLinked?: boolean;
+  /** Mobile number for sign-in codes by SMS (+91…), if the owner added one. */
+  phone?: string | null;
   /** False when an owner added them by Gmail and they have no PIN yet (Google only). */
   hasPin?: boolean;
 }
@@ -342,6 +354,8 @@ export interface WorkerPatch {
   pin?: string;
   /** Gmail for Google sign-in; '' removes it. */
   email?: string;
+  /** Mobile number for sign-in codes by SMS; '' removes it. */
+  phone?: string;
   active?: boolean;
   permissions?: Permission[];
 }

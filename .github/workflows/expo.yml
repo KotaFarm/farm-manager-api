@@ -137,6 +137,10 @@ jobs:
           EXPO_PUBLIC_API_URL: https://kovana-farm-api.vercel.app
           EXPO_PUBLIC_SUPABASE_URL: https://lrwqgicdbyipozuxyako.supabase.co
           EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_1m2n64DiasQztqc_ptyXBA_f_Zwf_8U
+          EXPO_PUBLIC_FIREBASE_API_KEY: AIzaSyDCZDH98HuNa43WNY8qUNlyf_o2R3mibqM
+          EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: kovana-1ea88.firebaseapp.com
+          EXPO_PUBLIC_FIREBASE_PROJECT_ID: kovana-1ea88
+          EXPO_PUBLIC_FIREBASE_APP_ID: "1:19283886242:web:6fb0d7faeef120d79157fb"
           EXPO_PUBLIC_SENTRY_DSN: https://6ed7ed02cea29f32b124d0cd36d1f791@o4512530121162752.ingest.us.sentry.io/4512530137546752
         run: |
           msg=$(git log -1 --format=%s | cut -c1-100)

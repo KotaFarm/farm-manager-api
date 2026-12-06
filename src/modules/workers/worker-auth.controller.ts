@@ -4,7 +4,8 @@ import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
 import { FarmAccessGuard } from '../access/farm-access.guard';
 import { WorkersService } from './workers.service';
-import { DeviceSetupDto, LinkGoogleDto, RenameSelfDto, WorkerLoginDto } from './dto/worker.dto';
+import { CodeLoginDto, DeviceSetupDto, LinkGoogleDto, RenameSelfDto, SendCodeDto, WorkerLoginDto } from './dto/worker.dto';
+import { CodeLoginService } from './code-login.service';
 import { JwtAuthGuard, type AuthUser } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
@@ -16,7 +17,10 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 @ApiTags('worker-auth')
 @Controller('worker-auth')
 export class WorkerAuthController {
-  constructor(private readonly workers: WorkersService) {}
+  constructor(
+    private readonly workers: WorkersService,
+    private readonly codes: CodeLoginService,
+  ) {}
 
   @Post('device')
   @HttpCode(200)
@@ -28,6 +32,29 @@ export class WorkerAuthController {
   @HttpCode(200)
   login(@Body() dto: WorkerLoginDto) {
     return this.workers.login(dto);
+  }
+
+  /**
+   * Sign-in code by SMS instead of the PIN: counts the request and answers
+   * the number the owner saved for this worker, for Firebase Phone Auth to
+   * text: `{ phone, sentTo: "••••3210", expiresAt, resendAfterSeconds }`.
+   * 400 NO_PHONE, 429 CODE_LIMIT, 503 SMS_OFF.
+   */
+  @Post('code')
+  @HttpCode(200)
+  sendCode(@Body() dto: SendCodeDto) {
+    return this.codes.send(dto);
+  }
+
+  /**
+   * After the worker typed the code: Firebase's ID token → the same login as
+   * a PIN gives. 401 BAD_PHONE_TOKEN (not this worker's number, or old) /
+   * CODE_EXPIRED (no request in the last 10 minutes, or used).
+   */
+  @Post('code-login')
+  @HttpCode(200)
+  codeLogin(@Body() dto: CodeLoginDto) {
+    return this.codes.login(dto);
   }
 
   /**

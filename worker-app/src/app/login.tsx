@@ -1,9 +1,13 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { LangChooser } from '../components/LangChooser';
 import { PinPad } from '../components/PinPad';
+import { PhoneCodeEntry } from '../components/PhoneCodeEntry';
+import { phoneCodesEnabled } from '../lib/config';
+import { codeByBrowser } from '../lib/phoneCode';
+import type { CodeRequest } from '../lib/types';
 import { Banner, Header, Heading, Screen, Tap, TextLink } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
 import { ApiError, api } from '../lib/api';
@@ -22,6 +26,8 @@ export default function LoginScreen() {
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A sign-in code by SMS was asked for (web: the code is typed here). */
+  const [codeAsk, setCodeAsk] = useState<CodeRequest | null>(null);
 
   // Wait for the saved phone setup: a reload lands here directly.
   if (!ready) return null;
@@ -46,8 +52,36 @@ export default function LoginScreen() {
     }
   }
 
+  /** Sign-in code by SMS instead of the PIN (Firebase texts the number the owner saved). */
+  async function askCode() {
+    const id = workerId as string;
+    setBusy(true);
+    setError(null);
+    try {
+      const ask = await api.sendCode(farmDevice.joinCode, id);
+      if (Platform.OS === 'web') {
+        setCodeAsk(ask);
+        setBusy(false);
+        return;
+      }
+      const token = await codeByBrowser(ask.phone);
+      if (token) await codeLogIn(token);
+      else setBusy(false);
+    } catch (e) {
+      setError((e as ApiError).message);
+      setBusy(false);
+    }
+  }
+
+  async function codeLogIn(idToken: string) {
+    const session = await api.codeLogin(farmDevice.joinCode, workerId as string, idToken);
+    await Promise.all([setSession(session), introAfterSignIn('worker')]);
+    router.replace('/home');
+  }
+
   function pick(id: string | null) {
     setWorkerId(id);
+    setCodeAsk(null);
     setAutoLength(undefined);
     if (id) void pinLengthFor(id).then(setAutoLength);
     setPin('');
@@ -83,8 +117,21 @@ export default function LoginScreen() {
               <Text style={styles.pickedName}>{picked.name}</Text>
               <TextLink label={bi('Not you?', 'आप नहीं?')} onPress={() => pick(null)} />
             </View>
-            <Heading en="Your PIN" hi="अपना पिन" />
-            <PinPad value={pin} onChange={setPin} onDone={(v) => void logIn(v)} autoLength={autoLength} busy={busy} />
+            {codeAsk ? (
+              <PhoneCodeEntry phone={codeAsk.phone} sentTo={codeAsk.sentTo} onToken={codeLogIn} onCancel={() => setCodeAsk(null)} />
+            ) : (
+              <>
+                <Heading en="Your PIN" hi="अपना पिन" />
+                <PinPad value={pin} onChange={setPin} onDone={(v) => void logIn(v)} autoLength={autoLength} busy={busy} />
+                {phoneCodesEnabled() && picked.phoneEnd ? (
+                  <TextLink
+                    label={bi(`Forgot PIN? Get a code by SMS (${picked.phoneEnd})`, `पिन भूल गए? SMS से कोड पाएँ (${picked.phoneEnd})`)}
+                    icon="lock-reset"
+                    onPress={() => void askCode()}
+                  />
+                ) : null}
+              </>
+            )}
           </View>
         ) : (
           <>

@@ -22,6 +22,7 @@ import type { CreateWorkerDto, InviteWorkerDto, UpdateWorkerDto, WorkerLoginDto 
 import type { FarmContext } from '../../common/auth/principal';
 import type { AuthUser } from '../../common/guards/jwt-auth.guard';
 import { workerPermissions } from '../../common/auth/permissions';
+import { maskPhone, normalizePhone } from '../../common/utils/phone';
 
 /** Wrong PINs allowed before the worker is locked out for a while. */
 export const MAX_FAILED_PINS = 5;
@@ -36,6 +37,17 @@ export function lockMinutes(lockouts: number): number {
 
 const DUPLICATE_NAME = 'A worker with this name already exists on this farm';
 const DUPLICATE_EMAIL = 'Another worker on this farm already uses this Gmail';
+const DUPLICATE_PHONE = 'Another worker on this farm already has this mobile number';
+export const BAD_PHONE = 'Enter an Indian mobile number like 98765 43210, or a US one starting with +1';
+
+/** A typed mobile number → E.164; '' means none, undefined = not sent. 400 when it isn't one we can text. */
+function cleanPhone(phone: string | undefined): string | null | undefined {
+  if (phone === undefined) return undefined;
+  if (!phone.trim()) return null;
+  const e164 = normalizePhone(phone);
+  if (!e164) throw new BadRequestException(BAD_PHONE);
+  return e164;
+}
 export const NOT_A_WORKER =
   "This Google account isn't linked to a worker. Ask the farm owner to add your Gmail, or log in with your PIN and tap Link Google.";
 
@@ -68,8 +80,9 @@ export function nameIsEmail(name: string, email: string | null | undefined): boo
 
 /** Which unique rule a save broke: the Gmail or (otherwise) the name. */
 function duplicateError(e: unknown) {
-  const target = (e as { meta?: { target?: unknown } }).meta?.target;
-  return new ConflictException(String(target ?? '').includes('email') ? DUPLICATE_EMAIL : DUPLICATE_NAME);
+  const target = String((e as { meta?: { target?: unknown } }).meta?.target ?? '');
+  if (target.includes('phone')) return new ConflictException(DUPLICATE_PHONE);
+  return new ConflictException(target.includes('email') ? DUPLICATE_EMAIL : DUPLICATE_NAME);
 }
 
 /** All rules for farm workers: managing them, and their PIN login. */
@@ -86,6 +99,7 @@ type WorkerRow = {
   email: string | null;
   authUserId: string | null;
   pinDigits: number | null;
+  phone?: string | null;
 };
 
 function summary(w: WorkerRow) {
@@ -97,6 +111,7 @@ function summary(w: WorkerRow) {
     email: w.email,
     googleLinked: !!w.authUserId,
     hasPin: w.pinDigits !== NO_PIN,
+    phone: w.phone ?? null,
   };
 }
 
@@ -127,6 +142,8 @@ export class WorkersService {
       email: w.email,
       /** True once they have signed in with Google at least once. */
       googleLinked: !!w.authUserId,
+      /** Mobile number for sign-in codes by SMS (E.164), if any. */
+      phone: w.phone ?? null,
     }));
   }
 
@@ -139,6 +156,7 @@ export class WorkersService {
         dto.pin.length,
         employeeList(dto.permissions),
         cleanEmail(dto.email),
+        cleanPhone(dto.phone),
       );
       return summary(worker);
     } catch (e) {
@@ -231,6 +249,7 @@ export class WorkersService {
     if (!existing) throw new NotFoundException('Worker not found');
 
     const pinHash = dto.pin ? await hashPin(dto.pin) : undefined;
+    const phone = cleanPhone(dto.phone);
     try {
       const worker = await this.repo.update(id, {
         name: dto.name?.trim(),
@@ -239,6 +258,7 @@ export class WorkersService {
         active: dto.active,
         permissions: employeeList(dto.permissions),
         email: cleanEmail(dto.email) === existing.email ? undefined : cleanEmail(dto.email),
+        phone,
         bumpTokenVersion: !!pinHash || dto.active === false,
         clearLock: !!pinHash,
       });
@@ -276,7 +296,11 @@ export class WorkersService {
   async deviceSetup(joinCode: string) {
     const farm = await this.farmForCode(joinCode);
     const workers = await this.repo.listActive(farm.id);
-    return { farm: { id: farm.id, name: farm.name, slug: farm.slug }, workers };
+    return {
+      farm: { id: farm.id, name: farm.name, slug: farm.slug },
+      // Only the last digits of a number: the farm code is shared by every phone on the farm.
+      workers: workers.map((w) => ({ id: w.id, name: w.name, phoneEnd: w.phone ? maskPhone(w.phone) : null })),
+    };
   }
 
   /** Tap your name, enter your PIN → a login token for this phone. */
@@ -414,7 +438,8 @@ export class WorkersService {
     return { ...(await this.session(worker, worker.farm, { preview: true })), preview: true };
   }
 
-  private async session(
+  /** The login answer for a worker (also used by sign-in codes, `CodeLoginService`). */
+  async session(
     worker: { id: string; farmId: string; tokenVersion: number; name: string; permissions: unknown },
     farm: { id: string; name: string; slug: string },
     options: { preview?: boolean } = {},
@@ -430,7 +455,8 @@ export class WorkersService {
     };
   }
 
-  private async farmForCode(joinCode: string) {
+  /** The active farm for a farm code, else 401 UNKNOWN_FARM_CODE. */
+  async farmForCode(joinCode: string) {
     const farm = await this.repo.findFarmByJoinCode(hashJoinCode(joinCode));
     if (!farm) throw coded(UnauthorizedException, 'UNKNOWN_FARM_CODE', 'Unknown farm code');
     return farm;

@@ -342,6 +342,18 @@ describe('api client', () => {
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ workerToken: 'wtok' });
   });
 
+  test('sign-in codes by SMS: ask for one, then trade Firebase\'s token for a login', async () => {
+    fetchMock.mockResolvedValue(reply(200, {}));
+    await api.sendCode('ABCD', 'w1');
+    await api.codeLogin('ABCD', 'w1', 'idtok');
+    expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
+      'POST http://localhost:3000/v1/worker-auth/code',
+      'POST http://localhost:3000/v1/worker-auth/code-login',
+    ]);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ joinCode: 'ABCD', workerId: 'w1' });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ joinCode: 'ABCD', workerId: 'w1', idToken: 'idtok' });
+  });
+
   test('turns API errors into readable ApiErrors', async () => {
     fetchMock.mockResolvedValueOnce(reply(401, { statusCode: 401, error: { message: 'Wrong PIN — 4 tries left' } }));
     await expect(api.login('A', 'w', '0000')).rejects.toMatchObject({ message: 'Wrong PIN — 4 tries left', status: 401 });

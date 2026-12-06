@@ -25,6 +25,7 @@ import type {
   FarmReviewView,
   LabourReport,
   ManagedWorker,
+  CodeRequest,
   MemberFarm,
   PeopleList,
   Permission,
@@ -220,6 +221,14 @@ export const api = {
 
   login: (joinCode: string, workerId: string, pin: string) =>
     request<Session>('/worker-auth/login', { method: 'POST', body: { joinCode, workerId, pin } }),
+
+  /** Ask for a sign-in code by SMS: answers the saved number for Firebase to text (429 when asked too often). */
+  sendCode: (joinCode: string, workerId: string) =>
+    request<CodeRequest>('/worker-auth/code', { method: 'POST', body: { joinCode, workerId } }),
+
+  /** After the code was typed: Firebase's ID token → the same login as a PIN. */
+  codeLogin: (joinCode: string, workerId: string, idToken: string) =>
+    request<Session>('/worker-auth/code-login', { method: 'POST', body: { joinCode, workerId, idToken } }),
 
   /** Google sign-in for a worker (Google token). 403 if the account isn't linked to a worker. */
   workerGoogleLogin: (googleToken: string) =>

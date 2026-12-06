@@ -14,7 +14,7 @@ export class WorkersRepository {
     return this.prisma.worker.findMany({
       where: { farmId, active: true },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true },
+      select: { id: true, name: true, phone: true },
     });
   }
 
@@ -44,8 +44,16 @@ export class WorkersRepository {
     return !!(invite || member);
   }
 
-  create(farmId: string, name: string, pinHash: string, pinDigits: number, permissions?: string[], email?: string | null) {
-    return this.prisma.worker.create({ data: { farmId, name, pinHash, pinDigits, permissions, email } });
+  create(
+    farmId: string,
+    name: string,
+    pinHash: string,
+    pinDigits: number,
+    permissions?: string[],
+    email?: string | null,
+    phone?: string | null,
+  ) {
+    return this.prisma.worker.create({ data: { farmId, name, pinHash, pinDigits, permissions, email, phone } });
   }
 
   /**
@@ -82,6 +90,8 @@ export class WorkersRepository {
       permissions?: string[];
       /** A new Gmail (null clears it); the old Google link is dropped with it. */
       email?: string | null;
+      /** Mobile number (E.164) for sign-in codes; null clears it. */
+      phone?: string | null;
       bumpTokenVersion?: boolean;
       clearLock?: boolean;
     },
@@ -95,6 +105,7 @@ export class WorkersRepository {
         active: data.active,
         permissions: data.permissions,
         ...(data.email !== undefined ? { email: data.email, authUserId: null } : {}),
+        phone: data.phone,
         tokenVersion: data.bumpTokenVersion ? { increment: 1 } : undefined,
         ...(data.clearLock ? { failedPinAttempts: 0, lockedUntil: null, pinLockouts: 0 } : {}),
       },
@@ -133,6 +144,11 @@ export class WorkersRepository {
       where: { id },
       data: { failedPinAttempts: 0, lockedUntil: null, pinLockouts: 0, pinDigits, lastLoginAt: new Date() },
     });
+  }
+
+  /** A good sign-in with an SMS code: remember when. PIN tries and locks stay as they are. */
+  recordCodeLogin(id: string) {
+    return this.prisma.worker.update({ where: { id }, data: { lastLoginAt: new Date() } });
   }
 
   upsertJoinCode(farmId: string, code: string, codeHash: string) {

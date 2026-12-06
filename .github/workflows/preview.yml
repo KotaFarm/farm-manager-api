@@ -84,6 +84,10 @@ jobs:
           PUBLIC_EXPO_PUBLIC_API_URL: ${{ vars.PROD_API_URL || 'https://kovana-farm-api.vercel.app' }}
           PUBLIC_EXPO_PUBLIC_SUPABASE_URL: ${{ vars.PROD_SUPABASE_URL || 'https://lrwqgicdbyipozuxyako.supabase.co' }}
           PUBLIC_EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PROD_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_1m2n64DiasQztqc_ptyXBA_f_Zwf_8U' }}
+          PUBLIC_EXPO_PUBLIC_FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY || 'AIzaSyDCZDH98HuNa43WNY8qUNlyf_o2R3mibqM' }}
+          PUBLIC_EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: kovana-1ea88.firebaseapp.com
+          PUBLIC_EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || 'kovana-1ea88' }}
+          PUBLIC_EXPO_PUBLIC_FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID || '1:19283886242:web:6fb0d7faeef120d79157fb' }}
         run: |
           npx $VERCEL_CLI pull --yes --environment=preview --token="$VERCEL_TOKEN"
           node scripts/ci/public-env.mjs .vercel/.env.preview.local
