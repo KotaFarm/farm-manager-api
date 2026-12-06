@@ -125,19 +125,29 @@ https://developer.apple.com/support/unlisted-app-distribution . Apple declines
 the request if the app hasn't been sent to App Review yet, or if it looks
 like a beta. It applies to every later version too.
 
-Steps, all in App Store Connect except step 5 (only Gagan can do them, and
-**nothing is sent to Apple without his OK**):
+**Automated (Dec 6 2026):** GitHub Actions "App Store listing"
+(`.github/workflows/app-store-listing.yml`) pushes the App Store text from
+`worker-app/store.config.json` with EAS Metadata, using the App Store
+Connect key stored on Expo: name, subtitle, description, keywords, support
+and privacy URLs, categories, age rating answers (all "None", 4+),
+**manual release** and the App Review contact and notes (including the
+unlisted line). It runs when either file changes on main, or by hand, and
+never submits anything. Keep `store.config.json` and the Listing section
+above in step. The App Review phone and the demo sign-in are private (this
+repo is public): the job keeps whatever App Store Connect already has, and
+skips the review section until a phone is entered there once. New iPhone
+builds: "Phone apps" → Run workflow → "Also build for iPhone" (goes to
+TestFlight).
 
-1. App Store tab → the 1.0 version: fill in the listing, App Privacy and age
-   rating from this file, upload the iPhone 6.9" screenshots, and pick the
-   newest TestFlight build.
-2. **Version Release: "Manually release this version"**, so an approval
-   never makes it live on its own.
-3. App Review information: the review notes below, with this line added at
-   the top:
-   > This app is intended for unlisted distribution. It is used only by the
-   > workers, managers and owners of farms that use it; accounts are set up
-   > by each farm's owner and there is no public sign-up.
+What EAS Metadata can't do, so Gagan does it once in App Store Connect
+(**nothing is sent to Apple for review without his OK**):
+
+1. Version 1.0: upload the four iPhone 6.9" screenshots
+   (`/mnt/project-files/launch/ios/`), and in App Review Information type
+   the phone, the demo farm code (user name) and `123456` (password); then
+   run "App Store listing" again so the notes go in.
+2. App Privacy: the answers in "Apple: App Privacy" above, then Publish.
+3. Build: pick the newest TestFlight build.
 4. Add for Review → Submit to App Review.
 5. Right after, send the request form
    https://developer.apple.com/contact/request/unlisted-app/ (signed in as

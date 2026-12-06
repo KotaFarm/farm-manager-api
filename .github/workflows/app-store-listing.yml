@@ -1,0 +1,63 @@
+name: App Store listing
+
+# Pushes the iPhone app's App Store text to App Store Connect with EAS
+# Metadata (worker-app/store.config.json): name, subtitle, description,
+# keywords, URLs, categories, age rating answers, manual release, and the
+# App Review contact and notes. It never submits anything for review.
+# Uses the App Store Connect API key stored on Expo (the one --auto-submit
+# uses), so only EXPO_TOKEN is needed.
+#
+# App Review contact phone and the demo sign-in (farm code + PIN) are
+# private and this repo is public, so they are never in the file: the job
+# first reads what App Store Connect already has (metadata:pull) and keeps
+# the phone and sign-in from there. Until a phone is entered once in App
+# Store Connect (App Review Information), the review section is skipped,
+# since Apple requires a phone; run this again after entering it.
+#
+# Not covered by EAS Metadata (done once in App Store Connect): screenshots
+# and the App Privacy answers (docs/STORE.md).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['worker-app/store.config.json', '.github/workflows/app-store-listing.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-store-listing
+  cancel-in-progress: false
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: worker-app
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker-app/package-lock.json
+      - run: npm ci
+      - name: Keep the phone and sign-in App Store Connect already has
+        run: |
+          cp store.config.json ours.json
+          npx eas-cli@latest metadata:pull --non-interactive > /dev/null
+          jq '.apple.review // {} | {phone, demoRequired, demoUsername, demoPassword} | with_entries(select(.value != null))' store.config.json > theirs.json
+          if [ "$(jq -r '.phone // ""' theirs.json)" != "" ]; then
+            jq --slurpfile t theirs.json '.apple.review += $t[0]' ours.json > store.config.json
+            echo "Review details: notes updated, phone and sign-in kept"
+          else
+            jq 'del(.apple.review)' ours.json > store.config.json
+            echo "::warning::No App Review phone in App Store Connect yet, so the review notes were not sent. Enter the phone once (App Review Information) and run this again."
+          fi
+          rm ours.json theirs.json
+      - run: npx eas-cli@latest metadata:push --non-interactive

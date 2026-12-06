@@ -1,0 +1,46 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "copyright": "2026 Kovana Natural Farm",
+    "categories": ["BUSINESS", "PRODUCTIVITY"],
+    "info": {
+      "en-US": {
+        "title": "Kovana Farm",
+        "subtitle": "Farm work, harvests, photos",
+        "description": "Kovana Farm is the daily record book for a natural farm.\n\nWorkers sign in with the farm code and their PIN, tap what they did, where and for how long, and add photos of the harvest, soil or crop. Everything saves on the phone first and sends itself when there is signal, so a field with no network is never a problem. Labels are in English and Hindi.\n\nOwners and managers sign in with Google and see today on the farm: who worked, hours, kilograms harvested, the latest photos, sales, tasks and plantings that need a check. They give each other tasks, add workers, reset PINs and choose what each person may see.\n\nThe app is for farms that use it with their team; a farm owner sets up each account.",
+        "keywords": ["farm", "harvest", "labour", "workers", "attendance", "agriculture", "organic", "crop", "photos", "hindi"],
+        "supportUrl": "https://kovana-farm-app.vercel.app",
+        "privacyPolicyUrl": "https://kovana-farm-app.vercel.app/privacy.html"
+      }
+    },
+    "advisory": {
+      "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+      "contests": "NONE",
+      "gambling": false,
+      "gamblingSimulated": "NONE",
+      "horrorOrFearThemes": "NONE",
+      "kidsAgeBand": null,
+      "matureOrSuggestiveThemes": "NONE",
+      "medicalOrTreatmentInformation": "NONE",
+      "profanityOrCrudeHumor": "NONE",
+      "sexualContentGraphicAndNudity": "NONE",
+      "sexualContentOrNudity": "NONE",
+      "unrestrictedWebAccess": false,
+      "violenceCartoonOrFantasy": "NONE",
+      "violenceRealistic": "NONE",
+      "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+      "ageRatingOverride": "NONE",
+      "koreaAgeRatingOverride": "NONE"
+    },
+    "release": {
+      "automaticRelease": false,
+      "phasedRelease": false
+    },
+    "review": {
+      "firstName": "Gagan",
+      "lastName": "Mani",
+      "email": "gaganmani90@gmail.com",
+      "notes": "This app is intended for unlisted distribution. It is used only by the workers, managers and owners of farms that use it; accounts are set up by each farm's owner and there is no public sign-up.\n\nSign in as a farm worker: on the first screen tap \"Use farm code and PIN\", enter the farm code given as the sign-in user name, tap any name ending in \"(demo)\", then enter PIN 123456 (the sign-in password). Workers can add daily work, harvests and photo updates.\n\nOwner and manager accounts are Google accounts that a farm owner invites by email; there is no public sign-up. Account deletion: More > Delete my account (owners and managers). Worker accounts are created and removed by the farm owner."
+    }
+  }
+}
