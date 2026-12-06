@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { API_URL } from './config';
+import { reportError } from './errors';
 import { readPhoto } from './photoFiles';
 import { PREVIEW_ONLY, previewing } from './preview';
 import type { UsageBatch } from './usage';
@@ -82,6 +83,22 @@ async function fetchWithin(url: string, init: RequestInit, ms: number): Promise<
   }
 }
 
+export const NO_INTERNET = 'No internet connection';
+/** The device says it is online, yet the call failed (server down, blocked or too slow). */
+export const SERVER_UNREACHABLE = "Couldn't reach the farm server. Check your signal and try again.";
+
+/**
+ * What to tell someone when a call got no answer. A browser says whether it
+ * is online; when it is, "No internet" would be wrong (Dec 2026: a server
+ * setting made browsers refuse every change and the app blamed the internet).
+ * Phones can't tell, so they keep the old words. Status stays 0 either way,
+ * so queued entries still wait and retry.
+ */
+export function unreachable(): string {
+  const online = typeof navigator !== 'undefined' ? (navigator as { onLine?: boolean }).onLine : undefined;
+  return Platform.OS === 'web' && online === true ? SERVER_UNREACHABLE : NO_INTERNET;
+}
+
 /** An API failure. status 0 means the phone couldn't reach the server. */
 export class ApiError extends Error {
   constructor(
@@ -149,8 +166,12 @@ async function request<T>(
       },
       REQUEST_TIMEOUT_MS,
     );
-  } catch {
-    throw new ApiError('No internet connection', 0);
+  } catch (e) {
+    const message = unreachable();
+    // Online but refused: tell Sentry (method and path only), so a server or
+    // CORS setting that breaks the web app shows up there, not just on screen.
+    if (message === SERVER_UNREACHABLE) void reportError(new Error(`Unreachable: ${options.method ?? 'GET'} ${path.split('?')[0].replace(/\/(?=[^/]*\d)[0-9a-f-]+(?=\/|$)/gi, '/:id')} (${String(e)})`));
+    throw new ApiError(message, 0);
   }
 
   const text = await res.text();

@@ -21,6 +21,16 @@ export function isProduction(env: NodeJS.ProcessEnv = process.env): boolean {
 /** The public read-only API: any website may read it from a browser. */
 export const PUBLIC_PATH = /^\/v1\/public(\/|\?|$)/;
 
+/**
+ * Every method the app's endpoints use. @fastify/cors answers a preflight
+ * with only GET, HEAD and POST unless told otherwise, and Nest's own
+ * defaults don't apply to a per-request `delegator`: from Dec 2 to Dec 6
+ * 2026 browsers refused every PATCH, PUT and DELETE from the web app, which
+ * the app could only report as "No internet connection" (Gagan changing a
+ * worker's role). Phone apps send no preflight, so only the web app broke.
+ */
+export const APP_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
+
 /** A day: browsers skip the preflight round trip for that long (Chrome caps it at 2 hours). */
 const PREFLIGHT_MAX_AGE = 86400;
 
@@ -35,6 +45,7 @@ export function corsOptionsFor(url: string | undefined, env: NodeJS.ProcessEnv =
   return {
     origin: corsOrigin(env),
     credentials: true,
+    methods: APP_METHODS,
     // If-Match: the web app's edits say which version they build on (409 if it moved).
     // X-App-Version / -Platform: which app is calling (see app-version.ts).
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Farm-Id', 'If-Match', 'X-App-Version', 'X-App-Platform'],
@@ -43,4 +54,13 @@ export function corsOptionsFor(url: string | undefined, env: NodeJS.ProcessEnv =
     // signal. Let it remember the answer for a day.
     maxAge: PREFLIGHT_MAX_AGE,
   };
+}
+
+/**
+ * What main.ts hands @fastify/cors: the settings for each request. A bare
+ * function would be read by Fastify as a plugin-options factory, so it goes
+ * in as `{ delegator }`.
+ */
+export function corsDelegator(req: { url?: string }, cb: (err: null, opts: object) => void): void {
+  cb(null, corsOptionsFor(req.url));
 }

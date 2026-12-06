@@ -403,6 +403,15 @@ never reused or renamed.
   local dev allows any page. Phone apps send no Origin and are never affected.
   A new request header the web app sends must be added to `allowedHeaders`
   there, or browsers refuse the call at the preflight (`If-Match` is listed).
+  The same goes for methods: `methods: APP_METHODS` must list every method
+  an endpoint uses. @fastify/cors defaults to GET, HEAD, POST, and Nest's
+  defaults don't reach a `delegator`, so from Dec 2 to Dec 6 2026 browsers
+  refused every PATCH, PUT and DELETE from the web app and it said "No
+  internet connection" (Gagan changing a worker's role). Phones send no
+  preflight and never noticed. `test/unit/common/cors.spec.ts` sends real
+  preflights through @fastify/cors with `corsDelegator` (what `main.ts`
+  uses) for every method found on a controller, so a new method or a
+  dropped one fails CI.
 - **App version** (`src/common/http/app-version.ts`): the app sends
   `X-App-Version` (its `app.json` version, also inside OTA updates) and
   `X-App-Platform`. `MIN_APP_VERSION` on the API (unset = off) makes calls
@@ -593,7 +602,9 @@ never reused or renamed.
   code), starts the built API, exports the web app pointed at it, serves it
   like Vercel (`scripts/e2e/serve.mjs`) and drives it with Puppeteer
   (`scripts/e2e/worker-flow.mjs`): farm code → tap name → PIN pad → Add
-  work → Weeding → Save, and checks `POST /v1/activities` succeeded. A
+  work → Weeding → Save, and checks `POST /v1/activities` succeeded. Then, from the page, it sends PATCH, PUT and DELETE to the API and
+  fails if the browser refuses any (CORS; the API runs with
+  `CORS_ORIGIN` = the served app, like production). A
   failure uploads `e2e-failure.png`. Nothing live is touched. It finds
   things by their visible text and the PIN pad's `aria-label`s, so when you
   rename a label it uses ("Add work", "Weeding", "Save", "Connect", "Your

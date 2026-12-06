@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { ApiError, appHeaders, DRIVE_TIMEOUT_MS, PhotoMissingError, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, api, errorMessage, sendToDrive, toBase64, uploadPhoto } from '../../src/lib/api';
+import { ApiError, NO_INTERNET, SERVER_UNREACHABLE, appHeaders, DRIVE_TIMEOUT_MS, PhotoMissingError, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, api, errorMessage, sendToDrive, toBase64, uploadPhoto } from '../../src/lib/api';
 
 const mockConstants: { expoConfig: { version?: string } | null } = { expoConfig: { version: '1.4.0' } };
 jest.mock('expo-constants', () => ({
@@ -18,6 +18,9 @@ function reply(status: number, body?: unknown, raw?: string) {
     text: async () => raw ?? (body === undefined ? '' : JSON.stringify(body)),
   };
 }
+
+const mockReport = jest.fn();
+jest.mock('../../src/lib/errors', () => ({ reportError: (e: unknown) => mockReport(e) }));
 
 let fetchMock: jest.Mock;
 beforeEach(() => {
@@ -349,6 +352,44 @@ describe('api client', () => {
     mockConstants.expoConfig = null;
     expect(appHeaders()).toEqual({ 'X-App-Platform': Platform.OS });
     mockConstants.expoConfig = { version: '1.4.0' };
+  });
+
+  test('a web browser that is online gets "couldn\'t reach the server", not "no internet", and Sentry hears of it', async () => {
+    // Dec 2026: the API's CORS answer refused every PATCH; the browser was online but the app said "No internet".
+    const os = Platform.OS;
+    const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
+    try {
+      mockReport.mockClear();
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      const err = await api.setWorkerRole('t', 'f1', 'fbea5b3d-5562-4b44-a463-d9ea9a5aa65d', { role: 'manager' }).catch((e) => e);
+      expect(err).toMatchObject({ message: SERVER_UNREACHABLE, status: 0, retryable: true });
+      // Method and path only, ids blanked (one Sentry issue, no personal data).
+      expect((mockReport.mock.calls[0][0] as Error).message).toBe('Unreachable: PATCH /people/workers/:id (TypeError: Failed to fetch)');
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      await expect(api.zones('t')).rejects.toMatchObject({ message: SERVER_UNREACHABLE });
+      expect((mockReport.mock.calls[1][0] as Error).message).toBe('Unreachable: GET /zones (TypeError: Failed to fetch)');
+      // Offline browser: the honest "No internet", and nothing reported.
+      Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true });
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      await expect(api.zones('t')).rejects.toMatchObject({ message: NO_INTERNET, status: 0 });
+      Object.defineProperty(globalThis, 'navigator', { value: undefined, configurable: true });
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      await expect(api.zones('t')).rejects.toMatchObject({ message: NO_INTERNET, status: 0 });
+      expect(mockReport).toHaveBeenCalledTimes(2);
+      // A refusal the server did send is shown as it is.
+      fetchMock.mockResolvedValueOnce(reply(403, { statusCode: 403, error: { code: 'ROLE_CANT', message: 'Your role can\'t do this.' } }));
+      await expect(api.zones('t')).rejects.toMatchObject({ message: "Your role can't do this.", status: 403 });
+    } finally {
+      Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+      if (nav) Object.defineProperty(globalThis, 'navigator', nav);
+    }
+  });
+
+  test('a phone (not web) with no answer says no internet', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Network request failed'));
+    await expect(api.zones('t')).rejects.toMatchObject({ message: NO_INTERNET, status: 0 });
   });
 
   test('no connection → status 0, retryable', async () => {

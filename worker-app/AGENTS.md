@@ -405,6 +405,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   must never sign anyone out: `ownerAccessToken()` throws `ApiError` status 0
   then, which screens treat as offline; only a session Supabase ended clears
   the owner's data.
+- **"No internet" only when it's true.** A call that gets no answer is
+  always `ApiError` status 0 (queued entries wait and retry), but its words
+  come from `unreachable()` in `api.ts`: in a browser that says it is
+  online, "Couldn't reach the farm server…" (`SERVER_UNREACHABLE`) and the
+  failure goes to Sentry as `Unreachable: <METHOD> <path with ids as :id>`;
+  otherwise "No internet connection" (`NO_INTERNET`). Dec 2026: the API's
+  CORS answer refused every edit from the web app for four days while the
+  app blamed the internet and nothing reached Sentry. Screens that change
+  something and then reload a list (`usePeople`) report the change's own
+  result: a reload that fails afterwards only shows the list as stale.
 - **Fast on a slow phone.** Never make the worker wait on the network or
   GPS: save to the outbox and leave the screen, show saved copies first and
   refresh behind them, and send independent requests together (`Promise.all`).

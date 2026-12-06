@@ -34,6 +34,8 @@ jobs:
       SUPABASE_JWT_SECRET: e2e-only
       NODE_ENV: development
       PORT: 3000
+      # Only the served web app may call, as on the live API (any origin otherwise).
+      CORS_ORIGIN: http://localhost:8081
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

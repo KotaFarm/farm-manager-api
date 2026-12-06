@@ -108,6 +108,30 @@ try {
     while (saved === undefined && Date.now() < until) await new Promise((r) => setTimeout(r, 250));
     if (saved !== 201 && saved !== 200) throw new Error(`POST /v1/activities answered ${saved ?? 'nothing'}`);
   });
+  await step('the browser may send edits and deletes to the API (CORS)', async () => {
+    // Dec 2026: the API's preflight allowed only GET/HEAD/POST, so every
+    // PATCH/PUT/DELETE from the web app failed as "No internet". A real
+    // browser call answered by the API (401 here, no login) proves the
+    // preflight passed; a thrown TypeError means the browser refused it.
+    const results = await page.evaluate(async (api) => {
+      const out = {};
+      for (const method of ['PATCH', 'PUT', 'DELETE']) {
+        try {
+          const res = await fetch(`${api}/v1/activities/1`, {
+            method,
+            headers: { Authorization: 'Bearer not-a-token', 'Content-Type': 'application/json', 'If-Match': '1', 'X-Farm-Id': 'x', 'X-App-Version': '0.0.0', 'X-App-Platform': 'web' },
+            body: method === 'DELETE' ? undefined : '{}',
+          });
+          out[method] = res.status;
+        } catch (e) {
+          out[method] = `refused: ${e.message}`;
+        }
+      }
+      return out;
+    }, apiUrl);
+    const refused = Object.entries(results).filter(([, v]) => typeof v !== 'number');
+    if (refused.length) throw new Error(`browser refused ${JSON.stringify(results)}`);
+  });
   if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(' | ')}`);
   console.log('End-to-end: all steps passed.');
 } catch (err) {
