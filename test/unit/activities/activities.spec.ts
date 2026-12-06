@@ -584,6 +584,9 @@ describe('ActivitiesRepository', () => {
     await repo.labourGroups({ farmId: 'f1' }, 'zone');
     expect(sqlOf().sql).toContain("'zone:' || COALESCE(z.id::text, 'none')");
     expect(sqlOf().sql).toContain('SUM(l.worker_count * l.hours_each)');
+    // One group per key: grouping by the label too split "Ramu" / "ramu" into two groups with the same key.
+    expect(sqlOf().sql).toMatch(/GROUP BY 1\s*$/);
+    expect(sqlOf().sql).toContain("MIN(COALESCE(z.name, 'No zone'))");
     expect(sqlOf().values).toEqual(['f1']);
     for (const [g, text] of [
       ['crop', "COALESCE(c.name, 'No crop')"],

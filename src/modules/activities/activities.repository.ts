@@ -209,7 +209,7 @@ export class ActivitiesRepository {
     if (filter.from) where.push(Prisma.sql`a.activity_date >= ${sqlDay(filter.from)}::date`);
     if (filter.to) where.push(Prisma.sql`a.activity_date <= ${sqlDay(filter.to)}::date`);
     return this.prisma.$queryRaw<{ key: string; label: string; labourHours: number; lineCount: number; entryCount: number }[]>`
-      SELECT ${g.key} AS key, ${g.label} AS label,
+      SELECT ${g.key} AS key, MIN(${g.label}) AS label,
              SUM(l.worker_count * l.hours_each)::float8 AS "labourHours",
              COUNT(*)::int AS "lineCount",
              COUNT(DISTINCT a.id)::int AS "entryCount"
@@ -221,7 +221,7 @@ export class ActivitiesRepository {
       LEFT JOIN workers w ON w.id = a.worker_id
       LEFT JOIN profiles p ON p.id = a.created_by
       WHERE ${Prisma.join(where, ' AND ')}
-      GROUP BY 1, 2`;
+      GROUP BY 1`; // by key only: "Ramu" and "ramu" (one temp hire) must be one group, one label
   }
 
   private where(f: ActivityFilter): Prisma.ActivityWhereInput {

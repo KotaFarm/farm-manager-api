@@ -44,6 +44,11 @@ export class AuthRepository {
     });
   }
 
+  /** An invite that has become a membership. Already gone (two sign-ins at once) is fine. */
+  deleteInvite(id: bigint) {
+    return this.prisma.userInvite.deleteMany({ where: { id } });
+  }
+
   countMemberships(userId: string) {
     return this.prisma.farmMembership.count({ where: { userId } });
   }

@@ -3,7 +3,7 @@ import type { FarmContext } from '../../common/auth/principal';
 import { editor, personLabel } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { updateOrConflict } from '../../common/http/if-match';
-import { replayed } from '../../common/http/replay';
+import { assertOwnReplay, replayed } from '../../common/http/replay';
 import { ownFarmPhotos } from '../../common/utils/photos';
 import {
   PlantingsRepository,
@@ -100,7 +100,10 @@ export class PlantingsService {
       dto.clientId ? this.repo.findPlantingByClientId(ctx.farmId, dto.clientId) : null,
       this.checkRefs(ctx.farmId, dto.cropId, dto.zoneId),
     ]);
-    if (existing) return replayed(toPlantingView(existing));
+    if (existing) {
+      assertOwnReplay(ctx.principal, existing);
+      return replayed(toPlantingView(existing));
+    }
     try {
       const created = await this.repo.createPlanting({
         farmId: ctx.farmId,
@@ -239,12 +242,12 @@ export class PlantingsService {
   async listChecks(ctx: FarmContext, treeId: string) {
     const tree = await this.repo.findTree(ctx.farmId, BigInt(treeId));
     if (!tree) throw new NotFoundException('Tree not found');
-    return (await this.repo.listChecks(ctx.farmId, tree.id)).map(toCheckView);
+    return (await this.repo.listChecks(ctx.farmId, tree.id, ownOnly(ctx))).map(toCheckView);
   }
 
-  /** Every check on the farm, newest first, for the owner's offline copy. */
+  /** Every check on the farm, newest first, for the owner's offline copy (a worker: only their own). */
   async listAllChecks(ctx: FarmContext, take: number, savedSince?: Date) {
-    return (await this.repo.listAllChecks(ctx.farmId, take, savedSince)).map(toCheckView);
+    return (await this.repo.listAllChecks(ctx.farmId, take, savedSince, ownOnly(ctx))).map(toCheckView);
   }
 
   /** Record a look at a tree (photos, notes, health). Safe to retry. */
@@ -253,7 +256,10 @@ export class PlantingsService {
       this.repo.findTree(ctx.farmId, BigInt(treeId)),
       dto.clientId ? this.repo.findCheckByClientId(ctx.farmId, dto.clientId) : null,
     ]);
-    if (existing) return replayed(toCheckView(existing));
+    if (existing) {
+      assertOwnReplay(ctx.principal, existing);
+      return replayed(toCheckView(existing));
+    }
     if (!tree) throw new NotFoundException('Tree not found');
     try {
       const check = await this.repo.createCheck(
@@ -272,7 +278,10 @@ export class PlantingsService {
     } catch (e) {
       if (dto.clientId && isUniqueViolation(e)) {
         const again = await this.repo.findCheckByClientId(ctx.farmId, dto.clientId);
-        if (again) return replayed(toCheckView(again));
+        if (again) {
+          assertOwnReplay(ctx.principal, again);
+          return replayed(toCheckView(again));
+        }
       }
       throw e;
     }
@@ -287,4 +296,9 @@ export class PlantingsService {
     if (crop === null) throw new BadRequestException('Unknown crop');
     if (zone === null) throw new BadRequestException('Unknown zone');
   }
+}
+
+/** Workers only ever see their own entries: the worker's id to filter by, else undefined (everyone's). */
+function ownOnly(ctx: FarmContext): string | undefined {
+  return ctx.principal.kind === 'worker' ? ctx.principal.workerId : undefined;
 }

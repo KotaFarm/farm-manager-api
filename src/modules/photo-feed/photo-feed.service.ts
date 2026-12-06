@@ -10,6 +10,8 @@ export const FEED_LIMIT = 200;
 export const FEED_DAYS = 30;
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
+/** India is UTC+05:30. */
+const IST_MS = 330 * 60_000;
 const who = (r: { worker: { name: string } | null; enteredBy: Person }) => r.worker?.name ?? personLabel(r.enteredBy) ?? 'Unknown';
 /** When and where a photo was taken, and when it was saved. */
 const shot = (p: { takenAt: Date | null; createdAt: Date; latitude: unknown; longitude: unknown }) => ({
@@ -55,7 +57,9 @@ export class PhotoFeedService {
   constructor(private readonly repo: PhotoFeedRepository) {}
 
   async feed(ctx: FarmContext, q: PhotoFeedQueryDto) {
-    const to = q.to ? new Date(q.to) : new Date(`${day(new Date())}T00:00:00Z`);
+    // Default: up to today on the farm (India time), or entries saved after
+    // midnight there were missing until 05:30.
+    const to = q.to ? new Date(q.to) : new Date(`${day(new Date(Date.now() + IST_MS))}T00:00:00Z`);
     const from = q.from ? new Date(q.from) : new Date(to.getTime() - (FEED_DAYS - 1) * 86_400_000);
     if (from > to) throw new BadRequestException('from must be on or before to');
     const f: FeedFilter = {
