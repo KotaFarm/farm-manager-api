@@ -153,6 +153,8 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Smoke-test the new version
         if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
+        env:
+          EXPECT_DRIVE_COPY: ${{ secrets.drive_copy_url != '' && secrets.drive_copy_secret != '' && 'on' || '' }}
         run: node scripts/ci/smoke.mjs api "${{ steps.deploy.outputs.url }}"
       - name: Remember the current live version
         if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
@@ -164,6 +166,8 @@ jobs:
         run: npx $VERCEL_CLI promote "${{ steps.deploy.outputs.url }}" --yes --token="$VERCEL_TOKEN"
       - name: Smoke-test the live address
         if: steps.need.outputs.run == 'true' && steps.deploy.outputs.limited != 'true'
+        env:
+          EXPECT_DRIVE_COPY: ${{ secrets.drive_copy_url != '' && secrets.drive_copy_secret != '' && 'on' || '' }}
         run: node scripts/ci/smoke.mjs api "${{ inputs.api_url }}"
       - name: Roll back to the previous version
         if: failure() && steps.promote.outcome == 'success' && steps.previous.outputs.id != ''

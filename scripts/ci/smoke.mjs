@@ -10,6 +10,9 @@
  * APP_ORIGIN (optional) — origin to test CORS with, e.g. the live app's
  * address while testing a not-yet-promoted deployment (whose own random
  * address the API's CORS_ORIGIN doesn't list).
+ * EXPECT_DRIVE_COPY=on (optional) — the API must report the Google Drive
+ * settings (DRIVE_COPY_URL / DRIVE_COPY_SECRET) as set: deploy-env.yml sets
+ * it when those GitHub secrets exist, so a deploy that lost them fails.
  * Retries a few times because a fresh serverless deploy can start slowly.
  */
 const [kind, rawUrl, rawApi] = process.argv.slice(2);
@@ -47,6 +50,11 @@ const apiChecks = {
     const res = await get(`${base}/v1/health/ready`);
     const body = await res.json().catch(() => ({}));
     expect(res.status === 200 && body.database === 'ok', `got ${res.status} ${JSON.stringify(body)}`);
+  },
+  'Google Drive copy is set up when expected (/v1/health/ready driveCopy)': async () => {
+    if (process.env.EXPECT_DRIVE_COPY !== 'on') return;
+    const body = await (await get(`${base}/v1/health/ready`)).json().catch(() => ({}));
+    expect(body.driveCopy === 'on', `driveCopy is ${body.driveCopy} (DRIVE_COPY_URL / DRIVE_COPY_SECRET missing on Vercel?)`);
   },
   'API docs are hidden on the live API (/docs → 404)': async () => {
     const res = await get(`${base}/docs`);

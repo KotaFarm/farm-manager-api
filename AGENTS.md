@@ -562,6 +562,9 @@ never reused or renamed.
   can't own files in a Gmail Drive; the import's service account stays
   read-only. Settings: `DRIVE_COPY_URL` + `DRIVE_COPY_SECRET`, GitHub
   secrets that `deploy.yml` also puts on the API in Vercel; unset = off.
+  `/v1/health/ready` says `driveCopy: on|off` (never the values), and when
+  those secrets exist the deploy's smoke test (`EXPECT_DRIVE_COPY`) fails
+  a version without them, so Drive copy can't silently switch off.
   - **Phones send the full-size original** (`worker-app/AGENTS.md` →
     Photos): after the entry is saved, `POST /v1/uploads/drive-original`
     (`field:write`; `DriveCopyService`) checks the photo is on one of the
