@@ -19,14 +19,22 @@ const people = [
 ];
 const tasks = { data: [], assignees: [] };
 const photo = { id: 'work:1', kind: 'work', url: 'u', caption: null, date: '2026-12-15', takenAt: null, by: 'Ramesh', title: 'Weeding', where: null, note: null, entryId: '1' };
-const answer = { date: '2026-12-15', month: { harvestKg: 42, hours: 18.5 }, day: { hours: 9, kg: 4.5, people }, tasks, photos: [photo] };
+const plantings = { unlogged: [{ crop: { id: '8', name: 'Ridge Gourd', localName: null }, lastHarvest: '2026-12-04' }], check: [] };
+const answer = { date: '2026-12-15', month: { harvestKg: 42, hours: 18.5 }, day: { hours: 9, kg: 4.5, people }, tasks, photos: [photo], plantings };
 const day = { date: '2026-12-15', hours: 9, kg: 4.5, people };
-const fresh = { harvestKg: 42, hours: 18.5, day, tasks, photos: [photo] };
+const fresh = { harvestKg: 42, hours: 18.5, day, tasks, photos: [photo], plantings };
 
 beforeEach(async () => {
   mockApi.today.mockReset().mockResolvedValue(answer);
   ownerState.farm = ownerFarm;
   await AsyncStorage.clear();
+});
+
+test('an API from before planting checks: none', async () => {
+  const { plantings: _p, ...older } = answer;
+  mockApi.today.mockResolvedValue(older);
+  const { result } = await renderHook(() => useToday());
+  await waitFor(() => expect(result.current).toEqual({ ...fresh, plantings: null }));
 });
 
 test('asks for Today in one request and saves it on the phone', async () => {

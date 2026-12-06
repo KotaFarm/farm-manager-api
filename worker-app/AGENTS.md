@@ -533,9 +533,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   screens in `<Screen mode="owner">` and pass `badge` to `Header`; shared
   components read the colours with `usePalette()`.
 - **Owner app layout** (`src/lib/ownerNav.ts`). The rule, agreed with the
-  owner: **what changes every day is up front and one tap to add; setup data
-  that rarely changes is tucked under More.** Daily: work hours, harvests,
-  sales, photo updates, tree checks. Rare: crops, plantings, customers,
+  owner: **what changes every day or season is up front and one tap to add;
+  setup data that rarely changes is tucked under More.** Daily / seasonal:
+  work hours, harvests, sales, photo updates, tree checks, plantings
+  (moved out of Farm setup, Gagan, Dec 2026). Rare: crops, customers,
   tagging trees, workers / PINs, people / roles. Keep new screens on the
   right side of that line.
   Five bottom tabs (`<Screen tab=…>`; the More tab's key is `'menu'`, its
@@ -563,6 +564,18 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     the card gets the tasks as `seed` (`TasksCard seed`, `useTasks(seed)`:
     then it doesn't ask `GET /tasks` itself when it opens, only after a
     change). Sales, plantings and trees come from the records copy.
+    **Plantings to check** (`PlantingChecksCard`, under Tasks, only when
+    the API's `plantings` has something and the person may fix plantings;
+    rules in root `AGENTS.md` → Planting checks): "Ridge Gourd harvested
+    4 Dec, but no planting is logged." with **Add planting**
+    (`/plantings?add=1&crop=<id>`: the form opens with that crop picked),
+    and "Coriander (Vegetable Beds): last harvest 7 Nov. Still growing?"
+    with an optional **Photo**, **Finished** and **Still growing** (records
+    queue updates `{ status: 'FINISHED' }` / `{ stillGrowing: true }` with
+    the photos, so they work offline). `CHECKS_SHOWN` (3) rows, then
+    "N more · See plantings". Rows the phone already answered, finished or
+    added a planting for are hidden until the next Today answer
+    (`checkRows`). Tip: `2026-12-planting-checks`.
   - **Harvest** (`harvests.tsx`): tap a harvest to see it with its photos
     (read only; Owners and Managers also see a "Farm review" row: the
     crop's one line from the monthly farm review, via `useCropInsights`,
@@ -574,7 +587,17 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     `pendingHarvestFixes`); a Viewer gets no pencil.
   - **Sales** (`sales.tsx`, sales only). `/sales?sale=<id>` opens that sale;
     each "Latest sales" row on Today and notifications link there.
-  - **Field**: Photos · Trees (`SectionTabs`), where tree checks happen.
+  - **Field**: Photos · Trees · Plantings (`SectionTabs`), where tree
+    checks happen and plantings are kept. **Plantings** (`plantings.tsx`)
+    is a Field section (no back arrow); its corner "+ Planting" adds one.
+    The status chip on a row opens a small sheet ("Okra: finished?",
+    `StatusChange` in `PlantingEditor.tsx`) with an optional photo and
+    Mark finished / Mark growing; the planting form has an optional photo
+    too, for a new planting and for any edit (Gagan, Dec 2026: a photo
+    option with every planting log). Photos ride on the records queue's
+    create and update entries (`UpdateOp.photos`: uploaded by the store
+    before the PATCH; edits folded together keep all their photos, and
+    photos added while one is being sent go next, never twice: `settle`).
     **Trees** (`trees.tsx`; Gagan found the long flat list too complex, Dec
     2026): a dashboard card first (`TreeDashboard` in
     `src/components/TreeDashboard.tsx`): three tiles, Check due ·
@@ -611,7 +634,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     Documents from `useFarmSetup` (profile, zones, work types and
     infrastructure in one `Promise.all`, saved copy first, straight to the
     API like Crops). Kind labels live in `src/lib/farmKinds.ts`, in step
-    with the API's `farm-definition/kinds.ts`; then Crops, Plantings, Customers
+    with the API's `farm-definition/kinds.ts`; then Crops, Customers
     (`customers.tsx`), Tag a new tree → `/trees?add=1`), Team (Workers,
     People & roles), Sign out, Delete my account (a small red `TextLink danger`, not a big
     button; asks once,
@@ -626,9 +649,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     Owner-only (`setup:write`). `useRecords` loads nothing for an Admin
     (no sales or field), so they never hit a refused `/records`.
   "+ Add" (`AddMenu`, on Today, Field and More) offers only the daily
-  actions: Work, Harvest, Sale, Photo update, Tree check (`addActions`).
-  Harvest and Sales use their own corner `AddFab` (one tap); `?add=1` opens
-  the form. Plantings, tagging trees and customers are not in "+ Add".
+  actions: Work, Harvest, Sale, Photo update, Tree check, Planting
+  (`addActions`). Harvest and Sales use their own corner `AddFab` (one
+  tap); `?add=1` opens the form. Tagging trees and customers are not in "+ Add".
   Tab switches are instant: `_layout.tsx` gives the screens in
   `TAB_SCREENS` (`ownerNav.ts`: the bottom tabs and Field sections)
   `animation: 'none'` (the owner found the slide on every tab tap too

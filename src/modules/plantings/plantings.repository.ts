@@ -6,6 +6,7 @@ import { versionedWhere } from '../../common/http/if-match';
 import { PERSON } from '../../common/utils/audit';
 import { photoColumns, type PhotoRow } from '../../common/utils/photos';
 import { noteDeletion } from '../../common/utils/deletions';
+import type { GrowingPlanting, HarvestedCrop } from './planting-check.logic';
 
 const PHOTOS = { orderBy: { sortOrder: 'asc' }, select: { url: true, caption: true, takenAt: true } } as const;
 const CROP = { select: { id: true, name: true, localName: true } } as const;
@@ -66,7 +67,32 @@ export interface UpdatePlantingInput {
   seedKg?: number | null;
   saplings?: number | null;
   notes?: string | null;
+  growingCheckedOn?: Date;
   updatedBy?: string;
+  /** Photos added with this change (status photos); old ones stay. */
+  photos?: PhotoData[];
+}
+
+interface SignalPlanting {
+  id: bigint;
+  cropId: bigint;
+  cropName: string;
+  cropLocalName: string | null;
+  zoneId: bigint | null;
+  zoneName: string | null;
+  sowDate: string;
+  growingCheckedOn: string | null;
+  lastHarvest: string | null;
+  treeCrop: boolean;
+}
+
+interface SignalCrop {
+  cropId: bigint;
+  cropName: string;
+  cropLocalName: string | null;
+  lastHarvest: string;
+  covered: boolean;
+  treeCrop: boolean;
 }
 
 export interface PlantingFilter {
@@ -144,15 +170,23 @@ export class PlantingsRepository {
     return this.prisma.planting.findUnique({ where: { farmId_clientId: { farmId, clientId } }, include: PLANTING_INCLUDE });
   }
 
+  /** With how many photos it has, so photos added later go after them. */
   findPlanting(farmId: string, id: bigint) {
-    return this.prisma.planting.findFirst({ where: { id, farmId }, select: { id: true } });
+    return this.prisma.planting.findFirst({ where: { id, farmId }, select: { id: true, _count: { select: { photos: true } } } });
   }
 
-  /** `expected`: apply only if the row still has this version (else Prisma's P2025). */
-  updatePlanting(id: bigint, data: UpdatePlantingInput, expected?: number) {
+  /**
+   * `expected`: apply only if the row still has this version (else Prisma's P2025).
+   * `photos` are added after the `after` photos it already has.
+   */
+  updatePlanting(id: bigint, { photos, ...data }: UpdatePlantingInput, expected?: number, farmId = '', after = 0) {
     return this.prisma.planting.update({
       where: versionedWhere(id, expected),
-      data: { ...data, version: { increment: 1 } },
+      data: {
+        ...data,
+        version: { increment: 1 },
+        ...(photos?.length ? { photos: { create: photos.map((p, i) => ({ farmId, ...photoColumns(p, after + i) })) } } : {}),
+      },
       include: PLANTING_INCLUDE,
     });
   }
@@ -180,6 +214,54 @@ export class PlantingsRepository {
       take,
       include: PLANTING_INCLUDE,
     });
+  }
+
+  /**
+   * What Today's planting check needs, in two queries: every growing
+   * planting with its crop's latest harvest since it was sown, and every
+   * crop harvested since `since` with whether a planting covers its latest
+   * harvest (one growing, or one sown before it and finished after it).
+   * `treeCrop`: category TREE or any tagged tree of that crop.
+   */
+  async plantingSignals(farmId: string, since: string): Promise<{ growing: GrowingPlanting[]; harvested: HarvestedCrop[] }> {
+    const p = this.prisma;
+    const treeCrop = Prisma.sql`(c.category = 'TREE' OR EXISTS (SELECT 1 FROM trees t WHERE t.farm_id = c.farm_id AND t.crop_id = c.id))`;
+    const [growing, harvested] = await Promise.all([
+      p.$queryRaw<SignalPlanting[]>`
+        SELECT pl.id, c.id AS "cropId", c.name AS "cropName", c.local_name AS "cropLocalName",
+               z.id AS "zoneId", z.name AS "zoneName",
+               to_char(pl.sow_date, 'YYYY-MM-DD') AS "sowDate",
+               to_char(pl.growing_checked_on, 'YYYY-MM-DD') AS "growingCheckedOn",
+               (SELECT to_char(MAX(h.harvest_date), 'YYYY-MM-DD') FROM harvests h
+                 WHERE h.farm_id = pl.farm_id AND h.crop_id = pl.crop_id AND h.harvest_date >= pl.sow_date) AS "lastHarvest",
+               ${treeCrop} AS "treeCrop"
+        FROM plantings pl JOIN crops c ON c.id = pl.crop_id LEFT JOIN zones z ON z.id = pl.zone_id
+        WHERE pl.farm_id = ${farmId}::uuid AND (pl.status IS NULL OR pl.status <> 'FINISHED')
+        ORDER BY pl.sow_date, pl.id`,
+      p.$queryRaw<SignalCrop[]>`
+        SELECT c.id AS "cropId", c.name AS "cropName", c.local_name AS "cropLocalName",
+               to_char(h.last, 'YYYY-MM-DD') AS "lastHarvest",
+               EXISTS (SELECT 1 FROM plantings pl WHERE pl.farm_id = c.farm_id AND pl.crop_id = c.id AND pl.sow_date <= h.last
+                         AND (pl.status IS NULL OR pl.status <> 'FINISHED' OR pl.updated_at::date >= h.last)) AS covered,
+               ${treeCrop} AS "treeCrop"
+        FROM (SELECT crop_id, MAX(harvest_date) AS last FROM harvests
+               WHERE farm_id = ${farmId}::uuid AND harvest_date >= ${since}::date GROUP BY crop_id) h
+        JOIN crops c ON c.id = h.crop_id
+        ORDER BY h.last DESC, c.name`,
+    ]);
+    const crop = (r: { cropId: bigint; cropName: string; cropLocalName: string | null }) => ({ id: r.cropId, name: r.cropName, localName: r.cropLocalName });
+    return {
+      growing: growing.map((r) => ({
+        id: r.id,
+        crop: crop(r),
+        zone: r.zoneId === null ? null : { id: r.zoneId, name: r.zoneName as string },
+        sowDate: r.sowDate,
+        lastHarvest: r.lastHarvest,
+        growingCheckedOn: r.growingCheckedOn,
+        treeCrop: r.treeCrop,
+      })),
+      harvested: harvested.map((r) => ({ crop: crop(r), lastHarvest: r.lastHarvest, covered: r.covered, treeCrop: r.treeCrop })),
+    };
   }
 
   // ── Trees ──

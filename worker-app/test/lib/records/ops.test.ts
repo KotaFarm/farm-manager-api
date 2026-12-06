@@ -54,6 +54,25 @@ describe('coalesce', () => {
     expect(ops[0]).toMatchObject({ body: { amountInr: 1, notes: 'x' } });
   });
 
+  test('photos with edits add up, whether the record is sent or not', () => {
+    const a = { uri: 'file://a', mimeType: 'image/jpeg' };
+    const b = { uri: 'file://b', mimeType: 'image/jpeg' };
+    const newPlanting = create({ kind: 'planting', clientId: 'p1', body: { cropId: '1' }, photos: [a] });
+    let ops = coalesce([newPlanting], { ...update('planting', 'local:p1', { status: 'FINISHED' }), photos: [b] } as Op);
+    expect(ops[0]).toMatchObject({ type: 'create', photos: [a, b] });
+    ops = coalesce([], { ...update('planting', '3', { stillGrowing: true }), photos: [a] } as Op);
+    ops = coalesce(ops, { ...update('planting', '3', { status: 'FINISHED' }), photos: [b] } as Op);
+    ops = coalesce(ops, update('planting', '3', { notes: 'x' }));
+    expect(ops).toEqual([expect.objectContaining({ photos: [a, b], body: { stillGrowing: true, status: 'FINISHED', notes: 'x' } })]);
+    // A create without photos takes an edit's photos.
+    expect(coalesce([create({ kind: 'planting', clientId: 'p2', body: {} })], { ...update('planting', 'local:p2', {}), photos: [b] } as Op)[0]).toMatchObject({ photos: [b] });
+    // Waiting photos show after the record's own.
+    const shown = applyOps(base({ plantings: [planting({ photos: [{ url: 'https://p/1.jpg', caption: null }] })] }), [{ ...update('planting', '3', {}), photos: [{ ...a, uploadedUrl: 'https://u/a' }, b] } as Op]);
+    expect(shown.data.plantings[0].photos).toEqual([{ url: 'https://p/1.jpg', caption: null }, { url: 'https://u/a', caption: null }, { url: 'file://b', caption: null }]);
+    const bare = applyOps(base({ customers: [customer()] }), [{ ...update('customer', '7', {}), photos: [a] } as Op]);
+    expect((bare.data.customers[0] as unknown as { photos: unknown[] }).photos).toEqual([{ url: 'file://a', caption: null }]);
+  });
+
   test('an edit pointing at an unknown local id is queued as is', () => {
     expect(coalesce([], update('sale', 'local:gone', { amountInr: 1 }))).toHaveLength(1);
   });

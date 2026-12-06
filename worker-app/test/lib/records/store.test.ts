@@ -325,6 +325,38 @@ describe('changes made while one is on its way', () => {
     expect(s.getState().ops).toEqual([expect.objectContaining({ id: '5', body: { notes: 'a', amountInr: 3 } })]);
   });
 
+  test('photos added while a planting is on its way still go, and the sent ones never go twice', async () => {
+    const s = makeStore();
+    await s.load();
+    const a = { uri: 'file://a.jpg', mimeType: 'image/jpeg' };
+    const b = { uri: 'file://b.jpg', mimeType: 'image/jpeg' };
+    const c = { uri: 'file://c.jpg', mimeType: 'image/jpeg' };
+    const d = deferred<unknown>();
+    mockUpload.mockImplementation(async (_t: string, photos: { uri: string }[]) => photos.map((p) => ({ url: `https://s/${p.uri.slice(7)}` })));
+    mockApi.createPlanting.mockReturnValueOnce(d.promise);
+    await s.change({ type: 'create', kind: 'planting', clientId: 'p1', body: { cropId: '1', sowDate: '2026-12-01' }, photos: [a] }, 'G');
+    const run = s.sync();
+    await new Promise((r) => setTimeout(r, 0));
+    await s.change({ type: 'update', kind: 'planting', id: 'local:p1', body: { status: 'FINISHED' }, photos: [b] }, 'G');
+    d.resolve(planting({ id: '30', clientId: 'p1' }));
+    await run;
+    expect(s.getState().ops).toEqual([expect.objectContaining({ type: 'update', id: '30', body: expect.objectContaining({ status: 'FINISHED' }), photos: [b] })]);
+
+    // An edit with a photo on its way, and another photo meanwhile.
+    const e = deferred<unknown>();
+    mockApi.updatePlanting.mockReturnValueOnce(e.promise).mockResolvedValue(planting({ id: '30' }));
+    const run2 = s.sync();
+    await new Promise((r) => setTimeout(r, 0));
+    await s.change({ type: 'update', kind: 'planting', id: '30', body: { stillGrowing: true }, photos: [c] }, 'G');
+    e.resolve(planting({ id: '30' }));
+    await run2;
+    expect(mockApi.updatePlanting).toHaveBeenLastCalledWith('gtok', 'f1', '30', expect.objectContaining({ status: 'FINISHED', photos: [{ url: 'https://s/b.jpg' }] }), undefined);
+    expect(s.getState().ops).toEqual([expect.objectContaining({ id: '30', photos: [c] })]);
+    await s.sync();
+    expect(mockApi.updatePlanting).toHaveBeenLastCalledWith('gtok', 'f1', '30', expect.objectContaining({ stillGrowing: true, photos: [{ url: 'https://s/c.jpg' }] }), undefined);
+    expect(s.getState().ops).toEqual([]);
+  });
+
   test('a check that changes on its way is just taken off', async () => {
     const s = makeStore();
     await s.load();

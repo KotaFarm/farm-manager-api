@@ -5,9 +5,11 @@ import type { MemberFarm } from './types';
 
 /**
  * Where an Owner, Manager, Admin or Viewer can go. The layout follows one
- * rule: what changes every day (work, harvests, sales, photos, tree checks)
- * is up front and one tap away; setup data that rarely changes (crops,
- * plantings, customers, workers, people) is tucked under More.
+ * rule: what changes every day or season (work, harvests, sales, photos,
+ * tree checks, plantings) is up front and one tap away; setup data that
+ * rarely changes (crops, customers, workers, people) is tucked under More.
+ * Plantings moved from Farm setup to the Field tab (Gagan, Dec 2026: they
+ * change with every season).
  *
  * Bottom tabs: Today · Harvest · Sales · Field · More. An Admin (office:
  * workers and hours only) gets Workers · Hours · More instead. Everything
@@ -37,6 +39,7 @@ export function fieldSections(farm: MemberFarm | null): NavLink[] {
   return links([
     farmCan(farm, 'field:read') ? { key: 'photos', label: 'Photos', icon: 'image', path: '/photos' } : null,
     canSeeTrees(farm) ? { key: 'trees', label: 'Trees', icon: 'pine-tree', path: '/trees' } : null,
+    canSeePlantings(farm) ? { key: 'plantings', label: 'Plantings', icon: 'sprout', path: '/plantings' } : null,
   ]);
 }
 
@@ -50,7 +53,6 @@ export function setupSections(farm: MemberFarm | null): NavLink[] {
     owner ? { key: 'documents', label: 'Documents', icon: 'folder', path: '/documents', note: 'Land records, leases, certificates' } : null,
     owner ? { key: 'work-types', label: 'Work types', icon: 'hammer', path: '/work-types', note: 'Kinds of work workers log' } : null,
     farmCan(farm, 'field:read') ? { key: 'crops', label: 'Crops', icon: 'sprout', path: '/crops', note: farmCan(farm, 'field:write') ? 'Add, rename or remove crops' : 'Crops and their notes' } : null,
-    canSeePlantings(farm) ? { key: 'plantings', label: 'Plantings', icon: 'sprout', path: '/plantings', note: 'What is planted in each field' } : null,
     canSeeSales(farm) ? { key: 'customers', label: 'Customers', icon: 'account-group', path: '/customers', note: 'Buyers, phone numbers, regulars' } : null,
     recordsAccess(farm).trees ? { key: 'tag-tree', label: 'Tag a new tree', icon: 'pine-tree', path: '/trees?add=1', note: 'Give a new tree its tag' } : null,
   ]);
@@ -122,6 +124,7 @@ export function addActions(farm: MemberFarm | null): NavLink[] {
     can.sales ? { key: 'sale', label: 'Sale', icon: 'cash-plus', path: '/sales?add=1' } : null,
     field ? { key: 'photo', label: 'Photo update', icon: 'camera-plus', path: '/owner-photo-update' } : null,
     can.trees ? { key: 'check', label: 'Tree check', icon: 'pine-tree', path: '/trees?due=1' } : null,
+    can.plantings ? { key: 'planting', label: 'Planting', icon: 'sprout', path: '/plantings?add=1' } : null,
   ]);
 }
 
@@ -132,4 +135,4 @@ export function addActions(farm: MemberFarm | null): NavLink[] {
  * transition.
  */
 // One string, not a list of quoted names: the icon-font check reads every quoted word (more is an icon name).
-export const TAB_SCREENS: ReadonlySet<string> = new Set('owner harvests sales photos trees more workers reports'.split(' '));
+export const TAB_SCREENS: ReadonlySet<string> = new Set('owner harvests sales photos trees plantings more workers reports'.split(' '));

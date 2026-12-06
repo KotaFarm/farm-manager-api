@@ -770,4 +770,30 @@ export interface TodayAnswer {
   tasks: TasksAnswer | null;
   /** The latest few photos of the photo feed. */
   photos: PhotoFeedItem[];
+  /** Planting checks; null for people who can't fix plantings. Older APIs leave it out. */
+  plantings?: PlantingChecks | null;
+}
+
+/** A crop or planting the API asks about on Today (`GET /today` → `plantings`). */
+export interface PlantingCropRef {
+  id: string;
+  name: string;
+  localName: string | null;
+}
+
+/**
+ * Today's planting checks, decided by the API: crops harvested lately with
+ * no planting logged, and growing plantings whose harvests stopped (or that
+ * were never harvested after months) — "still growing?".
+ */
+export interface PlantingChecks {
+  unlogged: { crop: PlantingCropRef; lastHarvest: string }[];
+  check: {
+    id: string;
+    crop: PlantingCropRef;
+    zone: { id: string; name: string } | null;
+    sowDate: string;
+    lastHarvest: string | null;
+    reason: 'HARVESTS_STOPPED' | 'NO_HARVEST';
+  }[];
 }

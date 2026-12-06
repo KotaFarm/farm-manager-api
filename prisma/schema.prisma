@@ -520,6 +520,8 @@ model Planting {
   seedKg    Decimal?        @map("seed_kg") @db.Decimal(10, 3)
   saplings  Int?
   notes     String?
+  /// Last farm day someone answered "Still growing" on Today's planting check (quiets it for a while).
+  growingCheckedOn DateTime? @map("growing_checked_on") @db.Date
   // Set by the phone so a retried offline upload is saved only once.
   // Imported rows use "appsheet:planting:<AppSheet ID>".
   clientId  String?         @map("client_id")

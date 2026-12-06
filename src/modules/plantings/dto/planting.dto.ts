@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsInt,
@@ -138,6 +139,28 @@ export class UpdatePlantingDto {
   @IsString()
   @MaxLength(2000)
   notes?: string | null;
+
+  /**
+   * true: someone checked it is still growing (Today's "Still growing?"
+   * check). Today stops asking about it for a while. Sent alone, it is not
+   * an edit: the AppSheet sync keeps updating the planting.
+   */
+  @IsOptional()
+  @IsBoolean()
+  stillGrowing?: boolean;
+
+  /**
+   * Photos taken with this change (e.g. the bed when it is marked finished
+   * or still growing). Added to the planting's photos; old ones stay.
+   * Without a caption they are labelled by the change: "Finished", "Still
+   * growing", else "Update".
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => PhotoInput)
+  photos?: PhotoInput[];
 }
 
 export class PlantingQueryDto {

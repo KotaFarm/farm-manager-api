@@ -20,6 +20,7 @@ import {
   type CreateOp,
   type Op,
   type Shown,
+  type UpdateOp,
 } from './ops';
 import { peekingAs, previewing } from '../preview';
 import { trackAction } from '../usage';
@@ -255,7 +256,9 @@ export class RecordsStore {
         return [b, remap(ops, localId(op.clientId), row.id)];
       };
     } else if (op.type === 'update') {
-      const row = await updateCall(token, f, op.kind, op.id, op.body, op.version);
+      const photos = op.photos?.length ? await uploadPhotos(token, op.photos, f) : [];
+      const row = await updateCall(token, f, op.kind, op.id, photos.length ? { ...op.body, photos } : op.body, op.version);
+      await photosSaved(op.photos ?? [], f);
       fold = (base, ops) => [upsert(base, op.kind, row), ops];
     } else {
       await deleteCall(token, f, op.kind, op.id).catch((e: unknown) => {
@@ -299,9 +302,14 @@ export class RecordsStore {
 function settle(ops: Op[], sent: Op): Op[] {
   const latest = ops.find((o) => o.key === sent.key);
   if (!latest || latest === sent) return ops.filter((o) => o.key !== sent.key);
-  if (latest.type !== 'create') return ops;
-  if (latest.kind === 'check') return ops.filter((o) => o.key !== sent.key);
-  const update: Op = { type: 'update', kind: latest.kind, id: localId(latest.clientId), body: latest.body, key: newKey(), at: latest.at, by: latest.by };
+  // Photos added while it was on its way still go; the ones sent don't go twice.
+  const edited = latest as CreateOp | UpdateOp;
+  const left = (edited.photos ?? []).slice((sent as CreateOp | UpdateOp).photos?.length ?? 0);
+  const photos = left.length ? { photos: left } : {};
+  const at = ops.indexOf(latest);
+  if (edited.type === 'update') return [...ops.slice(0, at), { ...edited, photos: undefined, ...photos }, ...ops.slice(at + 1)];
+  if (edited.kind === 'check') return ops.filter((o) => o.key !== sent.key);
+  const update: Op = { type: 'update', kind: edited.kind, id: localId(edited.clientId), body: edited.body, key: newKey(), at: edited.at, by: edited.by, ...photos };
   return ops.map((o) => (o.key === sent.key ? update : o));
 }
 

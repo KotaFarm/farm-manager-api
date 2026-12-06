@@ -15,7 +15,7 @@ jest.mock('../../src/lib/useWorkTeller', () => ({ useWorkTeller: () => null }));
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));
-const mockToday: { value: { harvestKg: number; hours: number | null; day?: unknown; photos?: unknown[]; tasks?: unknown } | null } = { value: null };
+const mockToday: { value: { harvestKg: number; hours: number | null; day?: unknown; photos?: unknown[]; tasks?: unknown; plantings?: unknown } | null } = { value: null };
 jest.mock('../../src/lib/useToday', () => ({ useToday: () => mockToday.value }));
 const mockOwnerWaiting = { value: 0, refused: 0, dropRefused: jest.fn(async () => undefined) };
 jest.mock('../../src/lib/ownerOutbox', () => ({
@@ -60,6 +60,13 @@ describe('Today tab', () => {
     expect(screen.getAllByLabelText(new RegExp(`^Farm photo \\d+ of ${PHOTOS_SHOWN}, open$`))).toHaveLength(PHOTOS_SHOWN);
     await userEvent.press(screen.getByText('See all'));
     expect(router.push).toHaveBeenLastCalledWith('/photos');
+  });
+
+  test('planting checks from Today\'s answer show as their own card', async () => {
+    mockToday.value = { harvestKg: 0, hours: 0, plantings: { unlogged: [{ crop: { id: '8', name: 'Ridge Gourd', localName: null }, lastHarvest: '2026-12-04' }], check: [] } };
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByTestId('planting-checks')).toBeOnTheScreen();
+    expect(screen.getByText(/Ridge Gourd harvested/)).toBeOnTheScreen();
   });
 
   test('one owner entry waiting for signal', async () => {
@@ -280,7 +287,7 @@ describe('Today tab', () => {
     await render(<OwnerHomeScreen />);
     await user.press(screen.getByRole('button', { name: 'Add' }));
     expect(screen.getByRole('button', { name: 'Sale' })).toBeOnTheScreen();
-    expect(screen.queryByText('Planting', { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByText('Planting', { includeHiddenElements: true })).toBeOnTheScreen();
     await user.press(screen.getByText('Sale', { includeHiddenElements: true }));
     expect(router.push).toHaveBeenLastCalledWith('/sales?add=1');
     await user.press(screen.getByRole('button', { name: 'Add' }));

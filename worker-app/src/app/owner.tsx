@@ -19,6 +19,7 @@ import { ownerTabs } from '../lib/ownerNav';
 import { useOwnerWaiting } from '../lib/ownerOutbox';
 import { PhotoStrip } from '../components/Photos';
 import type { TodayWork } from '../lib/types';
+import { PlantingChecksCard } from '../components/PlantingChecksCard';
 import { TasksCard } from '../components/TasksCard';
 
 /**
@@ -106,6 +107,9 @@ export default function OwnerHomeScreen() {
 
         {/* Tasks come with Today's one request; until it is known, the card shows its own saved copy. */}
         <TasksCard seed={today ? (today.tasks ?? null) : null} />
+
+        {/* Planting checks come with Today's one request; the API decides what to ask. */}
+        {today?.plantings ? <PlantingChecksCard checks={today.plantings} /> : null}
 
         {closed.hidden || !attention.length ? null : (
           <View style={styles.section} testID="needs-attention">

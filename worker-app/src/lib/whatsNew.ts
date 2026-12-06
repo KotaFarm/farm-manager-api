@@ -72,6 +72,16 @@ export const WHATS_NEW: FeatureNews[] = [
     bodyHi: 'मालिक यहाँ एक या ज़्यादा मैनेजर को काम देते हैं। कोई भी Done दबाए, तारीख और फ़ोटो डाले, तो काम सबके लिए पूरा। मैनेजर अपने लिए भी काम जोड़ सकते हैं।',
     body: 'Owners give a task to one or more Managers here. Any one of them taps Done, adds the day and a photo, and it is done for everyone. Managers can add their own too.',
   },
+  {
+    id: '2026-12-planting-checks',
+    announce: true,
+    applies: (farm) => farmCan(farm, 'field:write'),
+    icon: 'sprout',
+    title: 'New: plantings stay up to date',
+    titleHi: 'नया: बुवाई की जानकारी अपडेट रहती है',
+    bodyHi: 'जब किसी फ़सल की तुड़ाई हो पर बुवाई दर्ज न हो, या बुवाई से तुड़ाई रुक जाए, तो यहाँ दिखेगा। एक टैप में जोड़ें, या Finished / Still growing चुनें, चाहें तो फ़ोटो के साथ। Plantings अब Field में है।',
+    body: 'When a crop is harvested with no planting logged, or a planting stops giving harvests, it shows here. One tap to add it, or to say Finished or Still growing, with a photo if you like. Plantings are now under Field.',
+  },
 ];
 
 type Seen = Record<string, string[]>;

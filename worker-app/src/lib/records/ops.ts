@@ -61,6 +61,8 @@ export interface UpdateOp extends OpBase {
   body: Body;
   /** The record's version when the edit was made: sent as If-Match, so an edit over someone else's change is refused. */
   version?: number;
+  /** Photos added with the change (plantings: a photo with each status change). */
+  photos?: PendingPhoto[];
 }
 
 export interface DeleteOp extends OpBase {
@@ -117,13 +119,18 @@ export function coalesce(ops: Op[], op: Op): Op[] {
     // Fixing a refused edit: it now builds on the copy the phone has since fetched.
     const version = target.stuck && target.type === 'update' ? { version: op.version } : {};
     return ops.map((o) =>
-      o === target ? ({ ...o, body: { ...(o as CreateOp | UpdateOp).body, ...op.body }, ...version, error: undefined, stuck: false } as Op) : o,
+      o === target ? ({ ...o, body: { ...(o as CreateOp | UpdateOp).body, ...op.body }, ...photosOf(o as CreateOp | UpdateOp, op), ...version, error: undefined, stuck: false } as Op) : o,
     );
   }
 
   // Delete: earlier edits of it no longer matter.
   const rest = ops.filter((o) => o !== created && !(o.type === 'update' && o.id === op.id));
   return created ? rest : [...rest, op];
+}
+
+/** An edit's photos join those of the change it folds into. */
+function photosOf(into: CreateOp | UpdateOp, op: UpdateOp): { photos?: PendingPhoto[] } {
+  return op.photos?.length ? { photos: [...(into.photos ?? []), ...op.photos] } : {};
 }
 
 /** After the server numbers a new record, point later changes at its real id. */
@@ -160,6 +167,13 @@ function zoneRef(d: Collections, id: unknown) {
 
 function customerRef(d: Collections, id: unknown) {
   return { id: String(id), name: d.customers.find((x) => x.id === id)?.name ?? '—' };
+}
+
+/** Photos waiting with an edit, shown after the record's own. */
+function addedPhotos(row: object, photos: PendingPhoto[] | undefined): { photos?: unknown[] } {
+  if (!photos?.length) return {};
+  const had = (row as { photos?: unknown[] }).photos ?? [];
+  return { photos: [...had, ...photos.map((p) => ({ url: p.uploadedUrl ?? p.uri, caption: null }))] };
 }
 
 /** Copy the sent fields onto a record, turning ids into the names it shows. */
@@ -289,7 +303,7 @@ export function applyOps(base: Collections, ops: Op[]): Shown {
       else
         d = {
           ...d,
-          [listName]: list.map((r) => (r.id === op.id ? { ...patch(r, op.body, d), editedByLabel: op.by, updatedAt: op.at } : r)),
+          [listName]: list.map((r) => (r.id === op.id ? { ...patch(r, op.body, d), ...addedPhotos(r, op.photos), editedByLabel: op.by, updatedAt: op.at } : r)),
         };
     }
     pending.add(id);
