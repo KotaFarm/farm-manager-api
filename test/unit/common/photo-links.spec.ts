@@ -10,6 +10,7 @@ import {
   safePath,
   signature,
   toCanonical,
+  signScope,
   toSignedLinks,
   validSignature,
 } from '../../../src/common/http/photo-links';
@@ -94,6 +95,29 @@ describe('photo links', () => {
     expect(apiOrigin({ headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'kovana-farm-api.vercel.app', host: 'internal' } })).toBe('https://kovana-farm-api.vercel.app');
     expect(apiOrigin({ headers: { host: ['localhost:3000'] } })).toBe('http://localhost:3000');
     expect(apiOrigin({ headers: {} })).toBe('http://localhost');
+  });
+
+  it("a farm's answer signs only its own folder, and documents only on /v1/farm-documents", () => {
+    const done = vi.fn();
+    const hook = createPhotoLinksHook(cfg, () => NOW);
+    const json = { getHeader: () => 'application/json' };
+    const OTHER = 'https://proj.supabase.co/storage/v1/object/public/farm-photos/11111111-2222-4333-8444-555555555555/a.jpg';
+    const DOC = `https://proj.supabase.co/storage/v1/object/public/farm-photos/${FARM}/documents/lease.pdf`;
+    const body = JSON.stringify({ photo: STORED, note: `${OTHER} ${DOC}` });
+    // A worker's work entry: their farm's photo is signed, another farm's address and an Owner's document stay dead text.
+    hook({ headers: {}, url: '/v1/activities', farmContext: { farmId: FARM } }, json, body, done);
+    const out = done.mock.calls[0][1] as string;
+    expect(out).toContain('/v1/photos?p=');
+    expect(out).toContain(OTHER);
+    expect(out).toContain(DOC);
+    expect(out).not.toContain(STORED);
+    // The documents list signs documents.
+    hook({ headers: {}, url: '/v1/farm-documents?all=true', farmContext: { farmId: FARM } }, json, JSON.stringify({ url: DOC }), done);
+    expect(done.mock.calls[1][1]).not.toContain(DOC);
+    expect(signScope({ headers: {}, url: '/v1/farm-documents/upload' }).documents).toBe(true);
+    expect(signScope({ headers: {} })).toEqual({ farmId: undefined, documents: false });
+    // No farm (public API): any farm's photo folder, as before.
+    expect(toSignedLinks(JSON.stringify(OTHER), cfg, API, NOW, { documents: false })).toContain('/v1/photos?p=');
   });
 
   it('the answer hook signs JSON and CSV only, when set up', () => {

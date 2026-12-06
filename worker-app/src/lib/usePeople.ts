@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, api } from './api';
+import { api } from './api';
+import { saveThenReload } from './saveThenReload';
 import { readFailure, useRetryWhileOffline } from './offline';
 import { useOwner } from './owner';
 import { KEYS } from './storage';
@@ -43,22 +44,8 @@ export function usePeople() {
   }, [token, load]);
 
   const run = useCallback(
-    async (action: (t: string) => Promise<unknown>): Promise<string | null> => {
-      let t: string;
-      try {
-        t = await token();
-        await action(t);
-      } catch (e) {
-        return (e as ApiError).message;
-      }
-      // The change is saved: a list that fails to reload must not report it as failed.
-      try {
-        await load(t);
-      } catch {
-        void refresh();
-      }
-      return null;
-    },
+    (action: (t: string) => Promise<unknown>): Promise<string | null> =>
+      saveThenReload(token, action, load, () => void refresh()),
     [token, load, refresh],
   );
 

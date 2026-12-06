@@ -65,6 +65,11 @@ describe('PhotoFeedService', () => {
     expect(repo.recordPhotos).toHaveBeenCalledWith(f, FEED_LIMIT + 1, { planting: true, tree: true });
   });
 
+  it('ends on the farm\'s today (India), not the UTC day', async () => {
+    vi.setSystemTime(t('2026-12-02T19:00:00Z')); // 00:30 on Dec 3 in India
+    expect((await svc.feed(owner, {})).to).toBe('2026-12-03');
+  });
+
   it('gives when and where each photo was taken; a day\'s photos go by when they were taken', async () => {
     repo.workPhotos.mockResolvedValue([
       workPhoto({ id: 7n, createdAt: t('2026-12-01T18:00:00Z') }),

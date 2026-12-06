@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator } from 'react-native-paper';
 import { HarvestForm, type HarvestDraft } from '../components/HarvestForm';
 import { Banner, Button, Header, Screen } from '../components/ui';
+import { OfflineLine } from '../components/records';
 import { ownerColors } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
@@ -45,6 +46,9 @@ export default function OwnerAddHarvestScreen() {
               <Banner tone="error">{data.error}</Banner>
               <Button label="Try again" variant="secondary" onPress={data.refresh} />
             </>
+          ) : data.offline ? (
+            // First visit with no signal: say so (and retry), not an endless spinner.
+            <OfflineLine saved={false} onPress={() => void data.refresh()} />
           ) : (
             <ActivityIndicator color={ownerColors.primary} />
           )}

@@ -54,6 +54,8 @@ describe('helpers', () => {
   test('finds tasks marked done that wait on this phone', async () => {
     await enqueue(doneEntry('5'));
     await enqueue({ ...doneEntry('8'), by: ownerMark('other') });
+    // Refused by the server: not "waiting for signal" for ever.
+    await enqueue({ ...doneEntry('9'), stuck: true, lastError: 'Add a photo of the finished work.' } as never);
     expect([...(await pendingTaskDones('f1')).keys()]).toEqual(['5']);
   });
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from './api';
+import { saveThenReload } from './saveThenReload';
 import { readFailure, useRetryWhileOffline } from './offline';
 import { useOwner } from './owner';
 import { canSeeFarmCode } from './permissions';
@@ -59,20 +60,24 @@ export function useWorkers() {
 
   const addWorker = useCallback(
     (name: string, pin: string, permissions?: Permission[], email?: string) =>
-      run(async (t) => {
-        await api.addWorker(t, farmId, name.trim(), pin, permissions, email?.trim() || undefined);
-        setWorkers(await api.workers(t, farmId));
-      }),
-    [run, farmId, setWorkers],
+      saveThenReload(
+        token,
+        (t) => api.addWorker(t, farmId, name.trim(), pin, permissions, email?.trim() || undefined),
+        async (t) => setWorkers(await api.workers(t, farmId)),
+        () => void refresh(),
+      ),
+    [token, farmId, setWorkers, refresh],
   );
 
   const updateWorker = useCallback(
     (id: string, patch: WorkerPatch) =>
-      run(async (t) => {
-        await api.updateWorker(t, farmId, id, patch);
-        setWorkers(await api.workers(t, farmId));
-      }),
-    [run, farmId, setWorkers],
+      saveThenReload(
+        token,
+        (t) => api.updateWorker(t, farmId, id, patch),
+        async (t) => setWorkers(await api.workers(t, farmId)),
+        () => void refresh(),
+      ),
+    [token, farmId, setWorkers, refresh],
   );
 
   const newJoinCode = useCallback(

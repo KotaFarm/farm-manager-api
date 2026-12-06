@@ -81,14 +81,36 @@ function escape(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/**
+ * Which addresses an answer may sign. A farm's answer signs only its own
+ * folder, and farm documents (Owners only) only on /v1/farm-documents:
+ * otherwise an address someone typed into a note (another farm's photo, or
+ * an Owner's document) came back as a working link.
+ */
+export interface SignScope {
+  farmId?: string;
+  documents: boolean;
+}
+
 /** Swap every canonical photo address in `text` for a signed API link. */
-export function toSignedLinks(text: string, cfg: PhotoLinkConfig, apiOrigin: string, now: number): string {
+export function toSignedLinks(
+  text: string,
+  cfg: PhotoLinkConfig,
+  apiOrigin: string,
+  now: number,
+  scope: SignScope = { documents: true },
+): string {
   if (!text.includes(cfg.prefix)) return text;
   const e = linkExpiry(now);
+  const allowed = (path: string) => {
+    const [farm, folder] = path.split('/');
+    if (scope.farmId && farm !== scope.farmId) return false;
+    return scope.documents || folder !== 'documents';
+  };
   // The path ends at a quote, space, comma or bracket (JSON strings, CSV cells, space-separated lists).
   return text.replace(new RegExp(`${escape(cfg.prefix)}([^\\s"',<>\\\\|]+)`, 'g'), (whole, raw: string) => {
     const path = decodePath(raw);
-    return path && safePath(path) ? `${apiOrigin}/v1/photos?p=${encodeURIComponent(path)}&e=${e}&s=${signature(cfg, path, e)}` : whole;
+    return path && safePath(path) && allowed(path) ? `${apiOrigin}/v1/photos?p=${encodeURIComponent(path)}&e=${e}&s=${signature(cfg, path, e)}` : whole;
   });
 }
 
@@ -122,6 +144,14 @@ export function canonicalizeBody(body: unknown, cfg: PhotoLinkConfig, depth = 0)
 interface Req {
   headers: Record<string, string | string[] | undefined>;
   body?: unknown;
+  url?: string;
+  /** Set by FarmAccessGuard on farm endpoints. */
+  farmContext?: { farmId: string };
+}
+
+/** What this request's answer may sign (see SignScope). */
+export function signScope(req: Req): SignScope {
+  return { farmId: req.farmContext?.farmId, documents: /^\/v1\/farm-documents(\/|\?|$)/.test(req.url ?? '') };
 }
 interface Reply {
   getHeader(name: string): unknown;
@@ -144,7 +174,7 @@ export function createPhotoLinksHook(cfg: PhotoLinkConfig | null = photoLinkConf
   return function photoLinksHook(req: Req, reply: Reply, payload: unknown, done: (err: null, payload: unknown) => void): void {
     const type = String(reply.getHeader('content-type') ?? '');
     if (!cfg || typeof payload !== 'string' || !/json|csv/.test(type)) return done(null, payload);
-    done(null, toSignedLinks(payload, cfg, apiOrigin(req), now()));
+    done(null, toSignedLinks(payload, cfg, apiOrigin(req), now(), signScope(req)));
   };
 }
 

@@ -225,18 +225,18 @@ export class PlantingsRepository {
 
   // ── Tree checks ──
 
-  listChecks(farmId: string, treeId: bigint) {
+  listChecks(farmId: string, treeId: bigint, workerId?: string) {
     return this.prisma.treeCheck.findMany({
-      where: { farmId, treeId },
+      where: { farmId, treeId, workerId },
       orderBy: [{ checkDate: 'desc' }, { id: 'desc' }],
       include: CHECK_INCLUDE,
     });
   }
 
   /** Every check on the farm, newest first (the owner's offline copy). */
-  listAllChecks(farmId: string, take: number, savedSince?: Date) {
+  listAllChecks(farmId: string, take: number, savedSince?: Date, workerId?: string) {
     return this.prisma.treeCheck.findMany({
-      where: { farmId, createdAt: savedSince ? { gt: savedSince } : undefined },
+      where: { farmId, workerId, createdAt: savedSince ? { gt: savedSince } : undefined },
       orderBy: [{ checkDate: 'desc' }, { id: 'desc' }],
       take,
       include: CHECK_INCLUDE,

@@ -41,6 +41,8 @@ test('failures become a message to show', async () => {
   expect(await read(photo)).toBe(READ_FAILED);
   mockApi.readHarvestPhoto.mockRejectedValueOnce(new ApiError('No internet connection', 0));
   expect(await read(photo)).toBe(READ_OFFLINE);
+  mockApi.readHarvestPhoto.mockRejectedValueOnce(new ApiError("Couldn't reach the farm server. Check your signal and try again.", 0));
+  expect(await read(photo)).toBe("Couldn't reach the farm server. Check your signal and try again. Fill in the form by hand.");
   mockApi.readHarvestPhoto.mockRejectedValueOnce(new ApiError('Reading photos is paused until next month.', 429));
   expect(await read(photo)).toBe('Reading photos is paused until next month.');
   mockApi.readHarvestPhoto.mockRejectedValueOnce(new ApiError('Reading photos is off for this farm.', 403));

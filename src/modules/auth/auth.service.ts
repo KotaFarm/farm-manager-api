@@ -42,6 +42,9 @@ export class AuthService {
     }
     if (invite.farmId) {
       await this.repo.createMembership(user.id, invite.farmId, invite.role, invite.permissions);
+      // Used up: an invite left behind kept the email "invited to another
+      // farm", so no other farm could ever add this person.
+      await this.repo.deleteInvite(invite.id);
       return;
     }
     if (existing > 0) return;

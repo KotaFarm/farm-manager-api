@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, api, uploadPhoto } from './api';
+import { api, uploadPhoto } from './api';
+import { saveThenReload } from './saveThenReload';
 import { readFailure, useRetryWhileOffline } from './offline';
 import { useOwner } from './owner';
 import type { DocumentInput, FarmDocument } from './types';
@@ -44,17 +45,9 @@ export function useFarmDocuments() {
   }, [farm, refresh]);
 
   const run = useCallback(
-    async (action: (t: string) => Promise<unknown>): Promise<string | null> => {
-      try {
-        const t = await token();
-        await action(t);
-        setDocuments(await api.documents(t, farmId));
-        return null;
-      } catch (e) {
-        return (e as ApiError).message;
-      }
-    },
-    [token, farmId],
+    (action: (t: string) => Promise<unknown>): Promise<string | null> =>
+      saveThenReload(token, action, async (t) => setDocuments(await api.documents(t, farmId)), () => void refresh()),
+    [token, farmId, refresh],
   );
 
   const add = useCallback(

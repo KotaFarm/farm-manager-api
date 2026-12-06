@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { ApiError, api } from './api';
+import { ApiError, NO_INTERNET, api } from './api';
 import { photoForReading } from './device';
 import type { PendingPhoto } from './outbox';
 import { useOwner } from './owner';
@@ -63,7 +63,8 @@ export function useHarvestPhotoReader(): HarvestPhotoReader | null {
         return await api.readHarvestPhoto(await token(), farmId, image, 'image/jpeg');
       } catch (e) {
         const err = e as ApiError;
-        if (err.status === 0) return READ_OFFLINE;
+        // "No signal" only when that is what it was (an online browser gets the real reason).
+        if (err.status === 0) return err.message === NO_INTERNET ? READ_OFFLINE : `${err.message} Fill in the form by hand.`;
         // The server's own words for its limits ("paused until next month"…); anything else, the plain message.
         return err.status === 429 || err.status === 403 ? err.message : READ_FAILED;
       }

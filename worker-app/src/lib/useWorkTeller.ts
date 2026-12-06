@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { ApiError, api } from './api';
+import { ApiError, NO_INTERNET, api } from './api';
 import { useOwner } from './owner';
 import type { WorkRead } from './types';
 import { useAssistOn } from './useHarvestPhotoReader';
@@ -27,7 +27,8 @@ export function useWorkTeller(): WorkTeller | null {
         return await api.tellWork(await token(), farmId as string, text.trim());
       } catch (e) {
         const err = e as ApiError;
-        if (err.status === 0) return TELL_OFFLINE;
+        // "No signal" only when that is what it was (an online browser gets the real reason).
+        if (err.status === 0) return err.message === NO_INTERNET ? TELL_OFFLINE : `${err.message} Fill in the form by hand.`;
         // The server's own words for its limits; anything else, the plain message.
         return err.status === 429 || err.status === 403 ? err.message : TELL_FAILED;
       }

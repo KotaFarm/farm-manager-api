@@ -13,10 +13,14 @@ import type { TaskInput, TasksAnswer, TaskView } from './types';
 /** A task as the card shows it: `waiting` while a "done" saved on this phone hasn't reached the server. */
 export type TaskItem = TaskView & { waiting?: boolean };
 
-/** Tasks marked done on this phone that the server hasn't heard about yet, by task id. */
+/**
+ * Tasks marked done on this phone that the server hasn't heard about yet, by
+ * task id. A "done" the server refused (stuck) isn't waiting any more: the
+ * task shows as the server has it, and Today lists the refusal.
+ */
 export async function pendingTaskDones(farmId: string): Promise<Map<string, PendingTaskDone>> {
   const waiting = await listPending(ownerMark(farmId));
-  return new Map(waiting.filter((e): e is PendingTaskDone => e.kind === 'task-done').map((e) => [e.id, e]));
+  return new Map(waiting.filter((e): e is PendingTaskDone => e.kind === 'task-done' && !e.stuck).map((e) => [e.id, e]));
 }
 
 /** The server's tasks with what waits on this phone applied (done at once, marked waiting). */

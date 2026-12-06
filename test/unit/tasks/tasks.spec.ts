@@ -157,6 +157,13 @@ describe('TasksService', () => {
     expect(notifications.toPeople).not.toHaveBeenCalled();
   });
 
+  it('answers a retry with the saved task even if a person on it is no longer a Manager', async () => {
+    const { repo, svc } = make();
+    repo.findByClientId.mockResolvedValueOnce(task({ clientId: 'task-12345' }));
+    repo.members.mockResolvedValueOnce([]);
+    expect(isReplayed(await svc.create(owner, { title: 'x', assigneeIds: [RAVI], clientId: 'task-12345' }))).toBe(true);
+  });
+
   it('answers the other request’s task when two retries race', async () => {
     const { repo, svc } = make();
     repo.create.mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'P2002' }));
@@ -187,6 +194,9 @@ describe('TasksService', () => {
     expect(repo.members).not.toHaveBeenCalled();
     await svc.update(owner, '5', { assigneeIds: [RAVI] });
     expect(notifications.toPeople).not.toHaveBeenCalled();
+    // Adding someone whose role can't do field work is refused.
+    repo.members.mockResolvedValueOnce([]);
+    await expect(svc.update(owner, '5', { assigneeIds: ['someone-else'] })).rejects.toThrow(NOT_A_DOER);
   });
 
   it('404s a task of another farm', async () => {
@@ -220,6 +230,10 @@ describe('TasksService', () => {
     const { repo, svc } = make();
     await expect(svc.complete(manager('55555555-5555-4555-8555-555555555555'), '5', { doneOn: '2026-12-05', photos: [] })).rejects.toThrow(NOT_FOR_YOU);
     await expect(svc.complete(manager(), '5', { doneOn: '2026-12-08', photos: [] }, new Date('2026-12-05T12:00:00Z'))).rejects.toBeInstanceOf(BadRequestException);
+    // Tomorrow in India is refused at any hour (10:00 IST on Dec 5 = 04:30Z), today is fine.
+    await expect(svc.complete(manager(), '5', { doneOn: '2026-12-06', photos: [] }, new Date('2026-12-05T04:30:00Z'))).rejects.toBeInstanceOf(BadRequestException);
+    // 00:30 IST on Dec 6 is still Dec 5 in UTC, but Dec 6 is the farm's today.
+    expect(farmDay(new Date('2026-12-05T19:00:00Z'))).toBe('2026-12-06');
     await expect(svc.complete(manager(), '5', { doneOn: '2026-12-05', photos: [{ url: 'https://evil.example/a.jpg' }] })).rejects.toBeInstanceOf(BadRequestException);
     expect(repo.complete).not.toHaveBeenCalled();
     await expect(svc.complete(manager('55555555-5555-4555-8555-555555555555'), '5', { doneOn: '2026-12-05', photos: [] })).rejects.toBeInstanceOf(ForbiddenException);

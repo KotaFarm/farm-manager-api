@@ -1,5 +1,7 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { ApiError, api } from '../../src/lib/api';
+import { KEYS } from '../../src/lib/storage';
 import { useCrops } from '../../src/lib/useCrops';
 import { ownerFarm, ownerState } from '../mocks/owner';
 
@@ -70,6 +72,25 @@ test('adds, renames and removes, reloading the list after each', async () => {
   });
   expect(removed).toEqual({ error: null, removed: 'hidden' });
   expect(mockApi.removeCrop).toHaveBeenCalledWith('gtok', 'f1', '5');
+});
+
+test('a crop that saved is not shown as failed when the list reload fails', async () => {
+  const { result } = await renderHook(() => useCrops());
+  await waitFor(() => expect(result.current.crops).toEqual([okra]));
+  mockApi.allCrops.mockRejectedValue(new ApiError('No internet connection', 0));
+  await act(async () => {
+    expect(await result.current.addCrop({ name: 'Kiwi' })).toBeNull();
+  });
+  await waitFor(() => expect(result.current.offline).toBe(true));
+});
+
+test("keeps its own copy on the phone, apart from the harvest pickers' active-only list", async () => {
+  await AsyncStorage.clear();
+  await AsyncStorage.setItem(`${KEYS.reads}.crops.f1`, JSON.stringify([{ id: '9', name: 'Picker list' }]));
+  mockApi.allCrops.mockReturnValue(new Promise(() => undefined));
+  const { result } = await renderHook(() => useCrops());
+  await new Promise((r) => setTimeout(r, 10));
+  expect(result.current.crops).toBeNull();
 });
 
 test('a refused change comes back as its message', async () => {

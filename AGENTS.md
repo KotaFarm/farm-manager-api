@@ -199,7 +199,9 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    `@MembersOnly()` keeps workers off edit/delete). A refusal says "Your
    role can't do this. Ask an Owner if you need it." and never names an
    area: people see these messages, so keep ability names out of them.
-   Never check a role name in a service. Workers only ever see their own entries,
+   Never check a role name in a service. Workers only ever see their own entries
+   (tree checks too: `GET /v1/trees/:id/checks` and the records copy filter
+   by `workerId`),
    and may fix or delete only their own work / harvest entries for 24 hours
    after saving: call `assertMayChange(ctx.principal, row)`
    (`src/common/auth/own-entry.ts`) in the service instead of `@MembersOnly()`.
@@ -334,7 +336,10 @@ never reused or renamed.
   keeps each photo's canonical address (`…/storage/v1/object/public/farm-photos/<farmId>/…`,
   what `POST /v1/uploads/photo` returns as `publicUrl`), but nobody can open it.
   `src/common/http/photo-links.ts`: an onSend hook (before the ETag) swaps
-  those addresses in JSON/CSV answers for signed links
+  those addresses in JSON/CSV answers (only the caller's own farm folder
+  on farm endpoints, `req.farmContext`, and `<farm>/documents/…` only on
+  `/v1/farm-documents`: `signScope`, so an address typed into a note never
+  becomes a working link) for signed links
   `/v1/photos?p=<path>&e=<expiry>&s=<hmac>` (key derived from
   `WORKER_JWT_SECRET`; valid until the end of the week (Monday 00:00 UTC)
   + 7 days, the same all week so ETags and image caches hold);
@@ -916,7 +921,8 @@ staging copy of each on a staging Supabase project.
   first, no day last, newest; then done, latest first), each with `mine`
   and `overdue` (open and past its day in India time, `farmDay`);
   `assignees` only for Owners). `POST /v1/tasks/:id/done` (`field:write`,
-  members): one of its people or an Owner; the day (not after today), an
+  members): one of its people or an Owner; the day (not after today on
+  the farm, compared as India days with `farmDay`), an
   optional note and at least one photo (`ownFarmPhotos`; 400 "Add a photo
   of the finished work." otherwise). The update has `done_on: null` in its `where`, so when two people
   finish at once the first counts and the second's photos are deleted; a
@@ -1117,7 +1123,10 @@ staging copy of each on a staging Supabase project.
   document picker (PDFs) in the phone apps (needs a native module and a new
   build), so phones add documents as photos and PDFs go through the web app.
 - Invites are per farm (`user_invites.farm_id`), but an email can only be
-  invited to one farm at a time (`email` is unique). Old invites without a
+  invited to one farm at a time (`email` is unique). An invite is deleted
+  once it becomes a membership (`POST /v1/auth/login-event`), so another
+  farm can invite the same person later (left behind, it answered "already
+  invited to another farm" for ever). Old invites without a
   farm join the first farm made (Kovana) only, never other farms.
 - The website's `/app/` (kota-farm-website repo) logs in with its own
   cookie, not a Supabase token, so it can't call this API yet.

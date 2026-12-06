@@ -20,6 +20,7 @@ function repoMock() {
     countMemberships: vi.fn(async () => 0),
     firstFarm: vi.fn(async () => ({ id: 'f1' }) as { id: string } | null),
     createMembership: vi.fn(),
+    deleteInvite: vi.fn(),
   };
 }
 
@@ -42,10 +43,12 @@ describe('AuthService', () => {
   });
 
   it('turns a per-farm invite into a membership of that farm only, with its permissions', async () => {
-    repo.findInviteByEmail.mockResolvedValue({ role: 'manager', farmId: 'f2', permissions: ['work'] });
+    repo.findInviteByEmail.mockResolvedValue({ id: 5n, role: 'manager', farmId: 'f2', permissions: ['work'] });
     await svc.recordLogin(user);
     expect(repo.createMembership).toHaveBeenCalledTimes(1);
     expect(repo.createMembership).toHaveBeenCalledWith('u1', 'f2', 'manager', ['work']);
+    // The used invite goes, so another farm can invite this person later.
+    expect(repo.deleteInvite).toHaveBeenCalledWith(5n);
     // Already a member elsewhere: a new farm's invite still joins that farm.
     repo.countMemberships.mockResolvedValue(1);
     await svc.recordLogin(user);
@@ -57,6 +60,7 @@ describe('AuthService', () => {
     await svc.recordLogin(user);
     expect(repo.createMembership).toHaveBeenCalledTimes(1);
     expect(repo.createMembership).toHaveBeenCalledWith('u1', 'f1', 'supervisor');
+    expect(repo.deleteInvite).not.toHaveBeenCalled(); // old invites stay (documented)
     repo.createMembership.mockClear();
     repo.firstFarm.mockResolvedValueOnce(null); // no active farm at all
     await svc.recordLogin(user);
@@ -127,6 +131,8 @@ describe('AuthRepository', () => {
     expect(prisma.userInvite.findFirst).toHaveBeenCalledWith({
       where: { email: { equals: 'A@B.C', mode: 'insensitive' } },
     });
+    await repo.deleteInvite(5n);
+    expect(prisma.userInvite.deleteMany).toHaveBeenCalledWith({ where: { id: 5n } });
     await repo.countMemberships('u1');
     expect(prisma.farmMembership.count).toHaveBeenCalledWith({ where: { userId: 'u1' } });
     await repo.firstFarm();

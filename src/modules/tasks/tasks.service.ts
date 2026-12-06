@@ -115,11 +115,13 @@ export class TasksService {
   async create(ctx: FarmContext, dto: CreateTaskDto) {
     const assigneeIds = dto.assigneeIds ?? [me(ctx)];
     this.assertMayAssign(ctx, assigneeIds);
-    const [existing] = await Promise.all([
+    const [existing, doers] = await Promise.all([
       dto.clientId ? this.repo.findByClientId(ctx.farmId, dto.clientId) : null,
-      this.checkAssignees(ctx.farmId, assigneeIds),
+      this.allDoers(ctx.farmId, assigneeIds),
     ]);
+    // A retry answers the saved task even if someone's role changed since.
     if (existing) return replayed(view(ctx, existing));
+    if (!doers) throw new BadRequestException(NOT_A_DOER);
     try {
       const created = await this.repo.create({
         farmId: ctx.farmId,
@@ -186,7 +188,8 @@ export class TasksService {
     if (!mine && !isOwner(ctx)) throw new ForbiddenException(NOT_FOR_YOU);
     if (task.doneOn) return replayed(view(ctx, task));
     const doneOn = new Date(dto.doneOn);
-    if (doneOn.getTime() > now.getTime() + DAY_MS) throw new BadRequestException('The done day can’t be after today.');
+    // Compare farm days: "now + 24 h" let tomorrow through for most of the India day.
+    if (doneOn.toISOString().slice(0, 10) > farmDay(now)) throw new BadRequestException('The done day can’t be after today.');
     const done = await this.repo.complete(ctx.farmId, task.id, {
       doneOn,
       doneNote: dto.note?.trim() || undefined,
@@ -227,7 +230,12 @@ export class TasksService {
 
   /** Everyone named must be a member of this farm whose role adds field work. */
   private async checkAssignees(farmId: string, userIds: string[]): Promise<void> {
+    if (!(await this.allDoers(farmId, userIds))) throw new BadRequestException(NOT_A_DOER);
+  }
+
+  /** Every one of them is a member of this farm whose role may do field work. */
+  private async allDoers(farmId: string, userIds: string[]): Promise<boolean> {
     const found = await this.repo.members(farmId, rolesWith(DOER), userIds);
-    if (found.length !== new Set(userIds).size) throw new BadRequestException(NOT_A_DOER);
+    return found.length === new Set(userIds).size;
   }
 }

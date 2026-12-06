@@ -113,6 +113,13 @@ describe('plantings', () => {
     expect((await svc.createPlanting(workerCtx, { ...newPlanting, clientId: 'client-123' })).id).toBe(8n);
   });
 
+  it("never replays another worker's planting to a worker", async () => {
+    const { svc, repo } = makeService();
+    repo.findPlantingByClientId.mockResolvedValueOnce(planting({ workerId: 'w2' }));
+    await expect(svc.createPlanting(workerCtx, { ...newPlanting, clientId: 'client-123' })).rejects.toMatchObject({ response: { code: 'CLIENT_ID_TAKEN' } });
+    expect(repo.createPlanting).not.toHaveBeenCalled();
+  });
+
   it('rethrows other failures', async () => {
     const { svc, repo } = makeService();
     repo.createPlanting.mockRejectedValueOnce(new Error('db'));
@@ -258,16 +265,21 @@ describe('tree checks', () => {
   it('lists every check on the farm for the offline copy', async () => {
     const { svc, repo } = makeService();
     expect((await svc.listAllChecks(ownerCtx, 50))[0]).toMatchObject({ treeId: 7n, notes: 'New leaves' });
-    expect(repo.listAllChecks).toHaveBeenCalledWith('f1', 50, undefined);
+    expect(repo.listAllChecks).toHaveBeenCalledWith('f1', 50, undefined, undefined);
     const since = new Date('2026-12-01');
     await svc.listAllChecks(ownerCtx, 50, since);
-    expect(repo.listAllChecks).toHaveBeenLastCalledWith('f1', 50, since);
+    expect(repo.listAllChecks).toHaveBeenLastCalledWith('f1', 50, since, undefined);
+    // Workers only ever see their own entries.
+    await svc.listAllChecks(workerCtx, 50);
+    expect(repo.listAllChecks).toHaveBeenLastCalledWith('f1', 50, undefined, 'w1');
   });
 
   it('lists checks of a tree of this farm', async () => {
     const { svc, repo } = makeService();
     expect((await svc.listChecks(ownerCtx, '7'))[0]).toMatchObject({ notes: 'New leaves', enteredByLabel: 'o@x.y' });
-    expect(repo.listChecks).toHaveBeenCalledWith('f1', 7n);
+    expect(repo.listChecks).toHaveBeenCalledWith('f1', 7n, undefined);
+    await svc.listChecks(workerCtx, '7');
+    expect(repo.listChecks).toHaveBeenLastCalledWith('f1', 7n, 'w1');
     repo.findTree.mockResolvedValueOnce(null);
     await expect(svc.listChecks(ownerCtx, '8')).rejects.toThrow(NotFoundException);
   });
@@ -287,12 +299,15 @@ describe('tree checks', () => {
 
   it('returns the saved check on retry and handles copies and missing trees', async () => {
     const { svc, repo } = makeService();
-    repo.findCheckByClientId.mockResolvedValueOnce(treeCheck({ id: 4n }));
+    repo.findCheckByClientId.mockResolvedValueOnce(treeCheck({ id: 4n, workerId: 'w1' }));
     expect((await svc.createCheck(workerCtx, '7', { checkDate: '2026-09-06', clientId: 'check-123' })).id).toBe(4n);
+    // Someone else's check is never handed to a worker.
+    repo.findCheckByClientId.mockResolvedValueOnce(treeCheck({ id: 4n }));
+    await expect(svc.createCheck(workerCtx, '7', { checkDate: '2026-09-06', clientId: 'check-123' })).rejects.toMatchObject({ response: { code: 'CLIENT_ID_TAKEN' } });
     repo.findTree.mockResolvedValueOnce(null);
     await expect(svc.createCheck(workerCtx, '8', { checkDate: '2026-09-06' })).rejects.toThrow(NotFoundException);
     repo.createCheck.mockRejectedValueOnce({ code: 'P2002' });
-    repo.findCheckByClientId.mockResolvedValueOnce(null).mockResolvedValueOnce(treeCheck({ id: 5n }));
+    repo.findCheckByClientId.mockResolvedValueOnce(null).mockResolvedValueOnce(treeCheck({ id: 5n, workerId: 'w1' }));
     expect((await svc.createCheck(workerCtx, '7', { checkDate: '2026-09-06', clientId: 'check-123' })).id).toBe(5n);
     repo.createCheck.mockRejectedValueOnce({ code: 'P2002' });
     repo.findCheckByClientId.mockResolvedValue(null);

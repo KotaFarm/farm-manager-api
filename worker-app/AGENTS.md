@@ -198,7 +198,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `owner-add-harvest.tsx` passes it to `HarvestForm` as `readPhoto`; then
   the photo button moves to the top ("Photo of the scale: fills the form",
   `testID photo-first`). A newly added photo is shrunk to a 1024 px JPEG
-  (`photoForReading` in `device.ts`, base64) and sent; "Reading the
+  (`photoForReading` in `device.ts`, base64; on the web a kept `idb:`
+  photo is read through a `blob:` link, since no browser loads `idb:`) and sent; "Reading the
   photo…" shows meanwhile. It fills only what is still empty (never
   overwrites a typed weight or a picked crop), and a crop from outside the
   Recent row joins it so the pick stays in sight. `photoReadNote`
@@ -416,8 +417,21 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   otherwise "No internet connection" (`NO_INTERNET`). Dec 2026: the API's
   CORS answer refused every edit from the web app for four days while the
   app blamed the internet and nothing reached Sentry. Screens that change
-  something and then reload a list (`usePeople`) report the change's own
-  result: a reload that fails afterwards only shows the list as stale.
+  something and then reload a list (People, Workers, Crops, Farm setup,
+  Documents) go through `saveThenReload` (`src/lib/saveThenReload.ts`):
+  they report the change's own result, and a reload that fails afterwards
+  only shows the list as stale (tapping again used to add a second
+  document). Claude assist messages say "No signal" only for
+  `NO_INTERNET`.
+- **Saved copies are per key** (`useSaved`): switching period, week or
+  grouping shows nothing (or that key's own copy) until its answer comes,
+  never the previous choice's numbers, and a late answer for the old key
+  stays with it. Two screens never share a key for different shapes: the
+  harvest pickers keep active crops under `reads.crops.<farm>`, the Crops
+  screen keeps every crop under `reads.allCrops.<farm>`.
+- **Outbox discard during a send:** `discard` marks the entry while a
+  `runSync` is running, so that run neither sends it nor saves it back.
+  A refused (stuck) task "done" is not shown as waiting (`pendingTaskDones`).
 - **Fast on a slow phone.** Never make the worker wait on the network or
   GPS: save to the outbox and leave the screen, show saved copies first and
   refresh behind them, and send independent requests together (`Promise.all`).
