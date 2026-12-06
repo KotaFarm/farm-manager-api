@@ -569,16 +569,21 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     change). Sales, plantings and trees come from the records copy.
     **Plantings to check** (`PlantingChecksCard`, under Tasks, only when
     the API's `plantings` has something and the person may fix plantings;
-    rules in root `AGENTS.md` → Planting checks): "Ridge Gourd harvested
-    4 Dec, but no planting is logged." with **Add planting**
-    (`/plantings?add=1&crop=<id>`: the form opens with that crop picked),
-    and "Coriander (Vegetable Beds): last harvest 7 Nov. Still growing?"
-    with an optional **Photo**, **Finished** and **Still growing** (records
-    queue updates `{ status: 'FINISHED' }` / `{ stillGrowing: true }` with
-    the photos, so they work offline). `CHECKS_SHOWN` (3) rows, then
-    "N more · See plantings". Rows the phone already answered, finished or
-    added a planting for are hidden until the next Today answer
-    (`checkRows`). Tip: `2026-12-planting-checks`.
+    rules in root `AGENTS.md` → Planting checks). Drawn like Tasks (Gagan,
+    Dec 2026: the first version, full sentences with big buttons, looked
+    "very ugly"): a small "Plantings to check" title, then one compact row
+    each, crop on top, why underneath, one small chip. "Ridge Gourd ·
+    Harvested 4 Dec · not logged" → **+ Add** (`/plantings?add=1&crop=<id>`:
+    the form opens with that crop picked). "Coriander · Vegetable Beds ·
+    Last harvest 7 Nov" → **Growing?** opens a small sheet ("Coriander:
+    still growing?") with an optional **Photo**, **Still growing** and
+    **Finished** (records queue updates `{ stillGrowing: true }` /
+    `{ status: 'FINISHED' }` with the photo, so they work offline). Tapping
+    a row does the same as its chip. `CHECKS_SHOWN` (3) rows, "See all (N)"
+    beside the title. Rows the phone already answered, finished or added a
+    planting for are hidden until the next Today answer (`checkRows`).
+    Keep it this compact: no sentences or big buttons on Today.
+    Tip: `2026-12-planting-checks`.
   - **Harvest** (`harvests.tsx`): tap a harvest to see it with its photos
     (read only; Owners and Managers also see a "Farm review" row: the
     crop's one line from the monthly farm review, via `useCropInsights`,
