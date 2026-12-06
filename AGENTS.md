@@ -586,7 +586,9 @@ never reused or renamed.
   code), starts the built API, exports the web app pointed at it, serves it
   like Vercel (`scripts/e2e/serve.mjs`) and drives it with Puppeteer
   (`scripts/e2e/worker-flow.mjs`): farm code → tap name → PIN pad → Add
-  work → Weeding → Save, and checks `POST /v1/activities` succeeded. A
+  work → Weeding → Save, and checks `POST /v1/activities` succeeded. Then, from the page, it sends PATCH, PUT and DELETE to the API and
+  fails if the browser refuses any (CORS; the API runs with
+  `CORS_ORIGIN` = the served app, like production). A
   failure uploads `e2e-failure.png`. Nothing live is touched. It finds
   things by their visible text and the PIN pad's `aria-label`s, so when you
   rename a label it uses ("Add work", "Weeding", "Save", "Connect", "Your
