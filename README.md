@@ -1,0 +1,1 @@
+Encrypted (AES-256-GCM) files waiting to be filed into farm Documents by scripts/file-staged-documents.ts. Unreadable without the key, which is not in this repository. This branch is deleted once they are filed.
