@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { ApiError, NO_INTERNET, SERVER_UNREACHABLE, appHeaders, DRIVE_TIMEOUT_MS, PhotoMissingError, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, api, errorMessage, sendToDrive, toBase64, uploadPhoto } from '../../src/lib/api';
+import { ApiError, NO_INTERNET, SERVER_UNREACHABLE, appHeaders, DRIVE_TIMEOUT_MS, PhotoMissingError, READ_RETRY_MS, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, api, errorMessage, sendToDrive, toBase64, uploadPhoto } from '../../src/lib/api';
 
 const mockConstants: { expoConfig: { version?: string } | null } = { expoConfig: { version: '1.4.0' } };
 jest.mock('expo-constants', () => ({
@@ -21,6 +21,13 @@ function reply(status: number, body?: unknown, raw?: string) {
 
 const mockReport = jest.fn();
 jest.mock('../../src/lib/errors', () => ({ reportError: (e: unknown) => mockReport(e) }));
+
+/** Run a call while the read retry's wait passes at once (fake timers); resolves to its answer or error. */
+async function settled<T>(call: Promise<T>): Promise<T | ApiError> {
+  const out = call.catch((e: ApiError) => e);
+  await jest.advanceTimersByTimeAsync(READ_RETRY_MS);
+  return out;
+}
 
 let fetchMock: jest.Mock;
 beforeEach(() => {
@@ -367,17 +374,19 @@ describe('api client', () => {
       expect(err).toMatchObject({ message: SERVER_UNREACHABLE, status: 0, retryable: true });
       // Method and path only, ids blanked (one Sentry issue, no personal data).
       expect((mockReport.mock.calls[0][0] as Error).message).toBe('Unreachable: PATCH /people/workers/:id (TypeError: Failed to fetch)');
-      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-      await expect(api.zones('t')).rejects.toMatchObject({ message: SERVER_UNREACHABLE });
+      jest.useFakeTimers();
+      // A read is tried once more before it counts as unreachable.
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      expect(await settled(api.zones('t'))).toMatchObject({ message: SERVER_UNREACHABLE });
       expect((mockReport.mock.calls[1][0] as Error).message).toBe('Unreachable: GET /zones (TypeError: Failed to fetch)');
       // Offline browser: the honest "No internet", and nothing reported.
       Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true });
-      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-      await expect(api.zones('t')).rejects.toMatchObject({ message: NO_INTERNET, status: 0 });
+      fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+      expect(await settled(api.zones('t'))).toMatchObject({ message: NO_INTERNET, status: 0 });
       Object.defineProperty(globalThis, 'navigator', { value: undefined, configurable: true });
-      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-      await expect(api.zones('t')).rejects.toMatchObject({ message: NO_INTERNET, status: 0 });
+      expect(await settled(api.zones('t'))).toMatchObject({ message: NO_INTERNET, status: 0 });
       expect(mockReport).toHaveBeenCalledTimes(2);
+      jest.useRealTimers();
       // A refusal the server did send is shown as it is.
       fetchMock.mockResolvedValueOnce(reply(403, { statusCode: 403, error: { code: 'ROLE_CANT', message: 'Your role can\'t do this.' } }));
       await expect(api.zones('t')).rejects.toMatchObject({ message: "Your role can't do this.", status: 403 });
@@ -387,14 +396,75 @@ describe('api client', () => {
     }
   });
 
+  describe('a read that fails at once is tried once more', () => {
+    // Dec 2026 (Sentry KOVANA-APP-3): Safari on an iPhone, back after 24 minutes in the
+    // background, failed GET /records 27 ms after waking with "TypeError: Load failed"
+    // on a connection it had kept while asleep. The same call worked a minute before.
+    const os = Platform.OS;
+    const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    beforeEach(() => {
+      jest.useFakeTimers();
+      mockReport.mockClear();
+      Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+      Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+      Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+      if (nav) Object.defineProperty(globalThis, 'navigator', nav);
+    });
+
+    test('Safari waking up: the first GET /records fails, the second answers, nothing is shown or reported', async () => {
+      const snapshot = { at: '2026-12-06T12:38:18Z', full: false, sales: [] };
+      fetchMock.mockRejectedValueOnce(new TypeError('Load failed')).mockResolvedValueOnce(reply(200, snapshot));
+      const call = api.records('t', 'f1', '2026-12-06T12:13:52.330Z');
+      // Not sent again straight away: the phone gets a moment to reconnect.
+      await jest.advanceTimersByTimeAsync(READ_RETRY_MS - 1);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(await call).toEqual(snapshot);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[1]).toEqual([fetchMock.mock.calls[0][0], { ...fetchMock.mock.calls[0][1], signal: expect.any(AbortSignal) }]);
+      expect(mockReport).not.toHaveBeenCalled();
+    });
+
+    test('still failing the second time: unreachable, reported once', async () => {
+      fetchMock.mockRejectedValue(new TypeError('Load failed'));
+      expect(await settled(api.records('t', 'f1'))).toMatchObject({ message: SERVER_UNREACHABLE, status: 0 });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(mockReport).toHaveBeenCalledTimes(1);
+      expect((mockReport.mock.calls[0][0] as Error).message).toBe('Unreachable: GET /records (TypeError: Load failed)');
+    });
+
+    test('writes are never sent twice (the outbox retries them)', async () => {
+      fetchMock.mockRejectedValue(new TypeError('Load failed'));
+      expect(await settled(api.createActivity('t', {} as never))).toMatchObject({ status: 0 });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    test('a read that already waited out the time limit is not tried again', async () => {
+      fetchMock.mockImplementation(
+        (_url: string, init: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))),
+      );
+      const done = api.records('t', 'f1').catch((e: ApiError) => e);
+      await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + READ_RETRY_MS);
+      expect(await done).toMatchObject({ status: 0 });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect((mockReport.mock.calls[0][0] as Error).message).toBe('Unreachable: GET /records (TimedOut: no answer in 20 s)');
+    });
+  });
+
   test('a phone (not web) with no answer says no internet', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('Network request failed'));
-    await expect(api.zones('t')).rejects.toMatchObject({ message: NO_INTERNET, status: 0 });
+    fetchMock.mockRejectedValue(new TypeError('Network request failed'));
+    await expect(api.createActivity('t', {} as never)).rejects.toMatchObject({ message: NO_INTERNET, status: 0 });
   });
 
   test('no connection → status 0, retryable', async () => {
+    jest.useFakeTimers();
     fetchMock.mockRejectedValue(new TypeError('Network request failed'));
-    const err = await api.zones('t').catch((e) => e);
+    const err = (await settled(api.zones('t'))) as ApiError;
+    jest.useRealTimers();
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(0);
     expect(err.retryable).toBe(true);

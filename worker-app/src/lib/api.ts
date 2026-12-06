@@ -73,16 +73,38 @@ export const REQUEST_TIMEOUT_MS = 20_000;
 /** A photo is bigger, so it gets longer. */
 export const UPLOAD_TIMEOUT_MS = 90_000;
 
+/** A call that got no answer within its time limit. */
+export class TimedOut extends Error {
+  constructor(ms: number) {
+    super(`no answer in ${ms / 1000} s`);
+    this.name = 'TimedOut';
+  }
+}
+
 /** fetch that gives up after `ms` (the caller sees it like no signal). */
 async function fetchWithin(url: string, init: RequestInit, ms: number): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
+  } catch (e) {
+    throw controller.signal.aborted ? new TimedOut(ms) : e;
   } finally {
     clearTimeout(timer);
   }
 }
+
+/**
+ * A read that fails at once is tried once more after this long (ms).
+ * Dec 2026: Safari on an iPhone, back after 24 minutes in the background,
+ * failed the first GET /records 27 ms after waking ("TypeError: Load
+ * failed") on a connection it had kept while asleep; the same call worked
+ * a minute earlier and would have a second later. Only reads (GET/HEAD)
+ * are tried again, never writes (the outbox retries those), and never a
+ * call that already waited out REQUEST_TIMEOUT_MS.
+ */
+export const READ_RETRY_MS = 1_000;
+const RETRIED_METHODS = ['GET', 'HEAD'];
 
 export const NO_INTERNET = 'No internet connection';
 /** The device says it is online, yet the call failed (server down, blocked or too slow). */
@@ -156,22 +178,25 @@ async function request<T>(
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
   if (options.farmId) headers['X-Farm-Id'] = options.farmId;
 
-  let res: Response;
-  try {
-    res = await fetchWithin(
+  const method = options.method ?? 'GET';
+  const send = () =>
+    fetchWithin(
       `${API_URL}/v1${path}`,
-      {
-        method: options.method ?? 'GET',
-        headers,
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      },
+      { method, headers, body: options.body === undefined ? undefined : JSON.stringify(options.body) },
       REQUEST_TIMEOUT_MS,
     );
+  let res: Response;
+  try {
+    res = await send().catch(async (first: unknown) => {
+      if (!RETRIED_METHODS.includes(method) || first instanceof TimedOut) throw first;
+      await new Promise((resolve) => setTimeout(resolve, READ_RETRY_MS));
+      return send();
+    });
   } catch (e) {
     const message = unreachable();
     // Online but refused: tell Sentry (method and path only), so a server or
     // CORS setting that breaks the web app shows up there, not just on screen.
-    if (message === SERVER_UNREACHABLE) void reportError(new Error(`Unreachable: ${options.method ?? 'GET'} ${path.split('?')[0].replace(/\/(?=[^/]*\d)[0-9a-f-]+(?=\/|$)/gi, '/:id')} (${String(e)})`));
+    if (message === SERVER_UNREACHABLE) void reportError(new Error(`Unreachable: ${method} ${path.split('?')[0].replace(/\/(?=[^/]*\d)[0-9a-f-]+(?=\/|$)/gi, '/:id')} (${String(e)})`));
     throw new ApiError(message, 0);
   }
 
