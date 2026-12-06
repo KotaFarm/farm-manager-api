@@ -8,5 +8,6 @@ import { PhotoFeedService } from './photo-feed.service';
   imports: [AccessModule],
   controllers: [PhotoFeedController],
   providers: [PhotoFeedService, PhotoFeedRepository],
+  exports: [PhotoFeedService],
 })
 export class PhotoFeedModule {}

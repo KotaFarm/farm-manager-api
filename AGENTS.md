@@ -140,6 +140,8 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   keyset cursor (`PagedListDto`, `pageOf`, `afterCursor` in
   `src/common/utils/query.dto.ts`: `paged=true` → `{ data, nextCursor }`;
   without it the old bare array, so older apps keep working).
+  A screen that needs several answers gets one endpoint that composes the
+  services (`GET /v1/today` for the owner's Today tab, `GET /v1/records`).
 - **Browsers cache what they can.** Preflights are remembered for a day
   (`maxAge` in `main.ts`); every GET answer carries an ETag and
   `private, no-cache` (`src/common/http/etag.ts`), so an unchanged answer is
@@ -954,6 +956,18 @@ staging copy of each on a staging Supabase project.
   later, query `usage_events` directly (it has every event). The privacy
   policy and `docs/STORE.md` say this is kept (Product interaction,
   Analytics).
+- **Today in one request** (`src/modules/today`, Gagan, Dec 2026: "make it
+  minimalist, fast"): `GET /v1/today` (`field:read` + `@MembersOnly`) answers
+  everything the owner's Today tab shows that isn't in the records copy:
+  `date` (the farm's India day, `farmDay`), `month` (`harvestKg`; `hours`,
+  null without `hours:read`), `day` (`hours`, `kg`, `people`: each person's
+  hours and kg today, most hours first, `todayPeople` in `today.logic.ts`;
+  an email label shows the part before @), `tasks` (as `GET /v1/tasks`,
+  null without `field:write`) and `photos` (the newest `TODAY_PHOTOS` (8)
+  of the photo feed: `PhotoFeedService.feed(ctx, {}, limit)`). It calls
+  the existing services (harvest and labour reports, tasks, photo feed)
+  in one `Promise.all`, so their rules stay in one place; it replaced six
+  separate requests on every Today open.
 - **Photo feed** (`src/modules/photo-feed`): `GET /v1/photo-feed` merges
   photos from `activity_photos`, `harvest_photos` and `photos` (plantings,
   tree checks) in one `Promise.all`, newest day first, 30 days by default.

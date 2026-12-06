@@ -40,7 +40,7 @@ test('asks for a photo first; photos, field and note go out as a photo update wi
   const user = userEvent.setup();
   mockPick.mockResolvedValueOnce(one).mockResolvedValueOnce(null);
   await render(<OwnerPhotoUpdateScreen />);
-  expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
+  expect(screen.queryByTestId('mode-badge')).toBeNull(); // an Owner has no role chip
   await user.press(screen.getByTestId('send-photo-update'));
   expect(screen.getByText('Take at least one photo')).toBeOnTheScreen();
   await user.press(screen.getByTestId('add-photo'));

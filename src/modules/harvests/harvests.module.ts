@@ -10,5 +10,6 @@ import { CropsModule } from '../crops/crops.module';
   imports: [AccessModule, NotificationsModule, CropsModule],
   controllers: [HarvestsController, HarvestReportsController],
   providers: [HarvestsService, HarvestsRepository],
+  exports: [HarvestsService],
 })
 export class HarvestsModule {}

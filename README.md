@@ -169,6 +169,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |
 | POST | `/uploads/drive-original` | field:write | one-file ticket to send a saved photo's full-size original to the farm's Google Drive (503 `DRIVE_OFF` when not set up) |
 | GET | `/photo-feed?from&to&kind&zoneId` | field:read (workers: own photos) | latest photos from work entries (incl. photo updates), harvests, plantings and tree checks, newest day first; default the last 30 days, at most 200 (`more` when there are older ones in the range); each photo has `takenAt` / `latitude` / `longitude` when known. Every create that takes `photos` accepts these per photo too |
+| GET | `/today` | field:read, members | the owner's Today tab in one answer: `date` (India), `month` (`harvestKg`, `hours`: null without hours:read), `day` (`hours`, `kg`, `people` by person, most hours first), `tasks` (as `GET /tasks`; null without field:write) and `photos` (the latest 8 of the photo feed) |
 | GET | `/photos?p&e&s[&w]` | anyone with a signed link | opens one private farm photo: 302 to a 10-minute storage link, or with `w=400` / `w=1024` / `w=1280` (WebP) / `w=1600` the image itself, shrunk to that size (cached by phones and Vercel's edge until the link expires); API answers carry these links |
 | **People (Google sign-in)** | | | |
 | GET | `/people` | `setup:write` | everyone with Google access and their role, unused invites, the roles and what each may do |

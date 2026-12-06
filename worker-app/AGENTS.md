@@ -162,7 +162,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - **Latest photos** for owners: Field → Photos (`photos.tsx`, first Field
   section, so the Field tab opens on it) and a strip on Today; data from
   `usePhotoFeed` (`GET /photo-feed`, saved copy first, "Show photos before…"
-  adds 30 days). Tapping a photo opens `PhotoViewer` with title · field ·
+  adds 30 days; Today's row comes with `GET /today` instead). Tapping a photo opens `PhotoViewer` with title · field ·
   who · day and the note. The grid draws `PHOTO_PAGE` (36) tiles and 36
   more each time the scroll nears the end (`OwnerScroll` passes a
   screen's own `onScroll` on too). A photo that fails to load (`PhotoImage` `onError`,
@@ -235,7 +235,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   opened (`search={false}` turns that off).
 - **Tasks** (API in root `AGENTS.md` → Tasks): one card on Today,
   `TasksCard` (`src/components/TasksCard.tsx`), data from `useTasks`
-  (`src/lib/useTasks.ts`, `GET /tasks`, saved copy under
+  (`src/lib/useTasks.ts`; on Today the tasks come with `GET /today` as
+  `seed`, after a change it asks `GET /tasks`; saved copy under
   `reads.tasks.<farmId>`, only for people with `field:write`). No new
   screen or tab (Gagan: minimal, no clutter). Owners (`setup:write`) see
   "Tasks" with "+ Task": a sheet with what to do, "For" (one or more people,
@@ -524,7 +525,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `paperThemes` in `theme.ts` builds a Paper theme from each palette, and
   `<Screen mode>` applies it.
 - **Two looks:** worker screens are green (`colors`), owner/manager screens
-  are indigo (`ownerColors`) with an amber Owner / Manager chip. Wrap owner
+  are indigo (`ownerColors`) with an amber role chip (`modeBadge`): Manager,
+  Admin or Viewer, and the viewed role during "View as". An Owner gets no
+  chip (Gagan, Dec 2026: clutter on every screen); their role shows on
+  More under their name. The header's Home button is a house icon only (the
+  logo beside it was dropped as one icon too many). Wrap owner
   screens in `<Screen mode="owner">` and pass `badge` to `Header`; shared
   components read the colours with `usePalette()`.
 - **Owner app layout** (`src/lib/ownerNav.ts`). The rule, agreed with the
@@ -535,19 +540,28 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   right side of that line.
   Five bottom tabs (`<Screen tab=…>`; the More tab's key is `'menu'`, its
   icon, so no new icon name lands in the font):
-  - **Today** (`owner.tsx`): "Today on the farm" first (each person's hours
-    and kg today; `useToday` → `todayWork`, from the worker-grouped labour
-    and harvest reports since today; no "No entry yet" row, Gagan found it
-    unnecessary; a label that is still an email shows the part before @,
-    `personName`, until the API has the person's Google name; a saved copy from
-    another day is not shown), "Sales today", latest photos, needs attention
-    ("trees due" opens `/trees?due=1`; Gagan found it distracting, so its X
-    closes it: `useAttentionDismissal` in `src/lib/attention.ts` saves each
-    item's count under `KEYS.attentionSeen.<farmId>` and keeps it closed on
-    that phone until a new kind of item or a higher count shows up; a count
-    that drops while closed is remembered lower), then "This month" numbers, the 7-day
-    sales bars (a day without sales is a flat line) and latest sales.
-    Tasks (`TasksCard`, see Tasks above) sit right under "Today on the farm".
+  - **Today** (`owner.tsx`), one phone screen (Gagan, Dec 2026: "make it
+    minimalist, fast"; it had grown to 1.6 screens with sales four times):
+    "Today on the farm" (each person's hours and kg today, from the API;
+    no "No entry yet" row; a saved copy from another day is not shown),
+    Tasks (`TasksCard`, see Tasks above), Needs attention only when
+    something does (no "Nothing needs attention" row; "trees due" opens
+    `/trees?due=1`; the X on its first row closes it:
+    `useAttentionDismissal` in `src/lib/attention.ts` saves each item's
+    count under `KEYS.attentionSeen.<farmId>` and keeps it closed on that
+    phone until a new kind of item or a higher count shows up; a count that
+    drops while closed is remembered lower), **one sales card** (today's
+    total, the last 7 days as small bars, a flat line for a day without
+    sales, and "Last 7 days ₹… · this month ₹…"; taps open Sales), one row
+    of three numbers (harvest and hours this month, plantings growing; hours
+    left out for a role without them) and one row of `PHOTOS_SHOWN` (5)
+    latest photos with "See all". There is no "Latest sales" list (the Sales
+    tab has it). Numbers, who worked today, tasks and photos come from **one
+    request**, `useToday` → `GET /v1/today` (saved under
+    `KEYS.today.<farmId>`, shown first, retried every 20 s with no signal);
+    the card gets the tasks as `seed` (`TasksCard seed`, `useTasks(seed)`:
+    then it doesn't ask `GET /tasks` itself when it opens, only after a
+    change). Sales, plantings and trees come from the records copy.
   - **Harvest** (`harvests.tsx`): tap a harvest to see it with its photos
     (read only; Owners and Managers also see a "Farm review" row: the
     crop's one line from the monthly farm review, via `useCropInsights`,
@@ -557,8 +571,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     fields are sent, as a `fix-harvest` outbox entry with the farm id, so it
     works offline and a waiting fix still shows after a reload,
     `pendingHarvestFixes`); a Viewer gets no pencil.
-  - **Sales** (`sales.tsx`, sales only). `/sales?sale=<id>` opens that sale;
-    each "Latest sales" row on Today links there.
+  - **Sales** (`sales.tsx`, sales only). `/sales?sale=<id>` opens that sale
+    (notifications link there).
   - **Field**: Photos · Trees (`SectionTabs`), where tree checks happen.
     **Trees** (`trees.tsx`; Gagan found the long flat list too complex, Dec
     2026): a dashboard card first (`TreeDashboard` in
@@ -681,7 +695,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `node ../scripts/perf/measure.mjs` (or the "Performance" GitHub workflow)
   measures open time on weak 3G.
 - **Mobile web:** `Screen` caps the app at `MAX_WIDTH` (640px) and centres it
-  on wide screens; `Header` pads for the notch. The logo at the top left of every `Header` is
+  on wide screens; `Header` pads for the notch. The house at the top left of every `Header` is
   the Home button (owner → `/owner`, worker → `/`, which routes on); a back
   arrow sits before it on screens below a tab or home. `public/index.html` is the web
   page template (viewport-fit=cover, 100dvh). Text inputs use font size 16+

@@ -62,6 +62,7 @@ import type {
   TaskDonePayload,
   TaskInput,
   TasksAnswer,
+  TodayAnswer,
   TaskView,
 } from './types';
 
@@ -276,6 +277,9 @@ export const api = {
 
   /** Open tasks and those done in the last 30 days (Owners: all, with who they can give one to; others: theirs). */
   tasks: (token: string, farmId: string) => request<TasksAnswer>('/tasks', { token, farmId }),
+
+  /** The owner's Today tab in one request: month totals, who worked today, tasks, latest photos. */
+  today: (token: string, farmId: string) => request<TodayAnswer>('/today', { token, farmId }),
 
   addTask: (token: string, farmId: string, input: TaskInput) => request<TaskView>('/tasks', { method: 'POST', body: { ...input }, token, farmId }),
 
