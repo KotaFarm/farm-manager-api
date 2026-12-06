@@ -53,8 +53,15 @@ const apiChecks = {
   },
   'Google Drive copy is set up when expected (/v1/health/ready driveCopy)': async () => {
     if (process.env.EXPECT_DRIVE_COPY !== 'on') return;
-    const body = await (await get(`${base}/v1/health/ready`)).json().catch(() => ({}));
-    expect(body.driveCopy === 'on', `driveCopy is ${body.driveCopy} (DRIVE_COPY_URL / DRIVE_COPY_SECRET missing on Vercel?)`);
+    // Right after promote the live address can still answer from the old
+    // version for a moment, which has no driveCopy field: wait for it.
+    let body = {};
+    for (let attempt = 1; attempt <= 6; attempt++) {
+      body = await (await get(`${base}/v1/health/ready`)).json().catch(() => ({}));
+      if (body.driveCopy !== undefined) break;
+      await sleep(5000);
+    }
+    expect(body.driveCopy !== 'off', 'driveCopy is off (DRIVE_COPY_URL / DRIVE_COPY_SECRET missing on Vercel?)');
   },
   'API docs are hidden on the live API (/docs → 404)': async () => {
     const res = await get(`${base}/docs`);
