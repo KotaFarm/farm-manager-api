@@ -20,8 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: node scripts/ci/sentry-check.mjs "${{ vars.SENTRY_DSN_API || 'https://aeb7cb417445e6943e29efb4329a03dc@o4512530121162752.ingest.us.sentry.io/4512530128896000' }}" "${{ vars.SENTRY_DSN_APP || 'https://6ed7ed02cea29f32b124d0cd36d1f791@o4512530121162752.ingest.us.sentry.io/4512530137546752' }}"
