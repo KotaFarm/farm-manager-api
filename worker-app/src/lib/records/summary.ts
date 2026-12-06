@@ -1,7 +1,7 @@
 import { periodStart, type Period } from '../harvest';
 import { todayISO } from '../draft';
 import type { SaleView, TreeCheckView, TreeView } from '../types';
-import { daysSince, shiftDate } from './format';
+import { daysSince } from './format';
 
 /** Totals the Sales screen works out on the phone (instant, works offline). */
 
@@ -164,15 +164,4 @@ export function growthPhotos(checks: TreeCheckView[], trees: TreeView[], limit =
     for (const p of k.photos) out.push({ url: p.url, treeId: k.treeId, tag, day: p.takenAt ? todayISO(new Date(p.takenAt)) : k.checkDate.slice(0, 10) });
   }
   return out.sort((a, b) => b.day.localeCompare(a.day)).slice(0, limit);
-}
-
-/** Money taken on each of the last `days` days, oldest first (today last), for the Today trend. */
-export function salesByDay(sales: SaleView[], today: string, days = 7): { day: string; amountInr: number }[] {
-  const out = Array.from({ length: days }, (_, i) => ({ day: shiftDate(today, i - days + 1), amountInr: 0 }));
-  const index = new Map(out.map((d, i) => [d.day, i]));
-  for (const s of sales) {
-    const i = index.get(s.saleDate.slice(0, 10));
-    if (i !== undefined) out[i].amountInr += s.amountInr;
-  }
-  return out;
 }

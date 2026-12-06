@@ -121,10 +121,12 @@ describe('Today tab', () => {
     expect(screen.getByRole('button', { name: 'Today on the farm: 0 people, nothing yet' })).toBeOnTheScreen();
   });
 
-  test('7-day trend: days without sales are a flat line, not an empty box', async () => {
+  test("harvest today comes from Today's answer, this month under it", async () => {
+    mockToday.value = { harvestKg: 42, hours: 18.5, day: day() };
     await render(<OwnerHomeScreen />);
-    const bars = screen.getAllByLabelText(/: ₹/);
-    expect(bars.length).toBeGreaterThanOrEqual(7);
+    expect(screen.getByRole('button', { name: 'Harvest today: 4.5 kg, 42 kg this month' })).toBeOnTheScreen();
+    // Today first: no 7-day chart (Gagan: "you say today but show the week").
+    expect(screen.queryByTestId('week-trend')).toBeNull();
   });
 
   test('scrolling shrinks "+ Add" to a round button; back at the top it has its label again', async () => {
@@ -143,21 +145,19 @@ describe('Today tab', () => {
     expect(screen.getByText('redirect:/')).toBeOnTheScreen();
   });
 
-  test("greets the owner with one sales card and this month's numbers; harvest and hours fill in when loaded", async () => {
+  test("greets the owner with today's tiles (this month under each); harvest fills in when loaded", async () => {
     const user = userEvent.setup();
     const r = await render(<OwnerHomeScreen />);
     expect(screen.getByText('Hello, Gagan')).toBeOnTheScreen();
     // An Owner has no role chip (it shows on More, under their name).
     expect(screen.queryByTestId('mode-badge')).toBeNull();
     expect(screen.getByTestId('today-line')).toHaveTextContent(/Kovana Natural Farm/);
-    expect(screen.getByRole('button', { name: 'Sales today: ₹240' })).toBeOnTheScreen();
-    expect(screen.getByTestId('sales-line')).toHaveTextContent('Last 7 days ₹240 · this month ₹240');
-    expect(screen.getByRole('button', { name: 'Harvest this month: —' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Growing this month: 1' })).toBeOnTheScreen();
-    expect(screen.getByText('Plantings growing')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Sales today: ₹240, ₹240 this month' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Harvest today: —, — this month' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Growing: 1, planting' })).toBeOnTheScreen();
     mockToday.value = { harvestKg: 42, hours: 18.5 };
     await r.rerender(<OwnerHomeScreen />);
-    expect(screen.getByRole('button', { name: 'Harvest this month: 42 kg' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Harvest today: —, 42 kg this month' })).toBeOnTheScreen();
     // No hours on Today (Gagan: not that important yet).
     expect(screen.queryByTestId('stat-hours')).toBeNull();
     await user.press(screen.getByTestId('stat-harvest'));
@@ -172,10 +172,9 @@ describe('Today tab', () => {
     expect(screen.queryByTestId('needs-attention')).toBeNull();
     await user.press(screen.getByTestId('sync-dot'));
     expect(recordsState.refresh).toHaveBeenCalled();
-    // The sales card (with the 7-day bars) opens Sales.
-    expect(screen.getByTestId('week-trend')).toBeOnTheScreen();
+    // The sales tile opens Sales.
     router.push.mockClear();
-    await user.press(screen.getByTestId('stat-sales-today'));
+    await user.press(screen.getByTestId('stat-sales'));
     expect(router.push).toHaveBeenLastCalledWith('/sales');
   });
 
@@ -208,7 +207,7 @@ describe('Today tab', () => {
     mockOwnerWaiting.value = 2;
     await render(<OwnerHomeScreen />);
     expect(screen.getByText('2 work or harvest entries waiting for signal')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Growing this month: 2' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Growing: 2, plantings' })).toBeOnTheScreen();
     expect(screen.getByText('2 changes were not accepted')).toBeOnTheScreen();
     expect(screen.getByText('1 change waiting for signal')).toBeOnTheScreen();
     expect(screen.getByText('2 trees marked unwell')).toBeOnTheScreen();
@@ -220,8 +219,8 @@ describe('Today tab', () => {
     await user.press(screen.getByTestId('attention-due'));
     expect(router.push).toHaveBeenLastCalledWith('/trees?due=1');
     // Today's sales, from the copy on the phone.
-    expect(screen.getByRole('button', { name: 'Sales today: ₹480' })).toBeOnTheScreen();
-    await user.press(screen.getByTestId('stat-sales-today'));
+    expect(screen.getByRole('button', { name: 'Sales today: ₹480, ₹480 this month' })).toBeOnTheScreen();
+    await user.press(screen.getByTestId('stat-sales'));
     expect(router.push).toHaveBeenLastCalledWith('/sales');
   });
 
@@ -262,12 +261,11 @@ describe('Today tab', () => {
     recordsState.data = base({ sales: [], trees: [tree({ health: 'UNHEALTHY', lastCheckDate: null })] });
     Object.assign(recordsState, { waiting: 2, ops: [{ stuck: true }] });
     await render(<OwnerHomeScreen />);
-    expect(screen.getByTestId('sales-line')).toHaveTextContent('Last 7 days ₹0 · this month ₹0');
     expect(screen.getByText('1 change was not accepted')).toBeOnTheScreen();
     expect(screen.getByText('2 changes waiting for signal')).toBeOnTheScreen();
     expect(screen.getByText('1 tree marked unwell')).toBeOnTheScreen();
     expect(screen.getByText('1 tree due for a check')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Sales today: ₹0' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Sales today: ₹0, ₹0 this month' })).toBeOnTheScreen();
   });
 
   test('with no name saved, the title is just Today', async () => {
