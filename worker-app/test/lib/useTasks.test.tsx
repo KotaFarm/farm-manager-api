@@ -16,7 +16,7 @@ const mockApi = api as unknown as Record<'tasks' | 'addTask' | 'updateTask' | 'd
 
 export function task(over: Partial<TaskView> = {}): TaskView {
   return {
-    id: '5', title: 'Fix the drip line', notes: null, dueOn: null, overdue: false, assignees: [{ id: 'u2', name: 'Ravi Kumar' }], mine: false,
+    id: '5', title: 'Fix the drip line', notes: null, dueOn: null, overdue: false, assignees: [{ id: 'u2', name: 'Ravi Kumar' }], mine: false, canChange: true,
     done: false, doneOn: null, doneNote: null, doneAt: null, doneByLabel: null, photos: [], clientId: null, enteredByLabel: 'Gagan',
     createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', version: 1, ...over,
   };

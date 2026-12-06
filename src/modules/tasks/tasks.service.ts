@@ -20,6 +20,8 @@ const ASSIGNER = 'setup:write' as const;
 
 export const NOT_FOR_YOU = 'This task is for someone else.';
 export const NOT_A_DOER = 'Tasks can be given only to Managers and Owners of this farm.';
+export const ONLY_YOURSELF = 'You can add tasks only for yourself. Ask an Owner to give a task to someone else.';
+export const NOT_YOUR_TASK = 'Only an Owner can change a task they gave you.';
 
 type Who = { id: string; fullName: string | null; email: string | null };
 
@@ -33,7 +35,7 @@ export function farmDay(now: Date): string {
   return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 }
 
-export function toTaskView(t: TaskRecord, me?: string, now = new Date()) {
+export function toTaskView(t: TaskRecord, me?: string, now = new Date(), owner = false) {
   return {
     id: t.id,
     title: t.title,
@@ -44,6 +46,8 @@ export function toTaskView(t: TaskRecord, me?: string, now = new Date()) {
     assignees: t.assignees.map((a) => ({ id: a.user.id, name: nameOf(a.user) })),
     /** The caller is one of the people it is for. */
     mine: !!me && t.assignees.some((a) => a.user.id === me),
+    /** The caller may change, open again or delete it: an Owner, or whoever wrote it. */
+    canChange: owner || (!!me && t.createdBy === me),
     done: t.doneOn !== null,
     doneOn: t.doneOn,
     doneNote: t.doneNote,
@@ -63,9 +67,20 @@ function me(ctx: FarmContext): string {
   return (ctx.principal as { userId: string }).userId;
 }
 
+/** Owners: give tasks to anyone, change any task, see them all. */
+function isOwner(ctx: FarmContext): boolean {
+  return ctx.permissions.includes(ASSIGNER);
+}
+
+function view(ctx: FarmContext, t: TaskRecord) {
+  return toTaskView(t, me(ctx), new Date(), isOwner(ctx));
+}
+
 /**
  * Tasks: an Owner gives work to one or more Managers; any one of them marks
- * it done with the day and a photo, and then it is done for everyone.
+ * it done with the day and a photo, and then it is done for everyone. A
+ * Manager can also write a task for themselves (a to-do the Owners see too)
+ * and change or delete the tasks they wrote.
  */
 @Injectable()
 export class TasksService {
@@ -81,25 +96,30 @@ export class TasksService {
    * others see only theirs.
    */
   async list(ctx: FarmContext, now = new Date()) {
-    const assigns = ctx.permissions.includes(ASSIGNER);
+    const assigns = isOwner(ctx);
     const since = new Date(now.getTime() - DONE_DAYS * DAY_MS);
     const [rows, members] = await Promise.all([
       this.repo.list(ctx.farmId, since, assigns ? undefined : me(ctx)),
       assigns ? this.repo.members(ctx.farmId, rolesWith(DOER)) : [],
     ]);
     return {
-      data: rows.map((t) => toTaskView(t, me(ctx), now)),
+      data: rows.map((t) => toTaskView(t, me(ctx), now, assigns)),
       assignees: members.map((m) => ({ id: m.user.id, name: nameOf(m.user) })),
     };
   }
 
-  /** Write a task. Safe to retry with the same clientId. */
+  /**
+   * Write a task. No one named: it is for the writer. Not an Owner: only
+   * for themselves. Safe to retry with the same clientId.
+   */
   async create(ctx: FarmContext, dto: CreateTaskDto) {
+    const assigneeIds = dto.assigneeIds ?? [me(ctx)];
+    this.assertMayAssign(ctx, assigneeIds);
     const [existing] = await Promise.all([
       dto.clientId ? this.repo.findByClientId(ctx.farmId, dto.clientId) : null,
-      this.checkAssignees(ctx.farmId, dto.assigneeIds),
+      this.checkAssignees(ctx.farmId, assigneeIds),
     ]);
-    if (existing) return replayed(toTaskView(existing, me(ctx)));
+    if (existing) return replayed(view(ctx, existing));
     try {
       const created = await this.repo.create({
         farmId: ctx.farmId,
@@ -108,30 +128,32 @@ export class TasksService {
         dueOn: dto.dueOn ? new Date(dto.dueOn) : undefined,
         clientId: dto.clientId,
         createdBy: me(ctx),
-        assigneeIds: dto.assigneeIds,
+        assigneeIds,
       });
-      this.notifications.toPeople(ctx, dto.assigneeIds, {
+      this.notifications.toPeople(ctx, assigneeIds, {
         title: 'New task',
         body: created.title,
         data: { url: '/owner', kind: 'task', id: String(created.id) },
         sound: 'default',
       });
-      return toTaskView(created, me(ctx));
+      return view(ctx, created);
     } catch (e) {
       if (dto.clientId && isUniqueViolation(e)) {
         const again = await this.repo.findByClientId(ctx.farmId, dto.clientId);
-        if (again) return replayed(toTaskView(again, me(ctx)));
+        if (again) return replayed(view(ctx, again));
       }
       throw e;
     }
   }
 
-  /** Change the words, the day, who it is for, or open it again. */
+  /** Change the words, the day, who it is for, or open it again (Owners, or whoever wrote it). */
   async update(ctx: FarmContext, id: string, dto: UpdateTaskDto) {
+    if (dto.assigneeIds) this.assertMayAssign(ctx, dto.assigneeIds);
     const [task] = await Promise.all([
       this.findOrThrow(ctx.farmId, id),
       dto.assigneeIds ? this.checkAssignees(ctx.farmId, dto.assigneeIds) : null,
     ]);
+    this.assertMayChange(ctx, task);
     const updated = await this.repo.update(task.id, {
       title: dto.title?.trim(),
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
@@ -150,7 +172,7 @@ export class TasksService {
         sound: 'default',
       });
     }
-    return toTaskView(updated, me(ctx));
+    return view(ctx, updated);
   }
 
   /**
@@ -161,8 +183,8 @@ export class TasksService {
   async complete(ctx: FarmContext, id: string, dto: CompleteTaskDto, now = new Date()) {
     const task = await this.findOrThrow(ctx.farmId, id);
     const mine = task.assignees.some((a) => a.user.id === me(ctx));
-    if (!mine && !ctx.permissions.includes(ASSIGNER)) throw new ForbiddenException(NOT_FOR_YOU);
-    if (task.doneOn) return replayed(toTaskView(task, me(ctx)));
+    if (!mine && !isOwner(ctx)) throw new ForbiddenException(NOT_FOR_YOU);
+    if (task.doneOn) return replayed(view(ctx, task));
     const doneOn = new Date(dto.doneOn);
     if (doneOn.getTime() > now.getTime() + DAY_MS) throw new BadRequestException('The done day can’t be after today.');
     const done = await this.repo.complete(ctx.farmId, task.id, {
@@ -171,19 +193,30 @@ export class TasksService {
       doneBy: me(ctx),
       photos: ownFarmPhotos(ctx.farmId, dto.photos),
     });
-    if (!done) return replayed(toTaskView((await this.findOrThrow(ctx.farmId, id)), me(ctx)));
+    if (!done) return replayed(view(ctx, await this.findOrThrow(ctx.farmId, id)));
     const who = done.finisher ? nameOf(done.finisher) : 'someone';
     this.notifications.toPeople(
       ctx,
       [...(done.createdBy ? [done.createdBy] : []), ...done.assignees.map((a) => a.user.id)],
       { title: 'Task done', body: `${done.title} · by ${who}`, data: { url: '/owner', kind: 'task', id: String(done.id) }, sound: 'default' },
     );
-    return toTaskView(done, me(ctx));
+    return view(ctx, done);
   }
 
   async remove(ctx: FarmContext, id: string): Promise<void> {
     const task = await this.findOrThrow(ctx.farmId, id);
+    this.assertMayChange(ctx, task);
     await this.repo.delete(task.id);
+  }
+
+  /** Not an Owner: a task can be only for themselves. */
+  private assertMayAssign(ctx: FarmContext, userIds: string[]): void {
+    if (!isOwner(ctx) && userIds.some((u) => u !== me(ctx))) throw new ForbiddenException(ONLY_YOURSELF);
+  }
+
+  /** Not an Owner: only the tasks they wrote. */
+  private assertMayChange(ctx: FarmContext, task: TaskRecord): void {
+    if (!isOwner(ctx) && task.createdBy !== me(ctx)) throw new ForbiddenException(NOT_YOUR_TASK);
   }
 
   private async findOrThrow(farmId: string, id: string) {

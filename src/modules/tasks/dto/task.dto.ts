@@ -25,7 +25,7 @@ export const MAX_ASSIGNEES = 20;
 /** At most this many photos when marking a task done. */
 export const MAX_DONE_PHOTOS = 5;
 
-/** A task an Owner gives to one or more Managers. */
+/** A task an Owner gives to one or more Managers, or a Manager writes for themselves. */
 export class CreateTaskDto {
   /** What to do, e.g. "Fix the drip line in Field 2". */
   @IsString()
@@ -38,13 +38,18 @@ export class CreateTaskDto {
   @MaxLength(1000)
   notes?: string;
 
-  /** Who it is for: user ids from the `assignees` list of GET /tasks. Any one of them can mark it done. */
+  /**
+   * Who it is for: user ids from the `assignees` list of GET /tasks. Any one
+   * of them can mark it done. Left out: the writer. Not an Owner: only their
+   * own id.
+   */
+  @IsOptional()
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(MAX_ASSIGNEES)
   @ArrayUnique()
   @IsUUID('all', { each: true })
-  assigneeIds!: string[];
+  assigneeIds?: string[];
 
   /** Optional day it should be done by, e.g. "2026-12-10". */
   @IsOptional()

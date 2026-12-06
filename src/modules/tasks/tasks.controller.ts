@@ -10,8 +10,9 @@ import { TasksService } from './tasks.service';
 import { CompleteTaskDto, CreateTaskDto, UpdateTaskDto } from './dto/task.dto';
 
 /**
- * Tasks an Owner gives to one or more Managers. Owners write, change and
- * delete them; any one of the people a task is for marks it done.
+ * Tasks an Owner gives to one or more Managers, or a Manager writes for
+ * themselves. Owners change and delete any; others only the ones they
+ * wrote. Any one of the people a task is for marks it done.
  */
 @ApiTags('tasks')
 @ApiBearerAuth()
@@ -30,14 +31,14 @@ export class TasksController {
   }
 
   @Post()
-  @Can('setup:write')
+  @Can('field:write')
   @MembersOnly()
   create(@CurrentFarm() farm: FarmContext, @Body() dto: CreateTaskDto) {
     return this.tasks.create(farm, dto);
   }
 
   @Patch(':id')
-  @Can('setup:write')
+  @Can('field:write')
   @MembersOnly()
   update(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: UpdateTaskDto) {
     return this.tasks.update(farm, id, dto);
@@ -54,7 +55,7 @@ export class TasksController {
 
   @Delete(':id')
   @HttpCode(204)
-  @Can('setup:write')
+  @Can('field:write')
   @MembersOnly()
   remove(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string) {
     return this.tasks.remove(farm, id);

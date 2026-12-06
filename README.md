@@ -125,8 +125,8 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/trees` | `field:write` (members only) | tag a tree (e.g. S-048; offline-safe with `clientId`) |
 | PATCH | `/trees/:id` | `field:write` (members only) | change tag, species, zone, health |
 | GET, POST | `/trees/:id/checks` | list: `field:read`; add: `field:write` | a tree's checks / add one (photos, notes, health; offline-safe) |
-| GET, POST | `/tasks` | list: `field:read`; add: `setup:write` (members only) | tasks an Owner gives to Managers: `{ data, assignees }` (Owners: every task and who they can give one to; others: theirs), open ones and those done in the last 30 days / add (title, notes, `assigneeIds`, optional `dueOn`; offline-safe) |
-| PATCH, DELETE | `/tasks/:id` | `setup:write` (members only) | change title, notes, people, due day, or `reopen: true` / delete |
+| GET, POST | `/tasks` | list: `field:read`; add: `field:write` (members only; not an Owner: only for themselves) | tasks an Owner gives to Managers, or a Manager writes for themselves: `{ data, assignees }` (Owners: every task and who they can give one to; others: theirs), open ones and those done in the last 30 days / add (title, notes, `assigneeIds` (left out: the writer), optional `dueOn`; offline-safe); each task has `mine`, `overdue`, `canChange` |
+| PATCH, DELETE | `/tasks/:id` | `field:write` (members only; an Owner, or whoever wrote it) | change title, notes, people, due day, or `reopen: true` / delete |
 | POST | `/tasks/:id/done` | `field:write` (members only; one of its people, or an Owner) | mark done with `doneOn`, `note`, `photos`; the first one counts, a repeat answers the task as it is |
 | GET | `/records` | `sales:read` or `field:read` | one-trip copy for the phone: sales, customers, plantings, trees, tree checks, crops, zones (sections you can't see come back empty); `?since=<at>` answers only changes and deleted ids |
 | **Workers** | | | |

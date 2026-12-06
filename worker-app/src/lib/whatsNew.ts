@@ -69,8 +69,8 @@ export const WHATS_NEW: FeatureNews[] = [
     icon: 'account-check',
     title: 'New: tasks',
     titleHi: 'नया: काम सौंपें',
-    bodyHi: 'मालिक यहाँ एक या ज़्यादा मैनेजर को काम देते हैं। कोई भी Done दबाए, तारीख और फ़ोटो डाले, तो काम सबके लिए पूरा।',
-    body: 'Owners give a task to one or more Managers here. Any one of them taps Done, adds the day and a photo, and it is done for everyone.',
+    bodyHi: 'मालिक यहाँ एक या ज़्यादा मैनेजर को काम देते हैं। कोई भी Done दबाए, तारीख और फ़ोटो डाले, तो काम सबके लिए पूरा। मैनेजर अपने लिए भी काम जोड़ सकते हैं।',
+    body: 'Owners give a task to one or more Managers here. Any one of them taps Done, adds the day and a photo, and it is done for everyone. Managers can add their own too.',
   },
 ];
 

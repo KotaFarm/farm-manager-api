@@ -241,9 +241,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   chips; one Manager is picked already), "Do by" chips (No date / Today /
   Tomorrow / In a week) and optional details; tapping a task shows it
   (`Details`), the pencil edits or deletes, and a done one has "Open
-  again". These go straight to the API like Crops. Everyone else sees
-  "Your tasks" (only tasks given to them, also during "View as Manager"),
-  and nothing at all when they have none. A task of yours has a "Done"
+  again". These go straight to the API like Crops. Everyone else with
+  `field:write` sees "Your tasks" (only tasks given to them, also during
+  "View as Manager") with "+ Task" too, which writes a task for
+  themselves (same sheet without "For", button "Add task"; the API makes
+  it theirs). The pencil and "Open again" show only where the API's
+  `canChange` says so (Owners, or whoever wrote it). A task of yours has a "Done"
   chip (and "Mark done" in its sheet): the day (`DateField`, today), a
   photo (`PhotoAdd`, required) and a note; it goes through the owner
   outbox as a `task-done` entry (`PendingTaskDone`, sent by

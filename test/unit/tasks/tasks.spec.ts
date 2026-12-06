@@ -8,7 +8,7 @@ import type { PrismaService } from '../../../src/prisma/prisma.service';
 import type { NotificationsService } from '../../../src/modules/notifications/notifications.service';
 import { TasksController } from '../../../src/modules/tasks/tasks.controller';
 import { TasksRepository, TASK_INCLUDE, TASK_ORDER, type TaskRecord } from '../../../src/modules/tasks/tasks.repository';
-import { DONE_DAYS, NOT_A_DOER, NOT_FOR_YOU, TasksService, farmDay, nameOf, toTaskView } from '../../../src/modules/tasks/tasks.service';
+import { DONE_DAYS, NOT_A_DOER, NOT_FOR_YOU, NOT_YOUR_TASK, ONLY_YOURSELF, TasksService, farmDay, nameOf, toTaskView } from '../../../src/modules/tasks/tasks.service';
 import { CompleteTaskDto, CreateTaskDto, UpdateTaskDto } from '../../../src/modules/tasks/dto/task.dto';
 import { mockPrisma } from '../../helpers/mocks';
 import { check } from '../../helpers/validate';
@@ -246,6 +246,49 @@ describe('TasksService', () => {
     expect(await svc.remove(owner, '5')).toBeUndefined();
     expect(repo.delete).toHaveBeenCalledWith(5n);
   });
+
+  it('lets a Manager write a task for themselves (no one named = the writer), with no push to themselves', async () => {
+    const { repo, notifications, svc } = make();
+    repo.create.mockResolvedValueOnce(task({ createdBy: RAVI, assignees: [{ user: ravi }] }));
+    const out = await svc.create(manager(), { title: 'Order seeds' });
+    expect(repo.members).toHaveBeenCalledWith('f1', rolesWith('field:write'), [RAVI]);
+    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ createdBy: RAVI, assigneeIds: [RAVI] }));
+    expect(notifications.toPeople).toHaveBeenCalledWith(manager(), [RAVI], expect.objectContaining({ title: 'New task' }));
+    expect(out).toMatchObject({ mine: true, canChange: true });
+    await svc.create(manager(), { title: 'Order seeds', assigneeIds: [RAVI] });
+    expect(repo.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('never lets a Manager give a task to someone else', async () => {
+    const { repo, svc } = make();
+    await expect(svc.create(manager(), { title: 'x', assigneeIds: [SITA] })).rejects.toThrow(ONLY_YOURSELF);
+    await expect(svc.create(manager(), { title: 'x', assigneeIds: [RAVI, SITA] })).rejects.toBeInstanceOf(ForbiddenException);
+    repo.find.mockResolvedValue(task({ createdBy: RAVI }));
+    await expect(svc.update(manager(), '5', { assigneeIds: [SITA] })).rejects.toThrow(ONLY_YOURSELF);
+    expect(repo.create).not.toHaveBeenCalled();
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('lets a Manager change and delete only the tasks they wrote', async () => {
+    const { repo, svc } = make();
+    await expect(svc.update(manager(), '5', { title: 'y' })).rejects.toThrow(NOT_YOUR_TASK);
+    await expect(svc.remove(manager(), '5')).rejects.toThrow(NOT_YOUR_TASK);
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(repo.delete).not.toHaveBeenCalled();
+    repo.find.mockResolvedValue(task({ createdBy: RAVI, assignees: [{ user: ravi }] }));
+    await svc.update(manager(), '5', { reopen: true, assigneeIds: [RAVI] });
+    expect(repo.update).toHaveBeenCalledWith(5n, expect.objectContaining({ reopen: true, updatedBy: RAVI }));
+    await svc.remove(manager(), '5');
+    expect(repo.delete).toHaveBeenCalledWith(5n);
+  });
+
+  it('tells each caller whether they may change a task', async () => {
+    const { svc } = make();
+    expect((await svc.list(owner)).data[0].canChange).toBe(true);
+    expect((await svc.list(manager())).data[0].canChange).toBe(false);
+    expect(toTaskView(task({ createdBy: RAVI }), RAVI).canChange).toBe(true);
+    expect(toTaskView(task({ createdBy: RAVI })).canChange).toBe(false);
+  });
 });
 
 describe('TasksRepository', () => {
@@ -360,6 +403,7 @@ describe('TasksController', () => {
 describe('task DTOs', () => {
   it('takes a title, people and an optional day', async () => {
     expect((await check(CreateTaskDto, { title: 'Fix', assigneeIds: [RAVI], dueOn: '2026-12-10', clientId: 'task-12345' })).errors.length).toBe(0);
+    expect((await check(CreateTaskDto, { title: 'For me' })).errors.length).toBe(0);
     expect((await check(CreateTaskDto, { title: '', assigneeIds: [] })).errors.length).not.toBe(0);
     expect((await check(CreateTaskDto, { title: 'x', assigneeIds: ['not-a-uuid'] })).errors.length).not.toBe(0);
     expect((await check(CreateTaskDto, { title: 'x', assigneeIds: [RAVI, RAVI] })).errors.length).not.toBe(0);

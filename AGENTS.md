@@ -899,9 +899,16 @@ staging copy of each on a staging Supabase project.
   `task_assignees` (task × profile). "Done" photos are rows of the shared
   `photos` table with `task_id` (cascade with the task); they go to Drive's
   `Daily Work_Images` (`DriveCopyService`, `copy-photos-to-drive.ts`).
-  Abilities, never role names: writing, changing (`reopen: true` clears the
-  done part and its photos), deleting and seeing every task need
-  `setup:write` (Owners); a task can be given only to members whose role has
+  Abilities, never role names: giving tasks to anyone, changing
+  (`reopen: true` clears the done part and its photos) or deleting any
+  task, and seeing every task need `setup:write` (Owners). **Managers'
+  own tasks** (Gagan, Dec 2026): anyone with `field:write` may
+  `POST /v1/tasks` for themselves only (no `assigneeIds` = the writer;
+  anyone else named is 403 `ONLY_YOURSELF`) and change or delete only
+  tasks they wrote (`created_by`; else 403 `NOT_YOUR_TASK`); Owners see
+  them like any task. Each view carries `canChange` (Owner, or the
+  writer) so the app shows edit / delete / "Open again" only then. A task
+  can be given only to members whose role has
   `field:write` (`rolesWith`, so Managers and Owners); everyone else with
   `field:read` gets only the tasks given to them (`GET /v1/tasks` →
   `{ data, assignees }`, open ones plus those done in the last `DONE_DAYS`

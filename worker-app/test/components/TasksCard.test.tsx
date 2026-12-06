@@ -24,7 +24,7 @@ const SITA = { id: 'u3', name: 'Sita' };
 
 function task(over: Partial<TaskItem> = {}): TaskItem {
   return {
-    id: '5', title: 'Fix the drip line', notes: null, dueOn: null, overdue: false, assignees: [RAVI], mine: false, done: false, doneOn: null, doneNote: null,
+    id: '5', title: 'Fix the drip line', notes: null, dueOn: null, overdue: false, assignees: [RAVI], mine: false, canChange: true, done: false, doneOn: null, doneNote: null,
     doneAt: null, doneByLabel: null, photos: [], clientId: null, enteredByLabel: 'Gagan', createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z', version: 1, ...over,
   } as TaskView;
@@ -68,13 +68,39 @@ describe('helpers', () => {
 });
 
 describe('TasksCard', () => {
-  test('shows nothing to someone who can’t add field work, or a Manager with no tasks', async () => {
+  test('shows nothing to someone who can’t add field work; a Manager with no tasks can add one', async () => {
     mockTasks.on = false;
     await render(<TasksCard />);
     expect(screen.queryByTestId('tasks-card')).toBeNull();
     Object.assign(mockTasks, { on: true, assigns: false });
     await render(<TasksCard />);
-    expect(screen.queryByTestId('tasks-card')).toBeNull();
+    expect(screen.getByText('Your tasks')).toBeOnTheScreen();
+    expect(screen.getByText(/No tasks. Tap “\+ Task”/)).toBeOnTheScreen();
+  });
+
+  test('a Manager writes a task for themselves: no people to pick', async () => {
+    Object.assign(mockTasks, { assigns: false, assignees: [] });
+    await render(<TasksCard />);
+    await userEvent.press(screen.getByText('+ Task'));
+    expect(screen.queryByText('For')).toBeNull();
+    await userEvent.type(screen.getByLabelText('Task'), 'Order seeds');
+    await userEvent.press(screen.getByText('Add task'));
+    expect(mockTasks.save).toHaveBeenCalledWith(null, { title: 'Order seeds', notes: null, dueOn: null });
+  });
+
+  test('a Manager changes a task they wrote', async () => {
+    Object.assign(mockTasks, { assigns: false, assignees: [], tasks: [task({ mine: true, canChange: true, done: true, doneOn: '2026-12-05' })] });
+    await render(<TasksCard />);
+    await userEvent.press(screen.getByText('Done (1)'));
+    await userEvent.press(screen.getByTestId('task-5'));
+    await userEvent.press(screen.getByText('Open again'));
+    expect(mockTasks.save).toHaveBeenCalledWith('5', { reopen: true });
+    mockTasks.tasks = [task({ mine: true, canChange: true })];
+    await render(<TasksCard />);
+    await userEvent.press(screen.getByTestId('task-5'));
+    await userEvent.press(screen.getByTestId('sheet-edit'));
+    await userEvent.press(screen.getByText('Save'));
+    expect(mockTasks.save).toHaveBeenLastCalledWith('5', { title: 'Fix the drip line', notes: null, dueOn: null });
   });
 
   test('an Owner with no tasks is told how to give one', async () => {
@@ -192,10 +218,12 @@ describe('TasksCard', () => {
   });
 
   test('a Manager marks their task done with the day and a photo', async () => {
-    Object.assign(mockTasks, { assigns: false, assignees: [], tasks: [task({ mine: true, dueOn: '2026-01-01', overdue: true })] });
+    Object.assign(mockTasks, { assigns: false, assignees: [], tasks: [task({ mine: true, canChange: false, dueOn: '2026-01-01', overdue: true })] });
     await render(<TasksCard />);
     expect(screen.getByText('Your tasks')).toBeOnTheScreen();
-    expect(screen.queryByText('+ Task')).toBeNull();
+    await userEvent.press(screen.getByTestId('task-5'));
+    expect(screen.queryByTestId('sheet-edit')).toBeNull();
+    await userEvent.press(screen.getByLabelText('Close form'));
     await userEvent.press(screen.getByTestId('task-done-5'));
     expect(screen.getAllByText('Mark done').length).toBeGreaterThan(0);
     await userEvent.press(screen.getByLabelText('Mark done'));
