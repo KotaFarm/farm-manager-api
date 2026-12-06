@@ -94,7 +94,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | Method | Path | Who | Purpose |
 |--------|------|-----|---------|
 | GET | `/health` | anyone | uptime check |
-| GET | `/health/ready` | anyone | checks the database too (503 if unreachable); deploys smoke-test it |
+| GET | `/health/ready` | anyone | checks the database too (503 if unreachable) and says `driveCopy: on/off`; deploys smoke-test it |
 | POST | `/auth/login-event` | member | record the current user's login |
 | GET | `/auth/me` | member | current profile + recent logins |
 | DELETE | `/auth/me` | member | delete my account: Google sign-in, profile, invite and farm access (409 if I'm a farm's only Owner); records stay with the farm |

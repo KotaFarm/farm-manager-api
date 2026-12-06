@@ -15,9 +15,21 @@ describe('HealthRepository', () => {
 });
 
 describe('HealthService', () => {
-  it('is ready when the database answers', async () => {
+  it('is ready when the database answers, and says Drive copy is off without its settings', async () => {
+    vi.stubEnv('DRIVE_COPY_URL', '');
     const svc = new HealthService({ ping: vi.fn(async () => undefined) } as unknown as HealthRepository);
-    expect(await svc.ready()).toEqual({ status: 'ok', database: 'ok', ts: expect.any(String) });
+    expect(await svc.ready()).toEqual({ status: 'ok', database: 'ok', driveCopy: 'off', ts: expect.any(String) });
+    vi.unstubAllEnvs();
+  });
+
+  it('says Drive copy is on when both settings are there (never their values)', async () => {
+    vi.stubEnv('DRIVE_COPY_URL', 'https://script.google.com/macros/s/x/exec');
+    vi.stubEnv('DRIVE_COPY_SECRET', 'secret');
+    const svc = new HealthService({ ping: vi.fn(async () => undefined) } as unknown as HealthRepository);
+    const body = await svc.ready();
+    expect(body.driveCopy).toBe('on');
+    expect(JSON.stringify(body)).not.toContain('secret');
+    vi.unstubAllEnvs();
   });
 
   it('returns 503 (not 500) when the database is unreachable', async () => {
