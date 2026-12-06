@@ -29,9 +29,10 @@ import { TasksCard } from '../components/TasksCard';
  * what needs attention (only when something does; trees due go straight
  * to checking them; its X hides it until something new needs attention,
  * `useAttentionDismissal`), one sales card (today, the last 7 days as
- * bars, this week and this month), this month's harvest, hours and
- * plantings as one row, and a row of the latest photos. The full sales
- * list is on the Sales tab. One "+ Add" button offers the daily actions
+ * bars, this week and this month) with the latest sales under it (Gagan:
+ * sales matter most here), this month's harvest and plantings growing as
+ * one row (no hours: "not that important yet"), and a row of the latest
+ * photos. One "+ Add" button offers the daily actions
  * (ownerNav `addActions`). Sales, plantings and trees come from the copy on
  * the phone, so it opens instantly offline; numbers, tasks and photos come
  * from one request (`useToday`, `GET /today`), its saved copy first.
@@ -82,15 +83,13 @@ export default function OwnerHomeScreen() {
 
   // Only Owners, Managers and Viewers have Today, and they all see sales and the field.
   const growing = plantings.filter((p) => p.status !== 'FINISHED').length;
-  // Hours: null for a role without them (left out), unknown until Today's answer comes.
-  const hours = today?.hours;
   const numbers: { key: string; label: string; value: string; path: string }[] = [
     { key: 'harvest', label: 'Harvest', value: today ? formatKg(today.harvestKg) : '—', path: '/harvests' },
-    ...(hours === null ? [] : [{ key: 'hours', label: 'Hours', value: hours === undefined ? '—' : formatHours(hours), path: '/reports' }]),
     { key: 'growing', label: 'Growing', value: String(growing), path: '/plantings' },
   ];
   const weekTotal = week.reduce((n, d) => n + d.amountInr, 0);
   const photos = today?.photos ?? [];
+  const latest = sales.slice(0, LATEST_SALES);
 
   return (
     <Screen mode="owner" tab="today" fab={<AddMenu />}>
@@ -166,6 +165,31 @@ export default function OwnerHomeScreen() {
           </Tap>
         </Surface>
 
+        {latest.length ? (
+          <View style={styles.section} testID="latest-sales">
+            <Text style={styles.sectionTitle}>Latest sales</Text>
+            {latest.map((s) => (
+              <Tap
+                key={s.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Open sale ${s.crop?.name ?? 'Other goods'} ${formatInr(s.amountInr)}`}
+                testID={`latest-sale-${s.id}`}
+                onPress={() => router.push(`/sales?sale=${encodeURIComponent(s.id)}` as never)}
+                style={styles.row}
+              >
+                <View style={styles.rowMain}>
+                  <Text style={styles.rowTitle} numberOfLines={1}>
+                    {s.crop?.name ?? 'Other goods'} · {s.customer?.name ?? 'Walk-in'}
+                  </Text>
+                  <Text style={styles.note}>{formatDate(s.saleDate)}</Text>
+                </View>
+                <Text style={styles.total}>{formatInr(s.amountInr)}</Text>
+                <Icon source="chevron-right" size={20} color={c.muted} />
+              </Tap>
+            ))}
+          </View>
+        ) : null}
+
         <View style={styles.numbers} testID="this-month">
           {numbers.map((n) => (
             <Tap
@@ -197,6 +221,9 @@ export default function OwnerHomeScreen() {
     </Screen>
   );
 }
+
+/** Sales listed under the sales card (Gagan: sales matter most on Today). */
+export const LATEST_SALES = 3;
 
 /** Photos in Today's one row (the API sends a few spare for ones that fail to load). */
 export const PHOTOS_SHOWN = 5;
@@ -269,6 +296,9 @@ const styles = StyleSheet.create({
   barCol: { flex: 1, height: '100%', justifyContent: 'flex-end' },
   barFill: { width: '100%', borderRadius: 4, backgroundColor: c.primary },
   barNone: { width: '100%', height: 2, borderRadius: 1, backgroundColor: c.border },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
+  rowMain: { flex: 1, gap: 2 },
+  rowTitle: { fontSize: 15, fontWeight: '700', color: c.text },
   numbers: { flexDirection: 'row', gap: 10 },
   number: { flex: 1, padding: 12, gap: 2, minHeight: 64, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
   numberValue: { fontSize: 20, fontWeight: '800', color: c.primary },

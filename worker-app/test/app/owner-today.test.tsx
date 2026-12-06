@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native';
-import OwnerHomeScreen, { PHOTOS_SHOWN } from '../../src/app/owner';
+import OwnerHomeScreen, { LATEST_SALES, PHOTOS_SHOWN } from '../../src/app/owner';
 import MoreScreen from '../../src/app/more';
 import TeamRedirect from '../../src/app/team';
 import { api, ApiError } from '../../src/lib/api';
@@ -153,21 +153,22 @@ describe('Today tab', () => {
     expect(screen.getByRole('button', { name: 'Sales today: ₹240' })).toBeOnTheScreen();
     expect(screen.getByTestId('sales-line')).toHaveTextContent('Last 7 days ₹240 · this month ₹240');
     expect(screen.getByRole('button', { name: 'Harvest this month: —' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Hours this month: —' })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Growing this month: 1' })).toBeOnTheScreen();
     expect(screen.getByText('Plantings growing')).toBeOnTheScreen();
     mockToday.value = { harvestKg: 42, hours: 18.5 };
     await r.rerender(<OwnerHomeScreen />);
     expect(screen.getByRole('button', { name: 'Harvest this month: 42 kg' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Hours this month: 18.5 h' })).toBeOnTheScreen();
-    await user.press(screen.getByTestId('stat-hours'));
-    expect(router.push).toHaveBeenLastCalledWith('/reports');
+    // No hours on Today (Gagan: not that important yet).
+    expect(screen.queryByTestId('stat-hours')).toBeNull();
     await user.press(screen.getByTestId('stat-harvest'));
     expect(router.push).toHaveBeenLastCalledWith('/harvests');
     await user.press(screen.getByTestId('stat-growing'));
     expect(router.push).toHaveBeenLastCalledWith('/plantings');
-    // No list of sales here (the Sales tab has it), and nothing to say when nothing needs attention.
-    expect(screen.queryByText('Latest sales')).toBeNull();
+    // The latest sales: tapping one opens that sale.
+    expect(screen.getByTestId('latest-sales')).toBeOnTheScreen();
+    await user.press(screen.getAllByRole('button', { name: /^Open sale / })[0]);
+    expect(router.push).toHaveBeenLastCalledWith(expect.stringMatching(/^\/sales\?sale=/));
+    // Nothing to say when nothing needs attention.
     expect(screen.queryByTestId('needs-attention')).toBeNull();
     await user.press(screen.getByTestId('sync-dot'));
     expect(recordsState.refresh).toHaveBeenCalled();
@@ -178,11 +179,16 @@ describe('Today tab', () => {
     expect(router.push).toHaveBeenLastCalledWith('/sales');
   });
 
-  test('a role without hours: no hours number', async () => {
-    mockToday.value = { harvestKg: 5, hours: null };
-    await render(<OwnerHomeScreen />);
-    expect(screen.queryByTestId('stat-hours')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Harvest this month: 5 kg' })).toBeOnTheScreen();
+  test('latest sales: the newest few, a buyer-less one as Walk-in, none when there are no sales', async () => {
+    recordsState.data = base({
+      sales: [sale({ saleDate: today }), sale({ id: '6', saleDate: today, crop: null, customer: null }), sale({ id: '7' }), sale({ id: '8' })],
+    });
+    const r = await render(<OwnerHomeScreen />);
+    expect(screen.getAllByRole('button', { name: /^Open sale / })).toHaveLength(LATEST_SALES);
+    expect(screen.getByText('Other goods · Walk-in')).toBeOnTheScreen();
+    recordsState.data = base({ sales: [] });
+    await r.rerender(<OwnerHomeScreen />);
+    expect(screen.queryByTestId('latest-sales')).toBeNull();
   });
 
   test('a Manager sees the role chip', async () => {
