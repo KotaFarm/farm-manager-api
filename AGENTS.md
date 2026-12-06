@@ -394,7 +394,7 @@ never reused or renamed.
   internet connection" (Gagan changing a worker's role). Phones send no
   preflight and never noticed. `test/unit/common/cors.spec.ts` sends real
   preflights through @fastify/cors with `corsDelegator` (what `main.ts`
-  uses) for every method found on a `*.controller.ts`, so a new method or a
+  uses) for every method found on a controller, so a new method or a
   dropped one fails CI.
 - **App version** (`src/common/http/app-version.ts`): the app sends
   `X-App-Version` (its `app.json` version, also inside OTA updates) and

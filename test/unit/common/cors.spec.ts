@@ -28,15 +28,18 @@ async function preflight(method: string, url = '/v1/people/workers/abc') {
   return res;
 }
 
-/** Every HTTP method a controller in src/ answers. */
+/** Every HTTP method a controller in src/ answers (any file with @Controller). */
 function methodsInUse(): string[] {
   const found = new Set<string>();
   const walk = (dir: string) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else if (p.endsWith('.controller.ts')) {
-        for (const m of readFileSync(p, 'utf8').matchAll(/@(Get|Post|Put|Patch|Delete|Head)\(/g)) found.add(m[1].toUpperCase());
+      else if (p.endsWith('.ts')) {
+        // Any file with a controller (some are named *.controllers.ts).
+        const source = readFileSync(p, 'utf8');
+        if (!source.includes('@Controller(')) continue;
+        for (const m of source.matchAll(/@(Get|Post|Put|Patch|Delete|Head)\(/g)) found.add(m[1].toUpperCase());
       }
     }
   };
