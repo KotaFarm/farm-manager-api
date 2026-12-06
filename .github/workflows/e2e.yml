@@ -31,7 +31,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/farm
       WORKER_JWT_SECRET: e2e-only-secret-not-used-anywhere-else-0123456789
-      SUPABASE_JWT_SECRET: e2e-only
+      SUPABASE_JWT_SECRET: e2e-only-supabase-secret-not-used-anywhere-else
       NODE_ENV: development
       PORT: 3000
       # Only the served web app may call, as on the live API (any origin otherwise).
