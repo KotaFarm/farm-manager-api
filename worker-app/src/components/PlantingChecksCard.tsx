@@ -2,9 +2,12 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text } from 'react-native-paper';
+import type { PendingPhoto } from '../lib/outbox';
 import { formatDate } from '../lib/records/format';
 import { useRecords } from '../lib/records/useRecords';
 import type { PlantingChecks } from '../lib/types';
+import { FeatureTip } from './FeatureTip';
+import { PhotoAdd } from './PhotoAdd';
 import { ownerColors as c, radius } from './theme';
 import { Button, TextLink } from './ui';
 
@@ -36,7 +39,8 @@ export function checkRows(checks: PlantingChecks, local: { id: string; crop: { i
 /**
  * Today's planting checks (the API decides which; Gagan, Dec 2026):
  * "harvested, but no planting is logged" with one tap to add it (crop
- * already picked), and "still growing?" with Finished / Still growing.
+ * already picked), and "still growing?" with Finished / Still growing and
+ * an optional photo that goes with the answer.
  * Both answers go through the records queue, so they work offline. Shown
  * only when there is something to ask.
  */
@@ -44,11 +48,14 @@ export function PlantingChecksCard(props: { checks: PlantingChecks }) {
   const router = useRouter();
   const r = useRecords();
   const [answered, setAnswered] = useState<Set<string>>(new Set());
+  // An optional photo per planting, sent with the answer.
+  const [photos, setPhotos] = useState<Record<string, PendingPhoto[]>>({});
   const rows = checkRows(props.checks, r.data.plantings, answered);
   if (!rows.length || !r.can.fixEntries) return null;
 
   function answer(id: string, body: Record<string, unknown>) {
-    void r.change({ type: 'update', kind: 'planting', id, body });
+    const taken = photos[id] ?? [];
+    void r.change({ type: 'update', kind: 'planting', id, body, ...(taken.length ? { photos: taken } : {}) });
     setAnswered((s) => new Set(s).add(id));
   }
 
@@ -58,6 +65,7 @@ export function PlantingChecksCard(props: { checks: PlantingChecks }) {
         <Icon source="sprout" size={18} color={c.muted} />
         <Text style={styles.title}>Plantings to check</Text>
       </View>
+      <FeatureTip id="2026-12-planting-checks" />
       {rows.slice(0, CHECKS_SHOWN).map((row) => (
         <View key={row.key} style={styles.row} testID={`planting-check-${row.key}`}>
           <Text style={styles.text}>{row.text}</Text>
@@ -66,6 +74,7 @@ export function PlantingChecksCard(props: { checks: PlantingChecks }) {
               <Button label="Add planting" testID={`add-planting-${row.cropId}`} onPress={() => router.push(`/plantings?add=1&crop=${row.cropId}` as never)} />
             ) : (
               <>
+                <PhotoAdd photos={photos[row.id] ?? []} onChange={(p) => setPhotos((x) => ({ ...x, [row.id]: p }))} label={`${row.name} photo`} en="Photo" />
                 <Button variant="secondary" label="Finished" accessibilityLabel={`${row.name} finished`} onPress={() => answer(row.id, { status: 'FINISHED' })} />
                 <Button label="Still growing" accessibilityLabel={`${row.name} still growing`} onPress={() => answer(row.id, { stillGrowing: true })} />
               </>

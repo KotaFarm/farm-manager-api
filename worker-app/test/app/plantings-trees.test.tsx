@@ -76,11 +76,26 @@ describe('Plantings', () => {
     expect(screen.getByText('Okra')).toBeOnTheScreen();
     expect(screen.queryByText('Garlic')).toBeNull();
     expect(screen.getByText('Not accepted: Unknown zone')).toBeOnTheScreen();
+    // The status chip asks first, with an optional photo of the bed.
     await user.press(screen.getByRole('button', { name: 'Mark Okra finished' }));
-    expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '3', body: { status: 'FINISHED' } });
+    expect(screen.getByText('Okra: finished?')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Cancel' }));
+    await user.press(screen.getByRole('button', { name: 'Mark Okra finished' }));
+    await user.press(screen.getByRole('button', { name: 'Close form' }));
+    expect(recordsState.change).not.toHaveBeenCalled();
+    await user.press(screen.getByRole('button', { name: 'Mark Okra finished' }));
+    mockPick.mockResolvedValueOnce({ uri: 'file://bed.jpg', mimeType: 'image/jpeg' });
+    await user.press(screen.getByRole('button', { name: 'Add photo' }));
+    await user.press(screen.getByTestId('take-photo'));
+    await user.press(screen.getByRole('button', { name: 'Mark finished' }));
+    expect(recordsState.change).toHaveBeenLastCalledWith({
+      type: 'update', kind: 'planting', id: '3', body: { status: 'FINISHED' }, photos: [{ uri: 'file://bed.jpg', mimeType: 'image/jpeg' }],
+    });
     await user.press(screen.getByRole('button', { name: 'Finished' }));
     expect(screen.getByText('Garlic')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Mark Garlic growing' }));
+    expect(screen.getByText('Garlic: growing again?')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Mark growing' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '4', body: { status: 'GROWING' } });
     await user.press(screen.getByRole('button', { name: 'All' }));
     await user.press(screen.getByRole('button', { name: 'Finished' }));
@@ -113,6 +128,26 @@ describe('Plantings', () => {
     await render(<PlantingsScreen />);
     await userEvent.setup().press(screen.getByRole('button', { name: 'Save' }));
     expect(recordsState.change).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'create', kind: 'planting', body: expect.objectContaining({ cropId: '40' }) }));
+  });
+
+  test('a photo can go with a new planting and with any edit; a photo alone is a change too', async () => {
+    const user = userEvent.setup();
+    recordsState.data = base({ plantings: [planting()] });
+    await render(<PlantingsScreen />);
+    await user.press(screen.getByTestId('new-planting'));
+    await user.press(within(screen.getByTestId('edit-sheet')).getByRole('button', { name: 'Neem' }));
+    mockPick.mockResolvedValueOnce({ uri: 'file://new.jpg', mimeType: 'image/jpeg' });
+    await user.press(screen.getByRole('button', { name: 'Add photo' }));
+    await user.press(screen.getByTestId('take-photo'));
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+    expect(recordsState.change).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'create', photos: [{ uri: 'file://new.jpg', mimeType: 'image/jpeg' }] }));
+    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
+    mockPick.mockResolvedValueOnce({ uri: 'file://edit.jpg', mimeType: 'image/jpeg' });
+    await user.press(screen.getByRole('button', { name: 'Add photo' }));
+    await user.press(screen.getByTestId('take-photo'));
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+    expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '3', body: {}, photos: [{ uri: 'file://edit.jpg', mimeType: 'image/jpeg' }] });
   });
 
   test('a reload of "?add=1" opens the form once the saved sign-in shows the role may add', async () => {
@@ -207,8 +242,9 @@ describe('Plantings', () => {
     await user.press(screen.getByRole('button', { name: 'Save' }));
     await user.press(screen.getByRole('button', { name: 'Undo' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '3', body: { method: planting().method } });
-    // One-tap finish, then Undo.
+    // Finish, then Undo.
     await user.press(screen.getByRole('button', { name: 'Mark Okra finished' }));
+    await user.press(screen.getByRole('button', { name: 'Mark finished' }));
     expect(screen.getByText('Okra marked finished')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Undo' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '3', body: { status: planting().status } });

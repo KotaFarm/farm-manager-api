@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { METHODS, STATUSES } from '../lib/records/labels';
 import { plantingBody, plantingForm, plantingProblem, type PlantingForm } from '../lib/records/forms';
+import type { PendingPhoto } from '../lib/outbox';
 import type { Body } from '../lib/records/ops';
 import type { Crop, PlantingView, Zone } from '../lib/types';
 import { CropPicker } from './CropPicker';
+import { PhotoAdd } from './PhotoAdd';
 import { AuditText, Chips, PickChips, DateField, EditorActions, Field, Hint, Input, Thumbs, recordStyles as rs } from './records';
 
 /** Planting editor, opened in place: crop, field, date, how, how many. */
@@ -16,10 +18,12 @@ export function PlantingEditor(props: {
   topCrops?: string[];
   /** A new planting with this crop already picked. */
   cropId?: string;
-  onSave: (body: Body) => void;
+  /** The form's fields, and any photos added (a new planting, or a change such as Finished). */
+  onSave: (body: Body, photos: PendingPhoto[]) => void;
   onCancel: () => void;
   onDelete?: () => void;
 }) {
+  const [photos, setPhotos] = useState<PendingPhoto[]>([]);
   const [f, setF] = useState<PlantingForm>(() => {
     const f = plantingForm(props.planting);
     return !props.planting && props.cropId ? { ...f, cropId: props.cropId } : f;
@@ -30,7 +34,7 @@ export function PlantingEditor(props: {
   function save() {
     const problem = plantingProblem(f);
     setHint(problem);
-    if (!problem) props.onSave(plantingBody(f));
+    if (!problem) props.onSave(plantingBody(f), photos);
   }
 
   return (
@@ -68,9 +72,26 @@ export function PlantingEditor(props: {
         <Input label="Note" value={f.note} onChangeText={(note) => set({ note })} placeholder="—" multiline />
       </Field>
       {props.planting ? <Thumbs urls={props.planting.photos.map((p) => p.url)} /> : null}
+      {/* Optional (Gagan, Dec 2026): a photo with every planting and every change to it. */}
+      <PhotoAdd photos={photos} onChange={setPhotos} label="Planting photo" en={props.planting ? 'Add a photo' : 'Photo'} />
       <Hint text={hint} />
       {props.planting ? <AuditText row={props.planting} /> : null}
       <EditorActions onSave={save} onCancel={props.onCancel} onDelete={props.onDelete} />
+    </View>
+  );
+}
+
+/**
+ * Mark a planting finished or growing again, with an optional photo of
+ * the bed (Gagan, Dec 2026: a photo option at every status change).
+ */
+export function StatusChange(props: { planting: PlantingView; to: 'FINISHED' | 'GROWING'; onConfirm: (photos: PendingPhoto[]) => void; onCancel: () => void }) {
+  const [photos, setPhotos] = useState<PendingPhoto[]>([]);
+  const finished = props.to === 'FINISHED';
+  return (
+    <View style={rs.editor}>
+      <PhotoAdd photos={photos} onChange={setPhotos} label="Planting photo" en="Add a photo (optional)" />
+      <EditorActions saveLabel={finished ? 'Mark finished' : 'Mark growing'} onSave={() => props.onConfirm(photos)} onCancel={props.onCancel} />
     </View>
   );
 }

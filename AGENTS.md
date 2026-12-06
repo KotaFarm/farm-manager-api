@@ -736,9 +736,11 @@ staging copy of each on a staging Supabase project.
   of a five-tab owner app (Today · Harvest · Sales · Field · More, see
   `worker-app/AGENTS.md`), each part shown only to people with that
   permission. An Admin (office) gets Workers · Hours · More instead. Layout rule (agreed with the owner): data that changes daily
-  (work, harvests, sales, photo updates, tree checks) is up front and one
-  tap to add; rarely changed setup data (crops, plantings, customers,
-  workers, people) sits under More → Farm setup / Team. CSV download screens are still to come.
+  or every season (work, harvests, sales, photo updates, tree checks,
+  plantings) is up front and one tap to add; rarely changed setup data
+  (crops, customers, workers, people) sits under More → Farm setup / Team.
+  Plantings moved from Farm setup to Field (Gagan, Dec 2026: "it's on a
+  field that keeps changing with the season"). CSV download screens are still to come.
 - Audit: sales, customers, plantings, trees, tree checks and harvests keep
   `created_by` / `updated_by` (profiles) and `updated_at`; views carry
   `enteredByLabel` / `editedByLabel`. Set `updatedBy: editor(principal)`
@@ -968,6 +970,37 @@ staging copy of each on a staging Supabase project.
   the existing services (harvest and labour reports, tasks, photo feed)
   in one `Promise.all`, so their rules stay in one place; it replaced six
   separate requests on every Today open.
+- **Planting checks** (`src/modules/plantings/planting-check.logic.ts`,
+  Gagan, Dec 2026: managers forget to log what they planted, or to close a
+  planting once it is fully harvested). `GET /v1/today` answers
+  `plantings: { unlogged, check }` (people with `field:write`, else null;
+  `PlantingsService.nudges`, two queries in `plantingSignals`):
+  - `unlogged`: crops harvested in the last `UNLOGGED_DAYS` (30) that no
+    planting covers (none growing, and none sown before the latest harvest
+    and finished after it), latest harvest first.
+  - `check` ("Still growing?"): growing plantings whose crop has had
+    harvests since sowing but none for `HARVEST_GAP_DAYS` (28), or none at
+    all `NO_HARVEST_DAYS` (150) after sowing; the longest quiet first.
+    Harvests come in many pickings, so a planting stays quiet while they
+    continue (4 weeks, not 3: greens like coriander are cut every 2-3 weeks
+    and brinjal slows in the cold). Harvests have no field, so a crop's
+    harvests count for all its plantings.
+  - Tree crops (category `TREE`, or any crop with tagged trees, e.g. guava)
+    are never asked about.
+  - Answers go through `PATCH /v1/plantings/:id`: `status: FINISHED`, or
+    `stillGrowing: true`, which sets `plantings.growing_checked_on` (the
+    farm day) and quiets the check for `STILL_GROWING_QUIET_DAYS` (30). Sent
+    alone (or with photos) `stillGrowing` is not an edit: `updatedBy` stays
+    unset, so the AppSheet sync keeps updating that planting.
+  - Never create or close plantings automatically (Gagan chose nudges: a
+    wrong guess would spoil the season's records).
+- **Planting photos** (Gagan, Dec 2026: an optional photo with every
+  planting and every change of its status): `POST /v1/plantings` takes
+  `photos` as before, and `PATCH /v1/plantings/:id` takes `photos` too,
+  added after the planting's own (`ownFarmPhotos`; old ones stay), with
+  the caption "Finished", "Still growing" or "Update" unless one is sent.
+  They are rows of the shared `photos` table, so they reach the photo feed
+  and Drive's `Plantings_Images` like any planting photo.
 - **Photo feed** (`src/modules/photo-feed`): `GET /v1/photo-feed` merges
   photos from `activity_photos`, `harvest_photos` and `photos` (plantings,
   tree checks) in one `Promise.all`, newest day first, 30 days by default.

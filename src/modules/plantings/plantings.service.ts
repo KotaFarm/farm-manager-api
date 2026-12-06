@@ -83,9 +83,9 @@ export function toCheckView(c: TreeCheckRecord) {
   };
 }
 
-/** Only "Still growing" was sent: a check, not an edit. */
+/** Only "Still growing" was sent (maybe with photos): a check, not an edit. */
 function onlyChecked(dto: UpdatePlantingDto): boolean {
-  const { stillGrowing, ...rest } = dto;
+  const { stillGrowing, photos: _photos, ...rest } = dto;
   return stillGrowing === true && Object.values(rest).every((v) => v === undefined);
 }
 
@@ -168,9 +168,10 @@ export class PlantingsService {
   }
 
   /**
-   * `stillGrowing: true` records today as checked. Sent alone it changes
-   * nothing else and leaves `updatedBy` alone, so the AppSheet sync still
-   * owns the planting; any other field is an edit as usual.
+   * `stillGrowing: true` records today as checked. Sent alone (or with
+   * photos) it changes nothing else and leaves `updatedBy` alone, so the
+   * AppSheet sync still owns the planting; any other field is an edit as
+   * usual. `photos` are added (status photos), captioned by the change.
    */
   async updatePlanting(ctx: FarmContext, id: string, dto: UpdatePlantingDto, expected?: number, now = new Date()) {
     const [planting] = await Promise.all([
@@ -178,6 +179,8 @@ export class PlantingsService {
       this.checkRefs(ctx.farmId, dto.cropId, dto.zoneId),
     ]);
     if (!planting) throw new NotFoundException('Planting not found');
+    const caption = dto.status === 'FINISHED' ? 'Finished' : dto.stillGrowing ? 'Still growing' : 'Update';
+    const photos = ownFarmPhotos(ctx.farmId, dto.photos).map((p) => ({ ...p, caption: p.caption ?? caption }));
     const updated = await updateOrConflict(expected, () => this.repo.updatePlanting(planting.id, {
       sowDate: dto.sowDate ? new Date(dto.sowDate) : undefined,
       cropId: dto.cropId ? BigInt(dto.cropId) : undefined,
@@ -189,7 +192,8 @@ export class PlantingsService {
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
       growingCheckedOn: dto.stillGrowing ? new Date(farmDay(now)) : undefined,
       updatedBy: onlyChecked(dto) ? undefined : editor(ctx.principal),
-    }, expected));
+      photos,
+    }, expected, ctx.farmId, planting._count.photos));
     return toPlantingView(updated);
   }
 

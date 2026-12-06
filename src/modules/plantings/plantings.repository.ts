@@ -69,6 +69,8 @@ export interface UpdatePlantingInput {
   notes?: string | null;
   growingCheckedOn?: Date;
   updatedBy?: string;
+  /** Photos added with this change (status photos); old ones stay. */
+  photos?: PhotoData[];
 }
 
 interface SignalPlanting {
@@ -168,15 +170,23 @@ export class PlantingsRepository {
     return this.prisma.planting.findUnique({ where: { farmId_clientId: { farmId, clientId } }, include: PLANTING_INCLUDE });
   }
 
+  /** With how many photos it has, so photos added later go after them. */
   findPlanting(farmId: string, id: bigint) {
-    return this.prisma.planting.findFirst({ where: { id, farmId }, select: { id: true } });
+    return this.prisma.planting.findFirst({ where: { id, farmId }, select: { id: true, _count: { select: { photos: true } } } });
   }
 
-  /** `expected`: apply only if the row still has this version (else Prisma's P2025). */
-  updatePlanting(id: bigint, data: UpdatePlantingInput, expected?: number) {
+  /**
+   * `expected`: apply only if the row still has this version (else Prisma's P2025).
+   * `photos` are added after the `after` photos it already has.
+   */
+  updatePlanting(id: bigint, { photos, ...data }: UpdatePlantingInput, expected?: number, farmId = '', after = 0) {
     return this.prisma.planting.update({
       where: versionedWhere(id, expected),
-      data: { ...data, version: { increment: 1 } },
+      data: {
+        ...data,
+        version: { increment: 1 },
+        ...(photos?.length ? { photos: { create: photos.map((p, i) => ({ farmId, ...photoColumns(p, after + i) })) } } : {}),
+      },
       include: PLANTING_INCLUDE,
     });
   }

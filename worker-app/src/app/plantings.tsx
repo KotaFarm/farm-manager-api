@@ -2,7 +2,7 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { Text } from 'react-native-paper';
-import { PlantingEditor } from '../components/PlantingEditor';
+import { PlantingEditor, StatusChange } from '../components/PlantingEditor';
 import { pullToRefresh, Chips, Details, EditSheet, Muted, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { TOUCH, ownerColors as c, radius } from '../components/theme';
 import { AddFab, SectionTabs, SyncDot, OwnerScroll } from '../components/ownerNav';
@@ -16,6 +16,7 @@ import { METHODS, STATUSES, label } from '../lib/records/labels';
 import { canSeePlantings, modeBadge } from '../lib/records/access';
 import { mostUsed } from '../lib/records/summary';
 import { useRecords } from '../lib/records/useRecords';
+import type { PendingPhoto } from '../lib/outbox';
 import type { PlantingView } from '../lib/types';
 
 type Filter = 'GROWING' | 'FINISHED' | 'ALL';
@@ -35,8 +36,8 @@ function seedAmount(kg: number | null): string | null {
 
 /**
  * Field → Plantings: what was sown where; tap one to see it (photos first),
- * edit with the sheet's pencil, one tap to mark finished, Undo after each
- * change. `?add=1` opens the new-planting form, `&crop=<id>` with that crop
+ * edit with the sheet's pencil, the status chip marks it finished (a photo
+ * can go with it), Undo after each change. `?add=1` opens the new-planting form, `&crop=<id>` with that crop
  * picked (Today's "harvested, no planting logged" check).
  */
 export default function PlantingsScreen() {
@@ -60,6 +61,8 @@ export default function PlantingsScreen() {
     setEditing(false);
   };
   const { notify, notice } = useSavedNotice();
+  // The planting whose status is being changed: a small sheet offers a photo first.
+  const [statusOf, setStatusOf] = useState<string | null>(null);
 
   const { plantings, crops, zones } = r.data;
   const growing = plantings.filter(isGrowing).length;
@@ -78,18 +81,19 @@ export default function PlantingsScreen() {
   if (!owner.farm) return <Redirect href="/" />;
   if (!canSeePlantings(owner.farm)) return <Redirect href="/owner" />;
 
-  function save(p: PlantingView | undefined, body: Record<string, unknown>) {
+  function save(p: PlantingView | undefined, body: Record<string, unknown>, photos: PendingPhoto[]) {
+    const withPhotos = photos.length ? { photos } : {};
     if (p) {
       const before = plantingBody(plantingForm(p));
       const changed = diff(before, body);
-      if (Object.keys(changed).length) {
-        void r.change({ type: 'update', kind: 'planting', id: p.id, body: changed });
+      if (Object.keys(changed).length || photos.length) {
+        void r.change({ type: 'update', kind: 'planting', id: p.id, body: changed, ...withPhotos });
         notify('Planting saved', () => void r.change({ type: 'update', kind: 'planting', id: p.id, body: diff(body, before) }));
       }
     } else {
       const { status: _s, ...rest } = body;
       const clientId = r.newClientId();
-      void r.change({ type: 'create', kind: 'planting', clientId, body: compact(rest) });
+      void r.change({ type: 'create', kind: 'planting', clientId, body: compact(rest), ...withPhotos });
       notify('Planting added', () => {
         const id = r.latest().data.plantings.find((x) => x.clientId === clientId)?.id ?? localId(clientId);
         void r.change({ type: 'delete', kind: 'planting', id });
@@ -105,15 +109,18 @@ export default function PlantingsScreen() {
     notify('Planting deleted', () => void r.change({ type: 'create', kind: 'planting', clientId: r.newClientId(), body: compact(rest) }));
   }
 
-  function toggleStatus(p: PlantingView) {
+  /** Mark it finished (or growing again), with any photo taken on the sheet. */
+  function changeStatus(p: PlantingView, photos: PendingPhoto[]) {
+    setStatusOf(null);
     const status = isGrowing(p) ? 'FINISHED' : 'GROWING';
-    void r.change({ type: 'update', kind: 'planting', id: p.id, body: { status } });
+    void r.change({ type: 'update', kind: 'planting', id: p.id, body: { status }, ...(photos.length ? { photos } : {}) });
     notify(`${p.crop.name} marked ${status === 'FINISHED' ? 'finished' : 'growing'}`, () =>
       void r.change({ type: 'update', kind: 'planting', id: p.id, body: { status: p.status } }),
     );
   }
 
   const openPlanting = plantings.find((p) => p.id === open);
+  const statusPlanting = plantings.find((p) => p.id === statusOf);
 
   return (
     <Screen
@@ -154,7 +161,7 @@ export default function PlantingsScreen() {
                 <Tap
                   accessibilityRole="button"
                   accessibilityLabel={isGrowing(p) ? `Mark ${p.crop.name} finished` : `Mark ${p.crop.name} growing`}
-                  onPress={() => toggleStatus(p)}
+                  onPress={() => setStatusOf(p.id)}
                   style={[styles.status, isGrowing(p) ? styles.growing : styles.finished]}
                 >
                   <Text style={[styles.statusText, { color: isGrowing(p) ? c.primary : c.muted }]}>{isGrowing(p) ? 'Growing' : 'Finished'}</Text>
@@ -176,7 +183,7 @@ export default function PlantingsScreen() {
               crops={crops}
               zones={zones}
               topCrops={topCrops}
-              onSave={(b) => save(openPlanting, b)}
+              onSave={(b, photos) => save(openPlanting, b, photos)}
               onCancel={() => setEditing(false)}
               onDelete={() => remove(openPlanting)}
             />
@@ -184,8 +191,22 @@ export default function PlantingsScreen() {
             <PlantingDetails planting={openPlanting} />
           )
         ) : (
-          <PlantingEditor crops={crops} zones={zones} topCrops={topCrops} cropId={crop} onSave={(b) => save(undefined, b)} onCancel={() => setOpen(null)} />
+          <PlantingEditor crops={crops} zones={zones} topCrops={topCrops} cropId={crop} onSave={(b, photos) => save(undefined, b, photos)} onCancel={() => setOpen(null)} />
         )}
+      </EditSheet>
+      <EditSheet
+        visible={!!statusPlanting}
+        title={statusPlanting ? `${statusPlanting.crop.name}: ${isGrowing(statusPlanting) ? 'finished?' : 'growing again?'}` : ''}
+        onClose={() => setStatusOf(null)}
+      >
+        {statusPlanting ? (
+          <StatusChange
+            planting={statusPlanting}
+            to={isGrowing(statusPlanting) ? 'FINISHED' : 'GROWING'}
+            onConfirm={(photos) => changeStatus(statusPlanting, photos)}
+            onCancel={() => setStatusOf(null)}
+          />
+        ) : null}
       </EditSheet>
       {notice}
     </Screen>

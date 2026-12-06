@@ -6,7 +6,9 @@ import { recordsState } from '../mocks/records';
 import { base, planting } from '../lib/records/fixtures';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
+jest.mock('../../src/components/FeatureTip', () => ({ FeatureTip: () => null }));
 jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));
+jest.mock('../../src/lib/device', () => ({ pickPhoto: jest.fn(async () => ({ uri: 'file://bed.jpg', mimeType: 'image/jpeg' })), pickFromGallery: jest.fn() }));
 
 const ridge = { id: '8', name: 'Ridge Gourd', localName: null };
 const coriander = { id: '6', name: 'Coriander', localName: null };
@@ -40,8 +42,13 @@ test('says what to check, with one tap to act', async () => {
   expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '20', body: { status: 'FINISHED' } });
   expect(screen.queryByText(/^Napier/)).toBeNull();
 
+  // A photo can go with the answer.
+  await user.press(screen.getByRole('button', { name: 'Add photo' }));
+  await user.press(screen.getByTestId('take-photo'));
   await user.press(screen.getByRole('button', { name: 'Coriander still growing' }));
-  expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '21', body: { stillGrowing: true } });
+  expect(recordsState.change).toHaveBeenLastCalledWith({
+    type: 'update', kind: 'planting', id: '21', body: { stillGrowing: true }, photos: [expect.objectContaining({ uri: 'file://bed.jpg' })],
+  });
   expect(screen.queryByText(/^Coriander/)).toBeNull();
 });
 
