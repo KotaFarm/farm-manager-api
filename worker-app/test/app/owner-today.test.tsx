@@ -66,7 +66,7 @@ describe('Today tab', () => {
     mockToday.value = { harvestKg: 0, hours: 0, plantings: { unlogged: [{ crop: { id: '8', name: 'Ridge Gourd', localName: null }, lastHarvest: '2026-12-04' }], check: [] } };
     await render(<OwnerHomeScreen />);
     expect(screen.getByTestId('planting-checks')).toBeOnTheScreen();
-    expect(screen.getByText(/Ridge Gourd harvested/)).toBeOnTheScreen();
+    expect(screen.getByText('Ridge Gourd')).toBeOnTheScreen();
   });
 
   test('one owner entry waiting for signal', async () => {
