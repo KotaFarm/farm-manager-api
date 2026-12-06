@@ -668,6 +668,9 @@ staging copy of each on a staging Supabase project.
   never get ahead of the API**. Don't add another trigger that publishes
   updates around this gate. See
   `worker-app/AGENTS.md` → Phone apps. Nothing in the pipeline needs a Mac.
+  The App Store text (listing, age rating, manual release, review notes) is
+  `worker-app/store.config.json`, pushed by "App Store listing"
+  (`app-store-listing.yml`, EAS Metadata); it never submits for review.
 - The web app's `EXPO_PUBLIC_*` settings are "sensitive" on Vercel, and
   `vercel pull` writes sensitive values empty, so the CLI build would point
   the app at localhost. `deploy-env.yml` passes the public values (API
