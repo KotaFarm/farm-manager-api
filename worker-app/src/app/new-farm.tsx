@@ -13,7 +13,7 @@ import type { AreaUnit } from '../lib/types';
 
 /**
  * Set up a new farm: where a Google sign-in in no farm lands. One screen:
- * name, area and place, then the fields and crops to start with (one per
+ * name, area and place, then the zones and crops to start with (one per
  * line, both optional, more can be added later). The person becomes the
  * farm's Owner; it starts with the usual work types, then opens Today.
  * Workers who land here by mistake are told how to get in, and "Not now"
@@ -105,7 +105,7 @@ export default function NewFarmScreen() {
         <TextField label="State (optional)" accessibilityLabel="State" value={state} onChangeText={setState} maxLength={60} />
         <Heading en="To start with (optional)" />
         <Text style={styles.muted}>One per line. You can add, rename or hide them later under More → Farm setup.</Text>
-        <TextField label="Fields" accessibilityLabel="Fields" placeholder={'e.g. Okra Field\nOrchard'} value={fields} onChangeText={setFields} multiline />
+        <TextField label="Zones" accessibilityLabel="Zones" placeholder={"e.g. Native forest\nFood forest"} value={fields} onChangeText={setFields} multiline />
         <TextField label="Crops" accessibilityLabel="Crops" placeholder={'e.g. Okra\nTomato'} value={crops} onChangeText={setCrops} multiline />
         <Text style={styles.muted}>Usual work types (weeding, irrigation, harvesting…) are added for you. Next, add workers under More → Workers and share the farm code.</Text>
         {error ? <Banner tone="error">{error}</Banner> : null}

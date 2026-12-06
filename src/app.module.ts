@@ -18,6 +18,7 @@ import { PhotoFeedModule } from './modules/photo-feed/photo-feed.module';
 import { PublicModule } from './modules/public/public.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { FarmSetupModule } from './modules/farm-setup/farm-setup.module';
+import { FarmDefinitionModule } from './modules/farm-definition/farm-definition.module';
 import { FarmHealthModule } from './modules/farm-health/farm-health.module';
 import { UsageModule } from './modules/usage/usage.module';
 import { AssistModule } from './modules/assist/assist.module';
@@ -29,6 +30,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
     PrismaModule,
     FarmsModule,
     FarmSetupModule,
+    FarmDefinitionModule,
     AuthModule,
     CropsModule,
     HarvestsModule,

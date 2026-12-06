@@ -11,5 +11,6 @@ import { DriveCopyService } from './drive-copy.service';
   imports: [AccessModule],
   controllers: [UploadsController, PhotosController],
   providers: [UploadsService, PhotoSizesService, DriveCopyService, DriveCopyRepository],
+  exports: [UploadsService],
 })
 export class UploadsModule {}

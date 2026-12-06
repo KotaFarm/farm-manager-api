@@ -82,6 +82,41 @@ describe('UploadsService', () => {
   });
 });
 
+describe('UploadsService documents', () => {
+  it('signs document uploads under the farm documents folder', async () => {
+    configured();
+    const fetchMock = storageReplies({ ok: true, status: 200, json: async () => ({ url: '/object/upload/sign/x?token=t' }) });
+    const out = await new UploadsService().createDocumentUpload('f1', 'application/pdf');
+    expect(out.path).toMatch(/^f1\/documents\/[0-9a-f-]+\.pdf$/);
+    expect(out.headers['Content-Type']).toBe('application/pdf');
+    expect(out.publicUrl).toBe(`https://proj.supabase.co/storage/v1/object/public/farm-photos/${out.path}`);
+    expect(String((fetchMock.mock.calls[0] as unknown as [string])[0])).toContain('/upload/sign/farm-photos/f1/documents/');
+  });
+
+  it('deletes a stored file, best effort', async () => {
+    configured('docs');
+    const fetchMock = storageReplies({ ok: true, status: 200 });
+    expect(await new UploadsService().removeFile('f1/documents/a.pdf')).toBe(true);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://proj.supabase.co/storage/v1/object/docs');
+    expect(init.method).toBe('DELETE');
+    expect(JSON.parse(String(init.body))).toEqual({ prefixes: ['f1/documents/a.pdf'] });
+    storageReplies({ ok: false, status: 500 });
+    expect(await new UploadsService().removeFile('p')).toBe(false);
+    storageReplies(new Error('down'));
+    expect(await new UploadsService().removeFile('p')).toBe(false);
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+    expect(await new UploadsService().removeFile('p')).toBe(false);
+    configured();
+    const plain = storageReplies({ ok: true, status: 200 });
+    await new UploadsService().removeFile('p');
+    expect((plain.mock.calls[0] as unknown as [string])[0]).toBe('https://proj.supabase.co/storage/v1/object/farm-photos');
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    expect(await new UploadsService().removeFile('p')).toBe(false);
+  });
+});
+
 describe('UploadsController', () => {
   it('only people who can add field entries get upload links', () => {
     expect(new Reflector().get(PERMISSIONS_KEY, UploadsController.prototype.photo)).toEqual(['field:write']);

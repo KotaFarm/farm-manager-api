@@ -54,6 +54,8 @@ model Farm {
   trees          Tree[]
   treeChecks     TreeCheck[]
   photos         Photo[]
+  assets         FarmAsset[]
+  documents      FarmDocument[]
   deletions      Deletion[]
   photoNotes     PhotoNote[]
   healthReports  FarmHealthReport[]
@@ -99,6 +101,7 @@ model Profile {
   tasksDone         Task[]           @relation("TaskDoneBy")
   taskAssignments   TaskAssignee[]
   farmsCreated      Farm[]           @relation("FarmCreatedBy")
+  documentsAdded    FarmDocument[]   @relation("DocumentCreatedBy")
 
   @@map("profiles")
 }
@@ -264,20 +267,24 @@ model HarvestPhoto {
 
 // A named part of the farm: "Okra Field", "Vegetable Beds", …
 model Zone {
-  id        BigInt   @id @default(autoincrement())
-  farmId    String   @map("farm_id") @db.Uuid
-  name      String
-  cropId    BigInt?  @map("crop_id") // optional: the main crop grown here
-  area      Float? // in the farm's area unit (farms.area_unit)
-  active    Boolean  @default(true)
-  sortOrder Int      @default(0) @map("sort_order")
-  createdAt DateTime @default(now()) @map("created_at")
+  id          BigInt   @id @default(autoincrement())
+  farmId      String   @map("farm_id") @db.Uuid
+  name        String
+  cropId      BigInt?  @map("crop_id") // optional: the main crop grown here
+  area        Float? // in the farm's area unit (farms.area_unit)
+  // What this zone is, e.g. "Native trees left to grow wild".
+  description String?
+  active      Boolean  @default(true)
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
 
   farm      Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
   crop      Crop?          @relation(fields: [cropId], references: [id], onDelete: SetNull)
   lines     ActivityLine[]
   plantings Planting[]
   trees     Tree[]
+  assets    FarmAsset[]
+  documents FarmDocument[]
   soilTests SoilTest[]
 
   @@unique([farmId, name])
@@ -705,6 +712,70 @@ enum PhotoSource {
   SUPABASE
   GOOGLE_DRIVE
   EXTERNAL
+}
+
+// ── Farm definition: infrastructure and documents (Owners keep them) ──
+
+// Something built or installed on the farm: a tubewell, tank, drip line,
+// shade net, polyhouse… kind is a key from FARM_ASSET_KINDS in the API.
+// An irrigation system points at the water source that feeds it (sourceId).
+// Hidden (active: false), never deleted, like zones.
+model FarmAsset {
+  id          BigInt    @id @default(autoincrement())
+  farmId      String    @map("farm_id") @db.Uuid
+  kind        String
+  name        String
+  zoneId      BigInt?   @map("zone_id")
+  sourceId    BigInt?   @map("source_id")
+  // Free text: depth, pump HP, size, make…
+  details     String?
+  working     Boolean   @default(true)
+  installedOn DateTime? @map("installed_on") @db.Date
+  active      Boolean   @default(true)
+  sortOrder   Int       @default(0) @map("sort_order")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  farm      Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone      Zone?          @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  source    FarmAsset?     @relation("AssetSource", fields: [sourceId], references: [id], onDelete: SetNull)
+  fed       FarmAsset[]    @relation("AssetSource")
+  documents FarmDocument[]
+
+  @@unique([farmId, name])
+  @@index([zoneId])
+  @@index([sourceId])
+  @@map("farm_assets")
+}
+
+// A farm paper kept as a file in the private photo bucket
+// (<farmId>/documents/…): land record, lease, certificate… Owners only.
+model FarmDocument {
+  id          BigInt    @id @default(autoincrement())
+  farmId      String    @map("farm_id") @db.Uuid
+  title       String
+  kind        String
+  // Canonical storage address, like photos (answers carry a signed link).
+  url         String
+  contentType String    @map("content_type")
+  expiresOn   DateTime? @map("expires_on") @db.Date
+  zoneId      BigInt?   @map("zone_id")
+  assetId     BigInt?   @map("asset_id")
+  notes       String?
+  createdById String?   @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  farm      Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone      Zone?      @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  asset     FarmAsset? @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  createdBy Profile?   @relation("DocumentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([farmId, kind])
+  @@index([zoneId])
+  @@index([assetId])
+  @@index([createdById])
+  @@map("farm_documents")
 }
 
 /// One row per deleted record a phone may hold a copy of, so a phone that

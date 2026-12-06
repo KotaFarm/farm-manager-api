@@ -34,6 +34,12 @@ export class CreateZoneDto {
   @Max(1_000_000)
   area?: number | null;
 
+  /** What this zone is, e.g. "Native trees left to grow wild". Empty clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+
   @IsOptional()
   @IsInt()
   @Min(0)
@@ -61,6 +67,12 @@ export class UpdateZoneDto {
   @Min(0)
   @Max(1_000_000)
   area?: number | null;
+
+  /** What this zone is, e.g. "Native trees left to grow wild". Empty clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string;
 
   @IsOptional()
   @IsBoolean()

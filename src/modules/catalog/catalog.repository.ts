@@ -20,7 +20,7 @@ export class CatalogRepository {
     return this.prisma.zone.findFirst({ where: { id, farmId } });
   }
 
-  createZone(farmId: string, data: { name: string; cropId?: bigint; area?: number; sortOrder?: number }) {
+  createZone(farmId: string, data: { name: string; cropId?: bigint; area?: number; description?: string; sortOrder?: number }) {
     return this.prisma.zone.create({
       data: { farmId, ...data },
       include: { crop: { select: { id: true, name: true } } },
@@ -29,7 +29,14 @@ export class CatalogRepository {
 
   updateZone(
     id: bigint,
-    data: { name?: string; cropId?: bigint | null; area?: number | null; active?: boolean; sortOrder?: number },
+    data: {
+      name?: string;
+      cropId?: bigint | null;
+      area?: number | null;
+      description?: string | null;
+      active?: boolean;
+      sortOrder?: number;
+    },
   ) {
     return this.prisma.zone.update({
       where: { id },

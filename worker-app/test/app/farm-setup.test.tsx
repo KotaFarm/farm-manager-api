@@ -1,12 +1,12 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import FarmProfileScreen from '../../src/app/farm-profile';
-import FieldsScreen from '../../src/app/fields';
+import ZonesScreen from '../../src/app/fields';
 import WorkTypesScreen from '../../src/app/work-types';
 import NewFarmScreen from '../../src/app/new-farm';
 import { api } from '../../src/lib/api';
 import { router } from '../mocks/expo-router';
 import { managerFarm, ownerFarm, ownerState } from '../mocks/owner';
-import type { FarmProfile, ManagedActivityType, ManagedZone } from '../../src/lib/types';
+import type { FarmAsset, FarmProfile, ManagedActivityType, ManagedZone } from '../../src/lib/types';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => ({ ...require('../mocks/owner'), NOT_AN_OWNER: 'Not in a farm yet.' }));
@@ -19,6 +19,7 @@ const mockData: {
   profile: FarmProfile | null;
   zones: ManagedZone[] | null;
   types: ManagedActivityType[] | null;
+  assets: FarmAsset[] | null;
   error: string | null;
   offline: boolean;
   refresh: jest.Mock;
@@ -31,6 +32,7 @@ const mockData: {
   profile: null,
   zones: null,
   types: null,
+  assets: null,
   error: null,
   offline: false,
   refresh: jest.fn(),
@@ -57,13 +59,13 @@ beforeEach(() => {
   jest.clearAllMocks();
   ownerState.ready = true;
   ownerState.farm = ownerFarm;
-  Object.assign(mockData, { profile, zones: [orchard, beds], types: [weeding, misc], error: null, offline: false });
+  Object.assign(mockData, { profile, zones: [orchard, beds], types: [weeding, misc], assets: null, error: null, offline: false });
   for (const f of [mockData.saveProfile, mockData.addZone, mockData.updateZone, mockData.addType, mockData.updateType]) f.mockResolvedValue(null);
 });
 
 describe.each([
   ['Farm profile', FarmProfileScreen],
-  ['Fields', FieldsScreen],
+  ['Zones', ZonesScreen],
   ['Work types', WorkTypesScreen],
 ])('%s', (title, Screen) => {
   test('waits for the sign-in, goes to the start screen when signed out, and Back goes to More', async () => {
@@ -101,7 +103,7 @@ describe.each([
 });
 
 test.each([
-  ['Fields', FieldsScreen, 'new-field', 'Orchard, 1.5 acres'],
+  ['Zones', ZonesScreen, 'new-zone', 'Orchard, 1.5 acres'],
   ['Work types', WorkTypesScreen, 'new-type', 'Weeding, निराई'],
 ])('%s: the add and edit sheets close', async (_title, Screen, addId, row) => {
   const user = userEvent.setup();
@@ -147,6 +149,25 @@ describe('Farm profile', () => {
     expect(ownerState.adopt).not.toHaveBeenCalled();
   });
 
+  test('links to the farm’s zones, infrastructure, work types and documents, with counts', async () => {
+    mockData.assets = [{ id: '7', kind: 'tubewell', name: 'Tubewell 1', active: true } as FarmAsset];
+    const user = userEvent.setup();
+    await render(<FarmProfileScreen />);
+    expect(screen.getByText('This farm')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Zones, 1 zone' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Infrastructure, 1 item' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Work types, 1 work type' })).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Documents, Land records, leases, certificates' }));
+    expect(router.push).toHaveBeenCalledWith('/documents');
+    await user.press(screen.getByTestId('open-fields'));
+    expect(router.push).toHaveBeenCalledWith('/fields');
+    mockData.zones = [orchard, orchard].map((z, i) => ({ ...z, id: String(i) }));
+    mockData.assets = null;
+    await render(<FarmProfileScreen />);
+    expect(screen.getByRole('button', { name: 'Zones, 2 zones' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Infrastructure, No items yet' })).toBeOnTheScreen();
+  });
+
   test('read only without setup:write', async () => {
     ownerState.farm = managerFarm;
     await render(<FarmProfileScreen />);
@@ -154,58 +175,63 @@ describe('Farm profile', () => {
   });
 });
 
-describe('Fields', () => {
-  test('lists fields with their size; hidden ones apart', async () => {
+describe('Zones', () => {
+  test('lists zones with their size and description; hidden ones apart', async () => {
     mockData.profile = null;
-    await render(<FieldsScreen />);
-    expect(screen.getByText('Fields (1)')).toBeOnTheScreen();
+    mockData.zones = [{ ...orchard, description: 'Fruit trees' }, beds];
+    await render(<ZonesScreen />);
+    expect(screen.getByText('Zones (1)')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Orchard, 1.5 acres · Fruit trees' })).toBeOnTheScreen();
+    mockData.zones = [orchard, beds];
+    await render(<ZonesScreen />);
     expect(screen.getByRole('button', { name: 'Orchard, 1.5 acres' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Old Beds, No size yet' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Old Beds, No details yet' })).toBeOnTheScreen();
     mockData.zones = [];
-    await render(<FieldsScreen />);
-    expect(screen.getByText('No fields yet. Tap “+ Field”.')).toBeOnTheScreen();
+    await render(<ZonesScreen />);
+    expect(screen.getByText('No zones yet. Tap “+ Zone”, e.g. Native forest or Food forest.')).toBeOnTheScreen();
   });
 
-  test('adds a field with its size, in the farm unit', async () => {
+  test('adds a zone with its description and size, in the farm unit', async () => {
     mockData.profile = { ...profile, areaUnit: 'hectare' };
     const user = userEvent.setup();
-    await render(<FieldsScreen />);
-    await user.press(screen.getByTestId('new-field'));
+    await render(<ZonesScreen />);
+    await user.press(screen.getByTestId('new-zone'));
     expect(screen.getAllByText('Size in hectares (optional)').length).toBeGreaterThan(0);
-    await user.type(screen.getByLabelText('Field name'), ' Beds ');
-    await user.type(screen.getByLabelText('Field size'), 'x');
+    await user.type(screen.getByLabelText('Zone name'), ' Beds ');
+    await user.type(screen.getByLabelText('Zone description'), ' Raised beds ');
+    await user.type(screen.getByLabelText('Zone size'), 'x');
     expect(screen.getByText('Type the size as a number, e.g. 1.5')).toBeOnTheScreen();
-    await user.clear(screen.getByLabelText('Field size'));
-    await user.type(screen.getByLabelText('Field size'), '0.5');
+    await user.clear(screen.getByLabelText('Zone size'));
+    await user.type(screen.getByLabelText('Zone size'), '0.5');
     mockData.addZone.mockResolvedValueOnce('A zone with this name already exists');
-    await user.press(screen.getByRole('button', { name: 'Add field' }));
+    await user.press(screen.getByRole('button', { name: 'Add zone' }));
     expect(await screen.findByText('A zone with this name already exists')).toBeOnTheScreen();
-    await user.press(screen.getByRole('button', { name: 'Add field' }));
-    expect(mockData.addZone).toHaveBeenLastCalledWith({ name: 'Beds', area: 0.5 });
+    await user.press(screen.getByRole('button', { name: 'Add zone' }));
+    expect(mockData.addZone).toHaveBeenLastCalledWith({ name: 'Beds', description: 'Raised beds', area: 0.5 });
     expect(await screen.findByText('Beds added.')).toBeOnTheScreen();
   });
 
-  test('renames, hides and shows a field again', async () => {
+  test('renames, hides and shows a zone again', async () => {
     const user = userEvent.setup();
-    await render(<FieldsScreen />);
+    await render(<ZonesScreen />);
     await user.press(screen.getByRole('button', { name: 'Orchard, 1.5 acres' }));
-    expect(screen.getByLabelText('Field size')).toHaveDisplayValue('1.5');
-    await user.type(screen.getByLabelText('Field name'), ' North');
+    expect(screen.getByLabelText('Zone size')).toHaveDisplayValue('1.5');
+    await user.type(screen.getByLabelText('Zone name'), ' North');
     mockData.updateZone.mockResolvedValueOnce('A zone with this name already exists');
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('A zone with this name already exists')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Save' }));
-    expect(mockData.updateZone).toHaveBeenLastCalledWith('3', { name: 'Orchard North', area: 1.5 });
+    expect(mockData.updateZone).toHaveBeenLastCalledWith('3', { name: 'Orchard North', description: '', area: 1.5 });
     expect(await screen.findByText('Saved.')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Orchard, 1.5 acres' }));
-    await user.press(screen.getByRole('button', { name: 'Hide field' }));
+    await user.press(screen.getByRole('button', { name: 'Hide zone' }));
     expect(mockData.updateZone).toHaveBeenLastCalledWith('3', { active: false });
     expect(await screen.findByText('Orchard hidden. Old entries keep it.')).toBeOnTheScreen();
-    await user.press(screen.getByRole('button', { name: 'Old Beds, No size yet' }));
+    await user.press(screen.getByRole('button', { name: 'Old Beds, No details yet' }));
     mockData.updateZone.mockResolvedValueOnce('No signal');
     await user.press(screen.getByRole('button', { name: 'Show again' }));
     expect(await screen.findByText('No signal')).toBeOnTheScreen();
-    await user.press(screen.getByRole('button', { name: 'Old Beds, No size yet' }));
+    await user.press(screen.getByRole('button', { name: 'Old Beds, No details yet' }));
     await user.press(screen.getByRole('button', { name: 'Show again' }));
     expect(await screen.findByText('Old Beds is back on the lists.')).toBeOnTheScreen();
   });
@@ -278,7 +304,7 @@ describe('Set up a new farm', () => {
     await user.type(screen.getByLabelText('Farm area'), '4');
     await user.press(screen.getByRole('tab', { name: 'Hectares' }));
     await user.type(screen.getByLabelText('Place'), 'Kota');
-    await user.type(screen.getByLabelText('Fields'), 'Orchard\nBeds');
+    await user.type(screen.getByLabelText('Zones'), 'Orchard\nBeds');
     await user.type(screen.getByLabelText('Crops'), 'Okra, Tomato');
     await user.press(screen.getByRole('button', { name: 'Create my farm' }));
     expect(createFarm).toHaveBeenCalledWith('gtok', {

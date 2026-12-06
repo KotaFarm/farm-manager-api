@@ -1027,10 +1027,46 @@ staging copy of each on a staging Supabase project.
   (`FarmAccessGuard`; read: members, write: `setup:write`) keeps the farm's
   profile: `area` + `area_unit` (`acre` | `hectare`), `place` (village or
   town, district), `state`, `country`, `latitude` / `longitude` (both or
-  neither), `timezone` (checked with `Intl`). Fields (`zones.area`) take a
+  neither), `timezone` (checked with `Intl`). Zones (`zones.area`) take a
   size in the farm's unit. The profile select (`FARM_PROFILE_SELECT`) never
   includes `created_by`. Not done yet: one email in several farms (below),
   farm logo, choosing which farms are public from the app.
+- **Farm definition** (Gagan: everything about the farm is stored once and
+  the app reads it from there). Three parts, all `setup:write` to change:
+  - **Zones** are the named areas inside the farm (Native forest, Food
+    forest, Okra Field…): the existing `zones` table, one level, now with a
+    `description` (500 chars, empty clears) besides `area`. The app calls
+    them Zones everywhere (the screen used to say "Fields"; route
+    `/fields` kept). Work, plantings, trees, infrastructure and documents
+    point at a zone by id.
+  - **Infrastructure** (`src/modules/farm-definition`, table `farm_assets`,
+    `GET/POST/PATCH /v1/farm-assets`): tubewells, tanks, ponds, pumps,
+    drip / sprinkler / pipeline, shade nets, polyhouses, fencing, solar…
+    (`ASSET_KINDS` in `kinds.ts`; the app keeps the same lists in
+    `worker-app/src/lib/farmKinds.ts`, keep them in step). Each has a
+    `kind`, unique `name`, optional `zoneId`, `sourceId` (the water source
+    feeding an irrigation system; another item on the farm, never itself),
+    `working`, `details`, `installedOn`; hidden (`active: false`), never
+    deleted. Listing is open to anyone on the farm (workers too) so Add work
+    can offer them later.
+  - **Documents** (table `farm_documents`, `/v1/farm-documents`, whole
+    controller `setup:write` + `@MembersOnly`: Owners only): land records,
+    leases, certificates, soil and water tests… (`DOCUMENT_KINDS`; one
+    table for every kind of farm document, so new kinds are added there
+    rather than as new tables; `ai_review` is a farm review Claude wrote,
+    which the app never offers in its kind picker), each a file in the private
+    `farm-photos` bucket under `<farmId>/documents/` (`POST
+    /v1/farm-documents/upload` signs the upload: PDF, JPEG, PNG, WebP,
+    HEIC), with `title`, `kind`, `expiresOn`, `zoneId`, `assetId`, `notes`,
+    `createdBy`. A create only takes a `url` in that farm's documents folder
+    (400 "Documents must be uploaded through the app"). Answers carry signed
+    `/v1/photos` links like photos do (the onSend hook). DELETE (204)
+    removes the record and then the file (`UploadsService.removeFile`; a
+    failed file delete is only wasted space, never an error). The list of
+    items takes `ShowHiddenDto` (`?all=true`).
+  Not done yet: picking a tubewell or irrigation system on Add work; a
+  document picker (PDFs) in the phone apps (needs a native module and a new
+  build), so phones add documents as photos and PDFs go through the web app.
 - Invites are per farm (`user_invites.farm_id`), but an email can only be
   invited to one farm at a time (`email` is unique). Old invites without a
   farm join the first farm made (Kovana) only, never other farms.
