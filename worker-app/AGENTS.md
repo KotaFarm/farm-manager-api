@@ -869,11 +869,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the first upload and the closed test are by hand (`../docs/STORE.md` →
   Google Play setup).
 - **App Store listing:** `store.config.json` (EAS Metadata) holds the App
-  Store text, age rating, manual release and App Review notes; GitHub Actions
+  Store text, manual release and App Review notes; GitHub Actions
   "App Store listing" (`app-store-listing.yml`) pushes it with the App Store
   Connect key stored on Expo when it changes on main (never submits). Keep
-  it in step with `../docs/STORE.md` → Listing. Screenshots and App Privacy
-  answers can't go through it (done in App Store Connect).
+  it in step with `../docs/STORE.md` → Listing. Screenshots, App Privacy
+  answers and the age rating can't go through it (done in App Store Connect).
 - **iPhone / TestFlight:** the `ios` job in `expo.yml` runs
   `eas build -p ios --profile production --auto-submit` with `EXPO_TOKEN`
   only: the certificate, profile and App Store Connect API key live on Expo

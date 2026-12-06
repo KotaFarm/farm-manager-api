@@ -129,8 +129,7 @@ like a beta. It applies to every later version too.
 (`.github/workflows/app-store-listing.yml`) pushes the App Store text from
 `worker-app/store.config.json` with EAS Metadata, using the App Store
 Connect key stored on Expo: name, subtitle, description, keywords, support
-and privacy URLs, categories, age rating answers (all "None", 4+),
-**manual release** and the App Review contact and notes (including the
+and privacy URLs, categories, **manual release** and the App Review contact and notes (including the
 unlisted line). It runs when either file changes on main, or by hand, and
 never submits anything. Keep `store.config.json` and the Listing section
 above in step. The App Review phone and the demo sign-in are private (this
@@ -147,6 +146,8 @@ What EAS Metadata can't do, so Gagan does it once in App Store Connect
    the phone, the demo farm code (user name) and `123456` (password); then
    run "App Store listing" again so the notes go in.
 2. App Privacy: the answers in "Apple: App Privacy" above, then Publish.
+   Age Rating (App Information): "None" / "No" to everything (4+); eas-cli
+   can't send Apple's newer questions yet.
 3. Build: pick the newest TestFlight build.
 4. Add for Review → Submit to App Review.
 5. Right after, send the request form
