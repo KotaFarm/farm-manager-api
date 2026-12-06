@@ -333,6 +333,13 @@ never reused or renamed.
   `app_metadata` doesn't show Google: invites and workers' Gmail trust the
   token's email, and only Google has verified it. Keep Supabase's Email
   provider off too.
+- **Supabase tokens are ES256 (checked against the project's JWKS); HS256
+  only with a real secret.** `JwtAuthGuard` refuses an HS256 token unless
+  `SUPABASE_JWT_SECRET` is at least 32 characters (`MIN_HS256_SECRET`),
+  and pins the algorithms on each path. The live API has no
+  `SUPABASE_JWT_SECRET` (Supabase signs with ES256), and jose accepts an
+  empty HMAC key, so a missing secret must never become an empty key
+  that verifies tokens anyone can sign.
 - The service-role key stays on the server; phones get signed upload URLs.
 - **Farm photos are private** (bucket `farm-photos`, not public). The database
   keeps each photo's canonical address (`…/storage/v1/object/public/farm-photos/<farmId>/…`,

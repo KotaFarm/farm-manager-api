@@ -10,7 +10,7 @@ vi.mock('jose', async (importOriginal) => {
   return { ...actual, createRemoteJWKSet: vi.fn(() => keys.jwks) };
 });
 
-const SECRET = 'supabase-dev-secret';
+const SECRET = 'supabase-dev-secret-at-least-32-characters';
 
 const GOOGLE = { app_metadata: { provider: 'google', providers: ['google'] } };
 
@@ -92,6 +92,18 @@ describe('JwtAuthGuard', () => {
     await expect(
       guard.canActivate(httpContext({ headers: { authorization: `Bearer ${signedElsewhere}` } })),
     ).rejects.toThrow('Invalid or expired token');
+  });
+
+  it('refuses HS256 tokens when SUPABASE_JWT_SECRET is missing or short (anyone could sign them)', async () => {
+    for (const secret of [undefined, '', 'short-secret']) {
+      if (secret === undefined) delete process.env.SUPABASE_JWT_SECRET;
+      else vi.stubEnv('SUPABASE_JWT_SECRET', secret);
+      const guard = await loadGuard();
+      const forged = await hs256({ email: 'owner@gmail.com' }, 'authenticated', secret ?? '');
+      await expect(
+        guard.canActivate(httpContext({ headers: { authorization: `Bearer ${forged}` } })),
+      ).rejects.toThrow('Invalid or expired token');
+    }
   });
 
   it('verifies asymmetric Supabase tokens against the project JWKS', async () => {

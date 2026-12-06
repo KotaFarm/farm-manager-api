@@ -29,7 +29,11 @@ export function googleName(payload: { user_metadata?: unknown }): string | undef
  *    project's public keys, fetched from SUPABASE_URL/auth/v1/.well-known/
  *    jwks.json (cached by jose). No shared secret needed.
  *  - HS256: local dev tokens (scripts/dev-token.mjs), verified with
- *    SUPABASE_JWT_SECRET. Also covers legacy Supabase projects.
+ *    SUPABASE_JWT_SECRET. Also covers legacy Supabase projects. Only when
+ *    that secret is set and at least MIN_HS256_SECRET characters: an empty
+ *    key still "verifies" tokens anyone can sign, and until Dec 2026 the
+ *    live API (which has no SUPABASE_JWT_SECRET; Supabase signs with ES256)
+ *    accepted such forged tokens as any Google account.
  *
  * Only Google sign-ins are accepted. Every rule that lets someone in (the
  * invite list, a worker's Gmail) trusts the token's email, and only Google
@@ -37,6 +41,12 @@ export function googleName(payload: { user_metadata?: unknown }): string | undef
  * Supabase project ever allowed one, could claim anyone's address.
  */
 export const GOOGLE_ONLY = 'Please sign in with Google';
+
+/** HS256 tokens are refused unless SUPABASE_JWT_SECRET is at least this long. */
+export const MIN_HS256_SECRET = 32;
+
+/** Algorithms Supabase's own signing keys use (never HS256 on this path). */
+const ASYMMETRIC = ['ES256', 'RS256', 'EdDSA'];
 
 /** True when Supabase says this account signed in with Google. */
 export function signedInWithGoogle(payload: { app_metadata?: unknown }): boolean {
@@ -65,11 +75,13 @@ export class JwtAuthGuard implements CanActivate {
     let payload: Record<string, unknown>;
     try {
       const { alg } = decodeProtectedHeader(token);
+      if (alg === 'HS256' && this.secret.length < MIN_HS256_SECRET) throw new Error('HS256 is off');
       ({ payload } =
         alg === 'HS256'
-          ? await jwtVerify(token, this.secret, { audience: this.audience })
+          ? await jwtVerify(token, this.secret, { audience: this.audience, algorithms: ['HS256'] })
           : await jwtVerify(token, this.requireJwks(), {
               audience: this.audience,
+              algorithms: ASYMMETRIC,
             }));
     } catch {
       throw new UnauthorizedException('Invalid or expired token');

@@ -28,6 +28,10 @@ if (!secretStr) {
   console.error('ERROR: SUPABASE_JWT_SECRET not found (checked env and .env).');
   process.exit(1);
 }
+if (secretStr.length < 32) {
+  console.error('ERROR: SUPABASE_JWT_SECRET must be at least 32 characters (the API refuses HS256 tokens otherwise).');
+  process.exit(1);
+}
 
 const sub = process.argv[2];
 const email = process.argv[3] ?? 'dev@example.com';
