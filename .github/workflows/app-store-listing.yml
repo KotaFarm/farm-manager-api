@@ -2,7 +2,7 @@ name: App Store listing
 
 # Pushes the iPhone app's App Store text to App Store Connect with EAS
 # Metadata (worker-app/store.config.json): name, subtitle, description,
-# keywords, URLs, categories, age rating answers, manual release, and the
+# keywords, URLs, categories, version 1.0's manual release, and the
 # App Review contact and notes. It never submits anything for review.
 # Uses the App Store Connect API key stored on Expo (the one --auto-submit
 # uses), so only EXPO_TOKEN is needed.
@@ -14,8 +14,9 @@ name: App Store listing
 # Store Connect (App Review Information), the review section is skipped,
 # since Apple requires a phone; run this again after entering it.
 #
-# Not covered by EAS Metadata (done once in App Store Connect): screenshots
-# and the App Privacy answers (docs/STORE.md).
+# Not covered by EAS Metadata (done once in App Store Connect): screenshots,
+# the App Privacy answers and the age rating (Apple's questionnaire now asks
+# 'socialMedia', which eas-cli doesn't send yet, so pushing it fails).
 
 on:
   workflow_dispatch:
@@ -60,4 +61,7 @@ jobs:
             echo "::warning::No App Review phone in App Store Connect yet, so the review notes were not sent. Enter the phone once (App Review Information) and run this again."
           fi
           rm ours.json theirs.json
-      - run: npx eas-cli@latest metadata:push --non-interactive
+      # eas exits 0 even when a part was refused, so read its output.
+      - run: |
+          npx eas-cli@latest metadata:push --non-interactive 2>&1 | tee push.log
+          if grep -q 'encountered [0-9]* error' push.log; then echo "::error::App Store Connect refused part of the listing (see above)."; exit 1; fi
