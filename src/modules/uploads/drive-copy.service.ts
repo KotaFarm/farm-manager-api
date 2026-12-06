@@ -4,6 +4,7 @@ import {
   DRIVE_TICKET_SECONDS,
   appPhotoPath,
   driveCopyConfig,
+  driveCopyFarms,
   driveName,
   driveStem,
   driveTicketSignature,
@@ -13,6 +14,8 @@ import { PHOTO_TYPES, type PhotoContentType } from './uploads.service';
 import { DriveCopyRepository } from './drive-copy.repository';
 
 export const DRIVE_OFF_MESSAGE = 'Copying photos to Google Drive is not set up.';
+/** 404, so phones drop the original instead of retrying: this farm's photos never go to that Drive. */
+export const NOT_THIS_FARM_MESSAGE = 'Copying photos to Google Drive is not set up for this farm.';
 
 /**
  * A one-file ticket for a phone to send a photo's full-size original
@@ -28,9 +31,12 @@ export class DriveCopyService {
     const cfg = driveCopyConfig();
     if (!cfg) throw coded(ServiceUnavailableException, 'DRIVE_OFF', DRIVE_OFF_MESSAGE);
     const path = appPhotoPath(url, process.env.SUPABASE_STORAGE_BUCKET || 'farm-photos');
-    const [work, harvest, other] = path ? await this.repo.findPhoto(farmId, url) : [null, null, null];
+    if (!path) throw new NotFoundException('Photo not found');
+    // The Drive folder is one farm's own: no other farm's login may add files to it.
+    const [farm, [work, harvest, other]] = await Promise.all([this.repo.farmSlug(farmId), this.repo.findPhoto(farmId, url)]);
+    if (!farm || !driveCopyFarms().includes(farm.slug)) throw new NotFoundException(NOT_THIS_FARM_MESSAGE);
     const found = work ?? harvest ?? other;
-    if (!path || !found) throw new NotFoundException('Photo not found');
+    if (!found) throw new NotFoundException('Photo not found');
     const folder: DriveFolder = work || other?.taskId ? 'Daily Work_Images' : harvest ? 'Harvest_Images' : other!.treeCheckId ? 'Progress_Images' : 'Plantings_Images';
     const name = driveName(driveStem(path, found.takenAt ?? found.createdAt), PHOTO_TYPES[contentType]);
     const expires = Math.floor(now / 1000) + DRIVE_TICKET_SECONDS;

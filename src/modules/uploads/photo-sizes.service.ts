@@ -46,12 +46,35 @@ const MAX_AT_ONCE = 3;
 
 type Shrink = (original: Buffer, size: PhotoSize) => Promise<Buffer>;
 
-/** Default shrink, per `SIZE_SPECS`: turned upright, never enlarged. */
+/**
+ * Largest picture sharp will decode (width × height). Phones upload 1600 px
+ * copies and camera originals are at most ~50 MP; a bigger one is a
+ * decompression bomb (a few KB that expand to gigabytes of memory).
+ */
+export const MAX_INPUT_PIXELS = 60_000_000;
+
+/**
+ * The photo's real format from its first bytes, or null for anything that
+ * isn't a JPEG, PNG, WebP or HEIC/HEIF photo. Files come from phones (the
+ * signed upload trusts the name, not the bytes), so only these formats ever
+ * reach sharp's decoders: never SVG, TIFF, PDF, GIF or anything else.
+ */
+export function photoFormat(bytes: Buffer): 'jpeg' | 'png' | 'webp' | 'heif' | null {
+  if (bytes.length < 12) return null;
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpeg';
+  if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP') return 'webp';
+  if (bytes.toString('latin1', 4, 8) === 'ftyp' && /^(hei[cxms]|hev[cxms]|mif1|msf1)$/.test(bytes.toString('latin1', 8, 12))) return 'heif';
+  return null;
+}
+
+/** Default shrink, per `SIZE_SPECS`: turned upright, never enlarged. Refuses anything but a photo. */
 export const shrinkWithSharp: Shrink = async (original, size) => {
+  if (!photoFormat(original)) throw new Error('Not a photo');
   const { default: sharp } = await import('sharp');
   const px = Number(size);
   const spec = SIZE_SPECS[size];
-  const img = sharp(original, { failOn: 'none' })
+  const img = sharp(original, { failOn: 'none', limitInputPixels: MAX_INPUT_PIXELS })
     .rotate()
     .resize({ width: px, height: px, fit: spec.side === 'short' ? 'outside' : 'inside', withoutEnlargement: true });
   return spec.type === 'image/webp' ? img.webp({ quality: 70, effort: 4 }).toBuffer() : img.jpeg({ quality: 72, mozjpeg: true }).toBuffer();

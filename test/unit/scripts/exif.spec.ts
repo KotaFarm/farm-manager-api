@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import sharp from 'sharp';
+import sharp, { type Sharp } from 'sharp';
 import { exifFromJpeg } from '../../../scripts/import/exif';
 
-const jpeg = (exif?: Parameters<sharp.Sharp['withExif']>[0]) => {
+const jpeg = (exif?: Parameters<Sharp['withExif']>[0]) => {
   const img = sharp({ create: { width: 16, height: 16, channels: 3, background: '#3a5' } }).jpeg();
   return (exif ? img.withExif(exif) : img).toBuffer();
 };

@@ -7,7 +7,7 @@ vi.mock('../../../src/modules/notifications/background', () => ({
   runLater: (work: () => Promise<unknown>) => later.jobs.push(work().catch((e: unknown) => e)),
 }));
 
-import { PhotoSizesService, shrinkWithSharp } from '../../../src/modules/uploads/photo-sizes.service';
+import { MAX_INPUT_PIXELS, PhotoSizesService, photoFormat, shrinkWithSharp } from '../../../src/modules/uploads/photo-sizes.service';
 
 const PATH = '608fa00d-e003-40d7-88b4-ca95b0c24c22/a b.jpg';
 const STORE = 'https://proj.supabase.co/storage/v1/object/authenticated/farm-photos';
@@ -172,5 +172,23 @@ describe('shrinkWithSharp', () => {
     const meta = await sharp(await shrinkWithSharp(photo, '1280')).metadata();
     expect(meta.format).toBe('webp');
     expect([meta.width, meta.height]).toEqual([960, 1280]);
+  });
+
+  it('decodes only JPEG, PNG, WebP and HEIC photos (never SVG, GIF, PDF…), and never a huge picture', async () => {
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>');
+    await expect(shrinkWithSharp(svg, '400')).rejects.toThrow('Not a photo');
+    const gif = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#fff' } }).gif().toBuffer();
+    await expect(shrinkWithSharp(gif, '400')).rejects.toThrow('Not a photo');
+    expect(photoFormat(Buffer.from('%PDF-1.7 …more bytes'))).toBeNull();
+    expect(photoFormat(Buffer.from([0xff, 0xd8]))).toBeNull();
+    const webp = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#fff' } }).webp().toBuffer();
+    expect(photoFormat(webp)).toBe('webp');
+    const heic = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(16)]);
+    expect(photoFormat(heic)).toBe('heif');
+    expect(photoFormat(Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(16)]))).toBeNull();
+    // A small PNG that claims to be 10,000 × 10,000 (100 MP) is refused before it fills memory.
+    const big = await sharp({ create: { width: 10_000, height: 10_000, channels: 3, background: '#fff' } }).png({ compressionLevel: 9 }).toBuffer();
+    expect(10_000 * 10_000).toBeGreaterThan(MAX_INPUT_PIXELS);
+    await expect(shrinkWithSharp(big, '400')).rejects.toThrow();
   });
 });

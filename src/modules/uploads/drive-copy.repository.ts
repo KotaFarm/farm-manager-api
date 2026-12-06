@@ -8,6 +8,10 @@ const SEEN = { takenAt: true, createdAt: true } as const;
 export class DriveCopyRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  farmSlug(farmId: string) {
+    return this.prisma.farm.findUnique({ where: { id: farmId }, select: { slug: true } });
+  }
+
   findPhoto(farmId: string, url: string) {
     return Promise.all([
       this.prisma.activityPhoto.findFirst({ where: { url, activity: { farmId } }, select: SEEN }),
