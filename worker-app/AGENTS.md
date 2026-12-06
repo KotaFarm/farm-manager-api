@@ -87,6 +87,15 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the phone no longer has (e.g. the web app's tab was closed, which drops
   the browser's `blob:` copy) throws `PhotoMissingError`; `uploadPhotos`
   leaves it out and sends the entry, so it never blocks the entries behind it.
+- **A read that fails at once is tried once more** (`READ_RETRY_MS` 1 s,
+  GET/HEAD only, in `request()` in `api.ts`) before it counts as
+  unreachable or goes to Sentry. Dec 2026 (Sentry `KOVANA-APP-3`): Safari
+  on an iPhone, back after 24 minutes in the background, failed
+  `GET /records` 27 ms after waking ("TypeError: Load failed") on a
+  connection it had kept while asleep, and the owner saw "Couldn't reach
+  the farm server" though nothing was wrong with the API. Writes are never
+  sent twice by this (the outbox retries them), and a call that hit its
+  time limit (`TimedOut`) isn't tried again.
 - **Photos** (`pickPhoto` in `device.ts`: camera, or the library if the
   camera isn't allowed; `pickFromGallery`: up to `GALLERY_MAX` (10) photos
   already on the phone at once). Every photo form (work, harvest, photo
