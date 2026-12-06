@@ -914,7 +914,9 @@ staging copy of each on a staging Supabase project.
   anyone else named is 403 `ONLY_YOURSELF`) and change or delete only
   tasks they wrote (`created_by`; else 403 `NOT_YOUR_TASK`); Owners see
   them like any task. Each view carries `canChange` (Owner, or the
-  writer) so the app shows edit / delete / "Open again" only then. A task
+  writer) so the app shows edit / delete / "Open again" only then, and
+  `canFinish` (its people, the writer, or an Owner: Gagan, "the creator
+  of a task gets all permission on it") for "Done". A task
   can be given only to members whose role has
   `field:write` (`rolesWith`, so Managers and Owners); everyone else with
   `field:read` gets only the tasks given to them (`GET /v1/tasks` →
@@ -923,7 +925,8 @@ staging copy of each on a staging Supabase project.
   first, no day last, newest; then done, latest first), each with `mine`
   and `overdue` (open and past its day in India time, `farmDay`);
   `assignees` only for Owners). `POST /v1/tasks/:id/done` (`field:write`,
-  members): one of its people or an Owner; the day (not after today on
+  members): `canFinish` (one of its people, whoever wrote it, or an
+  Owner; else 403); the day (not after today on
   the farm, compared as India days with `farmDay`), an
   optional note and at least one photo (`ownFarmPhotos`; 400 "Add a photo
   of the finished work." otherwise). The update has `done_on: null` in its `where`, so when two people

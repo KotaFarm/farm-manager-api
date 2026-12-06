@@ -12,7 +12,7 @@ import { CompleteTaskDto, CreateTaskDto, UpdateTaskDto } from './dto/task.dto';
 /**
  * Tasks an Owner gives to one or more Managers, or a Manager writes for
  * themselves. Owners change and delete any; others only the ones they
- * wrote. Any one of the people a task is for marks it done.
+ * wrote. Any one of its people, whoever wrote it, or an Owner marks it done.
  */
 @ApiTags('tasks')
 @ApiBearerAuth()

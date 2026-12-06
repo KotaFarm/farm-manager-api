@@ -36,6 +36,8 @@ export function farmDay(now: Date): string {
 }
 
 export function toTaskView(t: TaskRecord, me?: string, now = new Date(), owner = false) {
+  const mine = !!me && t.assignees.some((a) => a.user.id === me);
+  const canChange = owner || (!!me && t.createdBy === me);
   return {
     id: t.id,
     title: t.title,
@@ -45,9 +47,11 @@ export function toTaskView(t: TaskRecord, me?: string, now = new Date(), owner =
     overdue: t.doneOn === null && t.dueOn !== null && t.dueOn.toISOString().slice(0, 10) < farmDay(now),
     assignees: t.assignees.map((a) => ({ id: a.user.id, name: nameOf(a.user) })),
     /** The caller is one of the people it is for. */
-    mine: !!me && t.assignees.some((a) => a.user.id === me),
+    mine,
     /** The caller may change, open again or delete it: an Owner, or whoever wrote it. */
-    canChange: owner || (!!me && t.createdBy === me),
+    canChange,
+    /** The caller may mark it done: one of its people, whoever wrote it, or an Owner. */
+    canFinish: mine || canChange,
     done: t.doneOn !== null,
     doneOn: t.doneOn,
     doneNote: t.doneNote,
@@ -178,14 +182,13 @@ export class TasksService {
   }
 
   /**
-   * Mark it done. Any one of the people it is for (or an Owner) can; the
+   * Mark it done: any one of the people it is for, whoever wrote it, or an Owner (`canFinish`); the
    * first one counts. Done already (a retry, or someone else was first):
    * answers the task as it is, so a phone's waiting entry never gets stuck.
    */
   async complete(ctx: FarmContext, id: string, dto: CompleteTaskDto, now = new Date()) {
     const task = await this.findOrThrow(ctx.farmId, id);
-    const mine = task.assignees.some((a) => a.user.id === me(ctx));
-    if (!mine && !isOwner(ctx)) throw new ForbiddenException(NOT_FOR_YOU);
+    if (!view(ctx, task).canFinish) throw new ForbiddenException(NOT_FOR_YOU);
     if (task.doneOn) return replayed(view(ctx, task));
     const doneOn = new Date(dto.doneOn);
     // Compare farm days: "now + 24 h" let tomorrow through for most of the India day.

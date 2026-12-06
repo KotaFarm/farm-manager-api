@@ -296,6 +296,22 @@ describe('TasksService', () => {
     expect(repo.delete).toHaveBeenCalledWith(5n);
   });
 
+  it('lets whoever wrote a task mark it done, even when it is not for them', async () => {
+    const { repo, svc } = make();
+    repo.find.mockResolvedValue(task({ createdBy: SITA, assignees: [{ user: ravi }] }));
+    const writer = manager(SITA);
+    await svc.complete(writer, '5', { doneOn: '2026-12-05', photos: [{ url: PHOTO_URL }] }, new Date('2026-12-05T12:00:00Z'));
+    expect(repo.complete).toHaveBeenCalledWith('f1', 5n, expect.objectContaining({ doneBy: SITA }));
+    await expect(svc.complete(manager(OWNER_ID.replace('1111', '9999')), '5', { doneOn: '2026-12-05', photos: [] })).rejects.toThrow(NOT_FOR_YOU);
+  });
+
+  it('says who may mark a task done', () => {
+    expect(toTaskView(task(), RAVI).canFinish).toBe(true);
+    expect(toTaskView(task(), OWNER_ID).canFinish).toBe(true);
+    expect(toTaskView(task({ createdBy: null }), 'someone').canFinish).toBe(false);
+    expect(toTaskView(task({ createdBy: null }), 'someone', new Date(), true).canFinish).toBe(true);
+  });
+
   it('tells each caller whether they may change a task', async () => {
     const { svc } = make();
     expect((await svc.list(owner)).data[0].canChange).toBe(true);

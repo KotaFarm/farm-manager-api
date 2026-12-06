@@ -248,7 +248,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   "View as Manager") with "+ Task" too, which writes a task for
   themselves (same sheet without "For", button "Add task"; the API makes
   it theirs). The pencil and "Open again" show only where the API's
-  `canChange` says so (Owners, or whoever wrote it). A task of yours has a "Done"
+  `canChange` says so (Owners, or whoever wrote it); "Done" / "Mark done"
+  where `canFinish` does (its people, whoever wrote it, or an Owner). Such a task has a "Done"
   chip (and "Mark done" in its sheet): the day (`DateField`, today), a
   photo (`PhotoAdd`, required) and a note; it goes through the owner
   outbox as a `task-done` entry (`PendingTaskDone`, sent by
