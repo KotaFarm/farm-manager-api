@@ -48,8 +48,9 @@ const prisma = new PrismaClient();
 async function fromDrive(id: string): Promise<{ bytes: Buffer; type: string } | null> {
   try {
     const res = await fetch(`https://drive.google.com/uc?export=download&id=${id}`);
-    const type = res.headers.get('content-type') ?? '';
-    if (!res.ok || !type.startsWith('image/')) return null;
+    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim();
+    // Only the photo types the bucket takes (Supabase settings → BUCKET_TYPES).
+    if (!res.ok || !Object.values(IMAGE_TYPES).includes(type)) return null;
     return { bytes: Buffer.from(await res.arrayBuffer()), type };
   } catch {
     return null;

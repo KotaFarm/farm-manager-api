@@ -17,7 +17,7 @@
  */
 import 'dotenv/config';
 import { PhotoSource, PrismaClient } from '@prisma/client';
-import { appPhotoPath, driveName, driveStem, stemOf, type DriveFolder } from '../src/common/utils/drive-copy';
+import { appPhotoPath, driveCopyFarms, driveName, driveStem, stemOf, type DriveFolder } from '../src/common/utils/drive-copy';
 import { arg, storageConfig } from './import/files';
 
 const prisma = new PrismaClient();
@@ -35,10 +35,12 @@ async function main() {
   const since = new Date(Date.now() - days * 86_400_000);
   const where = { source: PhotoSource.SUPABASE, createdAt: { gte: since } };
   const select = { url: true, takenAt: true, createdAt: true };
+  // Only the farms whose Drive this is (DRIVE_COPY_FARMS): never the demo farm or another farm's photos.
+  const farm = { slug: { in: driveCopyFarms() } };
   const [a, h, p] = await Promise.all([
-    prisma.activityPhoto.findMany({ where, select }),
-    prisma.harvestPhoto.findMany({ where, select }),
-    prisma.photo.findMany({ where, select: { ...select, treeCheckId: true, taskId: true } }),
+    prisma.activityPhoto.findMany({ where: { ...where, activity: { farm } }, select }),
+    prisma.harvestPhoto.findMany({ where: { ...where, harvest: { farm } }, select }),
+    prisma.photo.findMany({ where: { ...where, farm }, select: { ...select, treeCheckId: true, taskId: true } }),
   ]);
   const photos: { url: string; folder: DriveFolder; at: Date }[] = [
     ...a.map((x) => ({ ...x, folder: 'Daily Work_Images' as DriveFolder })),

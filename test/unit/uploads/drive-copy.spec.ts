@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { DriveCopyService } from '../../../src/modules/uploads/drive-copy.service';
+import { DriveCopyService, NOT_THIS_FARM_MESSAGE } from '../../../src/modules/uploads/drive-copy.service';
 import { DriveCopyRepository } from '../../../src/modules/uploads/drive-copy.repository';
 import { DriveOriginalDto, UploadsController } from '../../../src/modules/uploads/uploads.controller';
 import type { UploadsService } from '../../../src/modules/uploads/uploads.service';
@@ -13,6 +13,7 @@ import {
   DRIVE_TICKET_SECONDS,
   appPhotoPath,
   driveCopyConfig,
+  driveCopyFarms,
   driveName,
   driveStem,
   driveTicketSignature,
@@ -29,8 +30,8 @@ function setUp() {
   delete process.env.SUPABASE_STORAGE_BUCKET;
 }
 
-function service(rows: [unknown, unknown, unknown]) {
-  const repo = { findPhoto: vi.fn(async () => rows) };
+function service(rows: [unknown, unknown, unknown], farm: { slug: string } | null = { slug: 'kovana' }) {
+  const repo = { findPhoto: vi.fn(async () => rows), farmSlug: vi.fn(async () => farm) };
   return { svc: new DriveCopyService(repo as unknown as DriveCopyRepository), repo };
 }
 
@@ -102,6 +103,19 @@ describe('DriveCopyService.ticket', () => {
     await expect(svc.ticket('f1', 'https://evil.example/a.jpg', 'image/jpeg')).rejects.toBeInstanceOf(NotFoundException);
     expect(repo.findPhoto).not.toHaveBeenCalled();
   });
+
+  it("gives tickets only to the farms whose Drive it is (DRIVE_COPY_FARMS, default kovana)", async () => {
+    setUp();
+    const url = URL_OF('f1/activities/2026-12/a.jpg');
+    // The reviewers' demo farm, a missing farm: 404, so phones drop the original instead of retrying.
+    await expect(service([seen, null, null], { slug: 'demo' }).svc.ticket('f1', url, 'image/jpeg')).rejects.toThrow(NOT_THIS_FARM_MESSAGE);
+    await expect(service([seen, null, null], null).svc.ticket('f1', url, 'image/jpeg')).rejects.toBeInstanceOf(NotFoundException);
+    vi.stubEnv('DRIVE_COPY_FARMS', ' other , demo ');
+    expect(driveCopyFarms()).toEqual(['other', 'demo']);
+    expect((await service([seen, null, null], { slug: 'demo' }).svc.ticket('f1', url, 'image/jpeg')).folder).toBe('Daily Work_Images');
+    vi.stubEnv('DRIVE_COPY_FARMS', '');
+    expect(driveCopyFarms()).toEqual(['kovana']);
+  });
 });
 
 describe('DriveCopyRepository', () => {
@@ -111,6 +125,8 @@ describe('DriveCopyRepository', () => {
     expect(prisma.activityPhoto.findFirst.mock.calls[0][0].where).toEqual({ url: 'u', activity: { farmId: 'f1' } });
     expect(prisma.harvestPhoto.findFirst.mock.calls[0][0].where).toEqual({ url: 'u', harvest: { farmId: 'f1' } });
     expect(prisma.photo.findFirst.mock.calls[0][0].where).toEqual({ url: 'u', farmId: 'f1' });
+    await new DriveCopyRepository(prisma as never).farmSlug('f1');
+    expect(prisma.farm.findUnique).toHaveBeenCalledWith({ where: { id: 'f1' }, select: { slug: true } });
   });
 });
 

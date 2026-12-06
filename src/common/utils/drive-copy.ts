@@ -23,6 +23,17 @@ export function driveCopyConfig(): { url: string; secret: string } | null {
   return url && secret ? { url, secret } : null;
 }
 
+/**
+ * Farms (slugs) whose photos go to the Drive folder: `DRIVE_COPY_FARMS`,
+ * comma-separated, default `kovana`. The folder is one farm's own Google
+ * Drive, so no other farm (the reviewers' demo farm, a new farm) may ever
+ * add files to it.
+ */
+export function driveCopyFarms(env: NodeJS.ProcessEnv = process.env): string[] {
+  const listed = env.DRIVE_COPY_FARMS?.split(',').map((s) => s.trim()).filter(Boolean);
+  return listed?.length ? listed : ['kovana'];
+}
+
 /** The bucket path of one of our photos, or null for AppSheet imports and anything not ours. */
 export function appPhotoPath(url: string, bucket: string): string | null {
   const marker = `/storage/v1/object/public/${bucket}/`;

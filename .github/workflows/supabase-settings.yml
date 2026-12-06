@@ -11,7 +11,10 @@ name: Supabase settings
 #  - Every table has row level security on (no policies: deny by default),
 #    with counts of Supabase's security advisor findings.
 #  - The farm-photos bucket is private (the API hands out signed links).
-#    Only switched once the live API serves those links.
+#    Only switched once the live API serves those links. It also takes only
+#    photos and PDFs (BUCKET_TYPES) of at most BUCKET_MAX_BYTES each, so a
+#    signed upload can't fill the free plan's 1 GB with one huge file or
+#    store a web page or script.
 #
 # Needs one secret: SUPABASE_ACCESS_TOKEN (supabase.com → Account →
 # Access Tokens). Without it this workflow does nothing.
@@ -37,6 +40,9 @@ concurrency:
 env:
   PROJECT_REF: lrwqgicdbyipozuxyako
   APP_REDIRECT: farmwork://auth-callback
+  # Phones upload 1600 px photos (~0.5 MB); AppSheet originals are 3-7 MB; lab reports are small PDFs.
+  BUCKET_MAX_BYTES: '15728640'
+  BUCKET_TYPES: image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf
 
 jobs:
   settings:
@@ -124,10 +130,15 @@ jobs:
           echo "::add-mask::$key"
           storage="https://$PROJECT_REF.supabase.co/storage/v1/bucket/farm-photos"
           echo "Bucket was public: $(curl -fsS "${auth[@]}" "$storage" | jq -r .public)"
-          curl -fsS -X PUT "${auth[@]}" -H 'Content-Type: application/json' -d '{"public": false}' "$storage" -o /dev/null
-          now=$(curl -fsS "${auth[@]}" "$storage" | jq -r .public)
+          body=$(jq -nc --argjson max "$BUCKET_MAX_BYTES" --arg types "$BUCKET_TYPES" \
+            '{public: false, file_size_limit: $max, allowed_mime_types: ($types | split(","))}')
+          curl -fsS -X PUT "${auth[@]}" -H 'Content-Type: application/json' -d "$body" "$storage" -o /dev/null
+          bucket=$(curl -fsS "${auth[@]}" "$storage")
+          now=$(echo "$bucket" | jq -r .public)
           echo "Bucket is public now: $now"
           [ "$now" = "false" ] || { echo "::error::The bucket is still public."; exit 1; }
+          echo "Bucket size limit set: $(echo "$bucket" | jq --argjson max "$BUCKET_MAX_BYTES" '.file_size_limit == $max')"
+          echo "Bucket file types limited: $(echo "$bucket" | jq '(.allowed_mime_types // []) | length > 0')"
           # A real photo still opens through the API's signed link, and not directly.
           feed=$(curl -s -m 30 "https://kovana-farm-api.vercel.app/v1/public/farms/kovana/harvests?limit=100")
           link=$(echo "$feed" | jq -r '[.[]?.photos[]?.url | select(test("/v1/photos"))][0] // empty' 2>/dev/null || true)

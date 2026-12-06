@@ -374,6 +374,14 @@ never reused or renamed.
   Never return or store raw storage addresses some other way. The
   "Supabase settings" workflow keeps the bucket private (only once the live
   API serves signed links).
+- **Bucket limits and what sharp may read** (Dec 2026 security review):
+  the "Supabase settings" workflow keeps `farm-photos` to photos and PDFs
+  (`BUCKET_TYPES`) of at most 15 MB (`BUCKET_MAX_BYTES`), so a signed
+  upload can't fill the free plan or store a web page. Before shrinking,
+  `photoFormat` checks the file's first bytes: only JPEG, PNG, WebP and
+  HEIC/HEIF reach sharp (never SVG, GIF, TIFF, PDF), and
+  `MAX_INPUT_PIXELS` (60 MP) stops decompression bombs. Keep sharp
+  current: it decodes files strangers' phones send.
 - **Photos must be ours:** every create that takes `photos` passes them
   through `ownFarmPhotos(ctx.farmId, dto.photos)` (`src/common/utils/photos.ts`):
   only files in our storage under that farm's folder are accepted (400
@@ -572,6 +580,13 @@ never reused or renamed.
   `/v1/health/ready` says `driveCopy: on|off` (never the values), and when
   those secrets exist the deploy's smoke test (`EXPECT_DRIVE_COPY`) fails
   a version without them, so Drive copy can't silently switch off.
+  - **Only Kovana's photos** (Dec 2026 security review): the folder is
+    one farm's own Drive, so tickets and the nightly copy are limited to
+    `DRIVE_COPY_FARMS` (slugs, default `kovana`, `driveCopyFarms()`). Any
+    other farm (the reviewers' demo farm, a new farm) gets 404
+    (`NOT_THIS_FARM_MESSAGE`), so its phones drop the original instead
+    of retrying. A ticket names a file, not its bytes, so never hand one
+    to a farm whose Drive it isn't.
   - **Phones send the full-size original** (`worker-app/AGENTS.md` →
     Photos): after the entry is saved, `POST /v1/uploads/drive-original`
     (`field:write`; `DriveCopyService`) checks the photo is on one of the
