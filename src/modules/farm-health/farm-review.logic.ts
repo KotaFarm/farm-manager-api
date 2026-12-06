@@ -39,8 +39,16 @@ export interface ReviewPhotoGroup {
 export const CROP_VERDICTS = ['grow more', 'keep', 'watch', 'drop', 'too early'] as const;
 export type CropVerdict = (typeof CROP_VERDICTS)[number];
 
+/** The farm's status lights, in this order (the app's Farm review screen). */
+export const STATUS_AREAS = ['water', 'soil', 'crops', 'harvests', 'sales', 'trees', 'records'] as const;
+export type StatusArea = (typeof STATUS_AREAS)[number];
+export const STATUS_LEVELS = ['good', 'watch', 'risk'] as const;
+export type StatusLevel = (typeof STATUS_LEVELS)[number];
+
 export interface ReviewBody {
   headline: string;
+  /** One light per area Claude could judge, in STATUS_AREAS order (older reviews have none). */
+  status: { area: StatusArea; level: StatusLevel; line: string }[];
   sections: { title: string; summary: string; findings: string[] }[];
   /** The line the app shows on a crop (keyed by crop id). */
   crops: { cropId: string; name: string; verdict: CropVerdict; line: string; detail: string }[];
@@ -101,6 +109,7 @@ const REVIEW_SYSTEM = [
   'Write for someone reading on a phone: plain, simple English, short sentences, numbers with units (kg, ₹, months).',
   'Indian seasons matter: kharif (sown June-July), rabi (sown Oct-Nov), zaid / summer (Feb-May).',
   'headline: 2-3 sentences, the most important things.',
+  'status: one light per area, for managers to see at a glance: water (irrigation water quality), soil (lab tests and soil care), crops (crop health in photos), harvests, sales, trees, records (how complete the records are). level: good, watch or risk. line: at most 60 characters, the reason with a number, e.g. "Salty: EC 2.94 dS/m on heavy clay". Leave out an area with nothing to judge it on.',
   'sections: in this order: "Crop health", "Harvests", "Sales and prices", "Plantings and trees"; each with a 1-2 sentence summary and 2-6 findings.',
   'crops: one entry for every crop given (use its cropId). line: at most 90 characters, the one thing to know, e.g. "Best month Feb · avg 4 kg a picking · ₹60/kg · sow again Jan". verdict: grow more, keep, watch, drop, or too early (little data). detail: 1-2 sentences.',
   'fields: one short line per field or place that has photo notes.',
@@ -119,6 +128,7 @@ const obj = (properties: Record<string, unknown>) => ({
 
 const REVIEW_SCHEMA = obj({
   headline: STR,
+  status: { type: 'array', items: obj({ area: { type: 'string', enum: [...STATUS_AREAS] }, level: { type: 'string', enum: [...STATUS_LEVELS] }, line: STR }) },
   sections: { type: 'array', items: obj({ title: STR, summary: STR, findings: STRS }) },
   crops: { type: 'array', items: obj({ cropId: STR, name: STR, verdict: { type: 'string', enum: [...CROP_VERDICTS] }, line: STR, detail: STR }) },
   fields: { type: 'array', items: obj({ name: STR, line: STR }) },
@@ -174,8 +184,16 @@ export function toReview(msg: Pick<Anthropic.Message, 'content' | 'stop_reason'>
   const o = v as Record<string, unknown>;
   if (typeof o.headline !== 'string') return null;
   const seen = new Set<string>();
+  const lights = new Map<StatusArea, ReviewBody['status'][number]>();
+  for (const l of objs(o.status)) {
+    const area = l.area as StatusArea;
+    if (STATUS_AREAS.includes(area) && STATUS_LEVELS.includes(l.level as StatusLevel) && !lights.has(area)) {
+      lights.set(area, { area, level: l.level as StatusLevel, line: oneLine(str(l.line), 80) });
+    }
+  }
   return {
     headline: o.headline,
+    status: STATUS_AREAS.filter((a) => lights.has(a)).map((a) => lights.get(a) as ReviewBody['status'][number]),
     sections: objs(o.sections).map((s) => ({ title: str(s.title), summary: str(s.summary), findings: strs(s.findings, 8) })),
     crops: objs(o.crops)
       .filter((c) => typeof c.cropId === 'string' && cropIds.has(c.cropId) && !seen.has(c.cropId) && seen.add(c.cropId))

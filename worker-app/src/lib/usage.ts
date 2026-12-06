@@ -162,6 +162,7 @@ export const SCREEN_LABELS: Record<string, string> = {
   photos: 'Photos',
   reports: 'Hours worked',
   'farm-health': 'Farm health',
+  'farm-review': 'Farm review',
   more: 'More',
   people: 'People',
   workers: 'Workers',

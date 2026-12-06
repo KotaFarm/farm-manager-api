@@ -89,6 +89,9 @@ describe('Harvests screen', () => {
     await userEvent.setup().press(screen.getByRole('button', { name: 'Guava' }));
     expect(screen.getByText('Farm review')).toBeOnTheScreen();
     expect(screen.getByText('Best month Nov · ₹60/kg')).toBeOnTheScreen();
+    // …with a link to the whole review.
+    await userEvent.setup().press(screen.getByRole('link', { name: 'See farm review' }));
+    expect(router.push).toHaveBeenCalledWith('/farm-review');
     delete mockInsights['15'];
     expect(screen.getByText('Guava · 3 kg')).toBeOnTheScreen();
     expect(screen.queryByText('Grade')).not.toBeOnTheScreen();

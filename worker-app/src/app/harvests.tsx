@@ -5,7 +5,7 @@ import { Text } from 'react-native-paper';
 import { AddFab, OwnerScroll } from '../components/ownerNav';
 import { CropPicker } from '../components/CropPicker';
 import { Chips, DateField, Details, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, RecordCard, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
-import { Banner, Header, Screen } from '../components/ui';
+import { Banner, Header, Screen, TextLink } from '../components/ui';
 import { modeBadge } from '../lib/records/access';
 import { ownerColors as colors } from '../components/theme';
 import { GRADES, PERIODS, formatKg, gradeLabel, parseKg, type Period } from '../lib/harvest';
@@ -155,21 +155,26 @@ export function harvestLine(h: HarvestView): string {
 
 /**
  * One harvest in the sheet, read only: photos first, then day, weight, grade,
- * the crop's line from the monthly farm review (Owners and Managers), note, who.
+ * the crop's line from the monthly farm review (Owners and Managers, with a
+ * link to the Farm review screen), note, who.
  */
 function HarvestDetails({ harvest: h, insight }: { harvest: HarvestView; insight?: string }) {
+  const router = useRouter();
   return (
-    <Details
-      photos={h.photos.map((p) => p.url)}
-      rows={[
-        ['Date', formatDate(h.harvestDate)],
-        ['Weight', formatKg(h.weightKg)],
-        ['Grade', gradeLabel(h.quality)],
-        ['Farm review', insight],
-      ]}
-      note={h.notes}
-      by={`By ${h.enteredByLabel}`}
-    />
+    <>
+      <Details
+        photos={h.photos.map((p) => p.url)}
+        rows={[
+          ['Date', formatDate(h.harvestDate)],
+          ['Weight', formatKg(h.weightKg)],
+          ['Grade', gradeLabel(h.quality)],
+          ['Farm review', insight],
+        ]}
+        note={h.notes}
+        by={`By ${h.enteredByLabel}`}
+      />
+      {insight ? <TextLink label="See farm review" onPress={() => router.push('/farm-review' as never)} /> : null}
+    </>
   );
 }
 

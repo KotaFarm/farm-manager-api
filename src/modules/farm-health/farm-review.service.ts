@@ -90,7 +90,17 @@ export class FarmReviewService {
     ]);
     return {
       on: onFarms.some((f) => f.id === ctx.farmId),
-      review: row ? { createdAt: row.createdAt, photos: row.photos, ...(row.report as unknown as ReviewBody) } : null,
+      review: row
+        ? {
+            id: row.id,
+            createdAt: row.createdAt,
+            photos: row.photos,
+            // Its readable copy in Documents (signed on the way out like every file), when filed.
+            documentUrl: row.document?.url ?? null,
+            ...(row.report as unknown as ReviewBody),
+            status: (row.report as unknown as Partial<ReviewBody>).status ?? [],
+          }
+        : null,
     };
   }
 
