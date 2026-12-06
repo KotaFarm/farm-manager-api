@@ -29,9 +29,9 @@ if the app starts keeping new data, update this file **and**
   > with no network is never a problem. Labels are in English and Hindi.
   >
   > Owners and managers sign in with Google and see today on the farm: who
-  > worked, hours, kilograms harvested, the latest photos, sales, plantings and
-  > tree checks. They add workers, reset PINs and choose what each person may
-  > see.
+  > worked, hours, kilograms harvested, the latest photos, sales, tasks and
+  > plantings that need a check. They give each other tasks, add workers,
+  > reset PINs and choose what each person may see.
   >
   > The app is for farms that use it with their team; a farm owner sets up
   > each account.
