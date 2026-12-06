@@ -1,0 +1,42 @@
+name: File staged documents
+
+# Files documents staged in the `staged_documents` table (lab reports sent
+# outside the app, a report Claude wrote…) into the farm's Documents:
+# uploads each to the private bucket, adds the farm_documents row, links
+# the lab results / Claude report it belongs to, then deletes the staging
+# row (and drops the table once empty). See scripts/file-staged-documents.ts.
+# On demand only. Public repository: the script prints counts only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run (count what would be filed, write nothing)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  file:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+      SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_STORAGE_BUCKET: farm-photos
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: File documents
+        run: |
+          args=()
+          [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
+          npm run documents:file -- "${args[@]}"

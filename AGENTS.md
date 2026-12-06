@@ -1084,6 +1084,17 @@ staging copy of each on a staging Supabase project.
     removes the record and then the file (`UploadsService.removeFile`; a
     failed file delete is only wasted space, never an error). The list of
     items takes `ShowHiddenDto` (`?all=true`).
+    **Files given outside the app** (lab reports sent on WhatsApp, a report
+    Claude wrote) are filed the same way by `npm run documents:file`
+    (`scripts/file-staged-documents.ts`, Actions → "File staged documents",
+    dry run by default): an operator puts each file in a short-lived
+    `staged_documents` table with SQL (layout in the script): the bytes, or
+    a URL to an AES-256-GCM encrypted copy plus its key (e.g. a throwaway
+    branch, deleted afterwards; never commit a file in the clear, this repo
+    is public), and the job uploads it under
+    `<farmId>/documents/`, adds the `farm_documents` row, sets
+    `document_id` on the `soil_tests` / `farm_health_reports` rows named,
+    deletes the staged row and drops the table once empty.
   Not done yet: picking a tubewell or irrigation system on Add work; a
   document picker (PDFs) in the phone apps (needs a native module and a new
   build), so phones add documents as photos and PDFs go through the web app.
