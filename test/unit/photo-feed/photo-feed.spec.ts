@@ -118,6 +118,14 @@ describe('PhotoFeedService', () => {
     expect(out.more).toBe(true);
   });
 
+  it('answers at most `limit` photos when asked for fewer (Today)', async () => {
+    repo.workPhotos.mockResolvedValue(Array.from({ length: 4 }, (_, i) => workPhoto({ id: BigInt(i + 100) })));
+    const out = await svc.feed(owner, { kind: 'work' }, 3);
+    expect(repo.workPhotos).toHaveBeenCalledWith(expect.anything(), 4);
+    expect(out.items).toHaveLength(3);
+    expect(out.more).toBe(true);
+  });
+
   it('refuses a range that ends before it starts', async () => {
     await expect(svc.feed(owner, { from: '2026-12-02', to: '2026-12-01' })).rejects.toBeInstanceOf(BadRequestException);
   });

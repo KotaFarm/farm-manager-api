@@ -31,7 +31,13 @@ export const canSeeSales = (farm: MemberFarm | null) => farmCan(farm, 'sales:rea
 export const canSeePlantings = (farm: MemberFarm | null) => farmCan(farm, 'field:read');
 export const canSeeTrees = (farm: MemberFarm | null) => farmCan(farm, 'field:read');
 
-/** The amber label in the header: which mode the signed-in person is in. */
-export function modeBadge(role: string | null | undefined): string {
-  return ROLE_LABELS[roleOf(role ?? '')].en;
+/**
+ * The amber label in the header: the role, for everyone but an Owner (Gagan,
+ * Dec 2026: the chip on every screen was clutter for the person who owns
+ * the farm). Managers, Admins and Viewers keep it, and so does "View as",
+ * which swaps the role in. An Owner sees their role on More, under their name.
+ */
+export function modeBadge(role: string | null | undefined): string | undefined {
+  const r = roleOf(role ?? '');
+  return r === 'owner' ? undefined : ROLE_LABELS[r].en;
 }

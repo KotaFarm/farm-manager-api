@@ -56,7 +56,8 @@ export interface FeedItem {
 export class PhotoFeedService {
   constructor(private readonly repo: PhotoFeedRepository) {}
 
-  async feed(ctx: FarmContext, q: PhotoFeedQueryDto) {
+  /** `limit`: most photos in the answer (Today asks for a few). */
+  async feed(ctx: FarmContext, q: PhotoFeedQueryDto, limit = FEED_LIMIT) {
     // Default: up to today on the farm (India time), or entries saved after
     // midnight there were missing until 05:30.
     const to = q.to ? new Date(q.to) : new Date(`${day(new Date(Date.now() + IST_MS))}T00:00:00Z`);
@@ -70,7 +71,7 @@ export class PhotoFeedService {
       workerId: ctx.principal.kind === 'worker' ? ctx.principal.workerId : undefined,
     };
     const wants = (k: FeedKind) => !q.kind || q.kind === k;
-    const take = FEED_LIMIT + 1;
+    const take = limit + 1;
     const [work, harvests, records] = await Promise.all([
       wants('work') ? this.repo.workPhotos(f, take) : [],
       // Harvests aren't tied to a field.
@@ -117,6 +118,6 @@ export class PhotoFeedService {
 
     const order = (i: FeedItem) => (i.takenAt ?? i.savedAt).getTime();
     items.sort((a, b) => b.date.localeCompare(a.date) || order(b) - order(a));
-    return { from: day(from), to: day(to), items: items.slice(0, FEED_LIMIT), more: items.length > FEED_LIMIT };
+    return { from: day(from), to: day(to), items: items.slice(0, limit), more: items.length > limit };
   }
 }

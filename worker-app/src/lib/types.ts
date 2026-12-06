@@ -746,3 +746,28 @@ export interface TaskDonePayload {
   doneOn: string;
   note?: string;
 }
+
+// ── Today (GET /today) ──────────────────────────────────────
+
+/** Who worked on the farm today, for the owner's Today tab. */
+export interface TodayWork {
+  /** YYYY-MM-DD the numbers are for (India; a saved copy from another day is not shown). */
+  date: string;
+  hours: number;
+  kg: number;
+  /** Everyone with an entry today, most hours first (the API orders it). */
+  people: { key: string; name: string; hours: number; kg: number }[];
+}
+
+/** GET /today: everything Today shows that isn't in the records copy, in one answer. */
+export interface TodayAnswer {
+  /** The farm's day (India). */
+  date: string;
+  /** `hours` is null for a role without hours. */
+  month: { harvestKg: number; hours: number | null };
+  day: { hours: number; kg: number; people: TodayWork['people'] };
+  /** As GET /tasks; null for people who don't add field work. */
+  tasks: TasksAnswer | null;
+  /** The latest few photos of the photo feed. */
+  photos: PhotoFeedItem[];
+}

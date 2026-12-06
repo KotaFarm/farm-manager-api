@@ -251,7 +251,7 @@ test('read only for admins: totals and who added, no editing', async () => {
   recordsState.can = { sales: false, plantings: false, fixEntries: false, trees: false };
   ownerState.farm = ownerFarm;
   await render(<SalesScreen />);
-  expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
+  expect(screen.queryByTestId('mode-badge')).toBeNull(); // an Owner has no role chip
   expect(screen.getByText(/Adding sales needs Write on Sales/)).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
   expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();

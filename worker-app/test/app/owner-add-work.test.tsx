@@ -56,7 +56,7 @@ test('signed out: back to the start', async () => {
 test('the same one screen in English, with who did it and which day; sent for that worker', async () => {
   const user = userEvent.setup();
   await render(<OwnerAddWorkScreen />);
-  expect(screen.getByTestId('mode-badge')).toBeOnTheScreen();
+  expect(screen.queryByTestId('mode-badge')).toBeNull(); // an Owner has no role chip
   expect(screen.queryByText(/क्या/)).not.toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Weeding' }));
   await user.press(screen.getByRole('button', { name: 'Okra Field' }));

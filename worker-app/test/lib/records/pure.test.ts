@@ -154,7 +154,8 @@ describe('labels and roles', () => {
     expect([canSeeSales(office), canSeePlantings(office), canSeeTrees(office)]).toEqual([false, false, false]);
     expect(recordsAccess(office)).toEqual({ sales: false, plantings: false, fixEntries: false, trees: false });
     expect(recordsAccess(null).sales).toBe(false);
-    expect(modeBadge('admin')).toMatch(/Owner/);
+    expect(modeBadge('admin')).toBeUndefined(); // old stored admin = Owner: no chip
+    expect(modeBadge('owner')).toBeUndefined();
     expect(modeBadge('office')).toBe('Admin');
     expect(modeBadge('viewer')).toMatch(/Viewer/);
     expect(modeBadge('supervisor')).toMatch(/Manager/);

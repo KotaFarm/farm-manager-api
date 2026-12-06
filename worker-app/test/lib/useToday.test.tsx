@@ -1,88 +1,71 @@
-import { renderHook, waitFor } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { api } from '../../src/lib/api';
+import { api, ApiError } from '../../src/lib/api';
 import { KEYS } from '../../src/lib/storage';
 import { useToday } from '../../src/lib/useToday';
-import { personName, todayWork } from '../../src/lib/todayWork';
 import { managerFarm, ownerFarm, ownerState } from '../mocks/owner';
 
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/draft', () => ({ ...jest.requireActual('../../src/lib/draft'), todayISO: () => '2026-12-15' }));
-jest.mock('../../src/lib/api', () => ({
-  api: { harvestReport: jest.fn(), labourReport: jest.fn(), workers: jest.fn() },
-}));
-const mockApi = api as unknown as { harvestReport: jest.Mock; labourReport: jest.Mock; workers: jest.Mock };
+jest.mock('../../src/lib/api', () => {
+  const actual = jest.requireActual('../../src/lib/api');
+  return { ApiError: actual.ApiError, api: { today: jest.fn() } };
+});
+const mockApi = api as unknown as { today: jest.Mock };
 
-const month = { harvest: { groupBy: 'crop', totals: { weightKg: 42, count: 3 }, groups: [] }, labour: { groupBy: 'worker', totals: { labourHours: 18.5, lineCount: 4, entryCount: 3 }, groups: [] } };
-const dayLabour = {
-  groupBy: 'worker',
-  totals: { labourHours: 9, lineCount: 2, entryCount: 2 },
-  groups: [
-    { key: 'by:w2', label: 'Sita', labourHours: 3, lineCount: 1, entryCount: 1 },
-    { key: 'by:w1', label: 'Ramesh', labourHours: 6, lineCount: 1, entryCount: 1 },
-  ],
-};
-const dayHarvest = { groupBy: 'worker', totals: { weightKg: 4.5, count: 1 }, groups: [{ key: 'by:w1', label: 'Ramesh', weightKg: 4.5, count: 1 }] };
-const day = {
-  date: '2026-12-15',
-  hours: 9,
-  kg: 4.5,
-  people: [
-    { key: 'by:w1', name: 'Ramesh', hours: 6, kg: 4.5 },
-    { key: 'by:w2', name: 'Sita', hours: 3, kg: 0 },
-  ],
-};
+const people = [
+  { key: 'by:w1', name: 'Ramesh', hours: 6, kg: 4.5 },
+  { key: 'by:w2', name: 'Sita', hours: 3, kg: 0 },
+];
+const tasks = { data: [], assignees: [] };
+const photo = { id: 'work:1', kind: 'work', url: 'u', caption: null, date: '2026-12-15', takenAt: null, by: 'Ramesh', title: 'Weeding', where: null, note: null, entryId: '1' };
+const answer = { date: '2026-12-15', month: { harvestKg: 42, hours: 18.5 }, day: { hours: 9, kg: 4.5, people }, tasks, photos: [photo] };
+const day = { date: '2026-12-15', hours: 9, kg: 4.5, people };
+const fresh = { harvestKg: 42, hours: 18.5, day, tasks, photos: [photo] };
 
 beforeEach(async () => {
-  mockApi.harvestReport.mockReset().mockImplementation(async (_t, _f, groupBy) => (groupBy === 'crop' ? month.harvest : dayHarvest));
-  mockApi.labourReport.mockReset().mockImplementation(async (_t, _f, _g, from) => (from === '2026-12-15' ? dayLabour : month.labour));
+  mockApi.today.mockReset().mockResolvedValue(answer);
   ownerState.farm = ownerFarm;
   await AsyncStorage.clear();
 });
 
-test('asks for the month and today by person together, and saves them on the phone', async () => {
+test('asks for Today in one request and saves it on the phone', async () => {
   const { result } = await renderHook(() => useToday());
-  await waitFor(() => expect(result.current).toEqual({ harvestKg: 42, hours: 18.5, day }));
-  expect(mockApi.harvestReport).toHaveBeenCalledWith('gtok', 'f1', 'crop', expect.stringMatching(/-01$/));
-  expect(mockApi.labourReport).toHaveBeenCalledWith('gtok', 'f1', 'worker', '2026-12-15');
-  expect(mockApi.harvestReport).toHaveBeenCalledWith('gtok', 'f1', 'worker', '2026-12-15');
-  expect(mockApi.workers).not.toHaveBeenCalled();
-  expect(JSON.parse((await AsyncStorage.getItem(`${KEYS.today}.f1`)) as string)).toEqual({ harvestKg: 42, hours: 18.5, day });
+  await waitFor(() => expect(result.current).toEqual(fresh));
+  expect(mockApi.today).toHaveBeenCalledTimes(1);
+  expect(mockApi.today).toHaveBeenCalledWith('gtok', 'f1');
+  expect(JSON.parse((await AsyncStorage.getItem(`${KEYS.today}.f1`)) as string)).toEqual(fresh);
 });
 
-test('no signal: shows the saved copy, but not yesterday\'s "today"', async () => {
-  mockApi.labourReport.mockRejectedValue(new Error('offline'));
-  await AsyncStorage.setItem(`${KEYS.today}.f1`, JSON.stringify({ harvestKg: 7, hours: 2, day: { ...day, date: '2026-11-30' } }));
-  const { result, unmount } = await renderHook(() => useToday());
-  await waitFor(() => expect(result.current).toEqual({ harvestKg: 7, hours: 2 }));
-  await unmount();
-  await AsyncStorage.setItem(`${KEYS.today}.f1`, JSON.stringify({ harvestKg: 7, hours: 2, day }));
-  const again = await renderHook(() => useToday());
-  await waitFor(() => expect(again.result.current).toEqual({ harvestKg: 7, hours: 2, day }));
+test('no signal: shows the saved copy, but not yesterday\'s "today", and tries again', async () => {
+  jest.useFakeTimers();
+  try {
+    mockApi.today.mockRejectedValue(new ApiError('No internet connection', 0));
+    await AsyncStorage.setItem(`${KEYS.today}.f1`, JSON.stringify({ harvestKg: 7, hours: 2, day: { ...day, date: '2026-11-30' } }));
+    const { result, unmount } = await renderHook(() => useToday());
+    await waitFor(() => expect(result.current).toEqual({ harvestKg: 7, hours: 2 }));
+    mockApi.today.mockResolvedValue(answer);
+    await act(async () => {
+      jest.advanceTimersByTime(21_000);
+    });
+    await waitFor(() => expect(result.current).toEqual(fresh));
+    await unmount();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a refusal keeps the saved copy and does not retry', async () => {
+  mockApi.today.mockRejectedValue(new ApiError('Your role can’t do this.', 403));
+  await AsyncStorage.setItem(`${KEYS.today}.f1`, JSON.stringify({ harvestKg: 7, hours: null, day }));
+  const { result } = await renderHook(() => useToday());
+  await waitFor(() => expect(result.current).toEqual({ harvestKg: 7, hours: null, day }));
+  expect(mockApi.today).toHaveBeenCalledTimes(1);
 });
 
 test('an Admin (no field access): nothing, and no requests', async () => {
   ownerState.farm = { ...managerFarm, role: 'office' };
   const { result } = await renderHook(() => useToday());
   expect(result.current).toBeNull();
-  expect(mockApi.harvestReport).not.toHaveBeenCalled();
-});
-
-test('todayWork: ties sort by kg, then name', () => {
-  const t = todayWork(
-    '2026-12-15',
-    { groupBy: 'worker', totals: { labourHours: 2, lineCount: 2, entryCount: 2 }, groups: [
-      { key: 'by:a', label: 'Bina', labourHours: 1, lineCount: 1, entryCount: 1 },
-      { key: 'by:b', label: 'Asha', labourHours: 1, lineCount: 1, entryCount: 1 },
-      { key: 'by:c', label: 'Chand', labourHours: 1, lineCount: 1, entryCount: 1 },
-    ] },
-    { groupBy: 'worker', totals: { weightKg: 2, count: 1 }, groups: [{ key: 'by:c', label: 'Chand', weightKg: 2, count: 1 }] },
-  );
-  expect(t.people.map((p) => p.name)).toEqual(['Chand', 'Asha', 'Bina']);
-});
-
-test('personName: someone known only by email shows the part before the @', () => {
-  expect(personName('asha.rao@gmail.com')).toBe('asha.rao');
-  expect(personName('Asha Rao')).toBe('Asha Rao');
-  expect(personName('@odd')).toBe('@odd');
+  expect(mockApi.today).not.toHaveBeenCalled();
 });

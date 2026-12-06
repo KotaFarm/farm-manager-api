@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native';
-import OwnerHomeScreen from '../../src/app/owner';
+import OwnerHomeScreen, { PHOTOS_SHOWN } from '../../src/app/owner';
 import MoreScreen from '../../src/app/more';
 import TeamRedirect from '../../src/app/team';
 import { api, ApiError } from '../../src/lib/api';
@@ -15,7 +15,7 @@ jest.mock('../../src/lib/useWorkTeller', () => ({ useWorkTeller: () => null }));
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));
-const mockToday: { value: { harvestKg: number; hours: number; day?: unknown } | null } = { value: null };
+const mockToday: { value: { harvestKg: number; hours: number | null; day?: unknown; photos?: unknown[]; tasks?: unknown } | null } = { value: null };
 jest.mock('../../src/lib/useToday', () => ({ useToday: () => mockToday.value }));
 const mockOwnerWaiting = { value: 0, refused: 0, dropRefused: jest.fn(async () => undefined) };
 jest.mock('../../src/lib/ownerOutbox', () => ({
@@ -23,8 +23,6 @@ jest.mock('../../src/lib/ownerOutbox', () => ({
     waiting: mockOwnerWaiting.value, refused: mockOwnerWaiting.refused, reason: 'Unknown crop', dropRefused: mockOwnerWaiting.dropRefused,
   }),
 }));
-const mockPhotos: { items: { id: string; url: string }[] | null } = { items: null };
-jest.mock('../../src/lib/usePhotoFeed', () => ({ usePhotoFeed: () => mockPhotos }));
 
 const today = `${todayISO()}T00:00:00.000Z`;
 
@@ -41,7 +39,6 @@ beforeEach(async () => {
   mockToday.value = null;
   mockOwnerWaiting.value = 0;
   mockOwnerWaiting.refused = 0;
-  mockPhotos.items = null;
   Object.assign(recordsState, {
     ready: true,
     ops: [],
@@ -54,11 +51,13 @@ beforeEach(async () => {
 });
 
 describe('Today tab', () => {
-  test('latest photos show at the top, with See all', async () => {
-    mockPhotos.items = Array.from({ length: 10 }, (_, k) => ({ id: `work:${k}`, url: `https://p/${k}.jpg` }));
-    await render(<OwnerHomeScreen />);
+  test('latest photos: one row from Today\'s answer, with See all', async () => {
+    const r = await render(<OwnerHomeScreen />);
+    expect(screen.queryByTestId('latest-photos')).toBeNull();
+    mockToday.value = { harvestKg: 0, hours: 0, photos: Array.from({ length: 8 }, (_, k) => ({ id: `work:${k}`, url: `https://p/${k}.jpg` })) };
+    await r.rerender(<OwnerHomeScreen />);
     expect(screen.getByTestId('latest-photos')).toBeOnTheScreen();
-    expect(screen.getAllByLabelText(/^Farm photo \d+ of 8, open$/)).toHaveLength(8);
+    expect(screen.getAllByLabelText(new RegExp(`^Farm photo \\d+ of ${PHOTOS_SHOWN}, open$`))).toHaveLength(PHOTOS_SHOWN);
     await userEvent.press(screen.getByText('See all'));
     expect(router.push).toHaveBeenLastCalledWith('/photos');
   });
@@ -137,37 +136,52 @@ describe('Today tab', () => {
     expect(screen.getByText('redirect:/')).toBeOnTheScreen();
   });
 
-  test("greets the owner with this month's numbers; harvest and hours fill in when loaded", async () => {
+  test("greets the owner with one sales card and this month's numbers; harvest and hours fill in when loaded", async () => {
     const user = userEvent.setup();
     const r = await render(<OwnerHomeScreen />);
     expect(screen.getByText('Hello, Gagan')).toBeOnTheScreen();
-    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
+    // An Owner has no role chip (it shows on More, under their name).
+    expect(screen.queryByTestId('mode-badge')).toBeNull();
     expect(screen.getByTestId('today-line')).toHaveTextContent(/Kovana Natural Farm/);
-    expect(screen.getByRole('button', { name: 'Sales: ₹240' })).toBeOnTheScreen();
-    expect(screen.getAllByText('1 sale')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Harvest: —' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Growing: 1' })).toBeOnTheScreen();
-    expect(screen.getByText('planting')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Sales today: ₹240' })).toBeOnTheScreen();
+    expect(screen.getByTestId('sales-line')).toHaveTextContent('Last 7 days ₹240 · this month ₹240');
+    expect(screen.getByRole('button', { name: 'Harvest this month: —' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Hours this month: —' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Growing this month: 1' })).toBeOnTheScreen();
+    expect(screen.getByText('Plantings growing')).toBeOnTheScreen();
     mockToday.value = { harvestKg: 42, hours: 18.5 };
     await r.rerender(<OwnerHomeScreen />);
-    expect(screen.getByRole('button', { name: 'Harvest: 42 kg' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Hours worked: 18.5 h' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Harvest this month: 42 kg' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Hours this month: 18.5 h' })).toBeOnTheScreen();
     await user.press(screen.getByTestId('stat-hours'));
     expect(router.push).toHaveBeenLastCalledWith('/reports');
-    await user.press(screen.getByTestId('stat-sales'));
-    expect(router.push).toHaveBeenLastCalledWith('/sales');
-    // Latest sales, newest first.
-    expect(screen.getByText('Okra · Ravi')).toBeOnTheScreen();
-    // Tapping one opens that sale.
-    await user.press(screen.getAllByRole('button', { name: /^Open sale Okra/ })[0]);
-    expect(router.push).toHaveBeenLastCalledWith(expect.stringMatching(/^\/sales\?sale=/));
-    expect(screen.getByTestId('all-good')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('stat-harvest'));
+    expect(router.push).toHaveBeenLastCalledWith('/harvests');
+    await user.press(screen.getByTestId('stat-growing'));
+    expect(router.push).toHaveBeenLastCalledWith('/plantings');
+    // No list of sales here (the Sales tab has it), and nothing to say when nothing needs attention.
+    expect(screen.queryByText('Latest sales')).toBeNull();
+    expect(screen.queryByTestId('needs-attention')).toBeNull();
     await user.press(screen.getByTestId('sync-dot'));
-    expect(recordsState.refresh).toHaveBeenCalled();    // The 7-day sales trend opens Sales.
+    expect(recordsState.refresh).toHaveBeenCalled();
+    // The sales card (with the 7-day bars) opens Sales.
     expect(screen.getByTestId('week-trend')).toBeOnTheScreen();
     router.push.mockClear();
-    await user.press(screen.getByTestId('week-trend'));
+    await user.press(screen.getByTestId('stat-sales-today'));
     expect(router.push).toHaveBeenLastCalledWith('/sales');
+  });
+
+  test('a role without hours: no hours number', async () => {
+    mockToday.value = { harvestKg: 5, hours: null };
+    await render(<OwnerHomeScreen />);
+    expect(screen.queryByTestId('stat-hours')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Harvest this month: 5 kg' })).toBeOnTheScreen();
+  });
+
+  test('a Manager sees the role chip', async () => {
+    ownerState.farm = managerFarm;
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Manager');
   });
 
   test('needs attention: unwell trees, checks due, changes waiting or refused', async () => {
@@ -181,9 +195,7 @@ describe('Today tab', () => {
     mockOwnerWaiting.value = 2;
     await render(<OwnerHomeScreen />);
     expect(screen.getByText('2 work or harvest entries waiting for signal')).toBeOnTheScreen();
-    expect(screen.getAllByText('2 sales')).toHaveLength(2);
-    expect(screen.getByText('plantings')).toBeOnTheScreen();
-    expect(screen.getByText('Other goods · Walk-in')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Growing this month: 2' })).toBeOnTheScreen();
     expect(screen.getByText('2 changes were not accepted')).toBeOnTheScreen();
     expect(screen.getByText('1 change waiting for signal')).toBeOnTheScreen();
     expect(screen.getByText('2 trees marked unwell')).toBeOnTheScreen();
@@ -208,7 +220,6 @@ describe('Today tab', () => {
     expect(await screen.findByText('3 trees due for a check')).toBeOnTheScreen();
     await user.press(screen.getByLabelText('Hide Needs attention'));
     expect(screen.queryByTestId('needs-attention')).toBeNull();
-    expect(screen.queryByTestId('all-good')).toBeNull();
     // Stays closed after a reload, and with fewer trees due.
     await view.unmount();
     await render(<OwnerHomeScreen />);
@@ -227,24 +238,23 @@ describe('Today tab', () => {
     Object.assign(recordsState, { waiting: 1 });
     await screen.rerender(<OwnerHomeScreen />);
     expect(screen.getByText('1 change waiting for signal')).toBeOnTheScreen();
-    // With nothing to show, "Nothing needs attention" stays.
+    // With nothing to show, nothing is shown.
     Object.assign(recordsState, { waiting: 0 });
     recordsState.data = base({ trees: [] });
     await screen.rerender(<OwnerHomeScreen />);
-    expect(screen.getByTestId('all-good')).toBeOnTheScreen();
+    expect(screen.queryByTestId('needs-attention')).toBeNull();
   });
 
   test('one of each: singular wording', async () => {
     recordsState.data = base({ sales: [], trees: [tree({ health: 'UNHEALTHY', lastCheckDate: null })] });
     Object.assign(recordsState, { waiting: 2, ops: [{ stuck: true }] });
     await render(<OwnerHomeScreen />);
-    expect(screen.getByText('0 sales')).toBeOnTheScreen();
+    expect(screen.getByTestId('sales-line')).toHaveTextContent('Last 7 days ₹0 · this month ₹0');
     expect(screen.getByText('1 change was not accepted')).toBeOnTheScreen();
     expect(screen.getByText('2 changes waiting for signal')).toBeOnTheScreen();
     expect(screen.getByText('1 tree marked unwell')).toBeOnTheScreen();
     expect(screen.getByText('1 tree due for a check')).toBeOnTheScreen();
-    expect(screen.queryByText('Latest sales')).toBeNull();
-    expect(screen.getByText('No sales yet today')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Sales today: ₹0' })).toBeOnTheScreen();
   });
 
   test('with no name saved, the title is just Today', async () => {

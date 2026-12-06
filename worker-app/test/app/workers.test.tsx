@@ -86,7 +86,7 @@ test('shows the farm code and each worker with their status', async () => {
 test('shows owner mode, and Back goes to the More tab', async () => {
   await render(<WorkersScreen />);
   expect(screen.getByText('Workers')).toBeOnTheScreen();
-  expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
+  expect(screen.queryByTestId('mode-badge')).toBeNull(); // an Owner has no role chip
   const user = userEvent.setup();
   await user.press(screen.getByRole('button', { name: 'Back' }));
   expect(router.back).toHaveBeenCalled();

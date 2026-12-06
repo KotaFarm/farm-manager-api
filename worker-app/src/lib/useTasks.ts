@@ -41,8 +41,10 @@ export function withPending(tasks: TaskView[], pending: Map<string, PendingTaskD
  * for themselves (the API makes it theirs and says `canChange`). Writing and changing a task
  * goes straight to the API (the Owner gets the answer at once); marking one
  * done goes through the outbox, so it works in the field with no signal.
+ * `seed`: tasks that came with Today's one request (`GET /today`); then this
+ * doesn't ask on its own when it opens, only after a change.
  */
-export function useTasks() {
+export function useTasks(seed?: TasksAnswer | null) {
   const { farm, token } = useOwner();
   const farmId = farm?.id as string;
   const on = !!farm && farmCan(farm, 'field:write');
@@ -67,11 +69,18 @@ export function useTasks() {
   }, [token, farmId, setAnswer]);
   useRetryWhileOffline(offline || pending.size > 0, refresh);
 
+  const seeded = seed !== undefined;
   useEffect(() => {
     void (async () => {
-      if (on) await refresh();
+      if (on && !seeded) await refresh();
     })();
-  }, [on, refresh]);
+  }, [on, seeded, refresh]);
+
+  useEffect(() => {
+    if (!on || !seed) return;
+    setAnswer(seed);
+    void pendingTaskDones(farmId).then(setPending);
+  }, [on, seed, farmId, setAnswer]);
 
   // Not an Owner (or an Owner viewing as a Manager): only the tasks given to them.
   const tasks = useMemo(() => {

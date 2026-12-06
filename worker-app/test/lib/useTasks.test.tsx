@@ -61,6 +61,23 @@ describe('helpers', () => {
 });
 
 describe('useTasks', () => {
+  test('with tasks from Today (seed): shows them without asking, with what waits on the phone; asks again after a change', async () => {
+    await enqueue(doneEntry('5'));
+    const seed = { data: [task()], assignees: [] };
+    const { result, rerender } = await renderHook((p: { seed: typeof seed | null }) => useTasks(p.seed), { initialProps: { seed: null as typeof seed | null } });
+    await act(async () => undefined);
+    expect(mockApi.tasks).not.toHaveBeenCalled();
+    expect(result.current.loaded).toBe(false);
+    await rerender({ seed });
+    await waitFor(() => expect(result.current.tasks[0]).toMatchObject({ id: '5', done: true, waiting: true }));
+    expect(mockApi.tasks).not.toHaveBeenCalled();
+    mockApi.deleteTask.mockResolvedValue(undefined);
+    await act(async () => {
+      await result.current.remove('5');
+    });
+    expect(mockApi.tasks).toHaveBeenCalledTimes(1);
+  });
+
   test('an Owner gets every task and who they can give one to', async () => {
     const { result } = await renderHook(() => useTasks());
     await waitFor(() => expect(result.current.tasks).toHaveLength(2));

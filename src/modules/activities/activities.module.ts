@@ -8,5 +8,6 @@ import { ActivitiesRepository } from './activities.repository';
   imports: [AccessModule],
   controllers: [ActivitiesController, ReportsController],
   providers: [ActivitiesService, ActivitiesRepository],
+  exports: [ActivitiesService],
 })
 export class ActivitiesModule {}

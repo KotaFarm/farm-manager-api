@@ -9,5 +9,6 @@ import { TasksService } from './tasks.service';
   imports: [AccessModule, NotificationsModule],
   controllers: [TasksController],
   providers: [TasksService, TasksRepository],
+  exports: [TasksService],
 })
 export class TasksModule {}

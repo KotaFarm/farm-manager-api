@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type IconName } from './FarmIcons';
 import {
@@ -65,15 +65,12 @@ export function Header(props: {
   const owner = mode === 'owner';
   // Worker screens show the farm's name under the title when there's no subtitle.
   const sub = props.subtitle ?? (owner ? undefined : (props.farm ?? FARM_NAME));
-  // One slim row on every screen: back, Home (house + logo), title, badge, right.
+  // One slim row on every screen: back, Home (a house; the logo beside it was one icon too many), title, badge, right.
   return (
     <Surface elevation={2} style={[styles.headerSlim, { backgroundColor: p.primary, paddingTop: 6 + insets.top }]}>
       {back}
       <TouchableRipple accessibilityRole="button" accessibilityLabel="Home" testID="home" onPress={goHome} borderless rippleColor={p.primaryTint} style={styles.homeSlim}>
-        <>
-          <Icon source="home" size={22} color={p.onPrimary} />
-          <Image source={LOGO} style={styles.logoSlim} accessibilityIgnoresInvertColors />
-        </>
+        <Icon source="home" size={24} color={p.onPrimary} />
       </TouchableRipple>
       <View style={styles.headerText}>
         <Text variant="titleLarge" style={[styles.title, { color: p.onPrimary }]} numberOfLines={owner ? 1 : 2}>
@@ -94,8 +91,6 @@ export function Header(props: {
     </Surface>
   );
 }
-
-const LOGO = require('../../assets/logo-mark.png');
 
 /**
  * Full-height page. `mode` picks the worker (green) or owner (indigo)
@@ -355,8 +350,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   screenWide: { borderLeftWidth: 1, borderRightWidth: 1 },
   headerSlim: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 8, paddingRight: 12, paddingBottom: 8 },
-  homeSlim: { flexDirection: 'row', gap: 6, minWidth: TOUCH, minHeight: TOUCH, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
-  logoSlim: { width: 26, height: 26 },
+  homeSlim: { minWidth: TOUCH, minHeight: TOUCH, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
   badgeSlim: { alignSelf: 'center', marginBottom: 0 },
   back: { width: TOUCH, height: TOUCH, margin: 0 },
   headerText: { flex: 1, paddingHorizontal: 4, gap: 2 },

@@ -297,7 +297,7 @@ describe('Owner Add Harvest', () => {
     mockData.crops = [{ id: '17', name: 'Okra', localName: 'भिंडी' }];
     mockData.add.mockResolvedValueOnce('Unknown crop').mockResolvedValueOnce(null).mockResolvedValueOnce(null);
     await render(<OwnerAddHarvestScreen />);
-    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Owner');
+    expect(screen.queryByTestId('mode-badge')).toBeNull(); // an Owner has no role chip
     await user.press(screen.getByRole('button', { name: 'Okra' }));
     await user.press(screen.getByRole('button', { name: '5' }));
     await user.press(screen.getByTestId('save-harvest'));

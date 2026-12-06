@@ -6,7 +6,7 @@ import type { PendingPhoto } from "../lib/outbox";
 import { formatDate, shiftDate } from "../lib/records/format";
 import type { TaskItem } from "../lib/useTasks";
 import { useTasks } from "../lib/useTasks";
-import type { TaskInput, TaskPerson } from "../lib/types";
+import type { TaskInput, TaskPerson, TasksAnswer } from "../lib/types";
 import { FeatureTip } from "./FeatureTip";
 import { PhotoAdd } from "./PhotoAdd";
 import {
@@ -69,8 +69,8 @@ type Mode =
  * of the people on a task finishes it for all; done ones stay below, behind
  * "Done (N)", with who and when.
  */
-export function TasksCard() {
-  const t = useTasks();
+export function TasksCard({ seed }: { seed?: TasksAnswer | null }) {
+  const t = useTasks(seed);
   const [mode, setMode] = useState<Mode>(null);
   const [all, setAll] = useState(false);
   const [showDone, setShowDone] = useState(false);
