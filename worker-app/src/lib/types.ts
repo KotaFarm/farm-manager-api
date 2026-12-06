@@ -709,6 +709,8 @@ export interface TaskView {
   assignees: TaskPerson[];
   /** The signed-in person is one of `assignees`. */
   mine: boolean;
+  /** The signed-in person may change, open again or delete it (the API decides: Owners, or whoever wrote it). */
+  canChange: boolean;
   done: boolean;
   doneOn: string | null;
   doneNote: string | null;
@@ -728,7 +730,7 @@ export interface TasksAnswer {
   assignees: TaskPerson[];
 }
 
-/** Writing or changing a task (Owners). Null clears. */
+/** Writing or changing a task. Null clears. No `assigneeIds` on a new one: it is for the writer (all a Manager may do). */
 export interface TaskInput {
   title?: string;
   notes?: string | null;

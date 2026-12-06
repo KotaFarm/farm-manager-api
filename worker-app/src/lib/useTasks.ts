@@ -33,7 +33,8 @@ export function withPending(tasks: TaskView[], pending: Map<string, PendingTaskD
  * overdue and who may finish a task; this only shows it and adds what
  * waits on this phone. Owners (`setup:write`) see and write every task; people
  * who add field work see the ones given to them and mark them done. Last
- * time's copy shows at once and with no signal. Writing and changing a task
+ * time's copy shows at once and with no signal. Anyone here may write a task
+ * for themselves (the API makes it theirs and says `canChange`). Writing and changing a task
  * goes straight to the API (the Owner gets the answer at once); marking one
  * done goes through the outbox, so it works in the field with no signal.
  */
@@ -74,7 +75,7 @@ export function useTasks() {
     return assigns ? list : list.filter((t) => t.mine);
   }, [answer, pending, assigns]);
 
-  /** Owners: write, change (`reopen: true` opens a done one again) or delete. Resolves to an error message, or null. */
+  /** Write (Owners: for anyone; others: for themselves), change (`reopen: true` opens a done one again) or delete. Resolves to an error message, or null. */
   const save = useCallback(
     async (id: string | null, input: TaskInput): Promise<string | null> => {
       try {
