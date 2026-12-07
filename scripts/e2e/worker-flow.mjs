@@ -71,7 +71,7 @@ try {
     await tap(worker);
     await see('Your PIN');
     for (const d of pin) await page.click(`[aria-label="${d}"]`); // the PIN pad's keys
-    // A first login doesn't know the PIN length yet, so the tick key sends it.
+    // A 6-digit PIN logs in on its 6th digit; an older, shorter one needs the tick key.
     await new Promise((r) => setTimeout(r, 500));
     const done = await page.$('[aria-label="Log in"]:not([aria-disabled="true"])');
     if (done) await done.click();

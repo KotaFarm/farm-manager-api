@@ -9,7 +9,8 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', 'done'] 
  * Big on-screen number pad for the PIN, like UPI apps: no phone keyboard
  * covering the screen. Dots show how many digits are in. When the phone
  * knows this worker's PIN length (`autoLength`), the last digit logs in by
- * itself; otherwise ✓ does (from 4 digits).
+ * itself. Otherwise it shows 6 dots (new PINs are 6 digits) and the 6th
+ * digit logs in by itself; ✓ logs in an old 4-5 digit PIN.
  */
 export function PinPad(props: {
   value: string;
@@ -20,7 +21,8 @@ export function PinPad(props: {
   max?: number;
 }) {
   const max = props.max ?? 6;
-  const slots = props.autoLength ?? Math.max(4, props.value.length);
+  const slots = props.autoLength ?? max;
+  const auto = props.autoLength ?? max;
 
   function press(key: (typeof KEYS)[number]) {
     if (props.busy) return;
@@ -29,7 +31,7 @@ export function PinPad(props: {
     if (props.value.length >= max) return;
     const next = props.value + key;
     props.onChange(next);
-    if (props.autoLength && next.length === props.autoLength) props.onDone(next);
+    if (next.length === auto) props.onDone(next);
   }
 
   return (

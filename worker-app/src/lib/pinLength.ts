@@ -10,3 +10,9 @@ export async function rememberPinLength(workerId: string, length: number): Promi
   const all = (await load<Record<string, number>>(KEYS.pinLengths)) ?? {};
   await save(KEYS.pinLengths, { ...all, [workerId]: length });
 }
+
+/** Forget it after a refused PIN: the owner may have set a new (6-digit) PIN since. */
+export async function forgetPinLength(workerId: string): Promise<void> {
+  const { [workerId]: _gone, ...rest } = (await load<Record<string, number>>(KEYS.pinLengths)) ?? {};
+  await save(KEYS.pinLengths, rest);
+}

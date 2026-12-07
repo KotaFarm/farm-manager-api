@@ -14,6 +14,8 @@ import { Platform } from 'react-native';
 import { params } from '../mocks/expo-router';
 import { ownerFarm, ownerState } from '../mocks/owner';
 import { setCurrentLang } from '../../src/lib/lang';
+import { PinPad } from '../../src/components/PinPad';
+import { forgetPinLength } from '../../src/lib/pinLength';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
@@ -314,12 +316,51 @@ describe('login screen', () => {
     await user.press(screen.getByRole('button', { name: 'Ramesh' }));
     await tapPin(user, '1234');
     expect(mockApi.login).toHaveBeenCalledWith('QWVW-P8YN', 'w1', '1234');
-    // Sita has no saved length: 6 digits max, then ✓
+    // Sita has no saved length: 6 dots (new PINs are 6 digits), and the 6th logs in
     await user.press(screen.getByRole('link', { name: 'Not you? · आप नहीं?' }));
     await user.press(screen.getByRole('button', { name: 'Sita' }));
+    expect(screen.getByTestId('pin-dots').children).toHaveLength(6);
+    mockApi.login.mockReturnValueOnce(new Promise(() => undefined));
     await tapPin(user, '1234567');
-    expect(screen.getByLabelText('PIN, 6 digits entered')).toBeOnTheScreen();
-    expect(mockApi.login).toHaveBeenCalledTimes(1);
+    expect(mockApi.login).toHaveBeenLastCalledWith('QWVW-P8YN', 'w2', '123456');
+    expect(mockApi.login).toHaveBeenCalledTimes(2);
+  });
+
+  test('a refused PIN of the remembered length forgets it (the PIN may now be 6 digits)', async () => {
+    state.device = device;
+    await AsyncStorage.setItem('farmwork.pinLengths', JSON.stringify({ w1: 4, w2: 6 }));
+    mockApi.login.mockRejectedValueOnce(new ApiError('Wrong PIN — 4 tries left', 401)).mockResolvedValueOnce(session);
+    const user = userEvent.setup();
+    await render(<LoginScreen />);
+    await user.press(screen.getByRole('button', { name: 'Ramesh' }));
+    await tapPin(user, '1234');
+    expect(await screen.findByText('Wrong PIN — 4 tries left')).toBeOnTheScreen();
+    expect(JSON.parse((await AsyncStorage.getItem('farmwork.pinLengths')) as string)).toEqual({ w2: 6 });
+    await tapPin(user, '123456');
+    expect(mockApi.login).toHaveBeenLastCalledWith('QWVW-P8YN', 'w1', '123456');
+  });
+
+  test('no signal keeps the remembered length; forgetting with nothing saved is fine', async () => {
+    state.device = device;
+    await AsyncStorage.setItem('farmwork.pinLengths', JSON.stringify({ w1: 4 }));
+    mockApi.login.mockRejectedValueOnce(new ApiError('No internet connection', 0));
+    const user = userEvent.setup();
+    await render(<LoginScreen />);
+    await user.press(screen.getByRole('button', { name: 'Ramesh' }));
+    await tapPin(user, '1234');
+    expect(await screen.findByText('No internet connection')).toBeOnTheScreen();
+    expect(JSON.parse((await AsyncStorage.getItem('farmwork.pinLengths')) as string)).toEqual({ w1: 4 });
+    await AsyncStorage.clear();
+    await forgetPinLength('w1');
+    expect(JSON.parse((await AsyncStorage.getItem('farmwork.pinLengths')) as string)).toEqual({});
+  });
+
+  test('the pad takes no 7th digit', async () => {
+    const onChange = jest.fn();
+    const user = userEvent.setup();
+    await render(<PinPad value="123456" onChange={onChange} onDone={jest.fn()} />);
+    await user.press(screen.getByRole('button', { name: '7' }));
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   test('a wrong PIN shows the message and clears the PIN', async () => {
