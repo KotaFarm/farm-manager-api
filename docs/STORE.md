@@ -118,6 +118,15 @@ Later releases: every change on main reaches installed apps over the air
 
 ## Apple: unlisted distribution (Gagan chose Dec 4 2026)
 
+**Review history.** 1.0 (8), submitted Dec 6 2026, came back Dec 7 as
+"Guideline 2.1 - Information Needed": Apple wants a screen recording on a
+physical iPhone (launch, sign-in, typical flow, account deletion) plus
+answers on purpose and audience, setup and demo sign-in, external services,
+regions, regulation and In-App Purchase, both in the App Review reply and in
+the review Notes. The Notes in `worker-app/store.config.json` carry those
+answers (the "App Store listing" workflow pushes them); keep them current
+when the app gains a service or a sign-in path.
+
 The iPhone app goes out **unlisted**: it passes the normal App Review, but it
 is never in App Store search, charts or categories. Only people with the
 direct link can install it. Apple's page:
