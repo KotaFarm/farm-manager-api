@@ -450,7 +450,14 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   failure goes to Sentry as `Unreachable: <METHOD> <path with ids as :id>`;
   otherwise "No internet connection" (`NO_INTERNET`). Dec 2026: the API's
   CORS answer refused every edit from the web app for four days while the
-  app blamed the internet and nothing reached Sentry. Screens that change
+  app blamed the internet and nothing reached Sentry. App-use events
+  (`api.sendUsage`, `background: true` in `request()`) are the one
+  exception: they are kept and sent with the next batch, and a browser cuts
+  such background calls off (tab hidden, laptop asleep, page left), so an
+  unanswered one is not reported. Dec 2026 (Sentry `KOVANA-APP-4`): Chrome
+  on a Mac failed `POST /usage` ("Failed to fetch") while the API answered
+  every other call. A real outage still shows through the calls people
+  wait on. Screens that change
   something and then reload a list (People, Workers, Crops, Farm setup,
   Documents) go through `saveThenReload` (`src/lib/saveThenReload.ts`):
   they report the change's own result, and a reload that fails afterwards
@@ -823,7 +830,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `KEYS.usage` (newest `USAGE_KEEP` 500), marked with whose they are
   (`owner:<farmId>` / `worker:<id>`) and sent only with that sign-in, a batch
   a minute and on going to the background (`flushUsage`, `POST /v1/usage`);
-  no signal just keeps them. Nothing is noted while nobody is signed in.
+  no signal just keeps them, and isn't reported to Sentry. Nothing is noted while nobody is signed in.
   Only fixed names: **never pass typed text or names to `trackAction`.**
   Owners see it on More → People → "App use" (`UsageInsights`, `useUsage`):
   people (last used, days, minutes, saves), most opened screens

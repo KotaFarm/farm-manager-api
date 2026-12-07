@@ -448,6 +448,19 @@ describe('api client', () => {
       expect((mockReport.mock.calls[0][0] as Error).message).toBe('Unreachable: GET /records (TypeError: Load failed)');
     });
 
+    test('app-use events that get no answer are not reported (they wait and go with the next batch)', async () => {
+      // Dec 2026 (Sentry KOVANA-APP-4): Chrome on a Mac failed POST /usage with "Failed to fetch"
+      // a second after opening More, while the API answered every other call, POST /usage included.
+      fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+      const batch = { events: [], platform: 'web', appVersion: undefined };
+      expect(await settled(api.sendUsage('t', batch, 'f1'))).toMatchObject({ message: SERVER_UNREACHABLE, status: 0, keepQueued: true });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(mockReport).not.toHaveBeenCalled();
+      // A call someone is waiting on still reports.
+      expect(await settled(api.createActivity('t', {} as never))).toMatchObject({ status: 0 });
+      expect(mockReport).toHaveBeenCalledTimes(1);
+    });
+
     test('writes are never sent twice (the outbox retries them)', async () => {
       fetchMock.mockRejectedValue(new TypeError('Load failed'));
       expect(await settled(api.createActivity('t', {} as never))).toMatchObject({ status: 0 });

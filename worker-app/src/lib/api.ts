@@ -168,7 +168,20 @@ export function appHeaders(): Record<string, string> {
 
 async function request<T>(
   path: string,
-  options: { method?: string; body?: unknown; token?: string; farmId?: string; version?: number },
+  options: {
+    method?: string;
+    body?: unknown;
+    token?: string;
+    farmId?: string;
+    version?: number;
+    /**
+     * Sent on its own in the background (app-use events): when it gets no
+     * answer it isn't reported to Sentry, because the caller keeps it and
+     * sends it again, and a browser cuts such calls off when a tab is hidden
+     * or a laptop sleeps. Calls a person waits on still report.
+     */
+    background?: boolean;
+  },
 ): Promise<T> {
   // "View as" preview: look only, never save (the API refuses a preview login's changes too).
   if (previewing() && !['GET', 'HEAD'].includes(options.method ?? 'GET')) throw new ApiError(PREVIEW_ONLY, 403);
@@ -197,7 +210,7 @@ async function request<T>(
     const message = unreachable();
     // Online but refused: tell Sentry (method and path only), so a server or
     // CORS setting that breaks the web app shows up there, not just on screen.
-    if (message === SERVER_UNREACHABLE) void reportError(new Error(`Unreachable: ${method} ${path.split('?')[0].replace(/\/(?=[^/]*\d)[0-9a-f-]+(?=\/|$)/gi, '/:id')} (${String(e)})`));
+    if (message === SERVER_UNREACHABLE && !options.background) void reportError(new Error(`Unreachable: ${method} ${path.split('?')[0].replace(/\/(?=[^/]*\d)[0-9a-f-]+(?=\/|$)/gi, '/:id')} (${String(e)})`));
     throw new ApiError(message, 0);
   }
 
@@ -328,7 +341,7 @@ export const api = {
 
   /** App use from this phone (screen visits and actions), for the Owner's insights. Workers pass no farmId. */
   sendUsage: (token: string, batch: UsageBatch, farmId?: string) =>
-    request<void>('/usage', { method: 'POST', body: batch, token, farmId }),
+    request<void>('/usage', { method: 'POST', body: batch, token, farmId, background: true }),
 
   /** Who used the app and how, the last `days` days (Owners). */
   usageSummary: (token: string, farmId: string, days = 30) => request<UsageSummary>(`/usage?days=${days}`, { token, farmId }),
