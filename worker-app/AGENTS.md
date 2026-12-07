@@ -340,9 +340,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   one); English and Both keep the short English title.
 - **Worker login** (`login.tsx`): names are big tiles with initials; after a
   tap the name list gives way to a big on-screen number pad (`PinPad`, no
-  phone keyboard). ✓ logs in from 4 digits; after the first good login the
-  phone remembers that worker's PIN length (never the PIN, `src/lib/pinLength.ts`)
-  so the last digit logs in by itself. Workers each have their own phone,
+  phone keyboard). It shows 6 dots (new PINs are 6 digits, Gagan Dec 2026:
+  it used to show 4) and the 6th digit logs in by itself; ✓ logs in an old
+  4-5 digit PIN. After a good login the phone remembers that worker's PIN
+  length (never the PIN, `src/lib/pinLength.ts`) so the last digit logs in
+  by itself; a PIN refused at that length (401) forgets it
+  (`forgetPinLength`), since the owner may have set a new 6-digit PIN. Workers each have their own phone,
   so they stay signed in: the worker home has **no Switch / sign-out**
   (Gagan: it led back to the list of everyone's names, where a worker
   could guess a colleague's PIN). **Sign out** sits at the bottom of the

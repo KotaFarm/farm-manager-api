@@ -12,7 +12,7 @@ import { Banner, Header, Heading, Screen, Tap, TextLink } from '../components/ui
 import { TOUCH, colors, radius } from '../components/theme';
 import { ApiError, api } from '../lib/api';
 import { introAfterSignIn } from '../lib/intro';
-import { pinLengthFor, rememberPinLength } from '../lib/pinLength';
+import { forgetPinLength, pinLengthFor, rememberPinLength } from '../lib/pinLength';
 import { bi, useLang } from '../lib/lang';
 import { useSession } from '../lib/session';
 
@@ -47,6 +47,11 @@ export default function LoginScreen() {
     } catch (e) {
       setError((e as ApiError).message);
       setPin('');
+      // A refused PIN of the remembered length: the PIN may have changed (e.g. 4 → 6 digits).
+      if (autoLength && (e as ApiError).status === 401) {
+        setAutoLength(undefined);
+        await forgetPinLength(id);
+      }
     } finally {
       setBusy(false);
     }
