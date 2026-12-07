@@ -566,7 +566,11 @@ never reused or renamed.
   `AllExceptionsFilter`). Request bodies, headers, cookies and query strings
   are stripped (`scrub`): bodies hold PINs and Google tokens. The app
   reports crashes the same way with `EXPO_PUBLIC_SENTRY_DSN`
-  (`worker-app/AGENTS.md`). Unset = off. Vercel previews (`VERCEL_ENV=preview`)
+  (`worker-app/AGENTS.md`), but never a phone's lost connection (any
+  browser's "Failed to fetch" / "Load failed" / NetworkError / abort: dropped
+  in `beforeSend`); it reports an unanswered call only when the API's
+  `/v1/health` still answers (the server is up but refused the app). A real
+  outage shows as the API's own 5xx reports and the Uptime workflow. Unset = off. Vercel previews (`VERCEL_ENV=preview`)
   never report: API previews have no database and crash at startup by
   design, which used to fill the live Sentry with noise. Live: Sentry projects
   `kovana-api` and `kovana-app`; their DSNs (public values) are in

@@ -166,6 +166,32 @@ export function appHeaders(): Record<string, string> {
   return { ...(version ? { 'X-App-Version': version } : {}), 'X-App-Platform': Platform.OS };
 }
 
+/** How long the "is the server there?" check may take before we give up on it (ms). */
+export const PROBE_TIMEOUT_MS = 5_000;
+
+/**
+ * A call in a browser that says it is online got no answer. Tell Sentry
+ * (method and path only, ids as :id) only when that can be a bug: the tab
+ * is in front, and the API's `/v1/health` still answers a plain no-cors
+ * GET (which needs no CORS permission). Then the server is up but refused
+ * the app, as when a CORS setting blocked every edit for four days (Dec
+ * 2026). If the check gets no answer either, the phone went offline, to
+ * sleep or to the background (Safari "Load failed", Chrome "Failed to
+ * fetch"…), which is not a bug: Dec 2026 (Sentry KOVANA-APP-5/6/7) an
+ * iPhone dropped GET /harvests and GET /activities in the same second. A
+ * real outage is caught by the API's own 5xx reports and Uptime.
+ */
+export async function reportIfRefused(method: string, path: string, failure: unknown): Promise<void> {
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  try {
+    await fetchWithin(`${API_URL}/v1/health`, { method: 'GET', mode: 'no-cors', cache: 'no-store' }, PROBE_TIMEOUT_MS);
+  } catch {
+    return;
+  }
+  const route = path.split('?')[0].replace(/\/(?=[^/]*\d)[0-9a-f-]+(?=\/|$)/gi, '/:id');
+  await reportError(new Error(`Unreachable: ${method} ${route} (${String(failure)})`));
+}
+
 async function request<T>(
   path: string,
   options: {
@@ -208,9 +234,7 @@ async function request<T>(
     });
   } catch (e) {
     const message = unreachable();
-    // Online but refused: tell Sentry (method and path only), so a server or
-    // CORS setting that breaks the web app shows up there, not just on screen.
-    if (message === SERVER_UNREACHABLE && !options.background) void reportError(new Error(`Unreachable: ${method} ${path.split('?')[0].replace(/\/(?=[^/]*\d)[0-9a-f-]+(?=\/|$)/gi, '/:id')} (${String(e)})`));
+    if (message === SERVER_UNREACHABLE && !options.background) void reportIfRefused(method, path, e);
     throw new ApiError(message, 0);
   }
 

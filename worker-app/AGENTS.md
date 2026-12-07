@@ -446,9 +446,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - **"No internet" only when it's true.** A call that gets no answer is
   always `ApiError` status 0 (queued entries wait and retry), but its words
   come from `unreachable()` in `api.ts`: in a browser that says it is
-  online, "Couldn't reach the farm server…" (`SERVER_UNREACHABLE`) and the
-  failure goes to Sentry as `Unreachable: <METHOD> <path with ids as :id>`;
-  otherwise "No internet connection" (`NO_INTERNET`). Dec 2026: the API's
+  online, "Couldn't reach the farm server…" (`SERVER_UNREACHABLE`);
+  otherwise "No internet connection" (`NO_INTERNET`). Sentry hears of it
+  (`Unreachable: <METHOD> <path with ids as :id>`, `reportIfRefused`) only
+  when it can be a bug: the tab is in front and a plain `no-cors` GET of the
+  API's `/v1/health` (no CORS permission needed) still answers within
+  `PROBE_TIMEOUT_MS` (5 s), i.e. the server is up but refused the app. A
+  browser says "online" on a phone whose connection just dropped or went to
+  sleep, so without that check every lost connection became an issue:
+  Dec 2026 (Sentry `KOVANA-APP-5/6/7`) an iPhone dropped GET /harvests,
+  GET /activities ("Load failed") and a `NetworkError` in the same second. Dec 2026: the API's
   CORS answer refused every edit from the web app for four days while the
   app blamed the internet and nothing reached Sentry. App-use events
   (`api.sendUsage`, `background: true` in `request()`) are the one
@@ -813,7 +820,18 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   again instead of a blank page. `src/lib/errors.ts` sends errors to Sentry
   when `EXPO_PUBLIC_SENTRY_DSN` is set; Sentry is loaded with `import()`
   after start-up (it is not in the startup bundle) and gets no personal data
-  (`sendDefaultPii: false`, no screenshots). The DSN (Sentry project
+  (`sendDefaultPii: false`, no screenshots). **Network failures never go to
+  Sentry, whatever reported them** (`dropNetworkNoise`, Sentry's
+  `beforeSend` in `errors.ts`): an event whose errors are all "no answer"
+  in any browser's words (`isNetworkNoise`: Chrome "Failed to fetch",
+  Safari "Load failed" / "The network connection was lost.", Firefox
+  "NetworkError when attempting…", React Native "Network request failed",
+  `NetworkError` / `AbortError` / `TimeoutError` /
+  supabase-js `AuthRetryableFetchError`) is dropped, also the unhandled ones
+  Sentry catches on its own. The app's own confirmed `Unreachable: …` and
+  every other error still go. Fix the whole class in `isNetworkNoise`, never
+  one path or wording at a time (Dec 2026: three fixes in a row each
+  silenced one issue, `KOVANA-APP-3`, `-4`, then `-5/6/7` came). The DSN (Sentry project
   `kovana-app`) is in `eas.json` (phone builds), `expo.yml` (updates) and is
   set on Vercel by the deploy (web). Use `reportError(e)` for errors
   caught elsewhere that should never happen.
