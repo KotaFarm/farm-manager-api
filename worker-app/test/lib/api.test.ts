@@ -30,6 +30,11 @@ async function settled<T>(call: Promise<T>): Promise<T | ApiError> {
 }
 
 let fetchMock: jest.Mock;
+
+/** Every API call gets no answer; the health check (`reportIfRefused`) answers only when `serverUp`. */
+function noAnswer(serverUp: boolean, failure: Error = new TypeError('Failed to fetch')) {
+  fetchMock.mockImplementation((url: string) => (url.endsWith('/v1/health') && serverUp ? Promise.resolve(reply(200)) : Promise.reject(failure)));
+}
 beforeEach(() => {
   fetchMock = jest.fn();
   globalThis.fetch = fetchMock as unknown as typeof fetch;
@@ -381,14 +386,16 @@ describe('api client', () => {
     Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
     try {
       mockReport.mockClear();
-      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-      const err = await api.setWorkerRole('t', 'f1', 'fbea5b3d-5562-4b44-a463-d9ea9a5aa65d', { role: 'manager' }).catch((e) => e);
+      jest.useFakeTimers();
+      // The server is up (its health check answers) but refused the call: a bug, reported.
+      noAnswer(true);
+      const err = await settled(api.setWorkerRole('t', 'f1', 'fbea5b3d-5562-4b44-a463-d9ea9a5aa65d', { role: 'manager' }));
       expect(err).toMatchObject({ message: SERVER_UNREACHABLE, status: 0, retryable: true });
+      // The check is a plain no-cors GET, which needs no CORS permission.
+      expect(fetchMock.mock.calls[1]).toEqual([expect.stringMatching(/\/v1\/health$/), expect.objectContaining({ method: 'GET', mode: 'no-cors', cache: 'no-store' })]);
       // Method and path only, ids blanked (one Sentry issue, no personal data).
       expect((mockReport.mock.calls[0][0] as Error).message).toBe('Unreachable: PATCH /people/workers/:id (TypeError: Failed to fetch)');
-      jest.useFakeTimers();
       // A read is tried once more before it counts as unreachable.
-      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockRejectedValueOnce(new TypeError('Failed to fetch'));
       expect(await settled(api.zones('t'))).toMatchObject({ message: SERVER_UNREACHABLE });
       expect((mockReport.mock.calls[1][0] as Error).message).toBe('Unreachable: GET /zones (TypeError: Failed to fetch)');
       // Offline browser: the honest "No internet", and nothing reported.
@@ -440,18 +447,44 @@ describe('api client', () => {
       expect(mockReport).not.toHaveBeenCalled();
     });
 
-    test('still failing the second time: unreachable, reported once', async () => {
-      fetchMock.mockRejectedValue(new TypeError('Load failed'));
+    test('still failing the second time while the server answers: unreachable, reported once', async () => {
+      noAnswer(true, new TypeError('Load failed'));
       expect(await settled(api.records('t', 'f1'))).toMatchObject({ message: SERVER_UNREACHABLE, status: 0 });
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenCalledTimes(3); // the read, its retry, the health check
       expect(mockReport).toHaveBeenCalledTimes(1);
       expect((mockReport.mock.calls[0][0] as Error).message).toBe('Unreachable: GET /records (TypeError: Load failed)');
+    });
+
+    test('the phone lost its connection (the health check gets no answer either): shown, never reported', async () => {
+      // Dec 2026 (Sentry KOVANA-APP-5/6/7): an iPhone in Safari dropped GET /harvests and
+      // GET /activities ("Load failed") and a NetworkError in the same second, the browser
+      // still saying it was online. Every browser's wording, none of them a bug.
+      for (const failure of [new TypeError('Load failed'), new TypeError('Failed to fetch'), new TypeError('NetworkError when attempting to fetch resource.'), new DOMException('A network error occurred.', 'NetworkError'), new DOMException('The operation was aborted.', 'AbortError')]) {
+        noAnswer(false, failure);
+        expect(await settled(api.recentHarvests('t', 20, 'f1'))).toMatchObject({ message: SERVER_UNREACHABLE, status: 0 });
+        expect(await settled(api.createActivity('t', {} as never))).toMatchObject({ message: SERVER_UNREACHABLE, status: 0 });
+      }
+      expect(mockReport).not.toHaveBeenCalled();
+    });
+
+    test('a tab in the background is not checked or reported (the browser cuts its calls off)', async () => {
+      const doc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+      Object.defineProperty(globalThis, 'document', { value: { visibilityState: 'hidden' }, configurable: true });
+      try {
+        noAnswer(true);
+        expect(await settled(api.createActivity('t', {} as never))).toMatchObject({ status: 0 });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(mockReport).not.toHaveBeenCalled();
+      } finally {
+        if (doc) Object.defineProperty(globalThis, 'document', doc);
+        else delete (globalThis as { document?: unknown }).document;
+      }
     });
 
     test('app-use events that get no answer are not reported (they wait and go with the next batch)', async () => {
       // Dec 2026 (Sentry KOVANA-APP-4): Chrome on a Mac failed POST /usage with "Failed to fetch"
       // a second after opening More, while the API answered every other call, POST /usage included.
-      fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+      noAnswer(true);
       const batch = { events: [], platform: 'web', appVersion: undefined };
       expect(await settled(api.sendUsage('t', batch, 'f1'))).toMatchObject({ message: SERVER_UNREACHABLE, status: 0, keepQueued: true });
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -462,20 +495,22 @@ describe('api client', () => {
     });
 
     test('writes are never sent twice (the outbox retries them)', async () => {
-      fetchMock.mockRejectedValue(new TypeError('Load failed'));
+      noAnswer(false, new TypeError('Load failed'));
       expect(await settled(api.createActivity('t', {} as never))).toMatchObject({ status: 0 });
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls.filter(([url]) => !String(url).endsWith('/v1/health'))).toHaveLength(1);
     });
 
     test('a read that already waited out the time limit is not tried again', async () => {
-      fetchMock.mockImplementation(
-        (_url: string, init: { signal: AbortSignal }) =>
-          new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))),
+      // The server is up (health answers) but this call never answers: too slow, worth knowing.
+      fetchMock.mockImplementation((url: string, init: { signal: AbortSignal }) =>
+        url.endsWith('/v1/health')
+          ? Promise.resolve(reply(200))
+          : new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))),
       );
       const done = api.records('t', 'f1').catch((e: ApiError) => e);
       await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + READ_RETRY_MS);
       expect(await done).toMatchObject({ status: 0 });
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2); // the read (not tried again) and the health check
       expect((mockReport.mock.calls[0][0] as Error).message).toBe('Unreachable: GET /records (TimedOut: no answer in 20 s)');
     });
   });
