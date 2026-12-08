@@ -1,7 +1,8 @@
 import { bi, biParts, useLang } from '../lib/lang';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text, TextInput } from 'react-native-paper';
+import { cropIcon } from '../lib/cropIcon';
 import { byFarmUse, recentRow, rememberCropPick, searchCrops, suggestCrops, type CropUse } from '../lib/cropSuggest';
 import { CHECK_EVERY_SAVE, todayISO } from '../lib/draft';
 import { GRADES, formatKg, harvestProblem, kgWarning, parseKg, pressKg, usualKg, yesterdayISO } from '../lib/harvest';
@@ -116,6 +117,7 @@ export function HarvestForm(props: {
         }}
         style={[s.tile, on && s.tileOn]}
       >
+        {cropPicture(c, s)}
         <Text numberOfLines={1} style={[s.tileEn, on && s.textOn]}>
           {parts(c.name, c.localName ?? undefined).main}
         </Text>
@@ -327,12 +329,27 @@ export function HarvestForm(props: {
   );
 }
 
+/** The tile's picture (`cropIcon`): a bundled drawing or a big emoji; hidden from screen readers (the name is the label). */
+function cropPicture(c: Crop, s: ReturnType<typeof makeStyles>) {
+  const pic = cropIcon(c);
+  const id = `crop-icon-${c.id}`;
+  return pic.image !== undefined ? (
+    <Image source={pic.image} style={s.tileImage} accessible={false} importantForAccessibility="no" testID={id} />
+  ) : (
+    <Text style={s.tileIcon} accessible={false} importantForAccessibility="no" testID={id}>
+      {pic.text}
+    </Text>
+  );
+}
+
 function makeStyles(p: Palette) {
   const box = { backgroundColor: p.surface, borderColor: p.border, borderWidth: 2, borderRadius: radius.md };
   return StyleSheet.create({
     body: { padding: 16, gap: 12, paddingBottom: 24 },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    tile: { ...box, width: '31.8%', minHeight: 64, alignItems: 'center', justifyContent: 'center', padding: 4 },
+    tile: { ...box, width: '31.8%', minHeight: 96, alignItems: 'center', justifyContent: 'center', padding: 4 },
+    tileIcon: { fontSize: 34, lineHeight: 42 },
+    tileImage: { width: 42, height: 42 },
     tileOn: { backgroundColor: p.primaryTint, borderColor: p.primary },
     tileEn: { fontSize: 15, fontWeight: '700', color: p.text },
     tileHi: { fontSize: 12, color: p.muted },
