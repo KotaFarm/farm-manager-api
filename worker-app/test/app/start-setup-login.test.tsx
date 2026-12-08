@@ -1,4 +1,4 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, api } from '../../src/lib/api';
 import { router } from '../mocks/expo-router';
@@ -93,8 +93,12 @@ describe('setup screen', () => {
     expect(screen.getByRole('button', { name: /Connect/ })).toBeDisabled();
     await user.type(screen.getByLabelText('Farm code'), ' qwvw-p8yn ');
     await user.press(screen.getByRole('button', { name: /Connect/ }));
-    expect(mockApi.deviceSetup).toHaveBeenCalledWith('qwvw-p8yn');
-    expect(state.setDevice).toHaveBeenCalledWith({ joinCode: 'qwvw-p8yn', farm: device.farm, workers: device.workers });
+    expect(mockApi.deviceSetup).toHaveBeenCalledWith({ joinCode: 'qwvw-p8yn' });
+    expect(state.setDevice).toHaveBeenCalledWith({
+      joinCode: 'qwvw-p8yn',
+      farm: device.farm,
+      workers: device.workers,
+    });
     expect(router.replace).toHaveBeenCalledWith('/login');
   });
 
@@ -158,10 +162,10 @@ describe('one sign-in screen', () => {
     expect(await screen.findByText("This Google account isn't linked to a farm yet")).toBeOnTheScreen();
   });
 
-  test('farm code and PIN below it', async () => {
+  test('PIN sign-in below it goes straight to the names (no farm code for Kovana)', async () => {
     await render(<StartScreen />);
-    await userEvent.setup().press(screen.getByRole('button', { name: 'Use farm code and PIN' }));
-    expect(router.push).toHaveBeenCalledWith('/setup');
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Sign in with PIN' }));
+    expect(router.push).toHaveBeenCalledWith('/login');
   });
 
   test('someone already signed in on this phone skips it', async () => {
@@ -174,10 +178,10 @@ describe('one sign-in screen', () => {
     expect(screen.getByText('redirect:/home')).toBeOnTheScreen();
   });
 
-  test('without Google sign-in in the app, goes straight to setup', async () => {
+  test('without Google sign-in in the app, goes straight to the names', async () => {
     ownerState.enabled = false;
     await render(<StartScreen />);
-    expect(screen.getByText('redirect:/setup')).toBeOnTheScreen();
+    expect(screen.getByText('redirect:/login')).toBeOnTheScreen();
   });
 
   test('the old owner sign-in address goes to the sign-in screen', async () => {
@@ -268,9 +272,57 @@ describe('Google sign-in return page', () => {
 });
 
 describe('login screen', () => {
-  test('without a set-up phone, goes back to setup', async () => {
+  test("without a set-up phone, loads the default farm's names with no farm code", async () => {
+    mockApi.deviceSetup.mockResolvedValue({
+      farm: device.farm,
+      workers: device.workers,
+    });
     await render(<LoginScreen />);
-    expect(screen.getByText('redirect:/setup')).toBeOnTheScreen();
+    expect(screen.getByText(/Loading names/)).toBeOnTheScreen();
+    expect(mockApi.deviceSetup).toHaveBeenCalledWith({ farm: 'kovana' });
+    await waitFor(() =>
+      expect(state.setDevice).toHaveBeenCalledWith({
+        farm: device.farm,
+        workers: device.workers,
+      }),
+    );
+  });
+
+  test('leaving before the names load saves nothing and shows nothing', async () => {
+    let answer: (v: unknown) => void = () => undefined;
+    let refuse: (e: unknown) => void = () => undefined;
+    mockApi.deviceSetup.mockReturnValueOnce(new Promise((r) => (answer = r))).mockReturnValueOnce(new Promise((_, r) => (refuse = r)));
+    const first = await render(<LoginScreen />);
+    await first.unmount();
+    answer({ farm: device.farm, workers: device.workers });
+    const second = await render(<LoginScreen />);
+    await second.unmount();
+    refuse(new ApiError('No internet connection', 0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(state.setDevice).not.toHaveBeenCalled();
+  });
+
+  test("no signal while loading the names: shows why, tries again, or another farm's code", async () => {
+    mockApi.deviceSetup.mockRejectedValueOnce(new ApiError('No internet connection', 0));
+    const user = userEvent.setup();
+    await render(<LoginScreen />);
+    expect(await screen.findByText('No internet connection')).toBeOnTheScreen();
+    mockApi.deviceSetup.mockResolvedValueOnce({
+      farm: device.farm,
+      workers: device.workers,
+    });
+    await user.press(screen.getByRole('button', { name: /Try again/ }));
+    expect(state.setDevice).toHaveBeenCalledWith({
+      farm: device.farm,
+      workers: device.workers,
+    });
+    await user.press(screen.getByRole('link', { name: /Sign in with Google instead/ }));
+    expect(router.replace).toHaveBeenCalledWith('/start');
+    expect(screen.queryByText(/Different farm/)).not.toBeOnTheScreen();
+    await user.longPress(screen.getByTestId('farm-code-hold'), {
+      duration: 900,
+    });
+    expect(router.replace).toHaveBeenCalledWith('/setup');
   });
 
   test('a reload waits for the saved phone setup instead of asking for the farm code again', async () => {
@@ -302,7 +354,7 @@ describe('login screen', () => {
     await tapPin(user, '78');
     expect(screen.getByLabelText('PIN, 4 digits entered')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Log in' }));
-    expect(mockApi.login).toHaveBeenCalledWith('QWVW-P8YN', 'w1', '5678');
+    expect(mockApi.login).toHaveBeenCalledWith({ farm: 'kovana' }, 'w1', '5678');
     expect(state.setSession).toHaveBeenCalledWith(session);
     expect(router.replace).toHaveBeenCalledWith('/home');
   });
@@ -315,14 +367,14 @@ describe('login screen', () => {
     await render(<LoginScreen />);
     await user.press(screen.getByRole('button', { name: 'Ramesh' }));
     await tapPin(user, '1234');
-    expect(mockApi.login).toHaveBeenCalledWith('QWVW-P8YN', 'w1', '1234');
+    expect(mockApi.login).toHaveBeenCalledWith({ farm: 'kovana' }, 'w1', '1234');
     // Sita has no saved length: 6 dots (new PINs are 6 digits), and the 6th logs in
     await user.press(screen.getByRole('link', { name: 'Not you? · आप नहीं?' }));
     await user.press(screen.getByRole('button', { name: 'Sita' }));
     expect(screen.getByTestId('pin-dots').children).toHaveLength(6);
     mockApi.login.mockReturnValueOnce(new Promise(() => undefined));
     await tapPin(user, '1234567');
-    expect(mockApi.login).toHaveBeenLastCalledWith('QWVW-P8YN', 'w2', '123456');
+    expect(mockApi.login).toHaveBeenLastCalledWith({ farm: 'kovana' }, 'w2', '123456');
     expect(mockApi.login).toHaveBeenCalledTimes(2);
   });
 
@@ -337,7 +389,7 @@ describe('login screen', () => {
     expect(await screen.findByText('Wrong PIN — 4 tries left')).toBeOnTheScreen();
     expect(JSON.parse((await AsyncStorage.getItem('farmwork.pinLengths')) as string)).toEqual({ w2: 6 });
     await tapPin(user, '123456');
-    expect(mockApi.login).toHaveBeenLastCalledWith('QWVW-P8YN', 'w1', '123456');
+    expect(mockApi.login).toHaveBeenLastCalledWith({ farm: 'kovana' }, 'w1', '123456');
   });
 
   test('no signal keeps the remembered length; forgetting with nothing saved is fine', async () => {
@@ -406,10 +458,11 @@ describe('login screen', () => {
     expect(await screen.findByText('No internet connection')).toBeOnTheScreen();
   });
 
-  test('use another farm code', async () => {
+  test('no visible other-farm option; pressing and holding "Tap your name" opens the farm code (App Review demo)', async () => {
     state.device = device;
     await render(<LoginScreen />);
-    await userEvent.setup().press(screen.getByRole('link', { name: /Use another farm code/ }));
+    expect(screen.queryByText(/Different farm|another farm/)).not.toBeOnTheScreen();
+    await userEvent.setup().longPress(screen.getByTestId('farm-code-hold'), { duration: 900 });
     expect(state.setDevice).toHaveBeenCalledWith(null);
     expect(router.replace).toHaveBeenCalledWith('/setup');
   });

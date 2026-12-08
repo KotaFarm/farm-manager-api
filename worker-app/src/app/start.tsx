@@ -8,13 +8,15 @@ import { colors } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { useSession } from '../lib/session';
 import { useAfterSignIn } from '../lib/useSignIn';
+import { DEFAULT_FARM } from '../lib/config';
 
 const LOGO = require('../../assets/logo-mark.png');
 
 /**
  * The one sign-in screen. Google for everyone (the account decides:
  * owners, managers and viewers get the owner screens, workers their home);
- * farm code + PIN below it for workers without Google or on a shared phone.
+ * name + PIN below it for workers without Google or on a shared phone (the
+ * default farm needs no farm code; other farms type theirs once).
  * Someone already signed in on this phone goes straight to their home.
  */
 export default function StartScreen() {
@@ -25,8 +27,10 @@ export default function StartScreen() {
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Workers of the default farm go straight to their names; other farms type their code first.
+  const pinRoute = DEFAULT_FARM ? '/login' : '/setup';
   // Built without Google sign-in: there is only one way in.
-  if (!owner.enabled) return <Redirect href="/setup" />;
+  if (!owner.enabled) return <Redirect href={pinRoute} />;
   if (owner.farm) return <Redirect href="/owner" />;
   if (session) return <Redirect href="/home" />;
 
@@ -69,13 +73,13 @@ export default function StartScreen() {
             <View style={styles.line} />
           </View>
           <Button
-            label="Use farm code and PIN"
+            label={DEFAULT_FARM ? 'Sign in with PIN' : 'Use farm code and PIN'}
             icon="key-variant"
             variant="secondary"
-            onPress={() => router.push('/setup')}
+            onPress={() => router.push(pinRoute)}
             testID="use-pin"
           />
-          <Text style={styles.help}>Workers without Google · फ़ार्म कोड और पिन से</Text>
+          <Text style={styles.help}>{DEFAULT_FARM ? 'Workers without Google · पिन से' : 'Workers without Google · फ़ार्म कोड और पिन से'}</Text>
         </View>
       </ScrollView>
     </Screen>

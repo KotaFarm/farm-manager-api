@@ -103,11 +103,25 @@ export class InviteWorkerDto {
   workerId?: string;
 }
 
+/**
+ * Which farm a worker phone signs in to: its farm code, or (no code) the
+ * farm's short name when that farm lets its workers sign in without one
+ * (`WORKER_OPEN_FARMS`, default `kovana`). Without either: 401.
+ */
 export class DeviceSetupDto {
+  /** The farm code the owner gave out. */
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
   @MaxLength(20)
-  joinCode!: string;
+  joinCode?: string;
+
+  /** The farm's short name (slug), e.g. `kovana`, for a farm whose workers sign in without a code. */
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  farm?: string;
 }
 
 export class WorkerLoginDto extends DeviceSetupDto {
@@ -122,6 +136,16 @@ export class WorkerLoginDto extends DeviceSetupDto {
 export class SendCodeDto extends DeviceSetupDto {
   @Matches(/^[0-9a-f-]{36}$/i, { message: 'workerId must be a worker id' })
   workerId!: string;
+
+  /**
+   * The worker's own mobile number, typed on the phone. Needed when signing
+   * in without a farm code (anyone can reach those names), and it must be
+   * the number the owner saved; with a farm code it is not needed.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  phone?: string;
 }
 
 /** Sign in after typing the code from the SMS: Firebase's ID token for the verified number. */

@@ -413,5 +413,5 @@ test('list first, then the farm code with Copy and Share on WhatsApp', async () 
   expect(share.copyText).toHaveBeenCalledWith('QWVW-P8YN');
   expect(await screen.findByRole('button', { name: 'Copied' })).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Share on WhatsApp' }));
-  expect(share.shareOnWhatsApp).toHaveBeenCalledWith(expect.stringContaining('farm code QWVW-P8YN'));
+  expect(share.shareOnWhatsApp).toHaveBeenCalledWith(expect.stringContaining('tap "Sign in with PIN", then pick your name'));
 });

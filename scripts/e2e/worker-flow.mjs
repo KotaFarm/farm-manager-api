@@ -1,8 +1,10 @@
 /**
  * End-to-end test of the worker app in a real browser, against a local API
  * and database (run by the "End-to-end" job in ci.yml, see AGENTS.md):
- * a worker sets up the phone with the farm code, taps their name, types the
- * PIN, adds work, and the entry reaches the API. Exits 1 on any failure and
+ * a worker opens PIN sign-in, sees Kovana's names with no farm code, then
+ * presses and holds "Tap your name" and connects with the farm code (the
+ * hidden path the App Review demo farm uses), taps their name, types the PIN, adds
+ * work, and the entry reaches the API. Exits 1 on any failure and
  * saves a screenshot (e2e-failure.png) of where it stopped.
  *
  *   node scripts/e2e/worker-flow.mjs <app-url> <api-url>
@@ -57,11 +59,22 @@ async function step(name, fn) {
 try {
   await step('opens the sign-in screen', async () => {
     await page.goto(appUrl, { waitUntil: 'networkidle0' });
-    await see('Farm code', 20000).catch(() => see('Use farm code and PIN'));
+    await see('Tap your name', 20000).catch(() => see('Sign in with PIN'));
   });
-  await step('connects the phone with the farm code', async () => {
-    // With Google sign-in configured the app starts on a choice; without it, on the farm code.
-    if (await page.evaluate(() => document.body.innerText.includes('Use farm code and PIN'))) await tap('Use farm code and PIN');
+  await step("shows Kovana's names with no farm code", async () => {
+    // With Google sign-in configured the app starts on a choice; without it, on the names.
+    if (await page.evaluate(() => document.body.innerText.includes('Sign in with PIN'))) await tap('Sign in with PIN');
+    await see('Tap your name');
+    await see(worker);
+  });
+  await step('connects with a farm code by holding "Tap your name"', async () => {
+    const heading = await page.waitForSelector('[data-testid="farm-code-hold"]', { visible: true });
+    const box = await heading.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await new Promise((r) => setTimeout(r, 1200));
+    await page.mouse.up();
+    await see('Farm code');
     const input = await page.waitForSelector('input:not([type=hidden])', { visible: true });
     await input.click();
     await input.type(code);

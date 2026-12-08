@@ -179,4 +179,9 @@ export class WorkersRepository {
     });
     return row?.farm ?? null;
   }
+
+  /** An active farm by its short name, or null (workers of open farms sign in without a code). */
+  findActiveFarmBySlug(slug: string) {
+    return this.prisma.farm.findFirst({ where: { slug, isActive: true } });
+  }
 }

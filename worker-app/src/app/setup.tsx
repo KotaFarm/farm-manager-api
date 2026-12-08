@@ -8,7 +8,10 @@ import { colors } from '../components/theme';
 import { ApiError, api } from '../lib/api';
 import { useSession } from '../lib/session';
 
-/** One-time phone setup: type the farm code the owner gave you. */
+/**
+ * Another farm's phone setup (press and hold "Tap your name" on the names screen): type
+ * the farm code its owner gave you. The default farm (Kovana) needs no code.
+ */
 export default function SetupScreen() {
   const router = useRouter();
   useLang();
@@ -22,7 +25,7 @@ export default function SetupScreen() {
     setError(null);
     try {
       const joinCode = code.trim();
-      const { farm, workers } = await api.deviceSetup(joinCode);
+      const { farm, workers } = await api.deviceSetup({ joinCode });
       await setDevice({ joinCode, farm, workers });
       router.replace('/login');
     } catch (e) {

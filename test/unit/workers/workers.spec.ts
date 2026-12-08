@@ -16,6 +16,7 @@ import {
   lockMinutes,
   nameIsEmail,
   WorkersService,
+  workerOpenFarms,
 } from '../../../src/modules/workers/workers.service';
 import { WorkersRepository } from '../../../src/modules/workers/workers.repository';
 import { WorkersController } from '../../../src/modules/workers/workers.controller';
@@ -65,6 +66,7 @@ function repoMock() {
     upsertJoinCode: vi.fn(async () => ({ createdAt: CODE_DATE })),
     findJoinCode: vi.fn(),
     findFarmByJoinCode: vi.fn(async () => farm),
+    findActiveFarmBySlug: vi.fn(async () => farm as typeof farm | null),
     hasMemberRole: vi.fn(async () => false),
   };
 }
@@ -359,18 +361,49 @@ describe('WorkersService — PIN login', () => {
   const login = (pin = '1234') => svc.login({ joinCode: 'abcd-efgh', workerId: WORKER_ID, pin });
 
   it('device setup returns the farm and its active workers', async () => {
-    expect(await svc.deviceSetup('abcd efgh')).toEqual({ farm, workers: [{ id: WORKER_ID, name: 'Ramesh', phoneEnd: null }] });
+    expect(await svc.deviceSetup({ joinCode: 'abcd efgh' })).toEqual({
+      farm, workers: [{ id: WORKER_ID, name: 'Ramesh', phoneEnd: null, sms: false }],
+    });
     expect(repo.findFarmByJoinCode).toHaveBeenCalledWith(hashJoinCode('ABCDEFGH'));
   });
 
   it('device setup shows only the last digits of a worker\'s number', async () => {
     repo.listActive.mockResolvedValueOnce([{ id: WORKER_ID, name: 'Ramesh', phone: '+919876543210' }] as never);
-    expect((await svc.deviceSetup('abcd efgh')).workers).toEqual([{ id: WORKER_ID, name: 'Ramesh', phoneEnd: '••••3210' }]);
+    expect((await svc.deviceSetup({ joinCode: 'abcd efgh' })).workers).toEqual([
+      { id: WORKER_ID, name: 'Ramesh', phoneEnd: '••••3210', sms: true },
+    ]);
   });
 
   it('unknown farm codes are rejected', async () => {
     repo.findFarmByJoinCode.mockResolvedValueOnce(null as never);
-    await expect(svc.deviceSetup('nope')).rejects.toThrow('Unknown farm code');
+    await expect(svc.deviceSetup({ joinCode: 'nope' })).rejects.toThrow('Unknown farm code');
+  });
+
+  it('an open farm (kovana by default) is reached by its slug, without a code and without phone digits', async () => {
+    repo.listActive.mockResolvedValueOnce([{ id: WORKER_ID, name: 'Ramesh', phone: '+919876543210' }] as never);
+    expect(await svc.deviceSetup({ farm: ' Kovana ' })).toEqual({
+      farm, workers: [{ id: WORKER_ID, name: 'Ramesh', phoneEnd: null, sms: true }],
+    });
+    expect(repo.findActiveFarmBySlug).toHaveBeenCalledWith('kovana');
+    expect(repo.findFarmByJoinCode).not.toHaveBeenCalled();
+  });
+
+  it('a farm code wins over a slug', async () => {
+    expect((await svc.farmFor({ joinCode: 'abcd efgh', farm: 'kovana' })).open).toBe(false);
+    expect(repo.findActiveFarmBySlug).not.toHaveBeenCalled();
+  });
+
+  it('a slug that is not open, a missing farm or no key at all is 401 UNKNOWN_FARM_CODE', async () => {
+    await expect(svc.deviceSetup({ farm: 'demo' })).rejects.toThrow('Unknown farm code');
+    await expect(svc.deviceSetup({})).rejects.toThrow('Unknown farm code');
+    expect(repo.findActiveFarmBySlug).not.toHaveBeenCalled();
+    repo.findActiveFarmBySlug.mockResolvedValueOnce(null);
+    await expect(svc.deviceSetup({ farm: 'kovana' })).rejects.toThrow('Unknown farm code');
+  });
+
+  it('PIN login works on an open farm without a code', async () => {
+    expect(await svc.login({ farm: 'kovana', workerId: WORKER_ID, pin: '1234' })).toMatchObject({ token: 'jwt' });
+    expect(repo.findFarmByJoinCode).not.toHaveBeenCalled();
   });
 
   it('the right PIN logs in and resets failures', async () => {
@@ -820,6 +853,21 @@ describe('WorkersRepository', () => {
     prisma.workerJoinCode.findFirst.mockResolvedValueOnce(null);
     expect(await repo.findFarmByJoinCode('nope')).toBeNull();
   });
+
+  it('finds an active farm by its slug', async () => {
+    prisma.farm.findFirst.mockResolvedValueOnce(farm);
+    expect(await repo.findActiveFarmBySlug('kovana')).toBe(farm);
+    expect(prisma.farm.findFirst).toHaveBeenCalledWith({ where: { slug: 'kovana', isActive: true } });
+  });
+});
+
+describe('workerOpenFarms', () => {
+  it('defaults to kovana, reads a list, and "-" means none', () => {
+    expect(workerOpenFarms({})).toEqual(['kovana']);
+    expect(workerOpenFarms({ WORKER_OPEN_FARMS: ' ' })).toEqual(['kovana']);
+    expect(workerOpenFarms({ WORKER_OPEN_FARMS: 'kovana, other ,' })).toEqual(['kovana', 'other']);
+    expect(workerOpenFarms({ WORKER_OPEN_FARMS: '-' })).toEqual([]);
+  });
 });
 
 describe('worker controllers', () => {
@@ -879,6 +927,7 @@ describe('worker controllers', () => {
     expect(await ctl.codeLogin({ joinCode: 'X', workerId: WORKER_ID, idToken: 'a.b.c' })).toBe('code-login');
     expect(codes.login).toHaveBeenCalledWith({ joinCode: 'X', workerId: WORKER_ID, idToken: 'a.b.c' });
     expect(await ctl.deviceSetup({ joinCode: 'X' })).toBe('device');
+    expect(svc.deviceSetup).toHaveBeenCalledWith({ joinCode: 'X' });
     expect(await ctl.login({ joinCode: 'X', workerId: WORKER_ID, pin: '1234' })).toBe('login');
     expect(ctl.me(ctx)).toBe(ctx);
     const user = { id: 'u1', email: 'r@gmail.com' };
@@ -940,6 +989,7 @@ describe('worker DTOs', () => {
 
   it('login needs a code, a worker id and a PIN', async () => {
     expect((await check(DeviceSetupDto, { joinCode: 'ABCD-EFGH' })).errors).toHaveLength(0);
+    expect((await check(DeviceSetupDto, { farm: 'kovana' })).errors).toHaveLength(0);
     const ok = await check(WorkerLoginDto, { joinCode: 'ABCD-EFGH', workerId: WORKER_ID, pin: '1234' });
     expect(ok.errors).toHaveLength(0);
     const bad = await check(WorkerLoginDto, { joinCode: '', workerId: 'x', pin: '' });

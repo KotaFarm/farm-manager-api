@@ -54,6 +54,7 @@ export default function WorkersScreen() {
           <FarmCode
             code={data.joinCode?.code ?? null}
             farmName={owner.farm.name}
+            farmSlug={owner.farm.slug}
             loaded={!!data.joinCode}
             offline={data.offline}
             canChange={canChange}
@@ -72,6 +73,7 @@ export default function WorkersScreen() {
 function FarmCode(props: {
   code: string | null;
   farmName: string;
+  farmSlug: string;
   loaded: boolean;
   offline: boolean;
   canChange: boolean;
@@ -115,7 +117,7 @@ function FarmCode(props: {
               accessibilityLabel="Share on WhatsApp"
               icon="whatsapp"
               variant="secondary"
-              onPress={() => void shareOnWhatsApp(joinMessage(props.farmName, props.code as string))}
+              onPress={() => void shareOnWhatsApp(joinMessage(props.farmName, props.code as string, props.farmSlug))}
             />
           </View>
         </View>

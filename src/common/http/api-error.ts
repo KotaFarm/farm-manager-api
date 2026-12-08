@@ -57,6 +57,10 @@ export const ERROR_CODES = {
   SMS_OFF: 'SMS_OFF',
   /** 400: the worker has no mobile number saved. */
   NO_PHONE: 'NO_PHONE',
+  /** 400: signing in without a farm code, the worker must type their mobile number to get a code by SMS. */
+  TYPE_PHONE: 'TYPE_PHONE',
+  /** 400: the typed mobile number isn't the one saved for this worker. */
+  WRONG_PHONE: 'WRONG_PHONE',
   /** 429: too many codes asked for (per worker, per farm or this month). */
   CODE_LIMIT: 'CODE_LIMIT',
   /** 401: no code was asked for in the last 10 minutes, or it was used: ask for a new one. */

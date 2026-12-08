@@ -30,8 +30,21 @@ jest.mock('expo-web-browser', () => ({ openAuthSessionAsync: jest.fn(), maybeCom
 const mockApi = api as unknown as Record<'sendCode' | 'codeLogin' | 'login', jest.Mock>;
 const mockPhone = phoneCode as unknown as { codeByBrowser: jest.Mock; sendPhoneCode: jest.Mock };
 
-const ask = { phone: '+919876543210', sentTo: '••••3210', expiresAt: '2026-12-10T10:10:00Z', resendAfterSeconds: 60 };
-const withPhone = { ...device, workers: [{ id: 'w1', name: 'Ramesh', phoneEnd: '••••3210' }, { id: 'w2', name: 'Sita', phoneEnd: null }] };
+const ask = {
+  phone: '+919876543210',
+  sentTo: '••••3210',
+  expiresAt: '2026-12-10T10:10:00Z',
+  resendAfterSeconds: 60,
+};
+// Another farm's phone, set up with its farm code: the last digits come with the names.
+const withPhone = {
+  ...device,
+  farm: { ...device.farm, slug: 'other' },
+  workers: [
+    { id: 'w1', name: 'Ramesh', phoneEnd: '••••3210' },
+    { id: 'w2', name: 'Sita', phoneEnd: null },
+  ],
+};
 const codeLink = /Forgot PIN\? Get a code by SMS/;
 const os = Platform.OS;
 
@@ -64,15 +77,53 @@ describe('login screen: code by SMS', () => {
     expect(screen.queryByText(codeLink)).not.toBeOnTheScreen();
   });
 
+  test('without a farm code the worker types their own number first', async () => {
+    state.device = {
+      ...device,
+      workers: [{ id: 'w1', name: 'Ramesh', phoneEnd: null, sms: true }],
+    };
+    mockPhone.codeByBrowser.mockResolvedValue('id-token');
+    const user = userEvent.setup();
+    await render(<LoginScreen />);
+    await user.press(screen.getByRole('button', { name: 'Ramesh' }));
+    await user.press(screen.getByRole('link', { name: codeLink }));
+    expect(screen.getByRole('button', { name: /Send code/ })).toBeDisabled();
+    await user.type(screen.getByLabelText('Your mobile number'), '98765 43210 ');
+    await user.press(screen.getByRole('button', { name: /Send code/ }));
+    expect(mockApi.sendCode).toHaveBeenCalledWith({ farm: 'kovana' }, 'w1', '98765 43210');
+    expect(mockApi.codeLogin).toHaveBeenCalledWith({ farm: 'kovana' }, 'w1', 'id-token');
+    expect(router.replace).toHaveBeenCalledWith('/home');
+  });
+
+  test('a wrong number is shown and the number box stays', async () => {
+    state.device = {
+      ...device,
+      workers: [{ id: 'w1', name: 'Ramesh', phoneEnd: null, sms: true }],
+    };
+    mockApi.sendCode.mockRejectedValueOnce(new Error("That isn't the number saved for you. Check it, or ask the farm owner."));
+    const user = userEvent.setup();
+    await render(<LoginScreen />);
+    await user.press(screen.getByRole('button', { name: 'Ramesh' }));
+    await user.press(screen.getByRole('link', { name: codeLink }));
+    await user.type(screen.getByLabelText('Your mobile number'), '9876500000');
+    await user.press(screen.getByRole('button', { name: /Send code/ }));
+    expect(screen.getByText(/isn't the number saved for you/)).toBeOnTheScreen();
+    expect(screen.getByLabelText('Your mobile number')).toBeOnTheScreen();
+    // Back to the names forgets the number
+    await user.press(screen.getByRole('link', { name: /Not you/ }));
+    await user.press(screen.getByRole('button', { name: 'Ramesh' }));
+    expect(screen.queryByLabelText('Your mobile number')).not.toBeOnTheScreen();
+  });
+
   test('on a phone: the sign-in window gives a token, which logs in', async () => {
     mockPhone.codeByBrowser.mockResolvedValue('id-token');
     const user = userEvent.setup();
     await render(<LoginScreen />);
     await user.press(screen.getByRole('button', { name: 'Ramesh' }));
     await user.press(screen.getByRole('link', { name: /••••3210/ }));
-    expect(mockApi.sendCode).toHaveBeenCalledWith('QWVW-P8YN', 'w1');
+    expect(mockApi.sendCode).toHaveBeenCalledWith({ joinCode: 'QWVW-P8YN' }, 'w1', undefined);
     expect(mockPhone.codeByBrowser).toHaveBeenCalledWith('+919876543210');
-    expect(mockApi.codeLogin).toHaveBeenCalledWith('QWVW-P8YN', 'w1', 'id-token');
+    expect(mockApi.codeLogin).toHaveBeenCalledWith({ joinCode: 'QWVW-P8YN' }, 'w1', 'id-token');
     expect(state.setSession).toHaveBeenCalledWith(session);
     expect(router.replace).toHaveBeenCalledWith('/home');
   });
@@ -103,7 +154,7 @@ describe('login screen: code by SMS', () => {
     await tap(user, '123456');
     expect(confirm).toHaveBeenCalledWith('123456');
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/home'));
-    expect(mockApi.codeLogin).toHaveBeenCalledWith('QWVW-P8YN', 'w1', 'id-token');
+    expect(mockApi.codeLogin).toHaveBeenCalledWith({ joinCode: 'QWVW-P8YN' }, 'w1', 'id-token');
   });
 
   test('on the web: "Use my PIN instead" goes back to the PIN pad', async () => {

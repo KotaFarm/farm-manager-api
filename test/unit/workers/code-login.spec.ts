@@ -20,7 +20,7 @@ const NOW = new Date('2026-12-10T10:00:00Z');
 function setup() {
   const worker = { id: WORKER_ID, farmId: 'f1', active: true, name: 'Ramesh', phone: '+919876543210' as string | null, tokenVersion: 0, permissions: null };
   const workers = {
-    farmForCode: vi.fn(async () => farm),
+    farmFor: vi.fn(async () => ({ farm, open: false })),
     session: vi.fn(async () => ({ token: 't' })),
   };
   const workerRepo = { findById: vi.fn(async () => worker), recordCodeLogin: vi.fn() };
@@ -81,7 +81,7 @@ describe('CodeLoginService — asking for a code', () => {
     t.firebase.enabled.mockReturnValue(false);
     expect(await errorOf(t.svc.send(ask))).toMatchObject({ status: 503, code: 'SMS_OFF' });
     expect(await errorOf(t.svc.login(signIn))).toMatchObject({ status: 503, code: 'SMS_OFF' });
-    expect(t.workers.farmForCode).not.toHaveBeenCalled();
+    expect(t.workers.farmFor).not.toHaveBeenCalled();
   });
 
   it('unknown, turned-off or other-farm workers are refused like a PIN login', async () => {
@@ -116,6 +116,20 @@ describe('CodeLoginService — asking for a code', () => {
       expect(t.codes.drop).toHaveBeenCalledWith(7n);
     });
   }
+
+  it('without a farm code the worker must type their own number, and only the saved one gets an answer', async () => {
+    t.workers.farmFor.mockResolvedValue({ farm, open: true });
+    const open = { farm: 'kovana', workerId: WORKER_ID };
+    expect(await errorOf(t.svc.send(open))).toMatchObject({ status: 400, code: 'TYPE_PHONE' });
+    expect(await errorOf(t.svc.send({ ...open, phone: '  ' }))).toMatchObject({ code: 'TYPE_PHONE' });
+    expect(t.codes.reserve).not.toHaveBeenCalled();
+    // A wrong number still counts (and can't be used to sign in).
+    expect(await errorOf(t.svc.send({ ...open, phone: '98765 00000' }))).toMatchObject({ status: 400, code: 'WRONG_PHONE' });
+    expect(t.codes.reserve).toHaveBeenCalledTimes(1);
+    expect(t.codes.markUsed).toHaveBeenCalledWith(7n, NOW);
+    expect(t.codes.drop).not.toHaveBeenCalled();
+    expect(await t.svc.send({ ...open, phone: '98765 43210' })).toMatchObject({ phone: '+919876543210', sentTo: '••••3210' });
+  });
 
   it('a code over a minute ago is fine', async () => {
     t.codes.usage.mockResolvedValueOnce({ workerHour: 2, workerDay: 2, farmDay: 2, month: 2, previousAt: new Date(NOW.getTime() - 61_000) });

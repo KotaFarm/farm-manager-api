@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { ApiError, NO_INTERNET, SERVER_UNREACHABLE, appHeaders, DRIVE_TIMEOUT_MS, PhotoMissingError, READ_RETRY_MS, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, api, errorMessage, sendToDrive, toBase64, uploadPhoto } from '../../src/lib/api';
+import { ApiError, NO_INTERNET, deviceKey, SERVER_UNREACHABLE, appHeaders, DRIVE_TIMEOUT_MS, PhotoMissingError, READ_RETRY_MS, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, api, errorMessage, sendToDrive, toBase64, uploadPhoto } from '../../src/lib/api';
 
 const mockConstants: { expoConfig: { version?: string } | null } = { expoConfig: { version: '1.4.0' } };
 jest.mock('expo-constants', () => ({
@@ -321,12 +321,19 @@ describe('api client', () => {
 
   test('worker login endpoints need no token', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
-    await api.deviceSetup('ABCD');
-    await api.login('ABCD', 'w1', '1234');
+    await api.deviceSetup({ joinCode: 'ABCD' });
+    await api.login({ joinCode: 'ABCD' }, 'w1', '1234');
     await api.signPhotoUpload('tok', 'image/jpeg');
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ ...appHeaders(), 'Content-Type': 'application/json' });
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ joinCode: 'ABCD', workerId: 'w1', pin: '1234' });
     expect(fetchMock.mock.calls[2][0]).toBe('http://localhost:3000/v1/uploads/photo');
+  });
+
+  test('the default farm signs in by its slug (old phones with its code too); other farms by their code', () => {
+    const farm = { id: 'f1', name: 'Kovana', slug: 'kovana' };
+    expect(deviceKey({ farm, workers: [] })).toEqual({ farm: 'kovana' });
+    expect(deviceKey({ joinCode: 'OLD-CODE', farm, workers: [] })).toEqual({ farm: 'kovana' });
+    expect(deviceKey({ joinCode: 'DEMO-CODE', farm: { ...farm, slug: 'demo' }, workers: [] })).toEqual({ joinCode: 'DEMO-CODE' });
   });
 
   test('Google sign-in for workers and Link Google', async () => {
@@ -349,19 +356,22 @@ describe('api client', () => {
 
   test('sign-in codes by SMS: ask for one, then trade Firebase\'s token for a login', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
-    await api.sendCode('ABCD', 'w1');
-    await api.codeLogin('ABCD', 'w1', 'idtok');
+    await api.sendCode({ joinCode: 'ABCD' }, 'w1');
+    await api.codeLogin({ joinCode: 'ABCD' }, 'w1', 'idtok');
+    await api.sendCode({ farm: 'kovana' }, 'w1', '98765 43210');
     expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
       'POST http://localhost:3000/v1/worker-auth/code',
       'POST http://localhost:3000/v1/worker-auth/code-login',
+      'POST http://localhost:3000/v1/worker-auth/code',
     ]);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ joinCode: 'ABCD', workerId: 'w1' });
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ joinCode: 'ABCD', workerId: 'w1', idToken: 'idtok' });
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ farm: 'kovana', workerId: 'w1', phone: '98765 43210' });
   });
 
   test('turns API errors into readable ApiErrors', async () => {
     fetchMock.mockResolvedValueOnce(reply(401, { statusCode: 401, error: { message: 'Wrong PIN — 4 tries left' } }));
-    await expect(api.login('A', 'w', '0000')).rejects.toMatchObject({ message: 'Wrong PIN — 4 tries left', status: 401 });
+    await expect(api.login({ joinCode: 'A' }, 'w', '0000')).rejects.toMatchObject({ message: 'Wrong PIN — 4 tries left', status: 401 });
     fetchMock.mockResolvedValueOnce(reply(500, undefined, '<html>oops</html>'));
     await expect(api.zones('t')).rejects.toMatchObject({ message: 'Something went wrong (500)', status: 500 });
     fetchMock.mockResolvedValueOnce(reply(204));

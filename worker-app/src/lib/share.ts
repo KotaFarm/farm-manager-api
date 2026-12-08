@@ -1,11 +1,18 @@
 import { Linking, Share } from 'react-native';
+import { DEFAULT_FARM } from './config';
 
 /** Where workers open the app (the web address works on any phone). */
 export const APP_URL = (process.env.EXPO_PUBLIC_APP_URL || 'https://kovana-farm-app.vercel.app').replace(/\/+$/, '');
 
-/** What an owner sends a new worker: where to go and the farm code. */
-export function joinMessage(farmName: string, code: string): string {
-  return `${farmName}: open ${APP_URL} on your phone, tap "Use farm code and PIN", type the farm code ${code}, then pick your name and type your PIN.`;
+/**
+ * What an owner sends a new worker: where to go and, for any farm but the
+ * default one (whose workers need no code), the farm code.
+ */
+export function joinMessage(farmName: string, code: string, slug?: string): string {
+  if (slug === DEFAULT_FARM) {
+    return `${farmName}: open ${APP_URL} on your phone, tap "Sign in with PIN", then pick your name and type your PIN.`;
+  }
+  return `${farmName}: open ${APP_URL} on your phone, tap "Sign in with PIN", then press and hold "Tap your name", type the farm code ${code}, then pick your name and type your PIN.`;
 }
 
 /** Opens WhatsApp with the text ready to send (the owner picks who). */
