@@ -189,7 +189,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   crops first, same as owners), and the rest, busiest first, behind "All
   crops (N)"; a search box (`searchCrops`: English or local name,
   starts-with first) for owners always, for workers past `SEARCH_FROM` (6)
-  crops. Weight on a big on-screen number pad (`KgPad` in
+  crops. **Each crop tile shows a big picture** above its name (Gagan,
+  Dec 2026: workers who can't read find the crop by sight): `cropIcon` in
+  `src/lib/cropIcon.ts` picks an emoji by the crop's English name, any word
+  of it, or its Hindi name (🍅 🥕 🍆 🌶️…), else a plain sprout 🌱 (never
+  another crop's picture, which would mislead). Emoji, not image files:
+  nothing to bundle or download, works offline. Only emoji from Unicode
+  13 or older, so older Android phones don't draw an empty box (no 🫛 🫘);
+  legumes with no emoji use coloured dots (peas 🟢, chana 🟤, urad ⚫).
+  Add a crop's words to `ICONS` there when a new crop needs a picture.
+  Weight on a big on-screen number pad (`KgPad` in
   `EntryCheck.tsx`, rules in `pressKg`: one point, 2 decimals, never above
   `MAX_KG`), no phone keyboard. Grades are faces (😀 🙂 😕), Today /
   Yesterday chips for workers (owners get the `DateField` with its

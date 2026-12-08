@@ -2,6 +2,7 @@ import { bi, biParts, useLang } from '../lib/lang';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text, TextInput } from 'react-native-paper';
+import { cropIcon } from '../lib/cropIcon';
 import { byFarmUse, recentRow, rememberCropPick, searchCrops, suggestCrops, type CropUse } from '../lib/cropSuggest';
 import { CHECK_EVERY_SAVE, todayISO } from '../lib/draft';
 import { GRADES, formatKg, harvestProblem, kgWarning, parseKg, pressKg, usualKg, yesterdayISO } from '../lib/harvest';
@@ -116,6 +117,9 @@ export function HarvestForm(props: {
         }}
         style={[s.tile, on && s.tileOn]}
       >
+        <Text style={s.tileIcon} accessible={false} importantForAccessibility="no" testID={`crop-icon-${c.id}`}>
+          {cropIcon(c)}
+        </Text>
         <Text numberOfLines={1} style={[s.tileEn, on && s.textOn]}>
           {parts(c.name, c.localName ?? undefined).main}
         </Text>
@@ -332,7 +336,8 @@ function makeStyles(p: Palette) {
   return StyleSheet.create({
     body: { padding: 16, gap: 12, paddingBottom: 24 },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    tile: { ...box, width: '31.8%', minHeight: 64, alignItems: 'center', justifyContent: 'center', padding: 4 },
+    tile: { ...box, width: '31.8%', minHeight: 96, alignItems: 'center', justifyContent: 'center', padding: 4 },
+    tileIcon: { fontSize: 34, lineHeight: 42 },
     tileOn: { backgroundColor: p.primaryTint, borderColor: p.primary },
     tileEn: { fontSize: 15, fontWeight: '700', color: p.text },
     tileHi: { fontSize: 12, color: p.muted },
