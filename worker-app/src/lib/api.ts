@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
-import { API_URL } from './config';
+import { API_URL, DEFAULT_FARM } from './config';
 import { reportError } from './errors';
 import { readPhoto } from './photoFiles';
 import { PREVIEW_ONLY, previewing } from './preview';
@@ -16,6 +16,7 @@ import type {
   CropInput,
   ManagedCrop,
   Device,
+  FarmKey,
   HarvestGroup,
   HarvestReport,
   HarvestView,
@@ -251,21 +252,34 @@ async function request<T>(
   return body as T;
 }
 
+/**
+ * The key a saved phone setup signs in with: the default farm by its slug
+ * (also phones set up with its code before it needed none, so a new code
+ * never locks them out), any other farm by its farm code.
+ */
+export function deviceKey(device: Device): FarmKey {
+  if (device.joinCode && device.farm.slug !== DEFAULT_FARM) return { joinCode: device.joinCode };
+  return { farm: device.farm.slug };
+}
+
 export const api = {
-  /** Farm join code → the farm and the workers to pick from. */
-  deviceSetup: (joinCode: string) =>
-    request<Omit<Device, 'joinCode'>>('/worker-auth/device', { method: 'POST', body: { joinCode } }),
+  /** Farm join code (or the default farm's slug) → the farm and the workers to pick from. */
+  deviceSetup: (key: FarmKey) =>
+    request<Omit<Device, 'joinCode'>>('/worker-auth/device', { method: 'POST', body: key }),
 
-  login: (joinCode: string, workerId: string, pin: string) =>
-    request<Session>('/worker-auth/login', { method: 'POST', body: { joinCode, workerId, pin } }),
+  login: (key: FarmKey, workerId: string, pin: string) =>
+    request<Session>('/worker-auth/login', { method: 'POST', body: { ...key, workerId, pin } }),
 
-  /** Ask for a sign-in code by SMS: answers the saved number for Firebase to text (429 when asked too often). */
-  sendCode: (joinCode: string, workerId: string) =>
-    request<CodeRequest>('/worker-auth/code', { method: 'POST', body: { joinCode, workerId } }),
+  /**
+   * Ask for a sign-in code by SMS: answers the saved number for Firebase to text (429 when asked too often).
+   * Without a farm code the worker types their own `phone`, and only the saved one is answered.
+   */
+  sendCode: (key: FarmKey, workerId: string, phone?: string) =>
+    request<CodeRequest>('/worker-auth/code', { method: 'POST', body: { ...key, workerId, ...(phone ? { phone } : {}) } }),
 
   /** After the code was typed: Firebase's ID token → the same login as a PIN. */
-  codeLogin: (joinCode: string, workerId: string, idToken: string) =>
-    request<Session>('/worker-auth/code-login', { method: 'POST', body: { joinCode, workerId, idToken } }),
+  codeLogin: (key: FarmKey, workerId: string, idToken: string) =>
+    request<Session>('/worker-auth/code-login', { method: 'POST', body: { ...key, workerId, idToken } }),
 
   /** Google sign-in for a worker (Google token). 403 if the account isn't linked to a worker. */
   workerGoogleLogin: (googleToken: string) =>

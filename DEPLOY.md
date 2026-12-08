@@ -113,7 +113,8 @@ farm code and lets you add workers.
 
 Then, as a worker (sign out first, or use another phone):
 
-1. Enter the farm code.
+1. Tap **Sign in with PIN** (Kovana needs no farm code; another farm: press
+   and hold "Tap your name" and enter its farm code).
 2. Tap your name and type your PIN.
 3. **Add work** → pick Weeding, Okra Field, 2 people, 3 hours → **Save**.
 4. Check it reached the server: open `/docs` on the API, or ask me to build

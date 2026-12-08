@@ -11,8 +11,8 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
 /**
  * PIN login for workers — no email or Google account. A farm phone is set
- * up once with the farm's join code; then each worker taps their name and
- * types their PIN. Wrong PINs lock the worker out for a while.
+ * up once with the farm's join code (or, for farms in `WORKER_OPEN_FARMS`,
+ * just the farm's slug); then each worker taps their name and types their PIN. Wrong PINs lock the worker out for a while.
  */
 @ApiTags('worker-auth')
 @Controller('worker-auth')
@@ -25,7 +25,7 @@ export class WorkerAuthController {
   @Post('device')
   @HttpCode(200)
   deviceSetup(@Body() dto: DeviceSetupDto) {
-    return this.workers.deviceSetup(dto.joinCode);
+    return this.workers.deviceSetup(dto);
   }
 
   @Post('login')

@@ -186,6 +186,9 @@ the sign-in screen.
 
 The app needs a farm to sign in to. Reviewers must never see the real farm's
 workers or records, so give them a separate demo farm:
+(Since Dec 2026 "Sign in with PIN" opens Kovana's worker **names** with no
+farm code, so a reviewer sees those first names, never their records; the
+demo farm is reached by holding "Tap your name", as the notes say.)
 
 1. Done automatically: GitHub Actions "Reviewer demo farm"
    (`.github/workflows/reviewer-farm.yml`, `scripts/reviewer-farm.ts`) keeps a
@@ -194,9 +197,10 @@ workers or records, so give them a separate demo farm:
    in this public repo). Demo workers end in "(demo)" and use PIN 123456.
 2. Paste:
 
-   > Sign in as a farm worker: on the first screen tap "Use farm code and PIN",
-   > enter farm code `<code>`, tap any name ending in "(demo)", then enter PIN
-   > `123456`. Workers can add daily work, harvests and photo updates.
+   > Sign in as a farm worker: on the first screen tap "Sign in with PIN",
+   > then press and hold the words "Tap your name" for a second to open the
+   > farm code screen, enter farm code `<code>`, tap Connect, tap any name
+   > ending in "(demo)", then enter PIN `123456`. Workers can add daily work, harvests and photo updates.
    >
    > Owner and manager accounts are Google accounts that a farm owner invites
    > by email; there is no public sign-up. Account deletion: More → Delete my

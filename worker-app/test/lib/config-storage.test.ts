@@ -22,6 +22,30 @@ describe('config', () => {
   });
 });
 
+describe('default farm (worker sign-in without a farm code)', () => {
+  const original = process.env.EXPO_PUBLIC_DEFAULT_FARM;
+  afterEach(() => {
+    if (original === undefined) delete process.env.EXPO_PUBLIC_DEFAULT_FARM;
+    else process.env.EXPO_PUBLIC_DEFAULT_FARM = original;
+  });
+  const read = () => {
+    let value = '';
+    jest.isolateModules(() => {
+      value = require('../../src/lib/config').DEFAULT_FARM;
+    });
+    return value;
+  };
+
+  test('kovana unless set; "-" turns it off', () => {
+    delete process.env.EXPO_PUBLIC_DEFAULT_FARM;
+    expect(read()).toBe('kovana');
+    process.env.EXPO_PUBLIC_DEFAULT_FARM = ' Other ';
+    expect(read()).toBe('other');
+    process.env.EXPO_PUBLIC_DEFAULT_FARM = '-';
+    expect(read()).toBe('');
+  });
+});
+
 describe('Firebase (codes by SMS) config', () => {
   const env = { ...process.env };
   afterEach(() => {

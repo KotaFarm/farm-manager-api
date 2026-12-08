@@ -130,11 +130,11 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/tasks/:id/done` | `field:write` (members only; one of its people, whoever wrote it, or an Owner) | mark done with `doneOn`, `note`, `photos`; the first one counts, a repeat answers the task as it is |
 | GET | `/records` | `sales:read` or `field:read` | one-trip copy for the phone: sales, customers, plantings, trees, tree checks, crops, zones (sections you can't see come back empty); `?since=<at>` answers only changes and deleted ids |
 | **Workers** | | | |
-| POST | `/worker-auth/device` | anyone | farm join code → farm name + workers to pick from |
-| POST | `/worker-auth/login` | anyone | join code + worker + PIN → worker token |
+| POST | `/worker-auth/device` | anyone | farm join code (or `farm` slug for farms in `WORKER_OPEN_FARMS`, default `kovana`) → farm name + workers to pick from (`phoneEnd` only with a code, `sms`) |
+| POST | `/worker-auth/login` | anyone | join code (or open farm's `farm` slug) + worker + PIN → worker token |
 | GET | `/worker-auth/me` | worker, member | who this token is |
 | PATCH | `/worker-auth/me` | worker | `{ name }`: the worker changes their own name (409 if another worker has it) |
-| POST | `/worker-auth/code` | anyone | join code + worker → counts a sign-in code request (limits) and answers the number the owner saved, for Firebase to text: `{ phone, sentTo, expiresAt, resendAfterSeconds }`; 400 NO_PHONE, 429 CODE_LIMIT, 503 SMS_OFF |
+| POST | `/worker-auth/code` | anyone | join code (or open farm's `farm` slug + the worker's typed `phone`, which must be the saved one: 400 TYPE_PHONE / WRONG_PHONE) + worker → counts a sign-in code request (limits) and answers the number the owner saved, for Firebase to text: `{ phone, sentTo, expiresAt, resendAfterSeconds }`; 400 NO_PHONE, 429 CODE_LIMIT, 503 SMS_OFF |
 | POST | `/worker-auth/code-login` | anyone | join code + worker + Firebase ID token (after the code was typed) → worker token; 401 BAD_PHONE_TOKEN / CODE_EXPIRED |
 | POST | `/worker-auth/google` | Google token | Google sign-in for a worker whose Gmail an owner added (or who linked it) → worker token; 403 if not linked |
 | POST | `/worker-auth/link-google` | Google token + `workerToken` | "Link Google" after a PIN login |

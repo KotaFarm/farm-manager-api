@@ -24,6 +24,24 @@ import type { AuthUser } from '../../common/guards/jwt-auth.guard';
 import { workerPermissions } from '../../common/auth/permissions';
 import { maskPhone, normalizePhone } from '../../common/utils/phone';
 
+/**
+ * Farms (slugs) whose workers sign in without a farm code (Gagan, Dec 2026:
+ * "the farm code is too complicated for them"): `WORKER_OPEN_FARMS`,
+ * comma-separated, default `kovana`; `"-"` = none. Their phones open on the
+ * names straight away; every other farm still needs its code.
+ */
+export function workerOpenFarms(env: NodeJS.ProcessEnv = process.env): string[] {
+  const raw = env.WORKER_OPEN_FARMS;
+  if (raw === undefined || !raw.trim()) return ['kovana'];
+  return raw.split(',').map((s) => s.trim()).filter((s) => s && s !== '-');
+}
+
+/** Which farm a worker phone asks for: its farm code, or an open farm's slug. */
+export interface FarmKey {
+  joinCode?: string;
+  farm?: string;
+}
+
 /** Wrong PINs allowed before the worker is locked out for a while. */
 export const MAX_FAILED_PINS = 5;
 /** The first lock; each further lock in a row doubles it, up to a day. */
@@ -302,14 +320,23 @@ export class WorkersService {
 
   // ── Worker side (no Google account) ──────────────────────
 
-  /** Phone setup: farm code → farm name + the workers to pick from. */
-  async deviceSetup(joinCode: string) {
-    const farm = await this.farmForCode(joinCode);
+  /**
+   * Phone setup: farm code (or an open farm's slug) → farm name + the
+   * workers to pick from. `sms` says a worker can get a code by SMS.
+   */
+  async deviceSetup(key: FarmKey) {
+    const { farm, open } = await this.farmFor(key);
     const workers = await this.repo.listActive(farm.id);
     return {
       farm: { id: farm.id, name: farm.name, slug: farm.slug },
-      // Only the last digits of a number: the farm code is shared by every phone on the farm.
-      workers: workers.map((w) => ({ id: w.id, name: w.name, phoneEnd: w.phone ? maskPhone(w.phone) : null })),
+      workers: workers.map((w) => ({
+        id: w.id,
+        name: w.name,
+        // Only the last digits of a number, and only behind the farm code:
+        // an open farm's names can be reached by anyone.
+        phoneEnd: w.phone && !open ? maskPhone(w.phone) : null,
+        sms: !!w.phone,
+      })),
     };
   }
 
@@ -317,7 +344,7 @@ export class WorkersService {
   async login(dto: WorkerLoginDto) {
     // Both lookups in one database round trip; the farm code is still checked first.
     const [farm, worker] = await Promise.all([
-      this.farmForCode(dto.joinCode),
+      this.farmFor(dto).then((f) => f.farm),
       this.repo.findById(dto.workerId),
     ]);
     if (!worker || worker.farmId !== farm.id || !worker.active) {
@@ -463,6 +490,20 @@ export class WorkersService {
       /** What this worker may use, so the phone shows only those screens. */
       permissions: workerPermissions(worker.permissions),
     };
+  }
+
+  /**
+   * The active farm a phone asks for: by farm code, else by slug when that
+   * farm is open (`workerOpenFarms`); `open` is true for the second. 401
+   * UNKNOWN_FARM_CODE otherwise (also for a slug that isn't open, without a
+   * database lookup).
+   */
+  async farmFor(key: FarmKey): Promise<{ farm: NonNullable<Awaited<ReturnType<WorkersRepository['findFarmByJoinCode']>>>; open: boolean }> {
+    if (key.joinCode) return { farm: await this.farmForCode(key.joinCode), open: false };
+    const slug = key.farm?.trim().toLowerCase();
+    const farm = slug && workerOpenFarms().includes(slug) ? await this.repo.findActiveFarmBySlug(slug) : null;
+    if (!farm) throw coded(UnauthorizedException, 'UNKNOWN_FARM_CODE', 'Unknown farm code');
+    return { farm, open: true };
   }
 
   /** The active farm for a farm code, else 401 UNKNOWN_FARM_CODE. */

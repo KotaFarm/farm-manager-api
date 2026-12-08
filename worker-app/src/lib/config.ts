@@ -11,6 +11,15 @@ export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:300
 export const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').replace(/\/+$/, '');
 export const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '';
 
+/**
+ * The farm (slug) whose workers sign in without a farm code (Gagan, Dec 2026:
+ * the code was too complicated for them): the worker sign-in opens straight on
+ * its names. The API must list it in `WORKER_OPEN_FARMS`. Holding "Tap your name"
+ * still takes another farm's code. `EXPO_PUBLIC_DEFAULT_FARM=-` turns it off.
+ */
+const defaultFarm = (process.env.EXPO_PUBLIC_DEFAULT_FARM || 'kovana').trim().toLowerCase();
+export const DEFAULT_FARM = defaultFarm === '-' ? '' : defaultFarm;
+
 /** Sentry project for crash reports. Empty: reporting is off. Public by design (it only allows sending reports). */
 export const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN || '';
 

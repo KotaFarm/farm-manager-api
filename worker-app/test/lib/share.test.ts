@@ -8,10 +8,13 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test('the join message says where to go and the code', () => {
+test('the join message says where to go, and the code for any farm but the default one', () => {
   expect(APP_URL).toMatch(/^https:\/\//);
-  expect(joinMessage('Kovana Natural Farm', 'QWVW-P8YN')).toBe(
-    `Kovana Natural Farm: open ${APP_URL} on your phone, tap "Use farm code and PIN", type the farm code QWVW-P8YN, then pick your name and type your PIN.`,
+  expect(joinMessage('Kovana Natural Farm', 'QWVW-P8YN', 'kovana')).toBe(
+    `Kovana Natural Farm: open ${APP_URL} on your phone, tap "Sign in with PIN", then pick your name and type your PIN.`,
+  );
+  expect(joinMessage('Other Farm', 'QWVW-P8YN', 'other')).toBe(
+    `Other Farm: open ${APP_URL} on your phone, tap "Sign in with PIN", then press and hold "Tap your name", type the farm code QWVW-P8YN, then pick your name and type your PIN.`,
   );
 });
 

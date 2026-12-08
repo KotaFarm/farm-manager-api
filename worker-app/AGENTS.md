@@ -303,7 +303,23 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `workerCan(session, ...)` (list from the PIN login). The API checks again, so hiding is for clarity only. After sign-in, call `api.recordLogin` **before** `api.myFarms`:
   recording the login is what turns a pending invite into a membership. Only the publishable key goes in the app, never the service-role key.
 - **One sign-in screen** (`start.tsx`): "Sign in with Google" for everyone,
-  "Use farm code and PIN" below it. The account decides the screens: a farm
+  "Sign in with PIN" below it, which opens the names (`login.tsx`).
+  **No farm code for Kovana** (Gagan, Dec 2026): `DEFAULT_FARM`
+  (`src/lib/config.ts`, `EXPO_PUBLIC_DEFAULT_FARM`, default `kovana`, `-` =
+  off, which brings back "Use farm code and PIN" → `/setup`) is loaded with
+  `api.deviceSetup({ farm })` when the phone has no setup ("Loading names…",
+  "Try again" without signal), and saved as a `Device` with no `joinCode`.
+  `deviceKey(device)` (`src/lib/api.ts`) sends the slug for the default farm
+  (also phones set up with Kovana's code before, so a new code never locks
+  them out) and the code for any other farm. There is **no visible "other
+  farm" option** (Gagan: "there is no other farm"): pressing and holding the
+  "Tap your name" heading (`testID` `farm-code-hold`, 0.8 s) clears the
+  setup and opens `/setup` (farm code), for App Review's demo farm. Without
+  a farm code the API sends no `phoneEnd`; a worker with `sms: true` gets
+  "Forgot PIN? Get a code by SMS", types their mobile number, and
+  `api.sendCode(key, id, phone)` sends it (the API answers only the saved
+  number). The Workers screen's WhatsApp message (`joinMessage(name, code,
+  slug)`) leaves the code out for the default farm. The account decides the screens: a farm
   member (Owner/Manager/Admin/Viewer, `OWNER_ROLES`) gets the owner screens; otherwise
   `POST /worker-auth/google` gives a worker login (Gmail added by the owner on
   Workers or People & roles → Worker, or linked "Link Google" on the worker home). Workers keep only
@@ -319,7 +335,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   server has closed new farms (`{ open: false }`, production while the iOS
   app is invite-only) it shows only how to get invited and "Back to sign
   in"; if it can't ask, it shows the form (the server still refuses). Google stays optional for
-  workers: farm code + name + PIN must always work. New PINs are 6 digits
+  workers: name + PIN (after a farm code, except on Kovana) must always work. New PINs are 6 digits
   (`validPin`); the Workers list marks old short PINs (`shortPin`) with "old PIN" on the row, and the worker's sheet says to reset it.
   A worker added by Gmail with no PIN (`hasPin: false`) shows "no PIN" on the
   row and **Set PIN** instead of Reset PIN; until then they sign in with
@@ -351,7 +367,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   could guess a colleague's PIN). **Sign out** sits at the bottom of the
   worker home (asks first, says how many entries are still waiting): it
   clears the login *and* the farm on the phone (`setDevice(null)`), so the
-  next person starts at the sign-in screen (farm code or Google), never at
+  next person starts at the sign-in screen (PIN or Google), never at
   the name list. Waiting entries stay, marked with that worker, and send
   at their next sign-in. Otherwise a login ends only when the owner resets
   the PIN or turns the worker off (401 → name list). `SessionProvider` renews a

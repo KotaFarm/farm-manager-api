@@ -1,10 +1,10 @@
 import { BadRequestException, HttpStatus, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { coded, codedStatus } from '../../common/http/api-error';
 import { FirebasePhone, PhoneTokenError } from '../../common/auth/firebase-phone';
-import { maskPhone } from '../../common/utils/phone';
+import { maskPhone, normalizePhone } from '../../common/utils/phone';
 import { LoginCodesRepository } from './login-codes.repository';
 import { WorkersRepository } from './workers.repository';
-import { WorkersService } from './workers.service';
+import { WorkersService, type FarmKey } from './workers.service';
 import type { CodeLoginDto, SendCodeDto } from './dto/worker.dto';
 
 /** A code request is good for a sign-in this long. */
@@ -24,6 +24,8 @@ const KEEP_DAYS = 40;
 export const SMS_OFF_MESSAGE = "Sign-in codes by SMS aren't set up yet. Use your PIN.";
 export const NO_PHONE_MESSAGE = 'No mobile number saved for you. Ask the farm owner to add it, or use your PIN.';
 export const CODE_EXPIRED_MESSAGE = 'This code has expired. Ask for a new one.';
+export const TYPE_PHONE_MESSAGE = 'Type your mobile number to get a code.';
+export const WRONG_PHONE_MESSAGE = "That isn't the number saved for you. Check it, or ask the farm owner.";
 export const BAD_PHONE_TOKEN_MESSAGE = "Couldn't confirm the code for your number. Ask for a new one, or use your PIN.";
 
 export function monthlyCodes(env: NodeJS.ProcessEnv = process.env): number {
@@ -57,8 +59,11 @@ export class CodeLoginService {
   /** Count a code request; answers the number to text, its last digits, and until when it works. */
   async send(dto: SendCodeDto) {
     if (!this.firebase.enabled()) throw coded(ServiceUnavailableException, 'SMS_OFF', SMS_OFF_MESSAGE);
-    const { worker } = await this.worker(dto.joinCode, dto.workerId);
+    const { worker, open } = await this.worker(dto, dto.workerId);
     if (!worker.phone) throw coded(BadRequestException, 'NO_PHONE', NO_PHONE_MESSAGE);
+    // Without the farm code anyone can reach these names, so the worker
+    // types their own number and we answer only when it is the saved one.
+    if (open && !dto.phone?.trim()) throw coded(BadRequestException, 'TYPE_PHONE', TYPE_PHONE_MESSAGE);
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + CODE_MINUTES * 60_000);
@@ -75,13 +80,18 @@ export class CodeLoginService {
       await this.codes.drop(row.id);
       throw codedStatus(HttpStatus.TOO_MANY_REQUESTS, 'CODE_LIMIT', refusal);
     }
+    // A wrong number still counts against the limits, so numbers can't be guessed quickly.
+    if (open && normalizePhone(dto.phone as string) !== worker.phone) {
+      await this.codes.markUsed(row.id, now);
+      throw coded(BadRequestException, 'WRONG_PHONE', WRONG_PHONE_MESSAGE);
+    }
     return { phone: worker.phone, sentTo: maskPhone(worker.phone), expiresAt, resendAfterSeconds: RESEND_SECONDS };
   }
 
   /** Firebase's token for the typed code → the same login as a PIN gives. */
   async login(dto: CodeLoginDto) {
     if (!this.firebase.enabled()) throw coded(ServiceUnavailableException, 'SMS_OFF', SMS_OFF_MESSAGE);
-    const { worker, farm } = await this.worker(dto.joinCode, dto.workerId);
+    const { worker, farm } = await this.worker(dto, dto.workerId);
     let phone: string;
     try {
       phone = await this.firebase.verifiedPhone(dto.idToken);
@@ -102,13 +112,13 @@ export class CodeLoginService {
     return this.workers.session(worker, farm);
   }
 
-  /** The active worker on the farm this code opens, else 401 (same answers as a PIN login). */
-  private async worker(joinCode: string, workerId: string) {
-    const [farm, worker] = await Promise.all([this.workers.farmForCode(joinCode), this.workerRepo.findById(workerId)]);
+  /** The active worker on the farm this code (or open farm) opens, else 401 (same answers as a PIN login). */
+  private async worker(key: FarmKey, workerId: string) {
+    const [{ farm, open }, worker] = await Promise.all([this.workers.farmFor(key), this.workerRepo.findById(workerId)]);
     if (!worker || worker.farmId !== farm.id || !worker.active) {
       throw coded(UnauthorizedException, 'UNKNOWN_WORKER', 'Unknown worker');
     }
-    return { worker, farm };
+    return { worker, farm, open };
   }
 }
 

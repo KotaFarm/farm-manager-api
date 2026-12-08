@@ -9,8 +9,10 @@ export interface Farm {
 export interface WorkerSummary {
   id: string;
   name: string;
-  /** Last digits of their mobile number ("••••3210") when they can get a sign-in code by SMS. */
+  /** Last digits of their mobile number ("••••3210") when they can get a sign-in code by SMS (only behind a farm code). */
   phoneEnd?: string | null;
+  /** They can get a sign-in code by SMS (a number is saved). Without `phoneEnd` they type their number first. */
+  sms?: boolean;
 }
 
 /** A sign-in code was asked for: the saved number for Firebase to text, and its last digits to show. */
@@ -21,9 +23,15 @@ export interface CodeRequest {
   resendAfterSeconds: number;
 }
 
-/** A phone set up for a farm (via its join code). */
+/**
+ * Which farm a worker phone signs in to: the farm code typed once, or (no
+ * code) the default farm's slug, for a farm whose workers sign in without one.
+ */
+export type FarmKey = { joinCode: string } | { farm: string };
+
+/** A phone set up for a farm: via its join code, or the default farm with no code (`joinCode` missing). */
 export interface Device {
-  joinCode: string;
+  joinCode?: string;
   farm: Farm;
   workers: WorkerSummary[];
 }

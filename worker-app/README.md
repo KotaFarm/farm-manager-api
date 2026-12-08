@@ -10,8 +10,9 @@ to that API (the repo root). Owners analyse the data there
 
 ## How workers use it
 
-1. **Set up the phone once** — type the farm code (the owner sees it on the
-   Workers screen).
+1. **Tap "Sign in with PIN"** — Kovana's workers need no farm code. (Another
+   farm types its farm code once: press and hold "Tap your name". The owner
+   sees the code on the Workers screen.)
 2. **Tap your name, type your PIN** — no email or Google account needed.
 3. **Add work** — tap what (Weeding, Irrigation…), where (Okra Field…),
    people × hours. Add more lines for other jobs. Photo and note optional.
@@ -25,7 +26,7 @@ Time and GPS location are added automatically (if the worker allows location).
 | Route | File | What |
 |-------|------|------|
 | `/` | `src/app/index.tsx` | sends you to setup, login or home |
-| `/setup` | `src/app/setup.tsx` | farm code |
+| `/setup` | `src/app/setup.tsx` | farm code (another farm; hold "Tap your name" on `/login`) |
 | `/login` | `src/app/login.tsx` | pick your name + PIN |
 | `/home` | `src/app/home.tsx` | Add work, waiting-to-send list, recent work |
 | `/add-work` | `src/app/add-work.tsx` | the work form |

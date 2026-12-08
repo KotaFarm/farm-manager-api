@@ -60,7 +60,23 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   or invited people see "no farm". A Google account in no farm that isn't a
   worker either keeps its sign-in and lands on "Set up your farm"
   (`worker-app/src/app/new-farm.tsx`, `POST /v1/farms`).
-- **Worker:** farm code → tap name → PIN (`/v1/worker-auth/*`), or Google:
+- **Worker:** tap name → PIN (`/v1/worker-auth/*`), after a farm code
+  for every farm but Kovana, which needs none (Gagan, Dec 2026: "the farm
+  code is too complicated for them"): `/worker-auth/device|login|code|code-login`
+  take `{ farm: "<slug>" }` instead of `joinCode` for farms in
+  `WORKER_OPEN_FARMS` (comma-separated, default `kovana`, `-` = none;
+  `workerOpenFarms`, `WorkersService.farmFor`); any other slug is 401
+  `UNKNOWN_FARM_CODE` without a lookup, and a code wins when both are
+  sent. Anyone can then list Kovana's worker names, so on that path
+  `deviceSetup` never sends `phoneEnd` (only `sms: true|false`), and
+  `/worker-auth/code` needs the worker to type their own `phone`, which
+  must be the saved number (400 `TYPE_PHONE` / `WRONG_PHONE`; a wrong
+  number still counts against the code limits and can't be used to sign
+  in). PIN tries and locks are unchanged. The app opens straight on
+  Kovana's names (`worker-app/AGENTS.md`); there is no visible "other
+  farm" option (Gagan: no other farm yet), only a press-and-hold on "Tap
+  your name" that opens the farm code screen, which App Review's demo farm
+  (`demo`) uses. Or Google:
   `POST /v1/worker-auth/google` with the Google token finds the worker by the
   Gmail an owner typed (`workers.email`) or a linked account
   (`workers.auth_user_id`, set by `POST /v1/worker-auth/link-google` after a
@@ -74,7 +90,8 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (Identity Platform SMS region allowlist). An owner saves a worker's mobile
   number on the Workers screen (`workers.phone`, E.164, `normalizePhone`:
   10 digits = India, US needs +1; unique per farm). Flow: farm code → tap
-  name → "Forgot PIN? Get a code by SMS (••••3210)" →
+  name → "Forgot PIN? Get a code by SMS (••••3210)" (Kovana, with no farm
+  code: no digits shown, the worker types their number first) →
   `POST /v1/worker-auth/code` counts the request (a `login_codes` row,
   reserved before the limits are checked, dropped when refused) and answers
   the **saved** number (never one typed on the phone) → the app has Firebase
@@ -680,14 +697,15 @@ never reused or renamed.
   seed, adds worker `E2E` (`npm run worker:add`, which prints the farm
   code), starts the built API, exports the web app pointed at it, serves it
   like Vercel (`scripts/e2e/serve.mjs`) and drives it with Puppeteer
-  (`scripts/e2e/worker-flow.mjs`): farm code → tap name → PIN pad → Add
+  (`scripts/e2e/worker-flow.mjs`): Sign in with PIN → Kovana's names with no
+  farm code → hold "Tap your name" → farm code → tap name → PIN pad → Add
   work → Weeding → Save, and checks `POST /v1/activities` succeeded. Then, from the page, it sends PATCH, PUT and DELETE to the API and
   fails if the browser refuses any (CORS; the API runs with
   `CORS_ORIGIN` = the served app, like production). A
   failure uploads `e2e-failure.png`. Nothing live is touched. It finds
   things by their visible text and the PIN pad's `aria-label`s, so when you
   rename a label it uses ("Add work", "Weeding", "Save", "Connect", "Your
-  PIN", and "Skip" on the first-time intro shown after the first login), update the script in the same change. Run it locally with the
+  PIN", "Sign in with PIN", "Tap your name" (held: `testID` `farm-code-hold`), and "Skip" on the first-time intro shown after the first login), update the script in the same change. Run it locally with the
   commands in the workflow (needs Postgres and Chrome: `CHROME_PATH`).
   `deploy.yml` doesn't call it, on purpose (scheduled-workflow rule below).
 

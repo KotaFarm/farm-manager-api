@@ -1,22 +1,28 @@
 import { Redirect, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { LangChooser } from '../components/LangChooser';
 import { PinPad } from '../components/PinPad';
 import { PhoneCodeEntry } from '../components/PhoneCodeEntry';
-import { phoneCodesEnabled } from '../lib/config';
+import { DEFAULT_FARM, phoneCodesEnabled } from '../lib/config';
 import { codeByBrowser } from '../lib/phoneCode';
 import type { CodeRequest } from '../lib/types';
-import { Banner, Header, Heading, Screen, Tap, TextLink } from '../components/ui';
+import { Banner, Button, Header, Heading, Screen, Tap, TextField, TextLink } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
-import { ApiError, api } from '../lib/api';
+import { ApiError, api, deviceKey } from '../lib/api';
 import { introAfterSignIn } from '../lib/intro';
 import { forgetPinLength, pinLengthFor, rememberPinLength } from '../lib/pinLength';
 import { bi, useLang } from '../lib/lang';
 import { useSession } from '../lib/session';
 
-/** Tap your name (big tiles with initials), then type your PIN on the number pad. */
+/**
+ * Tap your name (big tiles with initials), then type your PIN on the number
+ * pad. The default farm (Kovana) needs no farm code: a phone with no setup
+ * loads its names straight away. There is no visible "other farm" option
+ * (Gagan, Dec 2026: there is no other farm yet); pressing and holding "Tap
+ * your name" opens the farm code screen, which App Review's demo farm uses.
+ */
 export default function LoginScreen() {
   const router = useRouter();
   useLang();
@@ -28,11 +34,78 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
   /** A sign-in code by SMS was asked for (web: the code is typed here). */
   const [codeAsk, setCodeAsk] = useState<CodeRequest | null>(null);
+  /** No farm code (open farm): the worker types their own number before a code is sent. */
+  const [typingPhone, setTypingPhone] = useState(false);
+  const [phone, setPhone] = useState('');
+  /** Loading the default farm's names failed (e.g. no signal). */
+  const [connectError, setConnectError] = useState<string | null>(null);
+
+  /** Bumped by "Try again" to load the default farm's names once more. */
+  const [attempt, setAttempt] = useState(0);
+
+  // A phone with no setup: the default farm's names, no farm code.
+  const needsDefault = ready && !device && !!DEFAULT_FARM;
+  useEffect(() => {
+    if (!needsDefault) return;
+    let live = true;
+    (async () => {
+      try {
+        const { farm, workers } = await api.deviceSetup({ farm: DEFAULT_FARM });
+        if (live) await setDevice({ farm, workers });
+      } catch (e) {
+        if (live) setConnectError((e as ApiError).message);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [needsDefault, attempt, setDevice]);
+
+  async function changeFarm() {
+    await setDevice(null);
+    router.replace('/setup');
+  }
+
+  /** "Tap your name"; press and hold it to type a farm code instead (App Review's demo farm). */
+  const namesHeading = (
+    <Pressable onLongPress={() => void changeFarm()} delayLongPress={800} testID="farm-code-hold" accessible={false}>
+      <Heading en="Tap your name" hi="अपना नाम चुनें" />
+    </Pressable>
+  );
 
   // Wait for the saved phone setup: a reload lands here directly.
   if (!ready) return null;
-  if (!device) return <Redirect href="/setup" />;
+  if (!device) {
+    if (!DEFAULT_FARM) return <Redirect href="/setup" />;
+    return (
+      <Screen>
+        <Header title={bi('Who are you?', 'आप कौन हैं?')} />
+        <View style={styles.body}>
+          {namesHeading}
+          {connectError ? (
+            <>
+              <Banner tone="error">{connectError}</Banner>
+              <Button
+                label={bi('Try again', 'फिर कोशिश करें')}
+                icon="sync"
+                onPress={() => {
+                  setConnectError(null);
+                  setAttempt((n) => n + 1);
+                }}
+              />
+            </>
+          ) : (
+            <Text style={styles.muted}>{bi('Loading names…', 'नाम आ रहे हैं…')}</Text>
+          )}
+          <View style={styles.links}>
+            <TextLink label={bi('Sign in with Google instead', 'Google से लॉग इन')} icon="google" onPress={() => router.replace('/start')} />
+          </View>
+        </View>
+      </Screen>
+    );
+  }
   const farmDevice = device;
+  const key = deviceKey(farmDevice);
   const picked = farmDevice.workers.find((w) => w.id === workerId);
 
   async function logIn(value: string) {
@@ -40,7 +113,7 @@ export default function LoginScreen() {
     setBusy(true);
     setError(null);
     try {
-      const session = await api.login(farmDevice.joinCode, id, value);
+      const session = await api.login(key, id, value);
       await Promise.all([setSession(session), rememberPinLength(id, value.length), introAfterSignIn('worker')]);
       setPin('');
       router.replace('/home');
@@ -58,12 +131,13 @@ export default function LoginScreen() {
   }
 
   /** Sign-in code by SMS instead of the PIN (Firebase texts the number the owner saved). */
-  async function askCode() {
+  async function askCode(typed?: string) {
     const id = workerId as string;
     setBusy(true);
     setError(null);
     try {
-      const ask = await api.sendCode(farmDevice.joinCode, id);
+      const ask = await api.sendCode(key, id, typed);
+      setTypingPhone(false);
       if (Platform.OS === 'web') {
         setCodeAsk(ask);
         setBusy(false);
@@ -79,7 +153,7 @@ export default function LoginScreen() {
   }
 
   async function codeLogIn(idToken: string) {
-    const session = await api.codeLogin(farmDevice.joinCode, workerId as string, idToken);
+    const session = await api.codeLogin(key, workerId as string, idToken);
     await Promise.all([setSession(session), introAfterSignIn('worker')]);
     router.replace('/home');
   }
@@ -87,6 +161,8 @@ export default function LoginScreen() {
   function pick(id: string | null) {
     setWorkerId(id);
     setCodeAsk(null);
+    setTypingPhone(false);
+    setPhone('');
     setAutoLength(undefined);
     if (id) void pinLengthFor(id).then(setAutoLength);
     setPin('');
@@ -97,16 +173,11 @@ export default function LoginScreen() {
   async function refreshWorkers() {
     setError(null);
     try {
-      const { farm, workers } = await api.deviceSetup(farmDevice.joinCode);
-      await setDevice({ joinCode: farmDevice.joinCode, farm, workers });
+      const { farm, workers } = await api.deviceSetup(key);
+      await setDevice({ ...farmDevice, farm, workers });
     } catch (e) {
       setError((e as ApiError).message);
     }
-  }
-
-  async function changeFarm() {
-    await setDevice(null);
-    router.replace('/setup');
   }
 
   return (
@@ -128,19 +199,39 @@ export default function LoginScreen() {
               <>
                 <Heading en="Your PIN" hi="अपना पिन" />
                 <PinPad value={pin} onChange={setPin} onDone={(v) => void logIn(v)} autoLength={autoLength} busy={busy} />
-                {phoneCodesEnabled() && picked.phoneEnd ? (
+                {phoneCodesEnabled() && typingPhone ? (
+                  <View style={styles.pinBlock}>
+                    <TextField
+                      label={bi('Your mobile number', 'आपका मोबाइल नंबर')}
+                      accessibilityLabel="Your mobile number"
+                      keyboardType="phone-pad"
+                      placeholder="98765 43210"
+                      value={phone}
+                      onChangeText={setPhone}
+                    />
+                    <Button
+                      label={bi('Send code', 'कोड भेजें')}
+                      icon="phone"
+                      onPress={() => void askCode(phone.trim())}
+                      busy={busy}
+                      disabled={phone.replace(/\D/g, '').length < 10}
+                    />
+                  </View>
+                ) : phoneCodesEnabled() && picked.phoneEnd ? (
                   <TextLink
                     label={bi(`Forgot PIN? Get a code by SMS (${picked.phoneEnd})`, `पिन भूल गए? SMS से कोड पाएँ (${picked.phoneEnd})`)}
                     icon="lock-reset"
                     onPress={() => void askCode()}
                   />
+                ) : phoneCodesEnabled() && picked.sms ? (
+                  <TextLink label={bi('Forgot PIN? Get a code by SMS', 'पिन भूल गए? SMS से कोड पाएँ')} icon="lock-reset" onPress={() => setTypingPhone(true)} />
                 ) : null}
               </>
             )}
           </View>
         ) : (
           <>
-            <Heading en="Tap your name" hi="अपना नाम चुनें" />
+            {namesHeading}
             <View style={styles.names}>
               {farmDevice.workers.map((w) => (
                 <Tap key={w.id} accessibilityRole="button" accessibilityLabel={w.name} onPress={() => pick(w.id)} style={styles.name}>
@@ -164,7 +255,6 @@ export default function LoginScreen() {
         {picked ? null : (
           <View style={styles.links}>
             <TextLink label={bi('Refresh names', 'नाम दोबारा लाएँ')} icon="sync" onPress={refreshWorkers} />
-            <TextLink label={bi('Use another farm code', 'दूसरा फ़ार्म कोड')} onPress={changeFarm} />
             <TextLink label={bi('Sign in with Google instead', 'Google से लॉग इन')} icon="google" onPress={() => router.replace('/start')} />
             <LangChooser />
           </View>
