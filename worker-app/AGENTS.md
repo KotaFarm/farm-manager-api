@@ -191,13 +191,19 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   starts-with first) for owners always, for workers past `SEARCH_FROM` (6)
   crops. **Each crop tile shows a big picture** above its name (Gagan,
   Dec 2026: workers who can't read find the crop by sight): `cropIcon` in
-  `src/lib/cropIcon.ts` picks an emoji by the crop's English name, any word
-  of it, or its Hindi name (🍅 🥕 🍆 🌶️…), else a plain sprout 🌱 (never
-  another crop's picture, which would mislead). Emoji, not image files:
-  nothing to bundle or download, works offline. Only emoji from Unicode
-  13 or older, so older Android phones don't draw an empty box (no 🫛 🫘);
-  legumes with no emoji use coloured dots (peas 🟢, chana 🟤, urad ⚫).
-  Add a crop's words to `ICONS` there when a new crop needs a picture.
+  `src/lib/cropIcon.ts` picks one by the crop's English name, any word
+  of it, or its Hindi name. Most are emoji (🍅 🥕 🍆 🌶️…: nothing to
+  download, works offline), only from Unicode 13 or older so older Android
+  phones don't draw an empty box (no 🫛 🫘). Crops with no clear emoji
+  (okra, radish, beetroot, the four gourds, peas, chana, urad, methi seeds,
+  cauliflower, pomegranate, amla) get their own small drawing (`PICTURES`,
+  checked first): our own SVGs in `src/images/crops/svg/`, turned into 144 px
+  PNGs of about 2 KB each by `python3 scripts/crop-pictures.py` (needs
+  `pip install cairosvg pillow`); commit both. They live under `src/`, not
+  `assets/`, because a change to `assets/` starts a new native build. Anything else gets a plain
+  sprout 🌱, never another crop's picture, which would mislead. When a new
+  crop needs a picture, add its words to `ICONS` (emoji) or draw it and add
+  it to `PICTURES`.
   Weight on a big on-screen number pad (`KgPad` in
   `EntryCheck.tsx`, rules in `pressKg`: one point, 2 decimals, never above
   `MAX_KG`), no phone keyboard. Grades are faces (😀 🙂 😕), Today /

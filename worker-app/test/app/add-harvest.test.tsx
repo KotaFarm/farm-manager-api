@@ -79,9 +79,9 @@ test('saves a full harvest to the outbox and goes back; Home offers Undo', async
   mockPick.mockResolvedValueOnce({ uri: 'file:///h.jpg', mimeType: 'image/jpeg' }).mockResolvedValueOnce(null);
   await render(<AddHarvestScreen />);
   expect(screen.getByText('भिंडी')).toBeOnTheScreen();
-  // Each crop tile has a picture for workers who can't read (okra has no emoji: a sprout).
+  // Each crop tile has a picture for workers who can't read: an emoji, or a drawing (okra has no emoji).
   expect(screen.getByTestId('crop-icon-15')).toHaveTextContent('🍏');
-  expect(screen.getByTestId('crop-icon-17')).toHaveTextContent('🌱');
+  expect(screen.getByTestId('crop-icon-17').props.source).toBeDefined();
   expect(screen.queryByRole('button', { name: 'Neem' })).not.toBeOnTheScreen();
   // Few crops: no search box needed.
   expect(screen.queryByLabelText('Search crop')).not.toBeOnTheScreen();
