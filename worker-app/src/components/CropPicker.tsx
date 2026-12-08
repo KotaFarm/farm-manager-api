@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { searchCrops } from '../lib/cropSuggest';
+import { cropParts } from '../lib/lang';
 import type { Crop } from '../lib/types';
 import { NewCropLink, withAdded } from './NewCrop';
 import { Chips, Muted, PickChips, SearchBox } from './records';
@@ -28,7 +29,11 @@ export function CropPicker(props: {
   const label = props.label ?? 'Crop';
   const searching = query.trim() !== '';
   const found = searching ? searchCrops(crops, query) : [];
-  const toOption = (c: Crop) => ({ value: c.id, en: c.name, hi: c.localName });
+  // Hindi name first (Gagan, Dec 2026), English after it: `cropParts` with owner on.
+  const toOption = (c: Crop) => {
+    const name = cropParts(c.name, c.localName, true);
+    return { value: c.id, en: c.name, hi: c.localName, shown: name.second ? `${name.main} · ${name.second}` : undefined };
+  };
 
   return (
     <View style={{ gap: 6 }}>

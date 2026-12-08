@@ -204,11 +204,17 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   sprout 🌱, never another crop's picture, which would mislead. When a new
   crop needs a picture, add its words to `ICONS` (emoji) or draw it and add
   it to `PICTURES`.
+  **Crop names are Hindi first** (Gagan, Dec 2026: "for crop, default
+  language should be Hindi"): `cropParts(en, hi, owner)` in
+  `src/lib/lang.tsx` puts the Hindi name on the big line and English small
+  under it, on worker and owner tiles alike. A worker phone set to English
+  shows English only, one set to Hindi only Hindi; a crop with no Hindi
+  name shows English.
   Weight on a big on-screen number pad (`KgPad` in
   `EntryCheck.tsx`, rules in `pressKg`: one point, 2 decimals, never above
   `MAX_KG`), no phone keyboard. Grades are faces (😀 🙂 😕), Today /
   Yesterday chips for workers (owners get the `DateField` with its
-  calendar instead, today by default; crop and grade tiles English only),
+  calendar instead, today by default; grade tiles English only),
   one photo button ("Photo of the scale"), note behind a
   link. **Sanity check:** a crop's usual kg is the median of its latest
   10 weights (`usualKg`); more than 3× usual and 5 kg more (or above
@@ -252,7 +258,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   phone doesn't know are dropped. `tell-note` says what was filled; the
   person checks and saves as usual. Workers' Add work is unchanged.
 - **Crop picker on owner forms** (`CropPicker` in `src/components/CropPicker.tsx`,
-  used by sale, planting and tree): search box always on top, the usual
+  used by sale, planting, tree and harvest edit): chips read "भिंडी · Okra"
+  (Hindi first, `ChipOption.shown`; `en` stays the accessibility label, so
+  tests and screen readers find "Okra"); search box always on top, the usual
   crops first (`ranked`) with the rest behind "All N", and "+ New crop"
   prefilled with the search when nothing matches. Use it for any new crop
   field. `PickChips` (other long lists) shows a search box once "All N" is
@@ -779,8 +787,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   **Workers** (`workers.tsx`) is one slim row per worker (name, status, PIN
   or Google); tapping opens a bottom sheet with Reset PIN, Gmail and Turn
   off, and "+ Worker" (`AddFab`) opens the add form in a sheet. Owner screens are English only
-  (`Heading`, `Field`, `Chips`, `ActivityGrid`, the harvest form's tiles
-  and the People role chips drop `hi` in owner mode); worker screens stay
+  (`Heading`, `Field`, `Chips`, `ActivityGrid`, the harvest form's grade
+  tiles and the People role chips drop `hi` in owner mode), except crop
+  names, which are Hindi first everywhere; worker screens stay
   English · Hindi. The farm code card shows only to roles that may read
   it (`canSeeFarmCode`: `team:write` or `field:write`, never a Viewer),
   and `useWorkers` doesn't ask for it otherwise.

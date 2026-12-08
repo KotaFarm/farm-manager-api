@@ -277,12 +277,15 @@ describe('Owner Add Harvest', () => {
     expect(mockData.refresh).toHaveBeenCalled();
   });
 
-  test('owners pick the day on a calendar (today by default) and see English only', async () => {
+  test('owners pick the day on a calendar (today by default); crop names Hindi first', async () => {
     const user = userEvent.setup();
     mockData.crops = [{ id: '17', name: 'Okra', localName: 'भिंडी' }];
     mockData.add.mockResolvedValue(null);
     await render(<OwnerAddHarvestScreen />);
-    expect(screen.queryByText('भिंडी')).not.toBeOnTheScreen();
+    // Crop names are Hindi first, English under it, even on English-only owner screens.
+    expect(screen.getByText('भिंडी')).toBeOnTheScreen();
+    expect(screen.getByText('Okra')).toBeOnTheScreen();
+    expect(screen.queryByText('कौन सी फसल?')).not.toBeOnTheScreen();
     expect(screen.getByTestId('date-value')).toHaveTextContent(/Today/);
     const lastMonth = shiftDate(`${todayISO().slice(0, 7)}-01`, -1).slice(0, 7);
     await user.press(screen.getByRole('button', { name: 'Pick a day' }));

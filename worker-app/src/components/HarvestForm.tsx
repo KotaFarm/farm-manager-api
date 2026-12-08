@@ -1,4 +1,4 @@
-import { bi, biParts, useLang } from '../lib/lang';
+import { bi, biParts, cropParts, useLang } from '../lib/lang';
 import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text, TextInput } from 'react-native-paper';
@@ -105,6 +105,7 @@ export function HarvestForm(props: {
 
   function tile(c: Crop) {
     const on = c.id === cropId;
+    const name = cropParts(c.name, c.localName, owner);
     return (
       <Tap
         key={c.id}
@@ -119,11 +120,11 @@ export function HarvestForm(props: {
       >
         {cropPicture(c, s)}
         <Text numberOfLines={1} style={[s.tileEn, on && s.textOn]}>
-          {parts(c.name, c.localName ?? undefined).main}
+          {name.main}
         </Text>
-        {parts(c.name, c.localName ?? undefined).second ? (
+        {name.second ? (
           <Text numberOfLines={1} style={s.tileHi}>
-            {c.localName}
+            {name.second}
           </Text>
         ) : null}
       </Tap>
