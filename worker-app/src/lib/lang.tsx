@@ -36,6 +36,18 @@ export function biParts(en: string, hi?: string): { main: string; second?: strin
   return { main: en, second: hi };
 }
 
+/**
+ * A crop's name on a tile: Hindi first by default (Gagan, Dec 2026: "for
+ * crop, default language should be Hindi"), English small under it. A phone
+ * set to English shows English only; a crop with no Hindi name shows English.
+ * `owner` screens (English only otherwise) still get the Hindi name first.
+ */
+export function cropParts(en: string, hi?: string | null, owner = false): { main: string; second?: string } {
+  if (!hi || (!owner && current === 'en')) return { main: en };
+  if (!owner && current === 'hi') return { main: hi };
+  return { main: hi, second: en };
+}
+
 interface LangState {
   lang: Lang;
   setLang: (lang: Lang) => Promise<void>;

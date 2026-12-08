@@ -5,7 +5,7 @@ import { Text } from 'react-native';
 import { LangChooser } from '../../src/components/LangChooser';
 import { Heading, Tile } from '../../src/components/ui';
 import { HarvestForm } from '../../src/components/HarvestForm';
-import { LangProvider, bi, biParts, getLang, setCurrentLang, useLang } from '../../src/lib/lang';
+import { LangProvider, bi, biParts, cropParts, getLang, setCurrentLang, useLang } from '../../src/lib/lang';
 import { pinLengthFor, rememberPinLength } from '../../src/lib/pinLength';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
@@ -27,6 +27,17 @@ test('bi and biParts follow the language', () => {
   setCurrentLang('hi');
   expect(bi('Save', 'सेव करें')).toBe('सेव करें');
   expect(biParts('Save', 'सेव करें')).toEqual({ main: 'सेव करें' });
+});
+
+test('crop names are Hindi first unless the phone is set to English', () => {
+  expect(cropParts('Okra', 'भिंडी')).toEqual({ main: 'भिंडी', second: 'Okra' });
+  expect(cropParts('Kalibatli', null)).toEqual({ main: 'Kalibatli' });
+  expect(cropParts('Okra', 'भिंडी', true)).toEqual({ main: 'भिंडी', second: 'Okra' });
+  setCurrentLang('en');
+  expect(cropParts('Okra', 'भिंडी')).toEqual({ main: 'Okra' });
+  expect(cropParts('Okra', 'भिंडी', true)).toEqual({ main: 'भिंडी', second: 'Okra' });
+  setCurrentLang('hi');
+  expect(cropParts('Okra', 'भिंडी')).toEqual({ main: 'भिंडी' });
 });
 
 test('useLang outside the provider is "both" and does nothing', async () => {

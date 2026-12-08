@@ -74,6 +74,8 @@ export interface ChipOption {
   value: string;
   en: string;
   hi?: string | null;
+  /** Text on the chip when it differs from `en` (crops: "भिंडी · Okra"); `en` stays the accessibility label. */
+  shown?: string;
   /** Small number after the label, e.g. a count. */
   count?: number;
 }
@@ -103,7 +105,7 @@ export function Chips(props: {
             textStyle={[styles.chipText, on && styles.chipTextOn]}
             selectedColor={on ? c.primary : c.text}
           >
-            {o.en}
+            {o.shown ?? o.en}
             {o.count !== undefined ? <Text style={styles.chipHi}> {o.count}</Text> : null}
           </Chip>
         );
