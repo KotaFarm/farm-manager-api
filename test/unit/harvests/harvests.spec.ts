@@ -71,7 +71,7 @@ function makeService() {
   const repo = {
     create: vi.fn(async () => record()),
     findByClientId: vi.fn(async (): Promise<HarvestRecord | null> => null),
-    findById: vi.fn(async (): Promise<{ id: bigint; workerId: string | null; createdAt: Date } | null> => ({ id: 1n, workerId: 'w1', createdAt: new Date() })),
+    findById: vi.fn(async (): Promise<{ id: bigint; workerId: string | null; createdAt: Date; photos: { url: string }[] } | null> => ({ id: 1n, workerId: 'w1', createdAt: new Date(), photos: [] })),
     findCrop: vi.fn(async (): Promise<{ id: bigint } | null> => ({ id: 17n })),
     update: vi.fn(async () => record()),
     delete: vi.fn(async () => ({})),
@@ -217,22 +217,38 @@ describe('HarvestsService reads, fixes and totals', () => {
   it('updates only what was sent; null clears grade and notes', async () => {
     await s.svc.update(memberCtx, '1', { weightKg: 3, notes: ' fixed ' });
     expect(s.repo.update).toHaveBeenCalledWith(1n, {
-      harvestDate: undefined, cropId: undefined, weightKg: 3, quality: undefined, notes: 'fixed', updatedBy: 'u1',
-    }, undefined);
+      harvestDate: undefined, cropId: undefined, weightKg: 3, quality: undefined, notes: 'fixed', updatedBy: 'u1', photos: [],
+    }, undefined, 0);
     expect(s.repo.findCrop).not.toHaveBeenCalled();
     await s.svc.update(memberCtx, '1', { cropId: '17', harvestDate: '2026-11-28', quality: null, notes: null });
     expect(s.repo.update).toHaveBeenLastCalledWith(1n, {
-      harvestDate: new Date('2026-11-28'), cropId: 17n, weightKg: undefined, quality: null, notes: null, updatedBy: 'u1',
-    }, undefined);
+      harvestDate: new Date('2026-11-28'), cropId: 17n, weightKg: undefined, quality: null, notes: null, updatedBy: 'u1', photos: [],
+    }, undefined, 0);
     await s.svc.update(memberCtx, '1', { notes: '  ' });
-    expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ notes: null }), undefined);
+    expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ notes: null }), undefined, 0);
     await s.svc.update(memberCtx, '1', {});
-    expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ notes: undefined }), undefined);
+    expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ notes: undefined }), undefined, 0);
+  });
+
+  it('adds photos after the harvest\'s own, each only once; a photo alone is not an edit', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://s.co');
+    const old = 'https://s.co/storage/v1/object/public/farm-photos/f1/old.jpg';
+    const added = 'https://s.co/storage/v1/object/public/farm-photos/f1/new.jpg';
+    s.repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w1', createdAt: new Date(), photos: [{ url: old }] });
+    await s.svc.update(memberCtx, '1', { photos: [{ url: old }, { url: added }] });
+    expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({
+      updatedBy: undefined,
+      photos: [{ url: added, caption: undefined, source: PhotoSource.SUPABASE, takenAt: null, latitude: null, longitude: null }],
+    }), undefined, 1);
+    await s.svc.update(memberCtx, '1', { weightKg: 2, photos: [{ url: added }] });
+    expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ updatedBy: 'u1' }), undefined, 0);
+    await expect(s.svc.update(memberCtx, '1', { photos: [{ url: 'https://elsewhere/x.jpg' }] })).rejects.toThrow('uploaded through the app');
+    vi.unstubAllEnvs();
   });
 
   it('with If-Match, saves only over the version the phone saw; else 409 EDIT_CONFLICT', async () => {
     await s.svc.update(memberCtx, '1', { weightKg: 2 }, 5);
-    expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ weightKg: 2 }), 5);
+    expect(s.repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ weightKg: 2 }), 5, 0);
     s.repo.update.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'P2025' }));
     await expect(s.svc.update(memberCtx, '1', { weightKg: 2 }, 5)).rejects.toMatchObject({ response: { code: 'EDIT_CONFLICT' } });
     s.repo.update.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'P2025' }));
@@ -249,13 +265,13 @@ describe('HarvestsService reads, fixes and totals', () => {
 
   it('a worker fixes or deletes only their own harvest, for 24 hours', async () => {
     await s.svc.update(workerCtx, '1', { weightKg: 4 });
-    expect(s.repo.update).toHaveBeenCalledWith(1n, expect.objectContaining({ weightKg: 4, updatedBy: undefined }), undefined);
+    expect(s.repo.update).toHaveBeenCalledWith(1n, expect.objectContaining({ weightKg: 4, updatedBy: undefined }), undefined, 0);
     expect(await s.svc.remove(workerCtx, '1')).toBeUndefined();
-    s.repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w2', createdAt: new Date() });
+    s.repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w2', createdAt: new Date(), photos: [] });
     await expect(s.svc.update(workerCtx, '1', { weightKg: 4 })).rejects.toBeInstanceOf(ForbiddenException);
-    s.repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w1', createdAt: new Date(Date.now() - 25 * 3600_000) });
+    s.repo.findById.mockResolvedValueOnce({ id: 1n, workerId: 'w1', createdAt: new Date(Date.now() - 25 * 3600_000), photos: [] });
     await expect(s.svc.remove(workerCtx, '1')).rejects.toThrow('only your own entries, for 24 hours');
-    s.repo.findById.mockResolvedValueOnce({ id: 1n, workerId: null, createdAt: new Date() });
+    s.repo.findById.mockResolvedValueOnce({ id: 1n, workerId: null, createdAt: new Date(), photos: [] });
     await expect(s.svc.remove(workerCtx, '1')).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -391,7 +407,7 @@ describe('HarvestsRepository', () => {
       where: { farmId_clientId: { farmId: 'f1', clientId: 'c1' } },
     }));
     await repo.findById('f1', 2n);
-    expect(prisma.harvest.findFirst).toHaveBeenCalledWith({ where: { id: 2n, farmId: 'f1' }, select: { id: true, workerId: true, createdAt: true } });
+    expect(prisma.harvest.findFirst).toHaveBeenCalledWith({ where: { id: 2n, farmId: 'f1' }, select: { id: true, workerId: true, createdAt: true, photos: { select: { url: true } } } });
     await repo.findCrop('f1', 3n);
     expect(prisma.crop.findFirst).toHaveBeenCalledWith({ where: { id: 3n, farmId: 'f1' }, select: { id: true } });
     await repo.cropBaselines('f1');
@@ -406,6 +422,10 @@ describe('HarvestsRepository', () => {
     expect(prisma.harvest.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 1n }, data: { weightKg: 2, version: { increment: 1 } } }));
     await repo.update(1n, { weightKg: 2 }, 7);
     expect(prisma.harvest.update).toHaveBeenLastCalledWith(expect.objectContaining({ where: { id: 1n, version: 7 } }));
+    await repo.update(1n, { photos: [{ url: 'u' }] }, undefined, 2);
+    expect(prisma.harvest.update).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: { version: { increment: 1 }, photos: { create: [expect.objectContaining({ url: 'u', sortOrder: 2 })] } },
+    }));
     await repo.delete('f1', 1n);
     expect(prisma.harvest.delete).toHaveBeenCalledWith({ where: { id: 1n } });
     expect(prisma.deletion.create).toHaveBeenCalledWith({ data: { farmId: 'f1', kind: 'harvest', recordId: 1n } });

@@ -8,7 +8,6 @@ import MoreScreen from '../../src/app/more';
 import WorkersScreen from '../../src/app/workers';
 import { ownerFarm, ownerState } from '../mocks/owner';
 
-jest.mock('../../src/lib/useHarvestPhotoReader', () => ({ useHarvestPhotoReader: () => null }));
 jest.mock('../../src/lib/useWorkTeller', () => ({ useWorkTeller: () => null }));
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));

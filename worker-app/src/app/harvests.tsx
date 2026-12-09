@@ -4,7 +4,9 @@ import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { AddFab, OwnerScroll } from '../components/ownerNav';
 import { CropPicker } from '../components/CropPicker';
-import { Chips, DateField, Details, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, RecordCard, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
+import { Chips, DateField, Details, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, RecordCard, Thumbs, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
+import { PhotoAdd } from '../components/PhotoAdd';
+import type { PendingPhoto } from '../lib/outbox';
 import { Banner, Header, Screen, TextLink } from '../components/ui';
 import { modeBadge } from '../lib/records/access';
 import { ownerColors as colors } from '../components/theme';
@@ -20,7 +22,7 @@ import type { Crop, Grade, HarvestFix, HarvestView } from '../lib/types';
 /**
  * Owner screen, laid out like Sales: period, a light total card with the top crops, then harvests by day.
  * Tap one to see it, photos first (read only); Owners and Managers fix it with the sheet's pencil
- * (kg, day, crop, grade, note, or delete; saved on the phone first, so it works offline).
+ * (kg, day, crop, grade, note, add photos, or delete; saved on the phone first, so it works offline).
  */
 export default function HarvestsScreen() {
   const router = useRouter();
@@ -119,11 +121,12 @@ export default function HarvestsScreen() {
             crops={data.crops ?? []}
             ranked={[...new Set((data.recent as HarvestView[]).map((h) => h.crop.id))]} // a harvest is open, so the list is there
             onCancel={() => setEditing(false)}
-            onSave={async (fix) => {
-              const error = Object.keys(fix).length ? await data.fix(open.id, fix) : null;
+            onSave={async (fix, photos) => {
+              const changed = Object.keys(fix).length > 0 || photos.length > 0;
+              const error = changed ? await data.fix(open.id, fix, photos) : null;
               if (!error) {
                 setOpen(null);
-                if (Object.keys(fix).length) notify('Harvest saved');
+                if (changed) notify('Harvest saved');
               }
               return error;
             }}
@@ -190,13 +193,14 @@ export function harvestChanges(h: HarvestView, f: { kg: number; date: string; cr
   return fix;
 }
 
-/** Fix a harvest: kilograms, day, crop, grade, note; or delete it (asks first). */
+/** Fix a harvest: kilograms, day, crop, grade, note, add photos; or delete it (asks first). */
 function HarvestEditor(props: {
   harvest: HarvestView;
   crops: Crop[];
   /** Crop ids to offer first (the farm's recent harvests). */
   ranked: string[];
-  onSave: (fix: HarvestFix) => Promise<string | null>;
+  /** The changed fields, and any photos added (the harvest's own photos stay). */
+  onSave: (fix: HarvestFix, photos: PendingPhoto[]) => Promise<string | null>;
   onCancel: () => void;
   onDelete: () => Promise<string | null>;
 }) {
@@ -206,6 +210,7 @@ function HarvestEditor(props: {
   const [cropId, setCropId] = useState(h.crop.id);
   const [grade, setGrade] = useState<Grade | null>(h.quality);
   const [note, setNote] = useState(h.notes ?? '');
+  const [photos, setPhotos] = useState<PendingPhoto[]>([]);
   const [hint, setHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The harvest's own crop stays pickable even if it was hidden since.
@@ -215,7 +220,7 @@ function HarvestEditor(props: {
     const weight = parseKg(kg);
     if (!weight) return setHint('Enter the kilograms');
     setHint(null);
-    setError(await props.onSave(harvestChanges(h, { kg: weight, date, cropId, grade, note })));
+    setError(await props.onSave(harvestChanges(h, { kg: weight, date, cropId, grade, note }), photos));
   }
 
   return (
@@ -235,6 +240,8 @@ function HarvestEditor(props: {
       <Field en="Note">
         <Input label="Note" value={note} onChangeText={setNote} placeholder="—" multiline />
       </Field>
+      {h.photos.length ? <Thumbs urls={h.photos.map((p) => p.url)} /> : null}
+      <PhotoAdd photos={photos} onChange={setPhotos} tips="harvest" label="Harvest photo" en={h.photos.length ? 'Add a photo' : 'Photo'} />
       <Text style={styles.muted}>By {h.enteredByLabel}</Text>
       <Hint text={hint} />
       {error ? <Banner tone="error">{error}</Banner> : null}

@@ -59,7 +59,6 @@ import type {
   FarmDocument,
   DocumentInput,
   UsageSummary,
-  HarvestPhotoRead,
   WorkRead,
   TaskDonePayload,
   TaskInput,
@@ -312,7 +311,8 @@ export const api = {
     request<{ deleted: boolean }>(`/activities/${id}`, { method: 'DELETE', token, farmId }),
 
   /** Fix a harvest (a worker: their own, for 24 hours after saving). */
-  updateHarvest: (token: string, id: string, fix: HarvestFix, farmId?: string) =>
+  /** `photos` (uploaded) are added after the harvest's own. */
+  updateHarvest: (token: string, id: string, fix: HarvestFix & { photos?: object[] }, farmId?: string) =>
     request<HarvestView>(`/harvests/${id}`, { method: 'PATCH', body: fix, token, farmId }),
 
   signPhotoUpload: (token: string, contentType: string, farmId?: string) =>
@@ -348,12 +348,8 @@ export const api = {
   /** The latest monthly farm review (Owners and Managers). */
   farmReview: (token: string, farmId: string) => request<FarmReviewView>('/farm-review', { token, farmId }),
 
-  /** Whether Claude reads harvest photos for this farm (Owners and Managers). */
+  /** Whether Claude's form help ("Tell the app") is on for this farm (Owners and Managers). */
   assistStatus: (token: string, farmId: string) => request<{ on: boolean }>('/assist', { token, farmId }),
-
-  /** Claude reads a harvest photo: the weight on the scale and the crop (either may be null). Nothing is saved. */
-  readHarvestPhoto: (token: string, farmId: string, image: string, mediaType: 'image/jpeg') =>
-    request<HarvestPhotoRead>('/assist/harvest-photo', { method: 'POST', body: { image, mediaType }, token, farmId }),
 
   /** "Tell the app": Claude turns what was said or typed about the work into the work form's fields. Nothing is saved. */
   tellWork: (token: string, farmId: string, text: string) => request<WorkRead>('/assist/tell-work', { method: 'POST', body: { text }, token, farmId }),

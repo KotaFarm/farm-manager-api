@@ -206,6 +206,17 @@ test('fixes and deletes of sent entries are sent in order; an entry already gone
   expect(await listPending()).toEqual([]);
 });
 
+test("an owner's harvest fix carries the photos added, uploaded once", async () => {
+  const fix: PendingEntry = { ...change('fix-harvest', '9', {}), photos: [{ uri: 'file:///waiting-photos/late.jpg', mimeType: 'image/jpeg' }], farmId: 'f1', by: ownerMark('f1') };
+  await enqueue(fix);
+  mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+  mockUpload.mockResolvedValue('https://s/late.jpg');
+  mockApi.updateHarvest.mockResolvedValue({});
+  expect((await syncOutbox('gtok', ownerMark('f1'))).sent).toBe(1);
+  expect(mockApi.updateHarvest).toHaveBeenCalledWith('gtok', '9', { photos: [expect.objectContaining({ url: 'https://s/late.jpg', source: 'SUPABASE' })] }, 'f1');
+  expect(await listPending()).toEqual([]);
+});
+
 test('a refused fix stays, marked stuck; no signal keeps it waiting', async () => {
   await enqueue(change('fix-harvest', '9', { weightKg: 3 }));
   await enqueue(change('delete-work', '4'));

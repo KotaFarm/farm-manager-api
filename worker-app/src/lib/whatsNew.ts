@@ -41,17 +41,11 @@ export interface FeatureNews {
   applies: (farm: MemberFarm | null) => boolean;
 }
 
+/**
+ * Retired ids, never to be used again: `2026-12-harvest-photo` (the scale
+ * photo filling the harvest form, turned off Dec 2026).
+ */
 export const WHATS_NEW: FeatureNews[] = [
-  {
-    id: '2026-12-harvest-photo',
-    announce: true,
-    applies: (farm) => farmCan(farm, 'field:write'),
-    icon: 'camera',
-    title: 'New: the scale photo fills the form',
-    titleHi: 'नया: तराज़ू की फ़ोटो से फ़ॉर्म भर जाता है',
-    body: 'Take the scale photo first. The weight and the crop fill in by themselves: check them and Save.',
-    bodyHi: 'पहले तराज़ू की फ़ोटो लें। वज़न और फ़सल अपने आप भर जाते हैं: जाँचें और सेव करें।',
-  },
   {
     id: '2026-12-tell-work',
     announce: true,

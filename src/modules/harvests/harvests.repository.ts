@@ -41,6 +41,8 @@ export interface UpdateHarvestInput {
   quality?: HarvestQuality | null;
   notes?: string | null;
   updatedBy?: string;
+  /** Photos added with this fix; the harvest's own stay. */
+  photos?: PhotoRow[];
 }
 
 export interface HarvestFilter {
@@ -107,7 +109,10 @@ export class HarvestsRepository {
   }
 
   findById(farmId: string, id: bigint) {
-    return this.prisma.harvest.findFirst({ where: { id, farmId }, select: { id: true, workerId: true, createdAt: true } });
+    return this.prisma.harvest.findFirst({
+      where: { id, farmId },
+      select: { id: true, workerId: true, createdAt: true, photos: { select: { url: true } } },
+    });
   }
 
   /** The crop, if it belongs to this farm. */
@@ -123,11 +128,18 @@ export class HarvestsRepository {
     });
   }
 
-  /** `expected`: apply only if the row still has this version (else Prisma's P2025). */
-  update(id: bigint, data: UpdateHarvestInput, expected?: number) {
+  /**
+   * `expected`: apply only if the row still has this version (else Prisma's
+   * P2025). `photos` are added after the `after` photos it already has.
+   */
+  update(id: bigint, { photos, ...data }: UpdateHarvestInput, expected?: number, after = 0) {
     return this.prisma.harvest.update({
       where: versionedWhere(id, expected),
-      data: { ...data, version: { increment: 1 } },
+      data: {
+        ...data,
+        version: { increment: 1 },
+        ...(photos?.length ? { photos: { create: photos.map((p, i) => photoColumns(p, after + i)) } } : {}),
+      },
       include: HARVEST_INCLUDE,
     });
   }

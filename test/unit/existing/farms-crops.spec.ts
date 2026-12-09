@@ -102,7 +102,11 @@ describe('Crops', () => {
     expect(repo.findByNameOrAlias).toHaveBeenCalledWith('f1', 'Dhaniya');
     repo.findByNameOrAlias.mockResolvedValueOnce(null);
     expect(await svc.resolveOrCreate('f1', 'Kiwi')).toEqual({ id: 2n });
-    expect(repo.create).toHaveBeenCalledWith('f1', 'Kiwi');
+    expect(repo.create).toHaveBeenCalledWith('f1', 'Kiwi', null);
+    // A crop typed on a harvest gets its Hindi name from the built-in list.
+    repo.findByNameOrAlias.mockResolvedValueOnce(null);
+    await svc.resolveOrCreate('f1', 'Bottle Gourd');
+    expect(repo.create).toHaveBeenLastCalledWith('f1', 'Bottle Gourd', 'लौकी');
     await svc.list('f1');
     expect(repo.list).toHaveBeenCalledWith('f1', expect.any(Date));
   });
@@ -115,7 +119,7 @@ describe('Crops', () => {
       where: expect.objectContaining({ farmId: 'f1' }),
     }));
     await repo.create('f1', 'Kiwi');
-    expect(prisma.crop.create).toHaveBeenCalledWith({ data: { farmId: 'f1', name: 'Kiwi' } });
+    expect(prisma.crop.create).toHaveBeenCalledWith({ data: { farmId: 'f1', name: 'Kiwi', localName: null } });
     await repo.list('f1', new Date());
     expect(prisma.crop.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { farmId: 'f1', active: true },

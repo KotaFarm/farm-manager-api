@@ -101,7 +101,7 @@ test('adds a crop with its Hindi name', async () => {
   await user.type(screen.getByLabelText('Crop name'), ' Guava ');
   await user.type(screen.getByLabelText('Hindi name'), 'अमरूद');
   await user.press(screen.getByRole('button', { name: 'Add crop' }));
-  expect(mockData.addCrop).toHaveBeenCalledWith({ name: 'Guava', localName: 'अमरूद', notes: '' });
+  expect(mockData.addCrop).toHaveBeenCalledWith({ name: 'Guava', localName: 'अमरूद', description: '', localDescription: '', notes: '' });
   expect(screen.getByTestId('crop-notice')).toHaveTextContent(/Guava added./);
 });
 
@@ -125,7 +125,7 @@ test('renames a crop: every record shows the new name', async () => {
   await user.clear(screen.getByLabelText('Crop name'));
   await user.type(screen.getByLabelText('Crop name'), 'Lady Finger');
   await user.press(screen.getByRole('button', { name: 'Save changes' }));
-  expect(mockData.updateCrop).toHaveBeenCalledWith('5', { name: 'Lady Finger', localName: 'भिंडी', notes: 'Pusa Sawani, seed from Kota' });
+  expect(mockData.updateCrop).toHaveBeenCalledWith('5', { name: 'Lady Finger', localName: 'भिंडी', description: '', localDescription: '', notes: 'Pusa Sawani, seed from Kota' });
   expect(screen.getByTestId('crop-notice')).toHaveTextContent(/Saved. Every record shows “Lady Finger”./);
 });
 
@@ -147,16 +147,16 @@ test('notes: shown on the list, added with a new crop, changed or cleared on edi
   await user.type(screen.getByLabelText('Crop name'), 'Guava');
   await user.type(screen.getByLabelText('Crop notes'), ' Allahabad Safeda ');
   await user.press(screen.getByRole('button', { name: 'Add crop' }));
-  expect(mockData.addCrop).toHaveBeenCalledWith({ name: 'Guava', localName: '', notes: 'Allahabad Safeda' });
+  expect(mockData.addCrop).toHaveBeenCalledWith({ name: 'Guava', localName: '', description: '', localDescription: '', notes: 'Allahabad Safeda' });
   await open(user, 'Kiwi');
   await user.type(screen.getByLabelText('Crop notes'), 'Hayward');
   await user.press(screen.getByRole('button', { name: 'Save changes' }));
-  expect(mockData.updateCrop).toHaveBeenLastCalledWith('6', { name: 'Kiwi', localName: '', notes: 'Hayward' });
+  expect(mockData.updateCrop).toHaveBeenLastCalledWith('6', { name: 'Kiwi', localName: '', description: '', localDescription: '', notes: 'Hayward' });
   expect(screen.getByTestId('crop-notice')).toHaveTextContent(/Kiwi saved./);
   await open(user, 'Okra');
   await user.clear(screen.getByLabelText('Crop notes'));
   await user.press(screen.getByRole('button', { name: 'Save changes' }));
-  expect(mockData.updateCrop).toHaveBeenLastCalledWith('5', { name: 'Okra', localName: 'भिंडी', notes: '' });
+  expect(mockData.updateCrop).toHaveBeenLastCalledWith('5', { name: 'Okra', localName: 'भिंडी', description: '', localDescription: '', notes: '' });
 });
 
 test('removing a crop with records hides it, after saying so', async () => {
@@ -255,4 +255,30 @@ test('no signal: the saved list with a grey line that tries again', async () => 
   expect(screen.getByText('Crops (2)')).toBeOnTheScreen();
   await user.press(screen.getByTestId('offline-line'));
   expect(mockData.refresh).toHaveBeenCalled();
+});
+
+test('description and its Hindi: the Hindi box shows once there is a description', async () => {
+  const user = userEvent.setup();
+  mockData.crops = [{ ...okra, description: 'Tender pods', localDescription: 'नरम फलियाँ' }];
+  await render(<CropsScreen />);
+  await open(user, 'Okra');
+  expect(screen.getByLabelText('Hindi description')).toHaveDisplayValue('नरम फलियाँ');
+  await user.clear(screen.getByLabelText('Hindi description'));
+  await user.type(screen.getByLabelText('Hindi description'), 'मुलायम');
+  await user.press(screen.getByRole('button', { name: 'Save changes' }));
+  expect(mockData.updateCrop).toHaveBeenLastCalledWith('5', expect.objectContaining({ description: 'Tender pods', localDescription: 'मुलायम' }));
+  await user.press(screen.getByTestId('new-crop'));
+  expect(screen.queryByLabelText('Hindi description')).toBeNull();
+  await user.type(screen.getByLabelText('Crop description'), 'Sweet');
+  expect(screen.getByLabelText('Hindi description')).toBeOnTheScreen();
+});
+
+test('a Viewer sees the description and its Hindi', async () => {
+  const user = userEvent.setup();
+  ownerState.farm = { ...managerFarm, role: 'viewer' };
+  mockData.crops = [{ ...okra, description: 'Tender pods', localDescription: 'नरम फलियाँ' }];
+  await render(<CropsScreen />);
+  await open(user, 'Okra');
+  expect(screen.getByText('Tender pods')).toBeOnTheScreen();
+  expect(screen.getByText('नरम फलियाँ')).toBeOnTheScreen();
 });

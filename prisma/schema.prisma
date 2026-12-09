@@ -170,6 +170,7 @@ model Crop {
   category      CropCategory   @default(OTHER)
   baselineKg    Decimal        @default(0) @map("baseline_kg") @db.Decimal(10, 2)
   description   String? // one public line for websites ("Glossy purple, picked young"); unlike notes, shown publicly
+  localDescription String? @map("local_description") // the description in Hindi for the app (filled in automatically; the owner can change it)
   shelfLifeDays Int?           @map("shelf_life_days") // days a picking stays sellable; the public availability window
   stockOverride StockOverride? @map("stock_override") // owner's manual stock on the website; null = worked out from harvests and sales
   active        Boolean        @default(true)

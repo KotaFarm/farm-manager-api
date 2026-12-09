@@ -215,39 +215,35 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `MAX_KG`), no phone keyboard. Grades are faces (😀 🙂 😕), Today /
   Yesterday chips for workers (owners get the `DateField` with its
   calendar instead, today by default; grade tiles English only),
-  one photo button ("Photo of the scale"), note behind a
-  link. **Sanity check:** a crop's usual kg is the median of its latest
+  one plain photo button ("Photo of the scale": just the photo, nothing
+  is read from it), note behind a link. **Sanity check:** a crop's usual kg is the median of its latest
   10 weights (`usualKg`); more than 3× usual and 5 kg more (or above
   `BIG_KG` 50 with no history) shows a warning under the weight
   (`kgWarning`) and the picture check before saving. All offline, no extra request.
-- **Harvest photo fills the form** (owners; API in root `AGENTS.md` →
-  Harvest photo → form): `useHarvestPhotoReader()` (`src/lib/useHarvestPhotoReader.ts`)
-  asks `GET /assist` once per screen (answer saved under
-  `reads.assist.<farmId>`, so the button doesn't flicker) and returns a
-  reader, or null when off or the person can't add harvests (`field:write`).
-  `owner-add-harvest.tsx` passes it to `HarvestForm` as `readPhoto`; then
-  the photo button moves to the top ("Photo of the scale: fills the form",
-  `testID photo-first`). A newly added photo is shrunk to a 1024 px JPEG
-  (`photoForReading` in `device.ts`, base64; on the web a kept `idb:`
-  photo is read through a `blob:` link, since no browser loads `idb:`) and sent; "Reading the
-  photo…" shows meanwhile. It fills only what is still empty (never
-  overwrites a typed weight or a picked crop), and a crop from outside the
-  Recent row joins it so the pick stays in sight. `photoReadNote`
-  (`src/lib/harvestPhoto.ts`) says what was filled and what is left; no
-  signal or a server limit shows a message and the form works as before.
-  Workers' Add harvest is unchanged.
+- **No harvest photo reading** (Gagan, Dec 2026: "no need to make it
+  smart… keep a simple photo upload"): Add harvest's photo is a plain
+  photo for owners and workers alike; the old "Photo of the scale: fills
+  the form" reader (`useHarvestPhotoReader`, `photoForReading`) is gone and
+  its tip item was removed (id `2026-12-harvest-photo` retired, never reuse it). `useAssistOn()`
+  (`src/lib/useAssistOn.ts`) is still the switch for "Tell the app".
+- **Photos on a harvest fix** (owners; API in root `AGENTS.md`): the
+  harvest editor (`HarvestEditor` in `harvests.tsx`) shows the harvest's
+  photos and a `PhotoAdd` ("Add a photo"); a photo alone is a change.
+  `useHarvests().fix(id, change, photos)` queues a `fix-harvest` entry with
+  those photos; the outbox uploads them (once, `uploadedUrl`) and sends
+  them as the PATCH's `photos`, then hands the originals to Drive like any
+  entry.
 - **Feature tips ("what's new")**: rules in root `AGENTS.md` → Announcing
   new features. `src/lib/whatsNew.ts` (`WHATS_NEW`, `useFeatureTip`: seen
   ids per person under `KEYS.whatsNew`, one tip per app session via a
   module flag, marked seen as soon as it shows) and
   `src/components/FeatureTip.tsx` (inline card with ✕, or a bottom sheet
   for `big`). Owner side only for now (`useOwner`); a worker-side tip
-  needs the worker id. Placed in `HarvestForm` (scale photo, when
-  `readPhoto` is on), `WorkForm` (Tell the app, when `tell` is on) and
+  needs the worker id. Placed in `WorkForm` (Tell the app, when `tell` is on) and
   `TasksCard` (tasks).
 - **"Tell the app" on Add work** (owners; API in root `AGENTS.md`):
-  `useWorkTeller()` (`src/lib/useWorkTeller.ts`) shares the switch with the
-  photo reader (`useAssistOn()` in `useHarvestPhotoReader.ts`) and returns
+  `useWorkTeller()` (`src/lib/useWorkTeller.ts`) reads the farm's switch
+  (`useAssistOn()` in `src/lib/useAssistOn.ts`) and returns
   a teller, or null. `owner-add-work.tsx` passes `tell` to `WorkForm`,
   which then shows a "Tell the app" box at the top (`testID tell-box`):
   the manager speaks with the phone keyboard's mic (no speech service of
@@ -770,9 +766,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   **Crops** (`crops.tsx`, data from `useCrops`, straight to the API like
   Workers): anyone with `field:read` sees the list (hidden crops apart, each
   row "Used in N records" and the first line of its notes; Viewers see the
-  notes in full when they open a crop); `field:write` adds (English +
-  optional Hindi name and notes), edits name / Hindi name / notes ("Save
-  changes"; `CropInput.notes`, empty clears), renames (every record shows it, they link by id) and removes (the
+  notes in full when they open a crop); `field:write` adds (English name, Hindi name, description, Hindi
+  description once there is a description, notes) and edits them all
+  ("Save changes"; `CropInput.notes`, empty clears). Hindi left empty is
+  filled in by the API from the English (root `AGENTS.md` → Hindi crop
+  names) and redone when the English changes and the Hindi box was left as
+  it was; what the owner types is kept. Viewers see the description and its
+  Hindi. It also renames (every record shows it, they link by id) and removes (the
   API deletes an unused crop, hides one with records; "Show again" brings it
   back). An active crop's sheet also has **Stock on the website**
   (`Segmented`: Automatic / In stock / Out of stock → `CropInput.stockOverride`

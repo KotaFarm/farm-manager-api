@@ -9,7 +9,7 @@ export class CreateCropDto {
   @MaxLength(80)
   name!: string;
 
-  /** Hindi name for the workers' screens, e.g. "भिंडी". */
+  /** Hindi name for the app, e.g. "भिंडी". Left out: filled in automatically from the English name. */
   @IsOptional()
   @IsString()
   @MaxLength(80)
@@ -31,6 +31,12 @@ export class CreateCropDto {
   @MaxLength(300)
   description?: string;
 
+  /** The description in Hindi for the app. Left out: filled in automatically from `description`. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  localDescription?: string;
+
   /** Days a picking stays sellable (1–365): how far back the public availability counts harvests. */
   @IsOptional()
   @IsInt()
@@ -47,7 +53,10 @@ export class UpdateCropDto {
   @MaxLength(80)
   name?: string;
 
-  /** Hindi name; an empty string removes it. */
+  /**
+   * Hindi name (the owner's own). Left out or unchanged while `name`
+   * changes, or empty: filled in again from the English name.
+   */
   @IsOptional()
   @IsString()
   @MaxLength(80)
@@ -68,6 +77,15 @@ export class UpdateCropDto {
   @IsString()
   @MaxLength(300)
   description?: string;
+
+  /**
+   * The description in Hindi (the owner's own). Left out or unchanged
+   * while `description` changes, or empty: filled in again from it.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  localDescription?: string;
 
   /** Days a picking stays sellable (1–365); null removes it (the default window is used). */
   @IsOptional()

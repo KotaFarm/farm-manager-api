@@ -71,9 +71,10 @@ export interface PendingHarvest extends PendingBase {
 }
 
 /**
- * A worker's fix to an entry already on the server (their own, within 24
- * hours): delete a work entry or harvest, or change a harvest's kg, grade or
- * note. Queued like everything else, so it works without signal.
+ * A fix to an entry already on the server (a worker's own, within 24
+ * hours; any for Owners and Managers): delete a work entry or harvest, or
+ * change a harvest's kg, grade or note and add photos to it (`photos`).
+ * Queued like everything else, so it works without signal.
  */
 export interface PendingChange extends PendingBase {
   kind: 'delete-work' | 'delete-harvest' | 'fix-harvest';
@@ -250,7 +251,10 @@ async function sendChange(token: string, entry: PendingChange): Promise<void> {
   try {
     if (entry.kind === 'fix-harvest') {
       const { clientId: _clientId, ...fix } = entry.payload;
-      await api.updateHarvest(token, entry.id, fix, entry.farmId);
+      // Uploaded once (each photo keeps its URL); the API adds a photo the harvest already has only once.
+      const photos = await uploadPhotos(token, entry.photos, entry.farmId);
+      await api.updateHarvest(token, entry.id, photos.length ? { ...fix, photos } : fix, entry.farmId);
+      await photosSaved(entry.photos, entry.farmId);
     } else if (entry.kind === 'delete-harvest') await api.deleteHarvest(token, entry.farmId, entry.id);
     else await api.deleteActivity(token, entry.id);
   } catch (e) {
