@@ -76,6 +76,16 @@ export const WHATS_NEW: FeatureNews[] = [
     bodyHi: 'जब किसी फ़सल की तुड़ाई हो पर बुवाई दर्ज न हो, या बुवाई से तुड़ाई रुक जाए, तो यहाँ दिखेगा। एक टैप में जोड़ें, या Finished / Still growing चुनें, चाहें तो फ़ोटो के साथ। Plantings अब Field में है।',
     body: 'When a crop is harvested with no planting logged, or a planting stops giving harvests, it shows here. One tap to add it, or to say Finished or Still growing, with a photo if you like. Plantings are now under Field.',
   },
+  {
+    id: '2026-12-videos',
+    announce: true,
+    applies: (farm) => farmCan(farm, 'field:write'),
+    icon: 'video',
+    title: 'New: videos',
+    titleHi: 'नया: वीडियो',
+    bodyHi: 'हर फ़ोटो बटन से अब छोटे वीडियो (30 सेकंड तक) भी जोड़ सकते हैं, और गैलरी से एक साथ कई फ़ोटो या वीडियो।',
+    body: 'Every photo button now takes short videos too (up to 30 seconds), and several photos or videos at once from the gallery.',
+  },
 ];
 
 type Seen = Record<string, string[]>;

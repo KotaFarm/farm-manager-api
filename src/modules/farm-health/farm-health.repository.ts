@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PhotoSource, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NOT_VIDEO } from '../../common/utils/videos';
 
 const NAME = { select: { id: true, name: true } } as const;
-/** Only photos in our own storage: Claude opens them through our signed links. */
-const OURS = { source: PhotoSource.SUPABASE } as const;
+/** Only photos in our own storage (Claude opens them through our signed links), never videos. */
+const OURS = { source: PhotoSource.SUPABASE, ...NOT_VIDEO } as const;
 
 export interface NewPhotoNote {
   farmId: string;

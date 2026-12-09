@@ -8,7 +8,10 @@ import { base, planting } from '../lib/records/fixtures';
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/components/FeatureTip', () => ({ FeatureTip: () => null }));
 jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));
-jest.mock('../../src/lib/device', () => ({ pickPhoto: jest.fn(async () => ({ uri: 'file://bed.jpg', mimeType: 'image/jpeg' })), pickFromGallery: jest.fn() }));
+jest.mock('../../src/lib/device', () => {
+  const g = jest.fn();
+  return ({ pickPhoto: jest.fn(async () => ({ uri: 'file://bed.jpg', mimeType: 'image/jpeg' })), pickFromGallery: g, pickMedia: jest.fn(async () => ({ picked: (await g()) ?? [], skipped: 0 })), recordVideo: jest.fn(async () => ({ picked: [], skipped: 0 })) });
+});
 
 const ridge = { id: '8', name: 'Ridge Gourd', localName: null };
 const coriander = { id: '6', name: 'Coriander', localName: null };

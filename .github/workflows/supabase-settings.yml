@@ -12,7 +12,7 @@ name: Supabase settings
 #    with counts of Supabase's security advisor findings.
 #  - The farm-photos bucket is private (the API hands out signed links).
 #    Only switched once the live API serves those links. It also takes only
-#    photos and PDFs (BUCKET_TYPES) of at most BUCKET_MAX_BYTES each, so a
+#    photos, short videos and PDFs (BUCKET_TYPES) of at most BUCKET_MAX_BYTES each, so a
 #    signed upload can't fill the free plan's 1 GB with one huge file or
 #    store a web page or script.
 #
@@ -40,9 +40,9 @@ concurrency:
 env:
   PROJECT_REF: lrwqgicdbyipozuxyako
   APP_REDIRECT: farmwork://auth-callback
-  # Phones upload 1600 px photos (~0.5 MB); AppSheet originals are 3-7 MB; lab reports are small PDFs.
+  # Phones upload 1600 px photos (~0.5 MB) and videos of at most 30 s (the app refuses bigger than this); AppSheet originals are 3-7 MB; lab reports are small PDFs.
   BUCKET_MAX_BYTES: '15728640'
-  BUCKET_TYPES: image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf
+  BUCKET_TYPES: image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,video/mp4,video/quicktime,video/webm,video/3gpp
 
 jobs:
   settings:

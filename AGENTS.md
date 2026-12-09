@@ -277,7 +277,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    `coded(XException, 'CODE', message)` (list in `ERROR_CODES`: `ROLE_CANT`,
    `MEMBERS_ONLY`, `NOT_YOURS`, `LOGIN_EXPIRED`, `PICK_FARM`, `NO_PIN`,
    `WRONG_PIN`, `PIN_LOCKED`, `EDIT_CONFLICT`, `APP_TOO_OLD`,
-   `BAD_API_KEY`, `PREVIEW_ONLY`…). Never rename a code; add new ones.
+   `BAD_API_KEY`, `PREVIEW_ONLY`, `VIDEO_LIMIT`…). Never rename a code; add new ones.
 7. **Validate every input** with class-validator DTOs. The global
    ValidationPipe uses `whitelist: true`, so undecorated fields are dropped.
 8. **Swagger is generated** from DTOs by the `@nestjs/swagger` plugin
@@ -432,13 +432,38 @@ never reused or renamed.
   "Supabase settings" workflow keeps the bucket private (only once the live
   API serves signed links).
 - **Bucket limits and what sharp may read** (Dec 2026 security review):
-  the "Supabase settings" workflow keeps `farm-photos` to photos and PDFs
-  (`BUCKET_TYPES`) of at most 15 MB (`BUCKET_MAX_BYTES`), so a signed
+  the "Supabase settings" workflow keeps `farm-photos` to photos, short
+  videos (mp4, mov, webm, 3gp) and PDFs (`BUCKET_TYPES`) of at most 15 MB
+  (`BUCKET_MAX_BYTES`), so a signed
   upload can't fill the free plan or store a web page. Before shrinking,
   `photoFormat` checks the file's first bytes: only JPEG, PNG, WebP and
   HEIC/HEIF reach sharp (never SVG, GIF, TIFF, PDF), and
   `MAX_INPUT_PIXELS` (60 MP) stops decompression bombs. Keep sharp
   current: it decodes files strangers' phones send.
+- **Videos** (Gagan, Dec 2026: every photo option also takes videos;
+  `src/common/utils/videos.ts`). A video is a "photo" of its entry: the
+  same `photos` input and photo tables, no new column. What marks it is
+  where it is stored: `POST /v1/uploads/photo` with a video type
+  (`VIDEO_TYPES`: mp4, quicktime, webm, 3gpp) signs
+  `<farmId>/videos/<YYYY-MM>/<uuid>.<ext>` instead of `activities/`
+  (`isVideoPath`, `NOT_VIDEO`). Rules that keep it cheap:
+  - **Space:** each farm's videos may take `VIDEO_MONTHLY_MB` (default
+    150, 0 = videos off) per calendar month, counted from Supabase's list
+    of that month's folder before signing (`UploadsService.folderBytes`);
+    past it 403 `VIDEO_LIMIT` (photos still go). Each file is at most 15 MB
+    (bucket) and the app keeps only videos up to 30 s. Videos also go to
+    the farm's Drive (the phone sends the file as its "original"), so the
+    weekly photo backup skips `<farm>/videos/` (`--with-videos` to include).
+  - **Never read as an image:** `/v1/photos` answers 404 for a video with
+    `&w=` (shrinking would download the whole video for nothing) and
+    redirects without it, which is how videos play. `photos:sizes` skips
+    them; the farm health report and farm review never send one to Claude
+    (`NOT_VIDEO` in `FarmHealthRepository.candidates`); the public API
+    leaves them out of harvest and tree photos and the availability photo.
+  - Playback egress counts against the free plan's 5.5 GB a month (a
+    5 MB video played 100 times is 0.5 GB). If storage gets tight, lower
+    `VIDEO_MONTHLY_MB` on the API; a later step could drop month-old videos
+    from Supabase once they are in Drive.
 - **Photos must be ours:** every create that takes `photos` passes them
   through `ownFarmPhotos(ctx.farmId, dto.photos)` (`src/common/utils/photos.ts`):
   only files in our storage under that farm's folder are accepted (400
@@ -604,7 +629,8 @@ never reused or renamed.
   30 days as workflow artifacts. Restore steps are at the top of the
   workflow. Deploys still back up first too. The photo copy skips the
   AppSheet imports (`…/appsheet/…`, copies of the farm's AppSheet Google
-  Drive folder) unless a manual run ticks `with_appsheet`.
+  Drive folder) unless a manual run ticks `with_appsheet`, and videos
+  (`<farm>/videos/…`, in Drive too) unless run with `--with-videos`.
 - **Supabase free plan** (org "Kota Farm"): 1 GB storage, 5.5 GB egress a
   month; over it, Fair Use restrictions apply. Every byte the API, a script
   or a workflow downloads from the bucket counts as egress (Vercel is
@@ -612,7 +638,8 @@ never reused or renamed.
   photos, a full photo backup) is ~1.7 GB, so: never loop over originals
   for something a `sizes/` copy can do, run backfills once (and with
   `--days` when possible), and check Supabase → Usage after any job that
-  reads every photo. Dec 2026: ~2 GB stored (AppSheet originals 1.7 GB,
+  reads every photo. Videos are capped per farm and month
+  (`VIDEO_MONTHLY_MB`, see Security rules → Videos). Dec 2026: ~2 GB stored (AppSheet originals 1.7 GB,
   `sizes/` 0.29 GB, app photos 3.5 MB); the egress spike was two backfill
   passes on Dec 5.
 - **AppSheet originals are shrunk in our bucket** (Gagan, Dec 2026, to stay
@@ -1134,7 +1161,7 @@ staging copy of each on a staging Supabase project.
   the caption "Finished", "Still growing" or "Update" unless one is sent.
   They are rows of the shared `photos` table, so they reach the photo feed
   and Drive's `Plantings_Images` like any planting photo.
-- **Photo feed** (`src/modules/photo-feed`): `GET /v1/photo-feed` merges
+- **Photo feed** (`src/modules/photo-feed`; videos come along as items like photos, the app knows them by address): `GET /v1/photo-feed` merges
   photos from `activity_photos`, `harvest_photos` and `photos` (plantings,
   tree checks) in one `Promise.all`, newest day first, 30 days by default.
   Only photos the app can show: rows with source `GOOGLE_DRIVE` (AppSheet

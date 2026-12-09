@@ -52,6 +52,7 @@ Tracking: **No** (no ads, no cross-app tracking, no data brokers).
 | Email address | Yes | Yes | App functionality |
 | Phone number (customers' numbers an owner types in Sales; a worker's mobile number an owner adds for sign-in codes by SMS) | Yes | Yes | App functionality |
 | Photos | Yes | Yes | App functionality |
+| Videos (short clips on entries, with their sound) | Yes | Yes | App functionality |
 | Precise location (work entries and photos, only while in use) | Yes | Yes | App functionality |
 | Other user content (work, harvest and sales records, notes, the farm's profile: name, area, place, zones, infrastructure, and farm documents Owners upload) | Yes | Yes | App functionality |
 | User ID | Yes | Yes | App functionality |
@@ -66,8 +67,8 @@ purchases, advertising data, audio.
 
 - Data is **encrypted in transit:** Yes (HTTPS only).
 - Users can **request deletion:** Yes (in the app: More → Delete my account; link above).
-- **Shared with third parties:** No (Supabase, Vercel, Expo, Sentry, Google Drive (the farm's own, for full-size photo copies when the farm turns it on), Google Firebase (texts workers' sign-in codes to the number the farm saved for them) and Anthropic, which describes farm photos for the weekly farm health report, reads photos and record totals for the monthly farm review, writes the Hindi name and description of crops Owners and Managers add, and turns what they say or type about the day's work into the work form (with work types, fields and workers' names) when a farm turns these on, are service providers, which Play does not count as sharing).
-- Collected: Personal info (name, email, user IDs, phone number), Photos,
+- **Shared with third parties:** No (Supabase, Vercel, Expo, Sentry, Google Drive (the farm's own, for full-size photo and video copies when the farm turns it on), Google Firebase (texts workers' sign-in codes to the number the farm saved for them) and Anthropic, which describes farm photos for the weekly farm health report, reads photos and record totals for the monthly farm review, writes the Hindi name and description of crops Owners and Managers add, and turns what they say or type about the day's work into the work form (with work types, fields and workers' names) when a farm turns these on, are service providers, which Play does not count as sharing).
+- Collected: Personal info (name, email, user IDs, phone number), Photos, Videos,
   Location (precise, optional), App activity (other user-generated content),
   Device or other IDs (push notification address, optional),
   App info and performance (crash logs, if on), App activity (app

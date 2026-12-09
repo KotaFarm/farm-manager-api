@@ -17,6 +17,7 @@ import type { FarmContext } from '../../../src/common/auth/principal';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
 import { mockPrisma } from '../../helpers/mocks';
 import { check } from '../../helpers/validate';
+import { NOT_VIDEO } from '../../../src/common/utils/videos';
 
 const FARM = '11111111-2222-3333-4444-555555555555';
 const PREFIX = `https://s.co/storage/v1/object/public/farm-photos/${FARM}/`;
@@ -357,7 +358,7 @@ describe('FarmHealthRepository', () => {
     repo = new FarmHealthRepository(prisma as unknown as PrismaService);
   });
 
-  it('finds active farms and candidate photos from our storage', async () => {
+  it('finds active farms and candidate photos from our storage, never videos', async () => {
     await repo.farmsBySlug(['kovana']);
     expect(prisma.farm.findMany).toHaveBeenCalledWith({ where: { slug: { in: ['kovana'] }, isActive: true }, select: { id: true, slug: true } });
     prisma.activityPhoto.findMany.mockResolvedValue([]);
@@ -365,10 +366,10 @@ describe('FarmHealthRepository', () => {
     prisma.photo.findMany.mockResolvedValue([]);
     expect(await repo.candidates(FARM, d('2026-11-30'), d('2026-12-07'))).toEqual([[], [], []]);
     const day = { gte: d('2026-11-30'), lte: d('2026-12-07') };
-    expect(prisma.activityPhoto.findMany.mock.calls[0][0].where).toEqual({ source: PhotoSource.SUPABASE, activity: { farmId: FARM, activityDate: day } });
-    expect(prisma.harvestPhoto.findMany.mock.calls[0][0].where).toEqual({ source: PhotoSource.SUPABASE, harvest: { farmId: FARM, harvestDate: day } });
+    expect(prisma.activityPhoto.findMany.mock.calls[0][0].where).toEqual({ source: PhotoSource.SUPABASE, ...NOT_VIDEO, activity: { farmId: FARM, activityDate: day } });
+    expect(prisma.harvestPhoto.findMany.mock.calls[0][0].where).toEqual({ source: PhotoSource.SUPABASE, ...NOT_VIDEO, harvest: { farmId: FARM, harvestDate: day } });
     expect(prisma.photo.findMany.mock.calls[0][0].where).toEqual({
-      farmId: FARM, source: PhotoSource.SUPABASE, OR: [{ planting: { sowDate: day } }, { treeCheck: { checkDate: day } }],
+      farmId: FARM, source: PhotoSource.SUPABASE, NOT: { url: { contains: '/videos/' } }, OR: [{ planting: { sowDate: day } }, { treeCheck: { checkDate: day } }],
     });
   });
 

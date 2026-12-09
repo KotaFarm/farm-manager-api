@@ -5,6 +5,7 @@ import type { FastifyReply } from 'fastify';
 import { photoLinkConfig, safePath, validSignature } from '../../common/http/photo-links';
 import { PHOTO_SIZES, PhotoSizesService, SIZE_SPECS, type PhotoSize } from './photo-sizes.service';
 import { UploadsService } from './uploads.service';
+import { isVideoPath } from '../../common/utils/videos';
 
 export class PhotoLinkQueryDto {
   /** Storage path inside the bucket ("<farm id>/…"). */
@@ -37,7 +38,9 @@ export class PhotoLinkQueryDto {
  * Vercel's edge (`public, s-maxage`: the signed address is the only key to
  * it, and it never shows other content), so a repeat ask, from anyone near
  * the same edge, never reaches the function in Mumbai. Without
- * it (or if the photo can't be shrunk), a redirect to a 10-minute storage link.
+ * it (or if the photo can't be shrunk), a redirect to a 10-minute storage link:
+ * that is also how videos play (`<farmId>/videos/…`; asking a video for `w`
+ * is 404, so an image tile never downloads one).
  */
 @ApiTags('uploads')
 @Controller('photos')
@@ -54,6 +57,8 @@ export class PhotosController {
     if (!cfg || !safePath(q.p) || expiry * 1000 < now || !validSignature(cfg, q.p, expiry, q.s)) {
       throw new NotFoundException('This photo link is wrong or has expired. Open the record again for a fresh one.');
     }
+    // A video has no small copy: reading it to shrink would download it whole (egress) for nothing.
+    if (q.w && isVideoPath(q.p)) throw new NotFoundException('A video has no small copy. Open it without w to play it.');
     const small = q.w ? await this.sizes.sized(q.p, q.w) : null;
     if (small) {
       // The link (and so this address) never shows other content; keep it until it expires.

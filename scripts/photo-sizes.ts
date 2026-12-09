@@ -14,6 +14,7 @@ import 'dotenv/config';
 import { PhotoSource, PrismaClient } from '@prisma/client';
 import { SIZE_SPECS, SIZES_FOLDER, shrinkWithSharp, type PhotoSize } from '../src/modules/uploads/photo-sizes.service';
 import { arg, storageConfig } from './import/files';
+import { isVideoPath } from '../src/common/utils/videos';
 
 const prisma = new PrismaClient();
 const SIZES: PhotoSize[] = ['400', '1280'];
@@ -35,7 +36,7 @@ async function main() {
     prisma.harvestPhoto.findMany({ where, select }),
     prisma.photo.findMany({ where, select }),
   ]);
-  const paths = [...new Set([...a, ...h, ...p].map((r) => r.url).filter((u) => u.startsWith(prefix)))].map((u) => decodeURI(u.slice(prefix.length)));
+  const paths = [...new Set([...a, ...h, ...p].map((r) => r.url).filter((u) => u.startsWith(prefix) && !isVideoPath(u)))].map((u) => decodeURI(u.slice(prefix.length)));
 
   const stats = { photos: paths.length, made: 0, alreadyKept: 0, unreadable: 0, failed: 0, viewerCopies: 0, viewerBytes: 0 };
   const queue = [...paths];

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Modal, StyleSheet, View, type ImageStyle, type StyleProp } from 'react-native';
-import { IconButton, Text, TouchableRipple } from 'react-native-paper';
+import { Icon, IconButton, Text, TouchableRipple } from 'react-native-paper';
+import { isVideoUri } from '../lib/media';
 import { useShownUri } from '../lib/photoFiles';
 import { radius } from './theme';
+import { VideoPlayer } from './VideoPlayer';
 
 /**
  * Tiles get a 400 px copy, full screen a 1280 px WebP one, made ahead of
@@ -34,8 +36,17 @@ export function PhotoImage(props: {
   blur?: number;
   onError?: () => void;
   onLoad?: () => void;
+  /** A video (default: known from its address). Shown as a tile with ▶; it never downloads the video. */
+  video?: boolean;
 }) {
   const shown = useShownUri(props.uri);
+  if (props.video ?? isVideoUri(props.uri)) {
+    return (
+      <View style={[props.style, styles.video]} accessibilityLabel={`${props.label}, video`} testID="video-tile">
+        <Icon source="play-circle" size={32} color="#fff" />
+      </View>
+    );
+  }
   if (!shown) return <View style={[props.style, styles.missing]} accessibilityLabel={props.label} />;
   return (
     <Image
@@ -52,7 +63,7 @@ export function PhotoImage(props: {
 
 /** Start fetching a photo's full-screen copy (on finger-down, before the tap ends). */
 export function prefetchFull(uri: string): void {
-  if (/\/v1\/photos\?/.test(uri)) Promise.resolve(Image.prefetch(sizedUri(uri, 'full'))).catch(() => undefined);
+  if (/\/v1\/photos\?/.test(uri) && !isVideoUri(uri)) Promise.resolve(Image.prefetch(sizedUri(uri, 'full'))).catch(() => undefined);
 }
 
 /** Photos that failed to show, so a list can leave them out instead of a blank tile. */
@@ -93,6 +104,7 @@ export function PhotoViewer(props: { uris: string[]; start: number; onClose: () 
   const many = props.uris.length > 1;
   const { uris } = props;
   const uri = uris[i];
+  const video = isVideoUri(uri);
   // Fetch the photos either side, so "next" shows at once.
   useEffect(() => {
     for (const u of [uris[i - 1], uris[i + 1]]) if (u) prefetchFull(u);
@@ -101,13 +113,14 @@ export function PhotoViewer(props: { uris: string[]; start: number; onClose: () 
     <Modal visible transparent={false} animationType="fade" onRequestClose={props.onClose}>
       <View style={styles.viewer} testID="photo-viewer">
         <View style={styles.full}>
-          {sharp !== uri ? (
+          {video ? <VideoPlayer key={uri} uri={uri} label={`Video ${i + 1} of ${uris.length}`} /> : null}
+          {!video && sharp !== uri ? (
             <>
               <PhotoImage key={`tile:${uri}`} uri={uri} label="Loading photo" style={StyleSheet.absoluteFill} contain blur={2} />
               <ActivityIndicator color="#fff" style={styles.loading} accessibilityLabel="Loading the sharp photo" />
             </>
           ) : null}
-          <PhotoImage key={uri} uri={uri} label={`Photo ${i + 1} of ${uris.length}`} style={StyleSheet.absoluteFill} contain size="full" onLoad={() => setSharp(uri)} />
+          {video ? null : <PhotoImage key={uri} uri={uri} label={`Photo ${i + 1} of ${uris.length}`} style={StyleSheet.absoluteFill} contain size="full" onLoad={() => setSharp(uri)} />}
         </View>
         {props.captions?.[i] ? <Text style={styles.caption}>{props.captions[i]}</Text> : null}
         <View style={styles.bar}>
@@ -125,6 +138,7 @@ const styles = StyleSheet.create({
   strip: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   thumb: { borderRadius: radius.sm, backgroundColor: '#E5E7E1' },
   missing: { backgroundColor: '#E5E7E1' },
+  video: { backgroundColor: '#2B2F2A', alignItems: 'center', justifyContent: 'center' },
   viewer: { flex: 1, backgroundColor: '#000', justifyContent: 'center' },
   full: { width: '100%', height: '80%' },
   loading: { position: 'absolute', alignSelf: 'center', top: '48%' },

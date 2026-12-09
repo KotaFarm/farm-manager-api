@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
-import { forgetPhoto, keepPhoto, readPhoto, useShownUri } from '../../src/lib/photoFiles.web';
+import { fileBytes, forgetPhoto, keepPhoto, readPhoto, useShownUri } from '../../src/lib/photoFiles.web';
 
 const blob = (text: string) => ({ text, size: text.length }) as unknown as Blob;
 let links = 0;
@@ -71,4 +71,11 @@ test('a failed read after leaving the screen changes nothing', async () => {
   await act(async () => {
     await new Promise((r) => setTimeout(r, 20));
   });
+});
+
+test('a video is kept under a name ending in its extension; its size is read from the browser copy', async () => {
+  const kept = await keepPhoto('blob:https://app/v', 'c9', 'mov');
+  expect(kept).toBe('idb:c9.mov');
+  expect(await fileBytes(kept)).toBe('blob:https://app/v'.length);
+  expect(await fileBytes('idb:gone')).toBe(0);
 });

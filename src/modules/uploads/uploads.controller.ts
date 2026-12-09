@@ -6,12 +6,13 @@ import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
 import type { FarmContext } from '../../common/auth/principal';
 import { FarmAccessGuard } from '../access/farm-access.guard';
 import { Can } from '../../common/decorators/can.decorator';
-import { PHOTO_TYPES, type PhotoContentType, UploadsService } from './uploads.service';
+import { MEDIA_TYPES, type MediaContentType, UploadsService } from './uploads.service';
 import { DriveCopyService } from './drive-copy.service';
 
 export class PhotoUploadDto {
-  @IsIn(Object.keys(PHOTO_TYPES))
-  contentType!: PhotoContentType;
+  /** A photo (image/jpeg, png, webp, heic) or a short video (video/mp4, quicktime, webm, 3gpp). */
+  @IsIn(Object.keys(MEDIA_TYPES))
+  contentType!: MediaContentType;
 }
 
 export class DriveOriginalDto {
@@ -20,9 +21,9 @@ export class DriveOriginalDto {
   @MaxLength(500)
   url!: string;
 
-  /** The original's type (the phone's camera file, before it was shrunk). */
-  @IsIn(Object.keys(PHOTO_TYPES))
-  contentType!: PhotoContentType;
+  /** The original's type (the phone's camera file, before it was shrunk; a video as it was sent). */
+  @IsIn(Object.keys(MEDIA_TYPES))
+  contentType!: MediaContentType;
 }
 
 @ApiTags('uploads')
@@ -36,7 +37,10 @@ export class UploadsController {
     private readonly drive: DriveCopyService,
   ) {}
 
-  /** Get a signed URL to upload one photo for a field entry. Photos only go on field records. */
+  /**
+   * Get a signed URL to upload one photo or short video for a field entry.
+   * Videos: 403 VIDEO_LIMIT once the farm's videos this month reach VIDEO_MONTHLY_MB.
+   */
   @Can('field:write')
   @Post('photo')
   @HttpCode(200)

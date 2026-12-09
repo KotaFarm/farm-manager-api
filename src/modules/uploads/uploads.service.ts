@@ -1,10 +1,13 @@
 import {
   BadGatewayException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { coded } from '../../common/http/api-error';
+import { VIDEO_FOLDER, VIDEO_TYPES, isVideoType, videoMonthlyBytes } from '../../common/utils/videos';
 
 export const PHOTO_TYPES = {
   'image/jpeg': 'jpg',
@@ -14,9 +17,26 @@ export const PHOTO_TYPES = {
 } as const;
 export type PhotoContentType = keyof typeof PHOTO_TYPES;
 
+/** What an entry's "photos" may be: a photo, or a short video (src/common/utils/videos.ts). */
+export const MEDIA_TYPES = { ...PHOTO_TYPES, ...VIDEO_TYPES } as const;
+export type MediaContentType = keyof typeof MEDIA_TYPES;
+
+export const VIDEO_LIMIT_MESSAGE = "This month's space for videos is used up. Send photos instead; videos work again next month.";
+
 /** Farm documents: a PDF, or a photo / scan of the paper. */
 export const DOCUMENT_TYPES = { 'application/pdf': 'pdf', ...PHOTO_TYPES } as const;
 export type DocumentContentType = keyof typeof DOCUMENT_TYPES;
+
+/** Files per storage list call. */
+const LIST_PAGE = 1000;
+
+function storageConfig() {
+  const base = (process.env.SUPABASE_URL ?? '').replace(/\/+$/, '');
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
+  const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'farm-photos';
+  if (!base || !key) throw new ServiceUnavailableException('Photo upload is not set up on the server yet');
+  return { base, key, bucket };
+}
 
 /** How long the storage link behind a /v1/photos redirect works. */
 export const VIEW_SECONDS = 600;
@@ -28,9 +48,46 @@ export const VIEW_SECONDS = 600;
  */
 @Injectable()
 export class UploadsService {
-  createPhotoUpload(farmId: string, contentType: PhotoContentType) {
+  /**
+   * A photo goes under `<farmId>/activities/<month>/`; a video under
+   * `<farmId>/videos/<month>/`, only while the farm's videos this month take
+   * less than `VIDEO_MONTHLY_MB` (403 `VIDEO_LIMIT` otherwise: the free
+   * plan's storage is small). The bucket refuses any file over 15 MB.
+   */
+  async createPhotoUpload(farmId: string, contentType: MediaContentType) {
     const month = new Date().toISOString().slice(0, 7);
+    if (isVideoType(contentType)) {
+      const folder = `${farmId}/${VIDEO_FOLDER}/${month}`;
+      if ((await this.folderBytes(folder)) >= videoMonthlyBytes()) throw coded(ForbiddenException, 'VIDEO_LIMIT', VIDEO_LIMIT_MESSAGE);
+      return this.signUpload(`${folder}/${randomUUID()}.${VIDEO_TYPES[contentType]}`, contentType);
+    }
     return this.signUpload(`${farmId}/activities/${month}/${randomUUID()}.${PHOTO_TYPES[contentType]}`, contentType);
+  }
+
+  /** Bytes stored directly in one folder (Supabase's list answers each file's size). */
+  async folderBytes(prefix: string): Promise<number> {
+    const { base, key, bucket } = storageConfig();
+    let total = 0;
+    let offset = 0;
+    let full = true;
+    while (full) {
+      let res: Response;
+      try {
+        res = await fetch(`${base}/storage/v1/object/list/${bucket}`, {
+          method: 'POST',
+          headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prefix, limit: LIST_PAGE, offset }),
+        });
+      } catch {
+        throw new BadGatewayException('Could not reach photo storage');
+      }
+      if (!res.ok) throw new BadGatewayException('Photo storage refused the list');
+      const page = (await res.json()) as { metadata?: { size?: number } | null }[];
+      for (const item of page) total += Number(item.metadata?.size ?? 0);
+      full = page.length === LIST_PAGE;
+      offset += LIST_PAGE;
+    }
+    return total;
   }
 
   /** The same for a farm document (Owners): kept under `<farmId>/documents/`. */

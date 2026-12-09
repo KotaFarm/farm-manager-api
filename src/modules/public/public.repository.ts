@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PhotoSource, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NOT_VIDEO } from '../../common/utils/videos';
 import { afterCursor, type PageCursor } from '../../common/utils/query.dto';
 import { sqlDay } from '../../common/utils/report-sql';
 import type { PublicSummaryGroup } from './dto/public.dto';
@@ -21,7 +22,8 @@ export const PUBLIC_HARVEST_SELECT = {
   weightKg: true,
   quality: true,
   crop: { select: { id: true, name: true, category: true } },
-  photos: { select: { url: true, caption: true }, orderBy: { sortOrder: 'asc' } },
+  // Pictures only: the website shows them as images (videos stay in the app).
+  photos: { where: NOT_VIDEO, select: { url: true, caption: true }, orderBy: { sortOrder: 'asc' } },
 } satisfies Prisma.HarvestSelect;
 
 /**
@@ -43,7 +45,7 @@ export const PUBLIC_TREE_SELECT = {
       checkDate: true,
       // AppSheet photos the import couldn't copy keep a Drive page link, not an image.
       photos: {
-        where: { source: { not: PhotoSource.GOOGLE_DRIVE } },
+        where: { source: { not: PhotoSource.GOOGLE_DRIVE }, ...NOT_VIDEO },
         orderBy: { sortOrder: 'asc' },
         select: { url: true, caption: true, takenAt: true },
       },
@@ -188,7 +190,7 @@ export class PublicRepository {
              (SELECT MAX(h.harvest_date) FROM harvests h WHERE h.crop_id = w.id) AS "lastHarvest",
              (SELECT p.url FROM harvest_photos p JOIN harvests h ON h.id = p.harvest_id
                WHERE h.crop_id = w.id AND h.harvest_date > ${today}::date - w.days
-                 AND p.source <> 'GOOGLE_DRIVE'
+                 AND p.source <> 'GOOGLE_DRIVE' AND p.url NOT LIKE '%/videos/%'
                ORDER BY h.harvest_date DESC, h.id DESC, p.sort_order ASC LIMIT 1) AS "photoUrl"
       FROM w`;
   }
