@@ -15,6 +15,7 @@ import { base, beds, check, neem, okra, planting, tree } from '../lib/records/fi
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));
+jest.mock('../../src/lib/useZonePlants', () => ({ ...jest.requireActual('../../src/lib/useZonePlants'), useZonePlants: () => ({ plants: null, offline: false, refresh: jest.fn() }) }));
 jest.mock('../../src/lib/device', () => ({ newClientId: () => 'c', pickPhoto: jest.fn(), pickFromGallery: jest.fn() }));
 const mockPick = pickPhoto as jest.Mock;
 

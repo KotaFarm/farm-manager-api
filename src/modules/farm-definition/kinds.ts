@@ -45,3 +45,18 @@ export const DOCUMENT_KINDS = {
   other: 'Other',
 } as const;
 export type DocumentKind = keyof typeof DOCUMENT_KINDS;
+
+/**
+ * Layers of a planted forest (Miyawaki: tall trees over trees over small
+ * trees over shrubs), tallest first. `ZonePlant.layer` stores the key.
+ */
+export const PLANT_LAYERS = {
+  canopy: 'Tall trees (top layer)',
+  tree: 'Trees',
+  sub_tree: 'Small trees',
+  shrub: 'Shrubs',
+} as const;
+export type PlantLayer = keyof typeof PLANT_LAYERS;
+
+/** How fast a plant grows (`ZonePlant.growth`). */
+export const PLANT_GROWTH = { fast: 'Fast', medium: 'Medium', slow: 'Slow' } as const;

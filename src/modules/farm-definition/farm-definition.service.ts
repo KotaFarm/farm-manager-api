@@ -9,7 +9,7 @@ import type {
   UpdateDocumentDto,
 } from './dto/farm-definition.dto';
 import { FarmDefinitionRepository, type AssetData, type DocumentData } from './farm-definition.repository';
-import { ASSET_KINDS, DOCUMENT_KINDS, WATER_SOURCES } from './kinds';
+import { ASSET_KINDS, DOCUMENT_KINDS, PLANT_GROWTH, PLANT_LAYERS, WATER_SOURCES } from './kinds';
 
 /** Text trimmed; blank → null when clearing, undefined when not sent. */
 function text(v: string | null | undefined): string | null | undefined {
@@ -33,7 +33,7 @@ export class FarmDefinitionService {
 
   /** The kinds, with labels, for the app's pickers. */
   kinds() {
-    return { assets: ASSET_KINDS, waterSources: WATER_SOURCES, documents: DOCUMENT_KINDS };
+    return { assets: ASSET_KINDS, waterSources: WATER_SOURCES, documents: DOCUMENT_KINDS, plantLayers: PLANT_LAYERS, plantGrowth: PLANT_GROWTH };
   }
 
   listAssets(farmId: string, includeInactive = false) {
@@ -73,6 +73,11 @@ export class FarmDefinitionService {
       sortOrder: dto.sortOrder,
     };
     return this.unique(() => this.repo.updateAsset(item.id, data));
+  }
+
+  /** What was planted in the farm's zones (e.g. the Miyawaki forest's species), one zone when `zoneId` is sent. */
+  listPlants(farmId: string, zoneId?: string) {
+    return this.repo.listPlants(farmId, zoneId ? BigInt(zoneId) : undefined);
   }
 
   listDocuments(farmId: string) {

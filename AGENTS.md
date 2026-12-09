@@ -1300,6 +1300,22 @@ staging copy of each on a staging Supabase project.
     `<farmId>/documents/`, adds the `farm_documents` row, sets
     `document_id` on the `soil_tests` / `farm_health_reports` rows named,
     deletes the staged row and drops the table once empty.
+  - **What is planted in a zone** (table `zone_plants`, `GET /v1/zone-plants[?zoneId=]`,
+    `field:read`; Gagan, Dec 2026, for the Miyawaki forest: "make them easy
+    to understand, what are their properties"): one row per species
+    planted in a zone, not per tree (tagged trees stay in `trees`): `name`
+    as the nursery wrote it (unique per zone), `localName` (Hindi),
+    `englishName`, `scientificName` (null when not identified; "(likely)"
+    when the local name was matched by us), `count` planted, `layer`
+    (`PLANT_LAYERS` in `kinds.ts`: canopy, tree, sub_tree, shrub; the
+    Miyawaki layers), `heightM` (usual grown height), `growth`
+    (`PLANT_GROWTH`: fast, medium, slow), `uses`, `about` (one plain
+    sentence), `plantedOn`, `source`, `sortOrder`. Read only for now: rows
+    are added with SQL like soil tests; the app shows them on Field → Trees
+    (`worker-app/AGENTS.md`). Kovana: zone "Miyawaki Forest", 33 species,
+    1,416 saplings from the Rao Jodha Desert Rock Park nursery (Mehrangarh
+    Museum Trust, Jodhpur; gate passes 961 and 962 of 19 Oct 2026, filed in
+    Documents with that zone), added Dec 2026.
   Not done yet: picking a tubewell or irrigation system on Add work; a
   document picker (PDFs) in the phone apps (needs a native module and a new
   build), so phones add documents as photos and PDFs go through the web app.

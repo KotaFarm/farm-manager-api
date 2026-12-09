@@ -3,15 +3,16 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Reflector } from '@nestjs/core';
 import { FarmDefinitionService } from '../../../src/modules/farm-definition/farm-definition.service';
 import { FarmDefinitionRepository } from '../../../src/modules/farm-definition/farm-definition.repository';
-import { FarmAssetsController, FarmDocumentsController } from '../../../src/modules/farm-definition/farm-definition.controllers';
+import { FarmAssetsController, FarmDocumentsController, ZonePlantsController } from '../../../src/modules/farm-definition/farm-definition.controllers';
 import {
   CreateAssetDto,
   CreateDocumentDto,
   DocumentUploadDto,
   UpdateAssetDto,
   UpdateDocumentDto,
+  ZonePlantsQueryDto,
 } from '../../../src/modules/farm-definition/dto/farm-definition.dto';
-import { ASSET_KINDS, DOCUMENT_KINDS, WATER_SOURCES } from '../../../src/modules/farm-definition/kinds';
+import { ASSET_KINDS, DOCUMENT_KINDS, PLANT_GROWTH, PLANT_LAYERS, WATER_SOURCES } from '../../../src/modules/farm-definition/kinds';
 import type { UploadsService } from '../../../src/modules/uploads/uploads.service';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
 import type { FarmContext } from '../../../src/common/auth/principal';
@@ -34,6 +35,7 @@ function repoMock() {
     createDocument: vi.fn(async () => ({ id: 9n })),
     updateDocument: vi.fn(async () => ({ id: 9n })),
     deleteDocument: vi.fn(async () => ({ id: 9n })),
+    listPlants: vi.fn(async () => []),
   };
 }
 
@@ -47,7 +49,7 @@ describe('FarmDefinitionService: infrastructure', () => {
   });
 
   it('lists kinds with labels, and items (hidden ones on request)', async () => {
-    expect(svc.kinds()).toEqual({ assets: ASSET_KINDS, waterSources: WATER_SOURCES, documents: DOCUMENT_KINDS });
+    expect(svc.kinds()).toEqual({ assets: ASSET_KINDS, waterSources: WATER_SOURCES, documents: DOCUMENT_KINDS, plantLayers: PLANT_LAYERS, plantGrowth: PLANT_GROWTH });
     await svc.listAssets('f1');
     expect(repo.listAssets).toHaveBeenLastCalledWith('f1', false);
     await svc.listAssets('f1', true);
@@ -166,6 +168,17 @@ describe('FarmDefinitionService: documents', () => {
   });
 });
 
+describe('FarmDefinitionService: what is planted in a zone', () => {
+  it('lists every zone, or one zone', async () => {
+    const repo = repoMock();
+    const svc = new FarmDefinitionService(repo as unknown as FarmDefinitionRepository, {} as UploadsService);
+    await svc.listPlants('f1');
+    expect(repo.listPlants).toHaveBeenLastCalledWith('f1', undefined);
+    await svc.listPlants('f1', '19');
+    expect(repo.listPlants).toHaveBeenLastCalledWith('f1', 19n);
+  });
+});
+
 describe('FarmDefinitionRepository', () => {
   let prisma: PrismaMock;
   let repo: FarmDefinitionRepository;
@@ -197,6 +210,11 @@ describe('FarmDefinitionRepository', () => {
     expect(prisma.farmDocument.update.mock.lastCall?.[0]).toMatchObject({ where: { id: 9n }, data: { notes: null } });
     await repo.deleteDocument(9n);
     expect(prisma.farmDocument.delete).toHaveBeenCalledWith({ where: { id: 9n } });
+    await repo.listPlants('f1');
+    expect(prisma.zonePlant.findMany.mock.lastCall?.[0]).toMatchObject({ where: { farmId: 'f1' } });
+    expect(prisma.zonePlant.findMany.mock.lastCall?.[0].where).not.toHaveProperty('zoneId');
+    await repo.listPlants('f1', 19n);
+    expect(prisma.zonePlant.findMany.mock.lastCall?.[0]).toMatchObject({ where: { farmId: 'f1', zoneId: 19n } });
   });
 });
 
@@ -211,6 +229,7 @@ describe('controllers', () => {
     createDocument: vi.fn(async () => 'd+'),
     updateDocument: vi.fn(async () => 'd~'),
     deleteDocument: vi.fn(async () => 'd-'),
+    listPlants: vi.fn(async () => 'plants'),
   };
   const uploads = { createDocumentUpload: vi.fn(async () => 'signed') };
 
@@ -247,9 +266,24 @@ describe('controllers', () => {
     expect(r.get(PERMISSIONS_KEY, FarmDocumentsController)).toEqual(['setup:write']);
     expect(r.get(MEMBERS_ONLY_KEY, FarmDocumentsController)).toBe(true);
   });
+
+  it('zone plants: anyone who can see the field reads them', async () => {
+    const ctl = new ZonePlantsController(svc as unknown as FarmDefinitionService);
+    expect(await ctl.list(farm, { zoneId: '19' })).toBe('plants');
+    expect(svc.listPlants).toHaveBeenLastCalledWith('f1', '19');
+    await ctl.list(farm, {});
+    expect(svc.listPlants).toHaveBeenLastCalledWith('f1', undefined);
+    expect(new Reflector().get(PERMISSIONS_KEY, ZonePlantsController.prototype.list)).toEqual(['field:read']);
+  });
 });
 
 describe('DTOs', () => {
+  it('zone plants', async () => {
+    expect((await check(ZonePlantsQueryDto, {})).errors).toEqual([]);
+    expect((await check(ZonePlantsQueryDto, { zoneId: '19' })).errors).toEqual([]);
+    expect((await check(ZonePlantsQueryDto, { zoneId: 'x' })).properties).toEqual(['zoneId']);
+  });
+
   it('infrastructure', async () => {
     expect((await check(CreateAssetDto, { kind: 'tubewell', name: 'Tubewell 1', zoneId: 3, installedOn: '2024-03-01' })).errors).toEqual([]);
     expect((await check(CreateAssetDto, { kind: 'rocket', name: '', zoneId: 'x', installedOn: 'soon' })).properties.sort()).toEqual(['installedOn', 'kind', 'name', 'zoneId']);

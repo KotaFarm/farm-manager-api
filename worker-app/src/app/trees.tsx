@@ -2,7 +2,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
-import { AddButton, pullToRefresh, EditSheet, Muted, SearchBox, Segmented, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
+import { AddButton, pullToRefresh, EditSheet, Muted, RecordCard, SearchBox, Segmented, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { TreeDashboard, TreeGroupCard, type TreeFilter } from '../components/TreeDashboard';
 import { TreeEditor } from '../components/TreeEditors';
 import { ownerColors as c } from '../components/theme';
@@ -10,11 +10,12 @@ import { AddMenu, SectionTabs, SyncDot, OwnerScroll } from '../components/ownerN
 import { Header, Screen } from '../components/ui';
 import { fieldSections } from '../lib/ownerNav';
 import { useOwner } from '../lib/owner';
-import { agoLabel } from '../lib/records/format';
+import { agoLabel, formatDate } from '../lib/records/format';
 import { checkDue, groupTrees, growthPhotos, treeStats, type TreeGrouping } from '../lib/records/summary';
 import { compact, nextTag } from '../lib/records/forms';
 import { canSeeTrees, modeBadge } from '../lib/records/access';
 import { useRecords } from '../lib/records/useRecords';
+import { plantedLine, plantedZones, useZonePlants } from '../lib/useZonePlants';
 import type { TreeView } from '../lib/types';
 export { CHECK_DUE_DAYS, checkDue } from '../lib/records/summary';
 
@@ -26,11 +27,18 @@ const GROUP_BY = [
 
 const FILTER_LABEL: Record<Exclude<TreeFilter, 'ALL'>, string> = { DUE: 'check due', UNHEALTHY: 'unhealthy', DEAD: 'dead' };
 
-/** Owner Field → Trees: a dashboard (due, unhealthy, dead, growth photos), then trees by crop or field; tap one to check it. */
+/**
+ * Owner Field → Trees: planted forests first (one card each, opens what was
+ * planted there), a dashboard (due, unhealthy, dead, growth photos), then
+ * trees by crop or field; tap one to check it.
+ */
 export default function TreesScreen() {
   const router = useRouter();
   const owner = useOwner();
   const r = useRecords();
+  // Planted forests (e.g. the Miyawaki forest): what was planted, by species.
+  const { plants, refresh: refreshPlants } = useZonePlants();
+  const forests = useMemo(() => plantedZones(plants ?? []), [plants]);
   // "+ Add" → Tree check opens with ?due=1 (trees due for a check); More → Tag a new tree with ?add=1.
   const { add, due } = useLocalSearchParams<{ add?: string; due?: string }>();
   const [filter, setFilter] = useState<TreeFilter>(due ? 'DUE' : 'ALL');
@@ -78,9 +86,23 @@ export default function TreesScreen() {
   return (
     <Screen mode="owner" tab="field" fab={adding ? null : <AddMenu />}>
       <Header badge={modeBadge(owner.farm.role)} title="Trees" subtitle={`${trees.length} tagged`} right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
-      <OwnerScroll testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
+      <OwnerScroll testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => {
+          void r.refresh();
+          void refreshPlants();
+        })}>
         <SectionTabs sections={fieldSections(owner.farm)} current="trees" />
         <SyncBar syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
+        {forests.map((f) => (
+          <RecordCard
+            key={f.id}
+            testID={`forest-${f.id}`}
+            title={f.name}
+            subtitle={[plantedLine(f), f.plantedOn ? `planted ${formatDate(f.plantedOn)}` : null].filter(Boolean).join(' · ')}
+            value="›"
+            accessibilityLabel={`${f.name}: what was planted`}
+            onPress={() => router.push(`/forest/${encodeURIComponent(f.id)}`)}
+          />
+        ))}
         {trees.length ? <TreeDashboard stats={stats} photos={photos} filter={filter} onFilter={setFilter} onOpenTree={openTree} /> : null}
         {trees.length ? (
           <>

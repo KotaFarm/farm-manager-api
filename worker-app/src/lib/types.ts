@@ -649,6 +649,32 @@ export interface AssetInput {
 }
 
 /** A farm paper (Owners only, GET /farm-documents). `url` is a signed link that opens the file. */
+/** One species planted in a zone (GET /zone-plants), with plain facts. */
+export interface ZonePlant {
+  id: string;
+  zoneId: string;
+  zone: { id: string; name: string; description: string | null };
+  /** As the nursery wrote it, e.g. "Kumatth". */
+  name: string;
+  /** Hindi, e.g. "कुमट". */
+  localName: string | null;
+  englishName: string | null;
+  /** Null when not identified yet. */
+  scientificName: string | null;
+  /** Saplings planted. */
+  count: number | null;
+  /** canopy | tree | sub_tree | shrub (PLANT_LAYERS). */
+  layer: string | null;
+  /** Usual grown height in metres. */
+  heightM: number | null;
+  /** fast | medium | slow. */
+  growth: string | null;
+  uses: string | null;
+  about: string | null;
+  plantedOn: string | null;
+  source: string | null;
+}
+
 export interface FarmDocument {
   id: string;
   title: string;

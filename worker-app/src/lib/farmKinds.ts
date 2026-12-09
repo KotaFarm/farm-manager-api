@@ -64,3 +64,15 @@ export function assetLine(a: FarmAsset): string {
     .filter(Boolean)
     .join(' · ');
 }
+
+/**
+ * Layers of a planted forest, tallest first, and how fast plants grow. The
+ * same as the API's PLANT_LAYERS / PLANT_GROWTH (keep them in step).
+ */
+export const PLANT_LAYERS: Record<string, string> = {
+  canopy: 'Tall trees (top layer)',
+  tree: 'Trees',
+  sub_tree: 'Small trees',
+  shrub: 'Shrubs',
+};
+export const PLANT_GROWTH: Record<string, string> = { fast: 'Fast', medium: 'Medium', slow: 'Slow' };

@@ -14,6 +14,7 @@ import {
   DocumentUploadDto,
   UpdateAssetDto,
   UpdateDocumentDto,
+  ZonePlantsQueryDto,
 } from './dto/farm-definition.dto';
 import { FarmDefinitionService } from './farm-definition.service';
 
@@ -49,6 +50,26 @@ export class FarmAssetsController {
   @MembersOnly()
   update(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: UpdateAssetDto) {
     return this.svc.updateAsset(farm.farmId, id, dto);
+  }
+}
+
+/**
+ * What was planted in each zone, one row per species with plain facts
+ * (Hindi and English name, layer, height, growth, uses). Read only for now:
+ * rows are added with SQL, like soil tests.
+ */
+@ApiTags('zone-plants')
+@ApiBearerAuth()
+@ApiHeader(FARM_HEADER)
+@UseGuards(FarmAccessGuard)
+@Controller('zone-plants')
+export class ZonePlantsController {
+  constructor(private readonly svc: FarmDefinitionService) {}
+
+  @Get()
+  @Can('field:read')
+  list(@CurrentFarm() farm: FarmContext, @Query() q: ZonePlantsQueryDto) {
+    return this.svc.listPlants(farm.farmId, q.zoneId);
   }
 }
 
