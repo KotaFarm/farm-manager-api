@@ -87,4 +87,13 @@ export class FarmDefinitionRepository {
   deleteDocument(id: bigint) {
     return this.prisma.farmDocument.delete({ where: { id } });
   }
+
+  /** What was planted, per zone (one zone when given), in the order set for each. */
+  listPlants(farmId: string, zoneId?: bigint) {
+    return this.prisma.zonePlant.findMany({
+      where: { farmId, ...(zoneId ? { zoneId } : {}) },
+      orderBy: [{ zoneId: 'asc' }, { sortOrder: 'asc' }, { name: 'asc' }],
+      include: { zone: { select: { id: true, name: true, description: true } } },
+    });
+  }
 }

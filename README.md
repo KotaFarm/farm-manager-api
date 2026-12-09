@@ -149,9 +149,10 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET | `/zones`, `/activity-types` | worker, member | pick-lists (`?all=true` includes hidden ones; the older `?includeInactive=true` still works) |
 | POST, PATCH | `/zones`, `/activity-types` | `setup:write` | edit pick-lists (zones take an optional `area` in the farm's unit and a `description`) |
 | **Farm definition** | | | |
-| GET | `/farm-assets/kinds` | worker, member | the infrastructure, water-source, irrigation and document kinds with labels |
+| GET | `/farm-assets/kinds` | worker, member | the infrastructure, water-source, irrigation, document and plant layer / growth kinds with labels |
 | GET | `/farm-assets` | worker, member | infrastructure (tubewells, tanks, drip, shade nets…) with zone and water source (`?all=true` includes hidden ones) |
 | POST, PATCH | `/farm-assets`, `/farm-assets/:id` | `setup:write`, members | add / edit / hide an item (`kind`, `name`, `zoneId`, `sourceId` for what feeds an irrigation system, `working`, `details`) |
+| GET | `/zone-plants` | `field:read` | what was planted in each zone (e.g. the Miyawaki forest), one row per species: name as the nursery wrote it, Hindi / English / scientific name, count, layer, grown height, growth, uses, one plain line (`?zoneId=` for one zone); read only, rows added with SQL |
 | POST | `/farm-documents/upload` | `setup:write`, members | signed upload URL for a document file (PDF or photo) |
 | GET, POST | `/farm-documents` | `setup:write`, members | Owners' documents (land records, leases, certificates…): `title`, `kind`, `url` from the upload, `expiresOn`, `zoneId`, `assetId`, `notes`; file links are signed |
 | PATCH, DELETE | `/farm-documents/:id` | `setup:write`, members | edit; delete removes the record and its file (204) |

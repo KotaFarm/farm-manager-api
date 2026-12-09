@@ -57,6 +57,7 @@ import type {
   FarmAsset,
   AssetInput,
   FarmDocument,
+  ZonePlant,
   DocumentInput,
   UsageSummary,
   HarvestPhotoRead,
@@ -435,6 +436,9 @@ export const api = {
 
   updateAsset: (token: string, farmId: string, id: string, input: AssetInput) =>
     request<FarmAsset>(`/farm-assets/${id}`, { method: 'PATCH', body: { ...input }, token, farmId }),
+
+  /** What was planted in the farm's zones, one row per species (e.g. the Miyawaki forest). */
+  zonePlants: (token: string, farmId: string) => request<ZonePlant[]>('/zone-plants', { token, farmId }),
 
   /** The farm's documents (Owners only). */
   documents: (token: string, farmId: string) => request<FarmDocument[]>('/farm-documents', { token, farmId }),

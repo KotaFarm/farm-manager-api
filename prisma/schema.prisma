@@ -60,6 +60,7 @@ model Farm {
   photoNotes     PhotoNote[]
   healthReports  FarmHealthReport[]
   soilTests      SoilTest[]
+  zonePlants     ZonePlant[]
   partnerKeys    PartnerKey[]
   usageEvents    UsageEvent[]
   tasks          Task[]
@@ -287,10 +288,44 @@ model Zone {
   assets    FarmAsset[]
   documents FarmDocument[]
   soilTests SoilTest[]
+  plants    ZonePlant[]
 
   @@unique([farmId, name])
   @@index([cropId])
   @@map("zones")
+}
+
+// What was planted in a zone, one row per species, with plain facts so
+// owners and workers know each plant (Miyawaki forest, Dec 2026). Counts
+// are how many were planted, not tagged trees (those are `trees`).
+model ZonePlant {
+  id             BigInt    @id @default(autoincrement())
+  farmId         String    @map("farm_id") @db.Uuid
+  zoneId         BigInt    @map("zone_id")
+  // The name as the nursery wrote it, e.g. "Kumatth".
+  name           String
+  localName      String?   @map("local_name") // Hindi, e.g. "कुमट"
+  englishName    String?   @map("english_name") // e.g. "Gum arabic tree"
+  scientificName String?   @map("scientific_name") // null when not identified yet
+  count          Int? // saplings planted
+  // Miyawaki layer: canopy | tree | sub_tree | shrub (PLANT_LAYERS).
+  layer          String?
+  heightM        Float?    @map("height_m") // usual grown height, metres
+  growth         String? // fast | medium | slow
+  uses           String? // "Fruit, fodder, medicine"
+  about          String? // one easy sentence
+  plantedOn      DateTime? @map("planted_on") @db.Date
+  source         String? // nursery
+  sortOrder      Int       @default(0) @map("sort_order")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  zone Zone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@unique([zoneId, name])
+  @@index([farmId, zoneId])
+  @@map("zone_plants")
 }
 
 // A kind of work: "Irrigation", "Weeding", … with a local-language label.

@@ -159,6 +159,7 @@ export const SCREEN_LABELS: Record<string, string> = {
   plantings: 'Plantings',
   trees: 'Trees',
   'tree/[id]': 'One tree',
+  'forest/[id]': 'Planted forest',
   photos: 'Photos',
   reports: 'Hours worked',
   'farm-health': 'Farm health',

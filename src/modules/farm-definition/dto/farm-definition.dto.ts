@@ -191,3 +191,11 @@ export class DocumentUploadDto {
   @IsIn(Object.keys(DOCUMENT_TYPES))
   contentType!: DocumentContentType;
 }
+
+/** Which zone's plants to list (all zones when left out). */
+export class ZonePlantsQueryDto {
+  @IsOptional()
+  @IdString()
+  @Matches(ID_PATTERN, { message: `zoneId ${ID_MESSAGE}` })
+  zoneId?: string;
+}

@@ -703,6 +703,19 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     tapped; a filter, a search or a single group opens them all. Numbers
     come from `treeStats` / `groupTrees` in `src/lib/records/summary.ts`,
     worked out on the phone from the records copy (no extra request).
+    **Planted forests** (Gagan, Dec 2026, the Miyawaki forest) come first
+    on Trees: one card per zone that has rows in `GET /zone-plants`
+    ("Miyawaki Forest · 33 kinds · 1,416 saplings"), from `useZonePlants`
+    (`src/lib/useZonePlants.ts`, saved copy under
+    `reads.zonePlants.<farmId>`, so it opens with no signal in the forest;
+    `plantedZones`, `byLayer`, `growthLine`). Tapping one opens
+    `forest/[id].tsx`: the zone's description and totals, a search box
+    (Hindi, English, scientific name or use), then the species by layer,
+    tallest first (`PLANT_LAYERS` in `farmKinds.ts`, in step with the API),
+    "Not identified yet" last; each card reads "खैर · Khair" with the
+    English and scientific name under it and the count on the right, and
+    tapping it shows the plain facts (one line about it, grown height and
+    growth, "Good for", when and from where it was planted). Read only.
   - **More** (`more.tsx`; old `/team` redirects here): who is signed in,
     Reports (Farm review: `farm-review.tsx`, Owners and Managers, the
     monthly AI review as status lights (good / watch / risk, the word always
