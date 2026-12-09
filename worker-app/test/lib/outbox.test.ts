@@ -357,3 +357,38 @@ test('an entry discarded while a send is running is neither sent nor put back', 
   await syncOutbox('tok');
   expect(mockApi.createActivity.mock.calls.at(-1)?.[1].clientId).toBe('e');
 });
+
+test('a sent video stays on the phone until it is in Drive (it is its own original)', async () => {
+  mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+  mockUpload.mockResolvedValue('https://s/videos/v.mp4');
+  mockApi.createActivity.mockResolvedValue({});
+  mockForget.mockClear();
+  const video = { uri: 'file:///v.mp4', mimeType: 'video/mp4', original: 'file:///v.mp4', originalType: 'video/mp4' };
+  await enqueue(entry('v', [video]));
+  await syncOutbox('tok');
+  expect(mockApi.createActivity.mock.calls[0][1].photos).toEqual([{ url: 'https://s/videos/v.mp4', source: 'SUPABASE' }]);
+  expect(mockQueue).toHaveBeenCalledWith([expect.objectContaining({ original: 'file:///v.mp4', uploadedUrl: 'https://s/videos/v.mp4' })], undefined);
+  expect(mockForget).not.toHaveBeenCalledWith('file:///v.mp4');
+});
+
+test("a video the server won't take (month's video space used up) is left out and deleted; the entry still goes", async () => {
+  mockApi.createActivity.mockResolvedValue({});
+  mockForget.mockClear();
+  const video = { uri: 'file:///v.mp4', mimeType: 'video/mp4', original: 'file:///v.mp4', originalType: 'video/mp4' };
+  await enqueue(entry('v', [video, { uri: 'file:///p.jpg', mimeType: 'image/jpeg' }]));
+  mockApi.signPhotoUpload.mockImplementation(async (_t: string, type: string) => {
+    if (type.startsWith('video/')) throw new ApiError("This month's space for videos is used up.", 403);
+    return { uploadUrl: 'u' };
+  });
+  mockUpload.mockResolvedValue('https://s/p.jpg');
+  expect(await syncOutbox('tok')).toMatchObject({ sent: 1, remaining: 0 });
+  expect(mockApi.createActivity.mock.calls[0][1].photos).toEqual([{ url: 'https://s/p.jpg', source: 'SUPABASE' }]);
+  expect(mockForget).toHaveBeenCalledWith('file:///v.mp4');
+});
+
+test('a video refused for a login or rate limit waits like any photo', async () => {
+  await enqueue(entry('v', [{ uri: 'file:///v.mp4', mimeType: 'video/mp4' }]));
+  mockApi.signPhotoUpload.mockRejectedValue(new ApiError('slow down', 429));
+  expect((await syncOutbox('tok')).remaining).toBe(1);
+  expect(mockApi.createActivity).not.toHaveBeenCalled();
+});

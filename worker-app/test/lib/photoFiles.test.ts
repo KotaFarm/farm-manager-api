@@ -25,6 +25,10 @@ jest.mock('expo-file-system', () => {
     get exists() {
       return mockFiles.get(this.uri) ?? false;
     }
+    get size() {
+      if (this.uri.includes('broken')) throw new Error('locked');
+      return this.uri.includes('nosize') ? null : 1234;
+    }
     async move(to: { uri: string }) {
       mockMove(this.uri, to.uri);
     }
@@ -37,7 +41,7 @@ jest.mock('expo-file-system', () => {
 });
 
 import { renderHook } from '@testing-library/react-native';
-import { forgetPhoto, keepPhoto, readPhoto, useShownUri } from '../../src/lib/photoFiles';
+import { fileBytes, forgetPhoto, keepPhoto, readPhoto, useShownUri } from '../../src/lib/photoFiles';
 
 beforeEach(() => {
   mockFiles.clear();
@@ -81,4 +85,11 @@ test('reads bytes with fetch; forgets only kept photos, never throwing', async (
 test('phones show the file address as is', async () => {
   const { result } = await renderHook(() => useShownUri('file:///x.jpg'));
   expect(result.current).toBe('file:///x.jpg');
+});
+
+test('a video keeps its own extension; sizes are read from the file (0 when unknown)', async () => {
+  expect(await keepPhoto('file:///cache/v.mp4', 'c3', 'mp4')).toBe('file:///docs/waiting-photos/c3.mp4');
+  expect(await fileBytes('file:///docs/waiting-photos/c3.mp4')).toBe(1234);
+  expect(await fileBytes('file:///docs/waiting-photos/nosize.mp4')).toBe(0);
+  expect(await fileBytes('file:///docs/waiting-photos/broken.mp4')).toBe(0);
 });

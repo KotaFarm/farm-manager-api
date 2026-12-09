@@ -33,12 +33,17 @@ async function run<T>(mode: IDBTransactionMode, action: (s: IDBObjectStore) => I
   }
 }
 
-/** Copy a just-picked photo into the browser's storage; returns `idb:<name>`. Keeps the old address if that fails. */
-export async function keepPhoto(uri: string, name: string): Promise<string> {
+/**
+ * Copy a just-picked photo into the browser's storage; returns `idb:<name>`
+ * (a video's name ends in its extension, `idb:<name>.mp4`, so it is known
+ * as one). Keeps the old address if that fails.
+ */
+export async function keepPhoto(uri: string, name: string, ext = 'jpg'): Promise<string> {
+  const key = ext === 'jpg' ? name : `${name}.${ext}`;
   try {
     const blob = await (await fetch(uri)).blob();
-    await run('readwrite', (s) => s.put(blob, name));
-    return PREFIX + name;
+    await run('readwrite', (s) => s.put(blob, key));
+    return PREFIX + key;
   } catch {
     return uri;
   }
@@ -50,6 +55,15 @@ export async function readPhoto(uri: string): Promise<Blob> {
   const blob = await run<Blob | undefined>('readonly', (s) => s.get(uri.slice(PREFIX.length)));
   if (!blob) throw new Error('Photo is gone');
   return blob;
+}
+
+/** How big a kept file is, in bytes (0 when unknown). */
+export async function fileBytes(uri: string): Promise<number> {
+  try {
+    return (await readPhoto(uri)).size;
+  } catch {
+    return 0;
+  }
 }
 
 /** Delete a kept photo once it has been sent (never throws). */

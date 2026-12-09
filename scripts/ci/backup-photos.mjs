@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Downloads every file in the photo bucket into a folder, for the weekly
 // encrypted photo backup (.github/workflows/backup.yml).
-// Usage: SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/ci/backup-photos.mjs <dir> [--with-appsheet]
+// Usage: SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/ci/backup-photos.mjs <dir> [--with-appsheet] [--with-videos]
 //
 // Skips the AppSheet imports (`<farm>/…/appsheet/…`, ~500 camera originals,
 // ~1.7 GB) unless --with-appsheet: they are copies of the files in the farm's
 // AppSheet Google Drive folder, and downloading them every week alone would
-// use more than the Supabase free plan's 5.5 GB monthly egress.
+// use more than the Supabase free plan's 5.5 GB monthly egress. Skips
+// videos (`<farm>/videos/…`) unless --with-videos, for the same reason: the
+// phones send each one to the farm's Google Drive.
 // This repo is public: prints counts only, never names or paths.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -16,6 +18,7 @@ const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
 const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'farm-photos';
 const out = process.argv[2];
 const withAppsheet = process.argv.includes('--with-appsheet');
+const withVideos = process.argv.includes('--with-videos');
 if (!base || !key || !out) {
   console.error('Needs SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and an output folder.');
   process.exit(1);
@@ -37,6 +40,7 @@ async function list(prefix) {
       const path = prefix ? `${prefix}/${item.name}` : item.name;
       if (!prefix && item.name === 'sizes') continue; // small copies the API remakes (photo-sizes.service.ts)
       if (!item.id && item.name === 'appsheet' && !withAppsheet) continue; // copies of the AppSheet Drive folder (see top)
+      if (!item.id && item.name === 'videos' && !withVideos) continue; // the phones send each video to the farm's Drive (see top)
       if (item.id) files.push(path);
       else files.push(...(await list(path)));
     }

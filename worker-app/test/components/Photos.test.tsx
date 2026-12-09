@@ -104,3 +104,17 @@ describe('smaller copies', () => {
     expect(prefetch).not.toHaveBeenCalled();
   });
 });
+
+test('a video shows as a ▶ tile (never downloaded for a tile) and plays in the viewer', async () => {
+  const prefetch = jest.spyOn(Image, 'prefetch').mockResolvedValue(true);
+  const video = 'https://api/v1/photos?p=f1%2Fvideos%2F2026-12%2Fv.mp4&e=1&s=x';
+  await render(<PhotoStrip uris={[video, 'https://p/1.jpg']} label="Work photo" />);
+  expect(screen.getByLabelText('Work photo, video')).toBeTruthy();
+  await userEvent.press(screen.getByLabelText('Work photo 1 of 2, open'));
+  expect(prefetch).not.toHaveBeenCalledWith(expect.stringContaining('videos'));
+  expect(screen.getByTestId('video-player')).toBeTruthy();
+  expect(screen.queryByLabelText('Loading the sharp photo')).toBeNull();
+  await userEvent.press(screen.getByLabelText('Next photo'));
+  expect(screen.queryByTestId('video-player')).toBeNull();
+  prefetch.mockRestore();
+});

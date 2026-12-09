@@ -11,7 +11,10 @@ import { formatDate, shiftDate } from '../../src/lib/records/format';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
-jest.mock('../../src/lib/device', () => ({ newClientId: () => 'c', pickPhoto: jest.fn(), pickFromGallery: jest.fn() }));
+jest.mock('../../src/lib/device', () => {
+  const g = jest.fn();
+  return ({ newClientId: () => 'c', pickPhoto: jest.fn(), pickFromGallery: g, pickMedia: jest.fn(async () => ({ picked: (await g()) ?? [], skipped: 0 })), recordVideo: jest.fn(async () => ({ picked: [], skipped: 0 })) });
+});
 
 const mockData: {
   report: HarvestReport | null;

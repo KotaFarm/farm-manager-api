@@ -97,12 +97,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   sent twice by this (the outbox retries them), and a call that hit its
   time limit (`TimedOut`) isn't tried again.
 - **Photos** (`pickPhoto` in `device.ts`: camera, or the library if the
-  camera isn't allowed; `pickFromGallery`: up to `GALLERY_MAX` (10) photos
-  already on the phone at once). Every photo form (work, harvest, photo
+  camera isn't allowed; `pickMedia`: up to `GALLERY_MAX` (10) photos and
+  videos already on the phone at once; videos below). Every photo form (work, harvest, photo
   update, owner photo update, tree check) uses one button, `PhotoAdd`
   (`src/components/PhotoAdd.tsx`): a tap opens a sheet with three picture
   tips (daylight, get close, hold still; harvests: "Show the scale"),
-  "Take photo" first and "From gallery" second; thumbnails have ✕ (the
+  "Take photo" first, "Record video" (not on iPhones yet) and "From
+  gallery" last; thumbnails have ✕ (the
   phone copy is forgotten). Never add separate camera / gallery buttons
   again (Gagan: one button, like other apps). **On iOS a picker must open
   only after the sheet has finished closing** (`Modal` `onDismiss`, with a
@@ -160,6 +161,42 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   shares a gallery photo's GPS with apps holding `ACCESS_MEDIA_LOCATION`
   (a native permission, needs a new build), so gallery picks there may come
   with a date but no place.
+- **Videos ride along with photos everywhere** (Gagan, Dec 2026: "wherever
+  you have given photo selection option or update, it should allow
+  multiple photo selections and should also allow video selection").
+  `PhotoAdd`'s sheet: "Take photo", "Record video (30 s)"
+  (`recordVideo`: camera in video mode, `videoMaxDuration`
+  `VIDEO_MAX_SECONDS` 30, iPhone `videoQuality` 640×480) and "From
+  gallery" (`pickMedia`: photos and videos together, up to `GALLERY_MAX`;
+  iPhone re-makes gallery videos at 640×480 H.264, `GALLERY_VIDEO_PRESET`).
+  `pickFromGallery` stays photos-only (farm documents). **No "Record
+  video" on iPhones yet** (`CAN_RECORD` in `PhotoAdd.tsx`): the camera
+  records sound and the installed builds have no microphone permission
+  (`microphonePermission: false` in `app.json`; adding it changes the
+  native fingerprint, so a new store build); iPhones pick videos from the
+  gallery. A video is never shrunk (phones can't without a native module):
+  it is kept as it is (`keepPhoto(uri, id, ext)`, so its address ends in
+  `.mp4` / `.mov`, `idb:<id>.mov` on the web) only if it is at most
+  `VIDEO_MAX_SECONDS` long (+1 s) and `VIDEO_MAX_BYTES` (15 MB, the
+  bucket's limit: Android records at full quality, so about 10 s fits);
+  otherwise it is left out and the form says so (`Picked.skipped`). It is
+  a `PendingPhoto` with a `video/…` `mimeType` (`isVideo`, `src/lib/media.ts`)
+  and is its own `original`, so after the save it goes to the farm's
+  Drive like a photo's original and `photosSaved` keeps the file until
+  then. The outbox uploads it like a photo (`POST /v1/uploads/photo`
+  takes video types); a video the server or storage refuses for good
+  (403 `VIDEO_LIMIT` when the farm's videos this month reach
+  `VIDEO_MONTHLY_MB`, too big, an older API) is left out and the entry
+  still goes; 401 / 408 / 426 / 429 wait like any photo. Showing:
+  `isVideoUri` (`media.ts`: the `videos/` folder or a video extension)
+  makes `PhotoImage` draw a dark ▶ tile (it never asks for a small copy:
+  the API answers 404 for a video with `&w=`) and `PhotoViewer` show
+  `VideoPlayer`: on the web the browser's `<video>` (sent or still in
+  IndexedDB); on phones "Play video" opens the signed link in the in-app
+  browser (`expo-web-browser`), because playing inside the app needs
+  `expo-video`, a native module and a new build; a video still waiting on
+  the phone says it plays once sent. Feature tip `2026-12-videos` (owner
+  side, on `PhotoAdd`).
 - **Photo update** (`photo-update.tsx`, a tile on the worker home): photos
   (at least one), optional field, optional note → outbox work entry with no
   lines; the field name goes on each photo as `caption`. Shown as "Photo

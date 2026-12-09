@@ -2,7 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as Location from 'expo-location';
-import { keepPhoto } from './photoFiles';
+import { fileBytes, forgetPhoto, keepPhoto } from './photoFiles';
 import { exifMeta, localIso, type PhotoMeta } from './photoMeta';
 import type { PendingPhoto } from './outbox';
 
@@ -51,22 +51,112 @@ export async function photoMeta(asset: ImagePicker.ImagePickerAsset, camera: boo
   return meta;
 }
 
-/** Most photos picked from the gallery at once. */
+/** Most photos (and videos) picked from the gallery at once. */
 export const GALLERY_MAX = 10;
 
 /**
  * Photos already on the phone (its gallery / photo library), several at
  * once, each shrunk and kept like a camera photo. [] when cancelled.
+ * Photos only (farm documents use it); forms use `pickMedia`.
  */
 export async function pickFromGallery(): Promise<PendingPhoto[]> {
+  return (await pickFromLibrary(false)).picked;
+}
+
+/**
+ * Photos and videos already on the phone, several at once (every photo
+ * button: Gagan, Dec 2026). Videos longer than `VIDEO_MAX_SECONDS` or
+ * bigger than `VIDEO_MAX_BYTES` are left out and counted in `skipped`.
+ */
+export function pickMedia(): Promise<Picked> {
+  return pickFromLibrary(true);
+}
+
+/** What a picker gave: what was kept, and how many videos were too long or too big. */
+export interface Picked {
+  picked: PendingPhoto[];
+  skipped: number;
+}
+
+async function pickFromLibrary(videos: boolean): Promise<Picked> {
   const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'], quality: 1, exif: true, allowsMultipleSelection: true, selectionLimit: GALLERY_MAX, orderedSelection: true,
+    mediaTypes: videos ? ['images', 'videos'] : ['images'],
+    quality: 1,
+    exif: true,
+    allowsMultipleSelection: true,
+    selectionLimit: GALLERY_MAX,
+    orderedSelection: true,
+    ...(videos ? { videoExportPreset: GALLERY_VIDEO_PRESET } : {}),
   });
-  if (result.canceled) return [];
-  const out: PendingPhoto[] = [];
+  const out: Picked = { picked: [], skipped: 0 };
+  if (result.canceled) return out;
   // One at a time: shrinking several big photos at once can run a cheap phone out of memory.
-  for (const asset of result.assets.slice(0, GALLERY_MAX)) out.push(await keepPicked(asset, false));
+  for (const asset of result.assets.slice(0, GALLERY_MAX)) {
+    const kept = asset.type === 'video' ? await keepVideo(asset, false) : await keepPicked(asset, false);
+    if (kept) out.picked.push(kept);
+    else out.skipped += 1;
+  }
   return out;
+}
+
+/**
+ * Videos are short on purpose: the farm's storage is Supabase's free plan
+ * (1 GB in all; the API also caps each farm's videos a month,
+ * `VIDEO_MONTHLY_MB`). The camera stops at this length; longer videos from
+ * the gallery are refused.
+ */
+export const VIDEO_MAX_SECONDS = 30;
+/** Biggest video kept (the storage bucket refuses anything over 15 MB). */
+export const VIDEO_MAX_BYTES = 15 * 1024 * 1024;
+/** iPhone camera videos at 640×480 (`UIImagePickerControllerQualityType.VGA640x480`): about 5 MB for 30 s. */
+export const CAMERA_VIDEO_QUALITY = 3;
+/** iPhone gallery videos are re-made at 640×480 H.264 (`VideoExportPreset.H264_640x480`). Android has no such option. */
+export const GALLERY_VIDEO_PRESET = 4;
+
+/** The video types the API takes, by file extension. */
+const VIDEO_EXT: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', '3gp': 'video/3gpp' };
+const VIDEO_TYPE_EXT: Record<string, string> = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/3gpp': '3gp' };
+
+/** The API's type for a picked video, or null for a kind it doesn't take. */
+export function videoType(asset: Pick<ImagePicker.ImagePickerAsset, 'mimeType' | 'fileName' | 'uri'>): string | null {
+  if (asset.mimeType && VIDEO_TYPE_EXT[asset.mimeType]) return asset.mimeType;
+  const ext = /\.(\w+)$/.exec(asset.fileName ?? asset.uri)?.[1]?.toLowerCase();
+  return (ext && VIDEO_EXT[ext]) || null;
+}
+
+/**
+ * Record a short video with the camera (`VIDEO_MAX_SECONDS`). Nothing
+ * picked when cancelled or the camera isn't allowed; skipped when it came
+ * out too big (Android records at full quality: about 10 s fits).
+ */
+export async function recordVideo(): Promise<Picked> {
+  const out: Picked = { picked: [], skipped: 0 };
+  const { granted } = await ImagePicker.requestCameraPermissionsAsync();
+  if (!granted) return out;
+  const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['videos'], videoMaxDuration: VIDEO_MAX_SECONDS, videoQuality: CAMERA_VIDEO_QUALITY });
+  if (result.canceled) return out;
+  const kept = await keepVideo(result.assets[0], true);
+  if (kept) out.picked.push(kept);
+  else out.skipped = 1;
+  return out;
+}
+
+/**
+ * Keep a video as it is (phones can't shrink one without a new app build)
+ * if it is short and small enough; null otherwise. The same file is its
+ * "original", so it also goes to the farm's Google Drive once saved.
+ */
+async function keepVideo(asset: ImagePicker.ImagePickerAsset, camera: boolean): Promise<PendingPhoto | null> {
+  const type = videoType(asset);
+  // A second over: phones round lengths.
+  if (!type || (asset.duration ?? 0) > (VIDEO_MAX_SECONDS + 1) * 1000 || (asset.fileSize ?? 0) > VIDEO_MAX_BYTES) return null;
+  const meta = await photoMeta(asset, camera);
+  const uri = await keepPhoto(asset.uri, newClientId(), VIDEO_TYPE_EXT[type]);
+  if ((await fileBytes(uri)) > VIDEO_MAX_BYTES) {
+    await forgetPhoto(uri);
+    return null;
+  }
+  return { uri, mimeType: type, ...meta, original: uri, originalType: type };
 }
 
 async function keepPicked(asset: ImagePicker.ImagePickerAsset, camera: boolean): Promise<PendingPhoto> {

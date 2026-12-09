@@ -1,6 +1,9 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { LAST_KNOWN_MAX_AGE_MS, PHOTO_MAX_SIDE, PHOTO_QUALITY, GALLERY_MAX, currentLocation, newClientId, pickFromGallery, pickPhoto, shrinkPhoto } from '../../src/lib/device';
+import {
+  CAMERA_VIDEO_QUALITY, GALLERY_VIDEO_PRESET, LAST_KNOWN_MAX_AGE_MS, PHOTO_MAX_SIDE, PHOTO_QUALITY, GALLERY_MAX, VIDEO_MAX_BYTES, VIDEO_MAX_SECONDS,
+  currentLocation, newClientId, pickFromGallery, pickMedia, pickPhoto, recordVideo, shrinkPhoto, videoType,
+} from '../../src/lib/device';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }));
 jest.mock('expo-image-picker', () => ({
@@ -14,9 +17,16 @@ jest.mock('expo-image-manipulator', () => ({
   ImageManipulator: { manipulate: jest.fn(() => mockManip) },
   SaveFormat: { JPEG: 'jpeg' },
 }));
-const mockKeep = jest.fn(async (uri: string, name: string) => `kept:${name}:${uri}`);
+const mockKeep = jest.fn(async (uri: string, name: string, ext?: string) => `kept:${name}${ext ? `.${ext}` : ''}:${uri}`);
 const mockRead = jest.fn(async (_uri: string) => ({ size: 3 }) as unknown as Blob);
-jest.mock('../../src/lib/photoFiles', () => ({ keepPhoto: (uri: string, name: string) => mockKeep(uri, name), readPhoto: (uri: string) => mockRead(uri) }));
+const mockBytes = jest.fn(async (_uri: string) => 1000);
+const mockForget = jest.fn(async (_uri: string) => undefined);
+jest.mock('../../src/lib/photoFiles', () => ({
+  keepPhoto: (uri: string, name: string, ext?: string) => mockKeep(uri, name, ext),
+  readPhoto: (uri: string) => mockRead(uri),
+  fileBytes: (uri: string) => mockBytes(uri),
+  forgetPhoto: (uri: string) => mockForget(uri),
+}));
 jest.mock('expo-location', () => ({
   requestForegroundPermissionsAsync: jest.fn(),
   getCurrentPositionAsync: jest.fn(),
@@ -92,6 +102,70 @@ describe('pickPhoto', () => {
     expect(got[1].uri).toBe('kept:uuid-1:file:///cache/s2.jpg');
     picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: true, assets: null } as never);
     expect(await pickFromGallery()).toEqual([]);
+  });
+});
+
+describe('videos', () => {
+  const TAKEN = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/);
+  beforeEach(() => {
+    mockManip.renderAsync.mockReset().mockResolvedValue({ saveAsync: mockSave });
+    mockSave.mockReset().mockResolvedValue({ uri: 'file:///cache/small.jpg' });
+    mockBytes.mockReset().mockResolvedValue(1000);
+    mockForget.mockClear();
+    location.requestForegroundPermissionsAsync.mockReset().mockResolvedValue({ granted: false } as never);
+  });
+
+  test('knows the video types the API takes, by type or file name', () => {
+    expect(videoType({ mimeType: 'video/quicktime', uri: 'x' })).toBe('video/quicktime');
+    expect(videoType({ mimeType: 'video/x-matroska', fileName: 'a.MKV', uri: 'x' })).toBeNull();
+    expect(videoType({ fileName: 'clip.MOV', uri: 'x' })).toBe('video/quicktime');
+    expect(videoType({ uri: 'file:///a.m4v' })).toBe('video/mp4');
+    expect(videoType({ uri: 'blob:abc' })).toBeNull();
+  });
+
+  test('gallery: photos and videos together; a video is kept as it is and is its own original (for Drive)', async () => {
+    picker.launchImageLibraryAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        { uri: 'file:///p.jpg', width: 10, height: 10, type: 'image' },
+        { uri: 'file:///v.mp4', type: 'video', mimeType: 'video/mp4', duration: 12_000, fileSize: 4_000_000, width: 640, height: 480 },
+        { uri: 'file:///long.mp4', type: 'video', mimeType: 'video/mp4', duration: (VIDEO_MAX_SECONDS + 5) * 1000, width: 1, height: 1 },
+        { uri: 'file:///big.mp4', type: 'video', mimeType: 'video/mp4', fileSize: VIDEO_MAX_BYTES + 1, width: 1, height: 1 },
+        { uri: 'file:///odd.mkv', type: 'video', mimeType: 'video/x-matroska', width: 1, height: 1 },
+      ],
+    } as never);
+    const got = await pickMedia();
+    expect(picker.launchImageLibraryAsync).toHaveBeenLastCalledWith(expect.objectContaining({ mediaTypes: ['images', 'videos'], videoExportPreset: GALLERY_VIDEO_PRESET, allowsMultipleSelection: true }));
+    expect(got.skipped).toBe(3);
+    expect(got.picked).toHaveLength(2);
+    expect(got.picked[1]).toEqual({ uri: 'kept:uuid-1.mp4:file:///v.mp4', mimeType: 'video/mp4', original: 'kept:uuid-1.mp4:file:///v.mp4', originalType: 'video/mp4' });
+    picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: true, assets: null } as never);
+    expect(await pickMedia()).toEqual({ picked: [], skipped: 0 });
+  });
+
+  test('a video whose size the picker did not say is measured once kept; too big is deleted and left out', async () => {
+    mockBytes.mockResolvedValueOnce(VIDEO_MAX_BYTES + 10);
+    picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: false, assets: [{ uri: 'file:///v.mov', type: 'video', width: 1, height: 1 }] } as never);
+    expect(await pickMedia()).toEqual({ picked: [], skipped: 1 });
+    expect(mockForget).toHaveBeenCalledWith('kept:uuid-1.mov:file:///v.mov');
+  });
+
+  test('record: the camera in video mode, capped in length; dated now', async () => {
+    picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true } as never);
+    picker.launchCameraAsync.mockResolvedValueOnce({ canceled: false, assets: [{ uri: 'file:///r.mov', type: 'video', mimeType: 'video/quicktime', duration: 9000, width: 1, height: 1 }] } as never);
+    expect(await recordVideo()).toEqual({ picked: [{ uri: 'kept:uuid-1.mov:file:///r.mov', mimeType: 'video/quicktime', takenAt: TAKEN, original: 'kept:uuid-1.mov:file:///r.mov', originalType: 'video/quicktime' }], skipped: 0 });
+    expect(picker.launchCameraAsync).toHaveBeenLastCalledWith({ mediaTypes: ['videos'], videoMaxDuration: VIDEO_MAX_SECONDS, videoQuality: CAMERA_VIDEO_QUALITY });
+    picker.launchCameraAsync.mockResolvedValueOnce({ canceled: false, assets: [{ uri: 'file:///r.mp4', type: 'video', mimeType: 'video/mp4', fileSize: VIDEO_MAX_BYTES * 2, width: 1, height: 1 }] } as never);
+    expect(await recordVideo()).toEqual({ picked: [], skipped: 1 });
+    picker.launchCameraAsync.mockResolvedValueOnce({ canceled: true, assets: null } as never);
+    expect(await recordVideo()).toEqual({ picked: [], skipped: 0 });
+  });
+
+  test('record: nothing without camera access', async () => {
+    picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: false } as never);
+    picker.launchCameraAsync.mockClear();
+    expect(await recordVideo()).toEqual({ picked: [], skipped: 0 });
+    expect(picker.launchCameraAsync).not.toHaveBeenCalled();
   });
 });
 

@@ -10,7 +10,7 @@ import {
   driveTicketSignature,
   type DriveFolder,
 } from '../../common/utils/drive-copy';
-import { PHOTO_TYPES, type PhotoContentType } from './uploads.service';
+import { MEDIA_TYPES, type MediaContentType } from './uploads.service';
 import { DriveCopyRepository } from './drive-copy.repository';
 
 export const DRIVE_OFF_MESSAGE = 'Copying photos to Google Drive is not set up.';
@@ -27,7 +27,7 @@ export const NOT_THIS_FARM_MESSAGE = 'Copying photos to Google Drive is not set 
 export class DriveCopyService {
   constructor(private readonly repo: DriveCopyRepository) {}
 
-  async ticket(farmId: string, url: string, contentType: PhotoContentType, now = Date.now()) {
+  async ticket(farmId: string, url: string, contentType: MediaContentType, now = Date.now()) {
     const cfg = driveCopyConfig();
     if (!cfg) throw coded(ServiceUnavailableException, 'DRIVE_OFF', DRIVE_OFF_MESSAGE);
     const path = appPhotoPath(url, process.env.SUPABASE_STORAGE_BUCKET || 'farm-photos');
@@ -38,7 +38,7 @@ export class DriveCopyService {
     const found = work ?? harvest ?? other;
     if (!found) throw new NotFoundException('Photo not found');
     const folder: DriveFolder = work || other?.taskId ? 'Daily Work_Images' : harvest ? 'Harvest_Images' : other!.treeCheckId ? 'Progress_Images' : 'Plantings_Images';
-    const name = driveName(driveStem(path, found.takenAt ?? found.createdAt), PHOTO_TYPES[contentType]);
+    const name = driveName(driveStem(path, found.takenAt ?? found.createdAt), MEDIA_TYPES[contentType]);
     const expires = Math.floor(now / 1000) + DRIVE_TICKET_SECONDS;
     return { uploadUrl: cfg.url, folder, name, expires, signature: driveTicketSignature(cfg.secret, folder, name, expires) };
   }

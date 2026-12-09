@@ -12,7 +12,10 @@ jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
 jest.mock('../../src/lib/useCatalog', () => ({ useCatalog: jest.fn() }));
 jest.mock('../../src/lib/outbox', () => ({ enqueue: jest.fn(), forgetPhotos: jest.fn() }));
-jest.mock('../../src/lib/device', () => ({ newClientId: () => 'client-1', pickPhoto: jest.fn(), pickFromGallery: jest.fn(), currentLocation: jest.fn() }));
+jest.mock('../../src/lib/device', () => {
+  const g = jest.fn();
+  return ({ newClientId: () => 'client-1', pickPhoto: jest.fn(), pickFromGallery: g, pickMedia: jest.fn(async () => ({ picked: (await g()) ?? [], skipped: 0 })), recordVideo: jest.fn(async () => ({ picked: [], skipped: 0 })), currentLocation: jest.fn() });
+});
 jest.mock('../../src/lib/photoFiles', () => ({ useShownUri: (u: string) => u }));
 jest.mock('../../src/lib/draft', () => ({ ...jest.requireActual('../../src/lib/draft'), todayISO: () => '2026-12-02' }));
 

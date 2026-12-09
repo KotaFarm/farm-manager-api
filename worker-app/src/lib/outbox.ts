@@ -1,5 +1,6 @@
 import { ApiError, PhotoMissingError, api, uploadPhoto } from './api';
 import { queueOriginals, sendOriginals } from './driveOriginals';
+import { isVideo } from './media';
 import { forgetPhoto } from './photoFiles';
 import { PREVIEW_ONLY, previewing } from './preview';
 import { KEYS, load, save } from './storage';
@@ -14,6 +15,7 @@ import { trackAction } from './usage';
 
 export interface PendingPhoto {
   uri: string;
+  /** image/… for a photo; video/… for a short video, which rides along the same way (lib/media.ts). */
   mimeType: string;
   /** Set once uploaded, so a retry doesn't upload it again. */
   uploadedUrl?: string;
@@ -175,7 +177,8 @@ export async function forgetPhotos(photos: PendingPhoto[]): Promise<void> {
  */
 export async function photosSaved(photos: PendingPhoto[], farmId?: string): Promise<void> {
   await queueOriginals(photos, farmId);
-  await Promise.all(photos.map((p) => forgetPhoto(p.uri)));
+  // A video is its own original: once sent it stays on the phone until it is in Drive.
+  await Promise.all(photos.filter((p) => p.original !== p.uri || !p.uploadedUrl).map((p) => forgetPhoto(p.uri)));
 }
 
 let running: Promise<SyncResult> | null = null;
@@ -282,6 +285,11 @@ async function sendTaskDone(token: string, entry: PendingTaskDone): Promise<void
   await photosSaved(entry.photos, entry.farmId);
 }
 
+/** A refusal that sending the same video again can't fix (not a login, app update or rate limit). */
+function videoRefused(status: number): boolean {
+  return status >= 400 && status < 500 && ![401, 408, 426, 429].includes(status);
+}
+
 /**
  * Upload photos not sent yet (each remembers its URL, so a retry skips it).
  * Owners pass their farmId. A photo that is no longer on the phone is left
@@ -298,6 +306,9 @@ export async function uploadPhotos(token: string, photos: PendingPhoto[], farmId
         // 503: the server has no photo storage set up — send the work without it.
         if (e instanceof ApiError && e.status === 503) continue;
         if (e instanceof PhotoMissingError) continue;
+        // A video the server or storage won't take (this month's video space is used up: 403
+        // VIDEO_LIMIT; too big; an older server): the entry goes without it rather than waiting for ever.
+        if (isVideo(photo) && e instanceof ApiError && videoRefused(e.status)) continue;
         throw e;
       }
     }

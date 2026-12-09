@@ -14,10 +14,13 @@ function folder(): Directory {
   return dir;
 }
 
-/** Move a just-taken photo somewhere safe; returns its new address. Keeps the old one if that fails. */
-export async function keepPhoto(uri: string, name: string): Promise<string> {
+/**
+ * Move a just-taken photo (or video: `ext` mp4, mov…) somewhere safe;
+ * returns its new address. Keeps the old one if that fails.
+ */
+export async function keepPhoto(uri: string, name: string, ext = 'jpg'): Promise<string> {
   try {
-    const target = new File(folder(), `${name}.jpg`);
+    const target = new File(folder(), `${name}.${ext}`);
     await new File(uri).move(target);
     return target.uri;
   } catch {
@@ -28,6 +31,15 @@ export async function keepPhoto(uri: string, name: string): Promise<string> {
 /** The photo's bytes. Throws if the phone no longer has it. */
 export async function readPhoto(uri: string): Promise<Blob> {
   return (await fetch(uri)).blob();
+}
+
+/** How big a kept file is, in bytes (0 when unknown). */
+export async function fileBytes(uri: string): Promise<number> {
+  try {
+    return new File(uri).size ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
 /** Delete a kept photo once it has been sent (never throws). */

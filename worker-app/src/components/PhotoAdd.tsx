@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
 import { Modal, Platform, StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text, TouchableRipple } from 'react-native-paper';
-import { pickFromGallery, pickPhoto } from '../lib/device';
+import { VIDEO_MAX_SECONDS, pickMedia, pickPhoto, recordVideo, type Picked } from '../lib/device';
 import { bi, useLang } from '../lib/lang';
+import { isVideo } from '../lib/media';
 import { forgetPhotos, type PendingPhoto } from '../lib/outbox';
+import { FeatureTip } from './FeatureTip';
 import { PhotoImage } from './Photos';
 import { radius, useMode, usePalette } from './theme';
 import { Tap } from './ui';
@@ -25,6 +27,15 @@ const TIPS: Record<PhotoTips, { emoji: string; en: string; hi: string }[]> = {
 };
 
 /**
+ * "Record video" in the app: not on iPhones yet. The iPhone camera records
+ * sound, which needs the microphone permission, and the installed builds
+ * have none (`microphonePermission: false` in app.json; adding it is a
+ * native change, so a new store build). iPhones pick videos from the
+ * gallery instead (record with the Camera app first).
+ */
+const CAN_RECORD = () => Platform.OS !== 'ios';
+
+/**
  * Longest wait for iOS to say the sheet is gone before the picker opens anyway.
  * Closing takes about 0.3 s; this only covers a dismiss event that never comes.
  */
@@ -32,9 +43,12 @@ export const SHEET_GONE_MAX_MS = 800;
 
 /**
  * One photo button for every form: a tap opens a sheet with picture tips,
- * "Take photo" first (the camera; the library if the camera isn't allowed)
- * and "From gallery" second (several at once). Photos show as thumbnails
- * with ✕ to drop one (its phone copy is deleted).
+ * "Take photo" first (the camera; the library if the camera isn't allowed),
+ * "Record video" (up to `VIDEO_MAX_SECONDS`; not on iPhones yet, see
+ * `CAN_RECORD`) and "From gallery" (photos and
+ * videos, several at once). Photos and videos show as thumbnails with ✕ to
+ * drop one (its phone copy is deleted); a video too long or too big is
+ * left out with a line saying so.
  *
  * On iOS the camera or gallery opens only once the sheet has finished
  * closing (`onDismiss`). Opened sooner, iOS shows the picker on top of the
@@ -57,6 +71,7 @@ export function PhotoAdd(props: {
   const owner = useMode() === 'owner';
   const t = (en: string, hi: string) => (owner ? en : bi(en, hi));
   const [open, setOpen] = useState(false);
+  const [skipped, setSkipped] = useState(0);
   const label = props.label ?? 'Photo';
   const close = () => setOpen(false);
   /** What to run once the sheet is gone (iOS). */
@@ -84,10 +99,12 @@ export function PhotoAdd(props: {
     });
   }
 
-  async function add(gallery: boolean) {
+  async function add(source: 'camera' | 'video' | 'gallery') {
     await closeSheet();
-    const picked = gallery ? await pickFromGallery() : [await pickPhoto()].filter((x) => x !== null);
-    if (picked.length) props.onChange([...props.photos, ...picked]);
+    const got: Picked =
+      source === 'gallery' ? await pickMedia() : source === 'video' ? await recordVideo() : { picked: [await pickPhoto()].filter((x) => x !== null), skipped: 0 };
+    setSkipped(got.skipped);
+    if (got.picked.length) props.onChange([...props.photos, ...got.picked]);
   }
 
   function drop(uri: string) {
@@ -99,11 +116,12 @@ export function PhotoAdd(props: {
 
   return (
     <View style={styles.wrap}>
+      {owner ? <FeatureTip id="2026-12-videos" /> : null}
       {props.photos.length ? (
         <View style={styles.thumbs}>
           {props.photos.map((ph) => (
             <View key={ph.uri}>
-              <PhotoImage uri={ph.uri} style={styles.thumb} label={label} />
+              <PhotoImage uri={ph.uri} style={styles.thumb} label={label} video={isVideo(ph)} />
               <Tap
                 accessibilityRole="button"
                 accessibilityLabel={`Remove ${label.toLowerCase()}`}
@@ -115,6 +133,14 @@ export function PhotoAdd(props: {
             </View>
           ))}
         </View>
+      ) : null}
+      {skipped ? (
+        <Text style={[styles.skipped, { color: p.errorText }]} testID="video-skipped">
+          {t(
+            `${skipped === 1 ? 'A video was' : `${skipped} videos were`} left out: videos can be up to ${VIDEO_MAX_SECONDS} seconds (about 10 s on most Android phones).`,
+            `वीडियो ${VIDEO_MAX_SECONDS} सेकंड तक का ही हो सकता है।`,
+          )}
+        </Text>
       ) : null}
       <Tap
         accessibilityRole="button"
@@ -133,7 +159,7 @@ export function PhotoAdd(props: {
             <View />
           </TouchableRipple>
           <Surface elevation={4} style={[styles.sheet, { backgroundColor: p.surface }]} testID="photo-sheet">
-            <Text style={[styles.title, { color: p.text }]}>{t('Add a photo', 'फोटो जोड़ें')}</Text>
+            <Text style={[styles.title, { color: p.text }]}>{t('Add a photo or video', 'फोटो या वीडियो जोड़ें')}</Text>
             <View style={styles.tips} accessibilityLabel="Photo tips">
               {TIPS[props.tips ?? 'general'].map((tip) => (
                 <View key={tip.en} style={[styles.tip, { backgroundColor: p.ground }]}>
@@ -143,11 +169,17 @@ export function PhotoAdd(props: {
                 </View>
               ))}
             </View>
-            <Tap accessibilityRole="button" accessibilityLabel="Take photo" testID="take-photo" onPress={() => void add(false)} style={[styles.big, { backgroundColor: p.primary }]}>
+            <Tap accessibilityRole="button" accessibilityLabel="Take photo" testID="take-photo" onPress={() => void add('camera')} style={[styles.big, { backgroundColor: p.primary }]}>
               <Icon source="camera" size={28} color={p.onPrimary} />
               <Text style={[styles.bigText, { color: p.onPrimary }]}>{t('Take photo', 'फोटो खींचें')}</Text>
             </Tap>
-            <Tap accessibilityRole="button" accessibilityLabel="From gallery" testID="from-gallery" onPress={() => void add(true)} style={[styles.big, { backgroundColor: p.primaryTint }]}>
+            {CAN_RECORD() ? (
+              <Tap accessibilityRole="button" accessibilityLabel="Record video" testID="record-video" onPress={() => void add('video')} style={[styles.big, { backgroundColor: p.primaryTint }]}>
+                <Icon source="video" size={28} color={p.primary} />
+                <Text style={[styles.bigText, { color: p.primary }]}>{t(`Record video (${VIDEO_MAX_SECONDS} s)`, 'वीडियो बनाएँ')}</Text>
+              </Tap>
+            ) : null}
+            <Tap accessibilityRole="button" accessibilityLabel="From gallery" testID="from-gallery" onPress={() => void add('gallery')} style={[styles.big, { backgroundColor: p.primaryTint }]}>
               <Icon source="image" size={28} color={p.primary} />
               <Text style={[styles.bigText, { color: p.primary }]}>{t('From gallery', 'गैलरी से')}</Text>
             </Tap>
@@ -179,6 +211,7 @@ const styles = StyleSheet.create({
   tipHi: { fontSize: 12, textAlign: 'center' },
   big: { minHeight: 60, borderRadius: radius.lg, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18 },
   bigText: { fontSize: 18, fontWeight: '800' },
+  skipped: { fontSize: 14, fontWeight: '600' },
   cancel: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   cancelText: { fontSize: 15, fontWeight: '700' },
 });

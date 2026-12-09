@@ -9,7 +9,10 @@ import type { FarmAsset } from '../../src/lib/types';
 import { ownerFarm, ownerState } from '../mocks/owner';
 
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
-jest.mock('../../src/lib/device', () => ({ pickPhoto: jest.fn(), pickFromGallery: jest.fn() }));
+jest.mock('../../src/lib/device', () => {
+  const g = jest.fn();
+  return ({ pickPhoto: jest.fn(), pickFromGallery: g, pickMedia: jest.fn(async () => ({ picked: (await g()) ?? [], skipped: 0 })), recordVideo: jest.fn(async () => ({ picked: [], skipped: 0 })) });
+});
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
   uploadPhoto: jest.fn(),

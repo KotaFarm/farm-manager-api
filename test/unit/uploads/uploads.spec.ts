@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BadGatewayException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { UploadsService, VIEW_SECONDS } from '../../../src/modules/uploads/uploads.service';
+import { BadGatewayException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { UploadsService, VIDEO_LIMIT_MESSAGE, VIEW_SECONDS } from '../../../src/modules/uploads/uploads.service';
 import { PhotoLinkQueryDto, PhotosController } from '../../../src/modules/uploads/photos.controller';
 import { PhotoSizesService } from '../../../src/modules/uploads/photo-sizes.service';
 import type { FastifyReply } from 'fastify';
@@ -179,6 +179,64 @@ function fakeReply() {
   return { reply: reply as unknown as FastifyReply, sent };
 }
 
+describe('UploadsService: videos', () => {
+  function storage(listPages: { metadata?: { size?: number } | null }[][], signOk = true) {
+    configured();
+    let page = 0;
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('/object/list/')) return { ok: true, json: async () => listPages[page++] ?? [] } as Response;
+      return { ok: signOk, json: async () => ({ url: '/object/upload/sign/farm-photos/v?token=t' }) } as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  it("signs a video under the farm's videos folder for this month while there is space", async () => {
+    vi.stubEnv('VIDEO_MONTHLY_MB', '1');
+    const fetchMock = storage([[{ metadata: { size: 1000 } }, { metadata: null }, { metadata: {} }, {}]]);
+    const out = await new UploadsService().createPhotoUpload('f1', 'video/quicktime');
+    expect(out.path).toMatch(/^f1\/videos\/\d{4}-\d{2}\/[0-9a-f-]{36}\.mov$/);
+    expect(out.headers['Content-Type']).toBe('video/quicktime');
+    const [listUrl, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(listUrl).toBe('https://proj.supabase.co/storage/v1/object/list/farm-photos');
+    expect(JSON.parse(String(init.body))).toEqual({ prefix: expect.stringMatching(/^f1\/videos\/\d{4}-\d{2}$/), limit: 1000, offset: 0 });
+  });
+
+  it("403 VIDEO_LIMIT once this month's videos fill the space (pages through the list); photos still go", async () => {
+    vi.stubEnv('VIDEO_MONTHLY_MB', '1');
+    const full = Array.from({ length: 1000 }, () => ({ metadata: { size: 1000 } }));
+    const fetchMock = storage([full, [{ metadata: { size: 48_576 } }]]);
+    const err = await new UploadsService().createPhotoUpload('f1', 'video/mp4').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ForbiddenException);
+    expect((err as ForbiddenException).getResponse()).toEqual(expect.objectContaining({ code: 'VIDEO_LIMIT', message: VIDEO_LIMIT_MESSAGE }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.stubEnv('VIDEO_MONTHLY_MB', '0');
+    storage([[]]);
+    await expect(new UploadsService().createPhotoUpload('f1', 'video/webm')).rejects.toBeInstanceOf(ForbiddenException);
+    const photo = storage([]);
+    await new UploadsService().createPhotoUpload('f1', 'image/jpeg');
+    expect(photo).toHaveBeenCalledTimes(1);
+  });
+
+  it('502 when the video list fails; 503 without storage', async () => {
+    configured();
+    storageReplies(new Error('down'));
+    await expect(new UploadsService().folderBytes('f1/videos/2026-12')).rejects.toThrow('Could not reach photo storage');
+    storageReplies({ ok: false });
+    await expect(new UploadsService().folderBytes('f1/videos/2026-12')).rejects.toBeInstanceOf(BadGatewayException);
+    delete process.env.SUPABASE_URL;
+    await expect(new UploadsService().folderBytes('f1/videos/2026-12')).rejects.toBeInstanceOf(ServiceUnavailableException);
+    vi.stubEnv('SUPABASE_URL', 'https://proj.supabase.co');
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    await expect(new UploadsService().folderBytes('f1/videos/2026-12')).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('takes video types for uploads and Drive originals', async () => {
+    expect((await check(PhotoUploadDto, { contentType: 'video/mp4' })).errors).toHaveLength(0);
+    expect((await check(PhotoUploadDto, { contentType: 'video/avi' })).properties).toEqual(['contentType']);
+  });
+});
+
 describe('PhotosController', () => {
   const FARM = '608fa00d-e003-40d7-88b4-ca95b0c24c22';
   const PATH = `${FARM}/activities/2026-12/a.jpg`;
@@ -226,6 +284,18 @@ describe('PhotosController', () => {
     await ctl.open({ p: PATH, e: String(e), s: signature(cfg, PATH, e), w: '1280' }, reply);
     expect(sizes.sized).toHaveBeenCalledWith(PATH, '1280');
     expect(sent.headers['Content-Type']).toBe('image/webp');
+  });
+
+  it('plays a video by redirect, and never shrinks one (404 for a tile, no download)', async () => {
+    const { ctl, uploads, sizes, cfg } = setup(Buffer.from('x'));
+    const VIDEO = `${FARM}/videos/2026-12/v.mp4`;
+    const e = linkExpiry(Date.now());
+    const { reply, sent } = fakeReply();
+    await expect(ctl.open({ p: VIDEO, e: String(e), s: signature(cfg, VIDEO, e), w: '400' }, reply)).rejects.toBeInstanceOf(NotFoundException);
+    expect(sizes.sized).not.toHaveBeenCalled();
+    await ctl.open({ p: VIDEO, e: String(e), s: signature(cfg, VIDEO, e) }, reply);
+    expect(sent.redirect?.[1]).toBe(302);
+    expect(uploads.viewUrl).toHaveBeenCalledWith(VIDEO);
   });
 
   it('falls back to the original when a photo cannot be shrunk', async () => {
