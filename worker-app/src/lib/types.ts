@@ -92,6 +92,8 @@ export interface ManagedCrop extends Crop {
   notes?: string | null;
   /** One public line for the farm's website. Missing from older saved lists. */
   description?: string | null;
+  /** The description in Hindi (filled in by the server; the owner may change it). */
+  localDescription?: string | null;
   /** Days a picking stays sellable (website stock); null = a common-sense default. */
   shelfLifeDays?: number | null;
   /** Stock on the website set by hand; null/missing = worked out from harvests and sales. */
@@ -103,7 +105,12 @@ export type StockOverride = 'AVAILABLE' | 'OUT_OF_STOCK';
 
 export interface CropInput {
   name?: string;
+  /** Empty or left as it was while `name` changes: the server fills it in from the English. */
   localName?: string;
+  /** One public line for the website; empty clears it. */
+  description?: string;
+  /** Empty or left as it was while `description` changes: the server fills it in. */
+  localDescription?: string;
   /** Empty string clears them. */
   notes?: string;
   /** null goes back to automatic. */
@@ -708,12 +715,6 @@ export interface UsageSummary {
   since: string;
   people: UsagePerson[];
   events: UsageCount[];
-}
-
-/** What Claude read from a harvest photo (`POST /assist/harvest-photo`): null = couldn't tell. */
-export interface HarvestPhotoRead {
-  kg: number | null;
-  cropId: string | null;
 }
 
 /** "Tell the app" on Add work: the form's fields from what was said (null = not said). */

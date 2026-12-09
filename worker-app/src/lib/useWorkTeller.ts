@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { ApiError, NO_INTERNET, api } from './api';
 import { useOwner } from './owner';
 import type { WorkRead } from './types';
-import { useAssistOn } from './useHarvestPhotoReader';
+import { useAssistOn } from './useAssistOn';
 
 /** Turns what was said or typed into the work form's fields; or a message to show instead. */
 export type WorkTeller = (text: string) => Promise<WorkRead | string>;

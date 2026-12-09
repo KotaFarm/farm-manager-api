@@ -12,8 +12,6 @@ import { formatDate, shiftDate } from '../../src/lib/records/format';
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/device', () => ({ newClientId: () => 'c', pickPhoto: jest.fn(), pickFromGallery: jest.fn() }));
-const mockReader: { fn: jest.Mock | null } = { fn: null };
-jest.mock('../../src/lib/useHarvestPhotoReader', () => ({ useHarvestPhotoReader: () => mockReader.fn }));
 
 const mockData: {
   report: HarvestReport | null;
@@ -41,7 +39,6 @@ beforeEach(() => {
   jest.clearAllMocks();
   ownerState.farm = ownerFarm;
   Object.assign(mockData, { report: null, recent: null, crops: null, error: null, offline: false });
-  mockReader.fn = null;
 });
 
 describe('Harvests screen', () => {
@@ -167,7 +164,7 @@ describe('Harvests screen', () => {
     await user.clear(screen.getByLabelText('Note'));
     await user.type(screen.getByLabelText('Note'), ' Soft ');
     await user.press(screen.getByRole('button', { name: 'Save' }));
-    expect(mockData.fix).toHaveBeenCalledWith('1', { weightKg: 4.5, cropId: '15', quality: null, notes: 'Soft' });
+    expect(mockData.fix).toHaveBeenCalledWith('1', { weightKg: 4.5, cropId: '15', quality: null, notes: 'Soft' }, []);
     expect(await screen.findByText('Unknown crop')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(screen.queryByTestId('edit-sheet')).not.toBeOnTheScreen();
@@ -184,7 +181,7 @@ describe('Harvests screen', () => {
     expect(screen.getAllByRole('button', { name: 'Okra' }).length).toBeGreaterThan(1); // the card and its crop chip
     await user.press(screen.getByRole('button', { name: 'Day before' }));
     await user.press(screen.getByRole('button', { name: 'Save' }));
-    expect(mockData.fix).toHaveBeenCalledWith('1', { harvestDate: '2026-11-28' });
+    expect(mockData.fix).toHaveBeenCalledWith('1', { harvestDate: '2026-11-28' }, []);
     // Cancel goes back to the read-only view; the X closes.
     await user.press(screen.getByRole('button', { name: 'Okra' }));
     await user.press(screen.getByRole('button', { name: 'Edit' }));
@@ -203,7 +200,26 @@ describe('Harvests screen', () => {
     await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.type(screen.getByLabelText('Kilograms'), '5');
     await user.press(screen.getByRole('button', { name: 'Save' }));
-    expect(mockData.fix).toHaveBeenCalledWith('2', { weightKg: 35 });
+    expect(mockData.fix).toHaveBeenCalledWith('2', { weightKg: 35 }, []);
+  });
+
+  test('a photo can be added to a harvest when fixing it; a photo alone is a change', async () => {
+    const user = userEvent.setup();
+    Object.assign(mockData, { recent: [guava, okra], crops: [guava.crop, okra.crop] });
+    mockData.fix.mockResolvedValue(null);
+    await render(<HarvestsScreen />);
+    await user.press(screen.getByRole('button', { name: 'Guava' }));
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
+    (pickPhoto as jest.Mock).mockResolvedValueOnce({ uri: 'file:///late.jpg', mimeType: 'image/jpeg' });
+    await user.press(screen.getByText('Photo'));
+    await user.press(screen.getByTestId('take-photo'));
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+    expect(mockData.fix).toHaveBeenCalledWith('2', {}, [{ uri: 'file:///late.jpg', mimeType: 'image/jpeg' }]);
+    expect(screen.getByText('Harvest saved')).toBeOnTheScreen();
+    // One with photos shows them and offers to add another.
+    await user.press(screen.getByRole('button', { name: 'Okra' }));
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByText('Add a photo')).toBeOnTheScreen();
   });
 
   test('delete asks first, then deletes, showing any error', async () => {
@@ -333,71 +349,20 @@ test('offline: a calm grey line instead of a red error or an endless spinner; ta
   expect(mockData.refresh).toHaveBeenCalled();
 });
 
-describe('Owner Add Harvest: the photo fills the form', () => {
-  const crops = [
-    { id: '1', name: 'Okra', localName: null },
-    { id: '2', name: 'Guava', localName: null },
-    { id: '3', name: 'Palak', localName: null },
-  ];
-  const takePhoto = async (user: ReturnType<typeof userEvent.setup>, uri: string) => {
-    (pickPhoto as jest.Mock).mockResolvedValueOnce({ uri, mimeType: 'image/jpeg' });
-    await user.press(screen.getByTestId('add-photo'));
-    await user.press(screen.getByTestId('take-photo'));
-  };
-
-  test('off: the photo stays at the bottom with its usual label', async () => {
-    mockData.crops = crops;
+describe('Owner Add Harvest: a plain photo', () => {
+  test('the photo is just saved with the harvest; nothing is read from it', async () => {
+    const user = userEvent.setup();
+    mockData.crops = [{ id: '1', name: 'Okra', localName: null }, { id: '2', name: 'Guava', localName: null }];
+    mockData.add.mockResolvedValue(null);
     await render(<OwnerAddHarvestScreen />);
     expect(screen.queryByTestId('photo-first')).not.toBeOnTheScreen();
-    expect(screen.getByText('Photo of the scale')).toBeOnTheScreen();
-  });
-
-  test('on: the scale photo comes first and fills the weight and crop, which joins the Recent row', async () => {
-    const user = userEvent.setup();
-    const today = new Date().toISOString().slice(0, 10);
-    mockData.crops = crops;
-    mockData.recent = [{ ...okra, crop: { id: '1', name: 'Okra', localName: null }, harvestDate: `${today}T00:00:00.000Z` }];
-    mockData.add.mockResolvedValue(null);
-    let answer!: (v: unknown) => void;
-    mockReader.fn = jest.fn(() => new Promise((r) => (answer = r)));
-    await render(<OwnerAddHarvestScreen />);
-    expect(within(screen.getByTestId('photo-first')).getByText('Photo of the scale: fills the form')).toBeOnTheScreen();
-    await takePhoto(user, 'file:///scale.jpg');
-    expect(mockReader.fn).toHaveBeenCalledWith({ uri: 'file:///scale.jpg', mimeType: 'image/jpeg' });
-    expect(screen.getByText('Reading the photo…')).toBeOnTheScreen();
-    await act(async () => answer({ kg: 8.4, cropId: '2' }));
-    expect(screen.queryByText('Reading the photo…')).not.toBeOnTheScreen();
-    expect(screen.getByTestId('photo-read')).toHaveTextContent(/From the photo: Guava, 8.4 kg. Check it before saving./);
-    expect(screen.getByLabelText('Weight 8.4 kg')).toBeOnTheScreen();
-    expect(within(screen.getByTestId('recent-crops')).getByRole('button', { name: 'Guava', selected: true })).toBeOnTheScreen();
-    await user.press(screen.getByTestId('save-harvest'));
-    expect(mockData.add).toHaveBeenCalledWith(expect.objectContaining({ cropId: '2', kg: 8.4, photos: [{ uri: 'file:///scale.jpg', mimeType: 'image/jpeg' }] }));
-  });
-
-  test('never replaces what was already filled in; failures and removals just say so', async () => {
-    const user = userEvent.setup();
-    mockData.crops = crops;
-    mockReader.fn = jest.fn()
-      .mockResolvedValueOnce({ kg: 9, cropId: '3' })
-      .mockResolvedValueOnce('No signal to read the photo. Fill in the form by hand.')
-      .mockResolvedValueOnce({ kg: null, cropId: '99' })
-      .mockResolvedValueOnce({ kg: 5, cropId: null });
-    mockData.recent = [{ ...okra, crop: { id: '2', name: 'Guava', localName: null }, harvestDate: `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z` }];
-    await render(<OwnerAddHarvestScreen />);
+    (pickPhoto as jest.Mock).mockResolvedValueOnce({ uri: 'file:///scale.jpg', mimeType: 'image/jpeg' });
+    await user.press(screen.getByText('Photo of the scale'));
+    await user.press(screen.getByTestId('take-photo'));
+    expect(screen.getByLabelText('Weight 0 kg')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Guava' }));
-    await user.press(screen.getByRole('button', { name: '2' }));
-    await takePhoto(user, 'file:///a.jpg');
-    expect(await screen.findByTestId('photo-read')).toHaveTextContent(/From the photo: Palak, 9 kg./);
-    expect(screen.getByLabelText('Weight 2 kg')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Guava', selected: true })).toBeOnTheScreen();
-    await takePhoto(user, 'file:///b.jpg');
-    expect(await screen.findByText('No signal to read the photo. Fill in the form by hand.')).toBeOnTheScreen();
-    await takePhoto(user, 'file:///c.jpg');
-    expect(await screen.findByText('Couldn’t read the scale or the crop. Fill them in.')).toBeOnTheScreen();
-    await takePhoto(user, 'file:///d.jpg');
-    expect(await screen.findByText(/From the photo: 5 kg/)).toBeOnTheScreen();
-    // Removing a photo reads nothing.
-    await user.press(screen.getAllByLabelText('Remove harvest photo')[0]);
-    expect(mockReader.fn).toHaveBeenCalledTimes(4);
+    await user.press(screen.getByRole('button', { name: '4' }));
+    await user.press(screen.getByTestId('save-harvest'));
+    expect(mockData.add).toHaveBeenCalledWith(expect.objectContaining({ cropId: '2', kg: 4, photos: [{ uri: 'file:///scale.jpg', mimeType: 'image/jpeg' }] }));
   });
 });

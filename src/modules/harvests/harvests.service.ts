@@ -95,7 +95,10 @@ export class HarvestsService {
     return pageOf(rows, limit, q.paged, toHarvestView, (h) => ({ date: h.harvestDate, id: h.id }));
   }
 
-  /** Members with Field write fix a wrong entry; workers their own, for 24 hours. */
+  /**
+   * Members with Field write fix a wrong entry or add photos to it; workers
+   * their own, for 24 hours.
+   */
   async update(ctx: FarmContext, id: string, dto: UpdateHarvestDto, expected?: number) {
     const [harvest, crop] = await Promise.all([
       this.repo.findById(ctx.farmId, BigInt(id)),
@@ -104,14 +107,21 @@ export class HarvestsService {
     if (!harvest) throw new NotFoundException('Harvest not found');
     assertMayChange(ctx.principal, harvest);
     if (crop === null) throw new BadRequestException('Unknown crop');
+    // A resent fix (offline retry) carries the same uploaded photos: add each once.
+    const had = new Set(harvest.photos.map((p) => p.url));
+    const photos = ownFarmPhotos(ctx.farmId, dto.photos).filter((p) => !had.has(p.url));
+    const { photos: _photos, ...fields } = dto;
+    // Only adding a photo isn't a fix of the record: `updatedBy` stays, so the AppSheet sync keeps it current.
+    const edited = Object.values(fields).some((v) => v !== undefined);
     const updated = await updateOrConflict(expected, () => this.repo.update(harvest.id, {
       harvestDate: dto.harvestDate ? new Date(dto.harvestDate) : undefined,
       cropId: crop?.id,
       weightKg: dto.weightKg,
       quality: dto.quality,
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
-      updatedBy: editor(ctx.principal),
-    }, expected));
+      updatedBy: edited ? editor(ctx.principal) : undefined,
+      photos,
+    }, expected, harvest.photos.length));
     return toHarvestView(updated);
   }
 

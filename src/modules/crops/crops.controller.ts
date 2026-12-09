@@ -28,12 +28,12 @@ export class CropsController {
     return showHidden(q) && farm.principal.kind !== 'worker' ? this.crops.listAll(farm.farmId) : this.crops.list(farm.farmId);
   }
 
-  /** Add a crop. 409 if the name (or one of its aliases) is already on the list. */
+  /** Add a crop; a Hindi name (and description) left out is filled in. 409 if the name (or one of its aliases) is already on the list. */
   @Post()
   @Can('field:write')
   @MembersOnly()
   create(@CurrentFarm() farm: FarmContext, @Body() dto: CreateCropDto) {
-    return this.crops.create(farm.farmId, dto);
+    return this.crops.create(farm, dto);
   }
 
   /** Rename, change the Hindi name or category, hide (`active: false`) or show again. */
@@ -41,7 +41,7 @@ export class CropsController {
   @Can('field:write')
   @MembersOnly()
   update(@CurrentFarm() farm: FarmContext, @Param('id', IdParamPipe) id: string, @Body() dto: UpdateCropDto) {
-    return this.crops.update(farm.farmId, id, dto);
+    return this.crops.update(farm, id, dto);
   }
 
   /** Remove: deleted if no record uses it, otherwise hidden. Answers `{ removed: 'deleted' | 'hidden' }`. */

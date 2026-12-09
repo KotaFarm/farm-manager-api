@@ -106,10 +106,10 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET | `/farms/profile` | member | the farm's name, short name, time zone, area + unit (`acre`/`hectare`), place, state, country, map pin |
 | PATCH | `/farms/profile` | `setup:write` | change the profile (null clears a value; the short name never changes) |
 | GET | `/crops` | worker, member | crops with Hindi names and `recentHarvests` (farm-wide harvests in the last 30 days, so pickers put busy crops first); `?all=true` (members): hidden ones too, with `active`, `uses` and `notes` |
-| POST, PATCH | `/crops`, `/crops/:id` | `field:write`, members | add a crop; rename (old name kept as alias; records link by id), Hindi name, category, `notes` (empty string clears), public `description` (empty clears), `shelfLifeDays` (1–365, null clears), `stockOverride` (PATCH: `AVAILABLE` \| `OUT_OF_STOCK` \| null = automatic), hide/show (`active`) |
+| POST, PATCH | `/crops`, `/crops/:id` | `field:write`, members | add a crop; rename (old name kept as alias; records link by id), Hindi name and `localDescription` (left out or empty: filled in from the English, by the built-in list or Claude; redone when the English changes and the Hindi was left as it was), category, `notes` (empty string clears), public `description` (empty clears), `shelfLifeDays` (1–365, null clears), `stockOverride` (PATCH: `AVAILABLE` \| `OUT_OF_STOCK` \| null = automatic), hide/show (`active`) |
 | DELETE | `/crops/:id` | `field:write`, members | deletes an unused crop, hides one with records: `{ removed: 'deleted' \| 'hidden' }` |
 | POST, GET | `/harvests` | add: `field:write`; list: `field:read` | add a harvest (offline-safe `clientId`) / list (workers see their own) |
-| PATCH, DELETE | `/harvests/:id` | `field:write` (workers: own entry, 24 h after saving) | fix or delete a harvest |
+| PATCH, DELETE | `/harvests/:id` | `field:write` (workers: own entry, 24 h after saving) | fix or delete a harvest; PATCH `photos` adds photos after its own (one it already has is skipped) |
 | GET | `/harvests/export.csv` | `field:read` | harvest spreadsheet |
 | GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | `field:read` | kilograms by group; all time (no `from`, members) adds each crop's pre-tracking `baseline_kg` to the total and crop groups (`totals.baselineKg`) |
 | **Sales** | | | |
@@ -164,9 +164,9 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/usage` | any signed-in caller (members and workers) | a batch of up to 200 screen visits / actions from the phone (`{ events: [{ id, kind, name, screen?, ms?, at }], platform?, appVersion? }`), 204; resent ids are skipped |
 | GET | `/usage?days=` | `setup:write`, members (Owners) | app use for the last `days` (default 30): per person (last used, active days, screens, actions, minutes) and per screen / action (count, people, minutes) |
 | GET | `/farm-health?week=` | `field:read`, members | the weekly farm health report Claude writes from the photos (latest, or the week starting that Monday), the weeks that have one, and `on` (reports written for this farm) |
-| GET | `/assist` | `field:write`, members | `{ on }`: whether Claude reads harvest photos for this farm |
+| GET | `/assist` | `field:write`, members | `{ on }`: whether Claude's form help (Tell the app, Hindi crop names) is on for this farm |
 | POST | `/assist/tell-work` | `field:write`, members | body `{ text }` (≤ 1,000 characters, Hindi / English) → `{ date, workerId, otherWorker, lines[{ activityTypeId, zoneId, workerCount, hoursEach }], note }` for the work form, ids only from this farm, null / left out when unsure; nothing saved but the cost |
-| POST | `/assist/harvest-photo` | `field:write`, members | body `{ image (base64), mediaType }` → `{ kg, cropId }` read from a harvest photo (scale + produce), either null when unsure; nothing saved but the cost (off unless `ANTHROPIC_API_KEY` + the farm in `ASSIST_FARMS`) |
+| POST | `/assist/harvest-photo` | `field:write`, members | body `{ image (base64), mediaType }` → `{ kg, cropId }` read from a harvest photo (scale + produce), either null when unsure; nothing saved but the cost (off unless `ANTHROPIC_API_KEY` + the farm in `ASSIST_FARMS`). The app stopped calling it in Dec 2026 (plain harvest photo); kept for older apps |
 | GET | `/cron/farm-health` | Vercel Cron (`CRON_SECRET`) | daily job: collect photo answers, write Monday's report, send new photos (off unless `FARM_HEALTH_FARMS` + `ANTHROPIC_API_KEY`) |
 | POST | `/uploads/photo` | field:write | signed URL to upload a photo to Supabase Storage |
 | POST | `/uploads/drive-original` | field:write | one-file ticket to send a saved photo's full-size original to the farm's Google Drive (503 `DRIVE_OFF` when not set up) |

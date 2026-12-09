@@ -66,7 +66,7 @@ purchases, advertising data, audio.
 
 - Data is **encrypted in transit:** Yes (HTTPS only).
 - Users can **request deletion:** Yes (in the app: More → Delete my account; link above).
-- **Shared with third parties:** No (Supabase, Vercel, Expo, Sentry, Google Drive (the farm's own, for full-size photo copies when the farm turns it on), Google Firebase (texts workers' sign-in codes to the number the farm saved for them) and Anthropic, which describes farm photos for the weekly farm health report, reads photos and record totals for the monthly farm review, reads Owners' and Managers' harvest photos (scale weight and crop), and turns what they say or type about the day's work into the work form (with work types, fields and workers' names) when a farm turns these on, are service providers, which Play does not count as sharing).
+- **Shared with third parties:** No (Supabase, Vercel, Expo, Sentry, Google Drive (the farm's own, for full-size photo copies when the farm turns it on), Google Firebase (texts workers' sign-in codes to the number the farm saved for them) and Anthropic, which describes farm photos for the weekly farm health report, reads photos and record totals for the monthly farm review, writes the Hindi name and description of crops Owners and Managers add, and turns what they say or type about the day's work into the work form (with work types, fields and workers' names) when a farm turns these on, are service providers, which Play does not count as sharing).
 - Collected: Personal info (name, email, user IDs, phone number), Photos,
   Location (precise, optional), App activity (other user-generated content),
   Device or other IDs (push notification address, optional),

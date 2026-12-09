@@ -45,7 +45,7 @@ test('a key feature shows once next to its control, is seen at once, and closes'
 test('at most one tip per app session', async () => {
   await render(
     <>
-      <FeatureTip id="2026-12-harvest-photo" />
+      <FeatureTip id="2026-12-tasks" />
       <FeatureTip id="2026-12-tell-work" />
     </>,
   );

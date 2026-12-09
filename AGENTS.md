@@ -946,9 +946,11 @@ staging copy of each on a staging Supabase project.
     `perEntry=` (1-10) and `force=1` (write again this month); call it with
     the `CRON_SECRET` until it answers `up to date`.
 - **Harvest photo → form** (`src/modules/assist`, Gagan, Dec 2026: make
-  managers' entry faster): on the owner's Add harvest the scale photo comes
-  first and Claude fills in the weight and the crop; the person checks and
-  saves as usual. `GET /v1/assist` → `{ on }`; `POST /v1/assist/harvest-photo`
+  managers' entry faster). **Turned off in the app** (Gagan, Dec 2026: "no
+  need to make it smart by reading the scale… keep a simple photo upload"):
+  Add harvest has a plain photo again and the app no longer calls
+  `POST /v1/assist/harvest-photo`; the endpoint stays for older apps until
+  they update. Don't bring the reader back without asking. As it was built: `GET /v1/assist` → `{ on }`; `POST /v1/assist/harvest-photo`
   (`field:write`, `@MembersOnly`) takes `{ image: base64, mediaType }` (the
   app sends a 1024 px JPEG; at most `MAX_IMAGE_CHARS`, under the 1 MB body
   limit) and answers `{ kg, cropId }`, null for anything Claude isn't sure
@@ -971,8 +973,8 @@ staging copy of each on a staging Supabase project.
     photo or the words. About $0.005 a photo. Only members with
     `field:write` (Owners, Managers), signed in; inputs are capped
     (`MAX_IMAGE_CHARS`, `MAX_TELL_CHARS`), and the app sends a 1024 px JPEG.
-  - Privacy policy and `docs/STORE.md` say harvest photos go to Anthropic
-    for this.
+  - Privacy policy and `docs/STORE.md` no longer list harvest photos for
+    this (the app doesn't send them); they list crop words (below).
   - **"Tell the app" on Add work** (Gagan, Dec 2026: the voice notes
     workers send; no new integration, only the same Claude key):
     `POST /v1/assist/tell-work` (`field:write`, `@MembersOnly`) takes
@@ -989,6 +991,33 @@ staging copy of each on a staging Supabase project.
     manager names them; the privacy policy says so) and the text. Same
     switch, monthly cap and daily limit as the photo (`allowed()` in the
     service; `assist_calls.kind` `tell-work`). About $0.005 a request.
+- **Hindi crop names, automatically** (Gagan, Dec 2026: "when I add a new
+  crop in English it should automatically also store the Hindi name…
+  allow option to override names and description"). `crops.local_name`
+  (Hindi name) and `crops.local_description` (the public `description` in
+  Hindi) are filled in by `CropsService` on `POST /v1/crops` and
+  `PATCH /v1/crops/:id` when left out or empty: the name first from the
+  built-in list (`hindiCropName`, `src/modules/crops/hindi-names.ts`, ~200
+  common Indian crops, English and Hinglish, plurals too; free, offline),
+  else, and for the description, from Claude (`AssistService.cropHindi`,
+  `crop-hindi.logic.ts`: only the crop's English name / description are
+  sent, an answer must be Devanagari; `assist_calls.kind` `crop-hindi`, same
+  switch, caps and limits as the other form help). The save waits at most
+  `HINDI_WAIT_MS` (8 s); Claude off, over a limit or failing saves the crop
+  without that Hindi (the app then shows English). On PATCH, Hindi is
+  redone when its English changes and the Hindi sent is unchanged (or
+  left out); Hindi the owner types is kept. No description = no Hindi
+  description. Crops a member types on a harvest (`resolveOrCreate`) get
+  the built-in list's name only. Add new crops to the list rather than
+  relying on Claude.
+- **Photos added to a harvest later** (Gagan, Dec 2026: "when I edit a
+  harvest why is upload photo not present?"): `PATCH /v1/harvests/:id`
+  takes `photos` (same input as create, `ownFarmPhotos`), added after the
+  harvest's own (`sortOrder` continues); a photo the harvest already has is
+  skipped, so a resent offline fix adds nothing twice. A fix with only
+  photos leaves `updatedBy` alone (not an edit of the record, so the
+  AppSheet sync keeps it current). The Drive copy and photo feed pick them
+  up like any harvest photo.
 - **One cap on all Claude spending** (`src/common/ai/ai-spend.ts`, Gagan,
   Dec 2026): `AI_MONTHLY_USD` (default 5) covers every feature together
   (`assist_calls` + `photo_notes` + `farm_health_reports` costs this month).
@@ -1146,7 +1175,8 @@ staging copy of each on a staging Supabase project.
   harvests in the last `RECENT_DAYS` 30 days, a filtered `_count` in the
   same query): a count only, so workers, who see just their own entries,
   still get the busy crops first in the harvest picker.
-  Each crop's id (BigInt, never reused) is its identity; the name is only
+  Hindi names and descriptions are filled in automatically (see Hindi
+  crop names above). Each crop's id (BigInt, never reused) is its identity; the name is only
   a label, and `crops (farm_id, name)` is unique only so the list has no
   duplicates. A crop has optional `notes` (the owner's own remarks:
   variety, seed source…, up to 2000 characters, empty string clears) and

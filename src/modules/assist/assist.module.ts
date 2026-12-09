@@ -10,5 +10,6 @@ import { AssistService } from './assist.service';
   imports: [AccessModule],
   controllers: [AssistController],
   providers: [AssistService, AssistRepository, ClaudeClient, AiSpend],
+  exports: [AssistService],
 })
 export class AssistModule {}

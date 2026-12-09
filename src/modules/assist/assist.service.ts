@@ -7,6 +7,7 @@ import { answerJson, costUsd, istDay, monthStartOf } from '../farm-health/farm-h
 import { assistConfig, type AssistConfig } from './assist.config';
 import { harvestPhotoEstimateUsd, harvestPhotoRequest, toHarvestPhotoRead, type HarvestPhotoRead, type ImageType } from './assist.logic';
 import { AssistRepository } from './assist.repository';
+import { cropHindiEstimateUsd, cropHindiRequest, toCropHindi, type CropHindi, type CropHindiAsk } from './crop-hindi.logic';
 import { tellWorkEstimateUsd, tellWorkRequest, toWorkRead, type WorkRead } from './tell-work.logic';
 
 /** Offset of India time, for "today" in the daily limit. */
@@ -57,6 +58,19 @@ export class AssistService {
     const today = istDay(now).toISOString().slice(0, 10);
     const msg = await this.ask(call, tellWorkRequest(call.cfg.model, text, today, choices));
     return toWorkRead(answerJson(msg), choices, today);
+  }
+
+  /**
+   * Hindi for a crop added or changed in English: its name and/or public
+   * description (only what `ask` names). Same switch and limits as the
+   * other help (403 / 429 when off or over a limit); the caller saves the
+   * crop without Hindi then.
+   */
+  async cropHindi(farm: FarmContext, ask: CropHindiAsk, now = Date.now()): Promise<CropHindi> {
+    const cfg = await this.configFor(farm);
+    const call = await this.allowed(farm, cfg, 'crop-hindi', cropHindiEstimateUsd, now);
+    const msg = await this.ask(call, cropHindiRequest(call.cfg.model, ask));
+    return toCropHindi(answerJson(msg), ask);
   }
 
   /**

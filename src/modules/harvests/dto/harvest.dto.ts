@@ -117,6 +117,18 @@ export class UpdateHarvestDto {
   @IsString()
   @MaxLength(2000)
   notes?: string | null;
+
+  /**
+   * Photos to add (uploaded with `POST /uploads/photo`). They go after the
+   * harvest's own photos, which stay; a photo the harvest already has is
+   * skipped, so a resent fix adds nothing twice.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => HarvestPhotoInput)
+  photos?: HarvestPhotoInput[];
 }
 
 

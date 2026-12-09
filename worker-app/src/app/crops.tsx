@@ -38,7 +38,8 @@ function usesLine(c: ManagedCrop): string {
  * Team → Crops: the farm's crop list behind every harvest, sale, planting
  * and tree. Owners and Managers (field:write) add a crop, rename it (every
  * record shows the new name, since they point at the crop, not a copy of its
- * name), change its Hindi name and notes, or remove it: an unused crop is deleted, one
+ * name), change its Hindi name (filled in by the server when left empty),
+ * description and notes, or remove it: an unused crop is deleted, one
  * with records is hidden from the lists and can be shown again.
  */
 export default function CropsScreen() {
@@ -147,10 +148,17 @@ function CropList(props: { title: string; note?: string; empty?: string; crops: 
   );
 }
 
-/** Name, Hindi name and notes. Resolves to an error message, or null when saved. */
+/**
+ * Name, Hindi name, description (with its Hindi) and notes. Hindi left
+ * empty is filled in by the server from the English (and redone when the
+ * English changes and the Hindi was left as it was); typed Hindi is kept.
+ * Resolves to an error message, or null when saved.
+ */
 function CropForm(props: { crop?: ManagedCrop; saveLabel: string; onSave: (input: CropInput) => Promise<string | null> }) {
   const [name, setName] = useState(props.crop?.name ?? '');
   const [localName, setLocalName] = useState(props.crop?.localName ?? '');
+  const [description, setDescription] = useState(props.crop?.description ?? '');
+  const [localDescription, setLocalDescription] = useState(props.crop?.localDescription ?? '');
   const [notes, setNotes] = useState(props.crop?.notes ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -158,11 +166,19 @@ function CropForm(props: { crop?: ManagedCrop; saveLabel: string; onSave: (input
     !!props.crop &&
     name.trim() === props.crop.name &&
     localName.trim() === (props.crop.localName ?? '') &&
+    description.trim() === (props.crop.description ?? '') &&
+    localDescription.trim() === (props.crop.localDescription ?? '') &&
     notes.trim() === (props.crop.notes ?? '');
 
   async function save() {
     setBusy(true);
-    const message = await props.onSave({ name: name.trim(), localName: localName.trim(), notes: notes.trim() });
+    const message = await props.onSave({
+      name: name.trim(),
+      localName: localName.trim(),
+      description: description.trim(),
+      localDescription: localDescription.trim(),
+      notes: notes.trim(),
+    });
     setError(message);
     setBusy(false);
   }
@@ -170,7 +186,34 @@ function CropForm(props: { crop?: ManagedCrop; saveLabel: string; onSave: (input
   return (
     <View style={styles.gap}>
       <TextField label="Name (English)" accessibilityLabel="Crop name" placeholder="e.g. Okra" value={name} onChangeText={setName} maxLength={80} />
-      <TextField label="Hindi name (optional) · हिन्दी नाम" accessibilityLabel="Hindi name" placeholder="e.g. भिंडी" value={localName} onChangeText={setLocalName} maxLength={80} />
+      <TextField
+        label="Hindi name · हिन्दी नाम"
+        accessibilityLabel="Hindi name"
+        placeholder="Filled in automatically, or type your own"
+        value={localName}
+        onChangeText={setLocalName}
+        maxLength={80}
+      />
+      <TextField
+        label="Description (optional)"
+        accessibilityLabel="Crop description"
+        placeholder="e.g. Glossy purple, picked young"
+        value={description}
+        onChangeText={setDescription}
+        maxLength={300}
+        multiline
+      />
+      {description.trim() || localDescription.trim() ? (
+        <TextField
+          label="Hindi description · हिन्दी विवरण"
+          accessibilityLabel="Hindi description"
+          placeholder="Filled in automatically, or type your own"
+          value={localDescription}
+          onChangeText={setLocalDescription}
+          maxLength={300}
+          multiline
+        />
+      ) : null}
       <TextField
         label="Notes (optional)"
         accessibilityLabel="Crop notes"
@@ -180,6 +223,7 @@ function CropForm(props: { crop?: ManagedCrop; saveLabel: string; onSave: (input
         maxLength={2000}
         multiline
       />
+      <Text style={styles.muted}>Leave the Hindi empty and it is filled in from the English. Type your own to change it.</Text>
       {error ? <Banner tone="error">{error}</Banner> : null}
       <Button label={props.saveLabel} icon="check" onPress={() => void save()} busy={busy} disabled={!name.trim() || unchanged} />
     </View>
@@ -245,6 +289,8 @@ function CropDetail(props: {
         {c.active ? '' : ' · hidden'}
       </Text>
       {c.localName ? <Text style={styles.muted}>{`Hindi: ${c.localName}`}</Text> : null}
+      {!props.canChange && c.description ? <Text style={styles.notes}>{c.description}</Text> : null}
+      {!props.canChange && c.localDescription ? <Text style={styles.notes}>{c.localDescription}</Text> : null}
       {!props.canChange && c.notes ? <Text style={styles.notes}>{c.notes}</Text> : null}
       {!props.canChange ? null : (
         <>

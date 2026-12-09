@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { HarvestDraft } from '../components/HarvestForm';
 import { api } from './api';
 import { newClientId } from './device';
+import type { PendingPhoto } from './outbox';
 import { readFailure, useRetryWhileOffline } from './offline';
 import { buildHarvestPayload, periodStart, type Period } from './harvest';
 import { pendingHarvestDeletes, pendingHarvestFixes, saveOwnerEntry } from './ownerOutbox';
@@ -83,11 +84,11 @@ export function useHarvests(period: Period = 'month', autoLoad = true) {
     [token, farmId, recent, setRecent],
   );
 
-  /** Shown at once; the change is sent now or when there is signal. */
+  /** Shown at once; the change (and any photos added) is sent now or when there is signal. */
   const fix = useCallback(
-    async (id: string, change: HarvestFix) => {
+    async (id: string, change: HarvestFix, photos: PendingPhoto[] = []) => {
       const error = await saveOwnerEntry(token, farmId, {
-        kind: 'fix-harvest', id, payload: { clientId: newClientId(), ...change }, photos: [],
+        kind: 'fix-harvest', id, payload: { clientId: newClientId(), ...change }, photos,
       });
       if (!error && recent) setRecent(recent.map((h) => (h.id === id ? withFix(h, change, crops) : h)));
       return error;
