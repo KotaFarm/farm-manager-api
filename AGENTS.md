@@ -973,11 +973,11 @@ staging copy of each on a staging Supabase project.
     `perEntry=` (1-10) and `force=1` (write again this month); call it with
     the `CRON_SECRET` until it answers `up to date`.
 - **Harvest photo → form** (`src/modules/assist`, Gagan, Dec 2026: make
-  managers' entry faster). **Turned off in the app** (Gagan, Dec 2026: "no
-  need to make it smart by reading the scale… keep a simple photo upload"):
-  Add harvest has a plain photo again and the app no longer calls
-  `POST /v1/assist/harvest-photo`; the endpoint stays for older apps until
-  they update. Don't bring the reader back without asking. As it was built: `GET /v1/assist` → `{ on }`; `POST /v1/assist/harvest-photo`
+  managers' entry faster). **Behind a switch on the owner's Add harvest**
+  (Gagan, Dec 2026: briefly removed for "a simple photo upload", then
+  "give the user a toggle… on by default"): "AI fills the form from the
+  scale photo", on by default, remembered on the phone; off = a plain
+  photo (`worker-app/AGENTS.md`). The API: `GET /v1/assist` → `{ on }`; `POST /v1/assist/harvest-photo`
   (`field:write`, `@MembersOnly`) takes `{ image: base64, mediaType }` (the
   app sends a 1024 px JPEG; at most `MAX_IMAGE_CHARS`, under the 1 MB body
   limit) and answers `{ kg, cropId }`, null for anything Claude isn't sure
@@ -1000,8 +1000,8 @@ staging copy of each on a staging Supabase project.
     photo or the words. About $0.005 a photo. Only members with
     `field:write` (Owners, Managers), signed in; inputs are capped
     (`MAX_IMAGE_CHARS`, `MAX_TELL_CHARS`), and the app sends a 1024 px JPEG.
-  - Privacy policy and `docs/STORE.md` no longer list harvest photos for
-    this (the app doesn't send them); they list crop words (below).
+  - Privacy policy and `docs/STORE.md` say harvest photos go to Anthropic
+    for this (and crop words, below).
   - **"Tell the app" on Add work** (Gagan, Dec 2026: the voice notes
     workers send; no new integration, only the same Claude key):
     `POST /v1/assist/tell-work` (`field:write`, `@MembersOnly`) takes
