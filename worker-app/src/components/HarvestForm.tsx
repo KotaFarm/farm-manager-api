@@ -10,6 +10,7 @@ import type { PendingPhoto } from '../lib/outbox';
 import type { Crop, Grade } from '../lib/types';
 import { EntryCheck, KgPad, type CheckRow } from './EntryCheck';
 import { PhotoAdd } from './PhotoAdd';
+import { VoiceNoteAdd } from './VoiceNote';
 import { radius, useMode, usePalette, type Palette } from './theme';
 import { Banner, Button, Heading, Tap, TextField, TextLink } from './ui';
 import { NewCropLink, withAdded } from './NewCrop';
@@ -80,6 +81,7 @@ export function HarvestForm(props: {
   const [kgText, setKgText] = useState('');
   const [grade, setGrade] = useState<Grade | null>(null);
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
+  const [voice, setVoice] = useState<PendingPhoto | null>(null);
   const [note, setNote] = useState('');
   const [noteOpen, setNoteOpen] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
@@ -224,6 +226,7 @@ export function HarvestForm(props: {
         ...(g ? [{ emoji: GRADE_FACE[g.value], text: t(g.en, g.hi) }] : []),
         { emoji: '📅', text: date === today ? t('Today', 'आज') : date === yesterday ? t('Yesterday', 'कल') : formatDate(date) },
         ...(photos.length ? [{ emoji: '📷', text: t(`Photos: ${photos.length}`, `फोटो: ${photos.length}`) }] : []),
+        ...(voice ? [{ emoji: '🎤', text: t('Voice note', 'आवाज़ नोट') }] : []),
       ]);
       return;
     }
@@ -233,7 +236,7 @@ export function HarvestForm(props: {
   async function send() {
     setCheck(null);
     setSaving(true);
-    const error = await props.onSave({ date, cropId: cropId as string, kg: kg as number, grade, note, photos });
+    const error = await props.onSave({ date, cropId: cropId as string, kg: kg as number, grade, note, photos: voice ? [...photos, voice] : photos });
     setSaving(false);
     if (!error && props.scope) void rememberCropPick(props.scope, { cropId: cropId as string, date, kg: kg as number });
     setHint(error);
@@ -338,6 +341,8 @@ export function HarvestForm(props: {
         )}
 
         {autofill ? null : photoSection}
+
+        <VoiceNoteAdd note={voice} onChange={setVoice} />
 
         {noteOpen || note ? (
           <TextField

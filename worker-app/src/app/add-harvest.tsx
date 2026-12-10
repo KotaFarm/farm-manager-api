@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator } from 'react-native-paper';
 import { HarvestForm, type HarvestDraft } from '../components/HarvestForm';
 import { Banner, Button, Header, Screen } from '../components/ui';
+import { SCREEN_HELP } from '../lib/speak';
 import { colors } from '../components/theme';
 import { newClientId } from '../lib/device';
 import { buildHarvestPayload, formatKg } from '../lib/harvest';
@@ -56,7 +57,7 @@ export default function AddHarvestScreen() {
 
   return (
     <Screen>
-      <Header title={biParts('Add Harvest', 'फसल तुड़ाई जोड़ें').main} subtitle={biParts('Add Harvest', 'फसल तुड़ाई जोड़ें').second} onBack={leave} />
+      <Header title={biParts('Add Harvest', 'फसल तुड़ाई जोड़ें').main} subtitle={biParts('Add Harvest', 'फसल तुड़ाई जोड़ें').second} onBack={leave} speak={SCREEN_HELP.harvest} />
       {catalog ? (
         <HarvestForm crops={catalog.crops} onSave={save} scope={`worker.${workerId}`} history={history} others={others} />
       ) : (

@@ -38,6 +38,7 @@
           <li><strong>Farm profile:</strong> what an owner types about the farm: its name, area, zones (areas inside the farm) with their size and description, infrastructure such as wells, tanks and irrigation, village or town, and state. If you set up a farm, we note that you did.</li>
           <li><strong>Farm documents</strong> an owner adds (land records, leases, certificates and the like, as PDFs or photos), with their title, kind and expiry date. Only the farm's owners can see them.</li>
           <li><strong>Photos and short videos</strong> you take or choose for an entry, with their captions and the date and time each was taken (read from the photo). Videos keep their sound. They are never sent to the AI reports or shown on the farm's website.</li>
+          <li><strong>Voice notes:</strong> a short recording (up to 30 seconds) you choose to make on an entry instead of typing a note. The app uses the microphone only while you record one. Voice notes are kept like photos, seen only by the people at the farm who may see that entry, and are never sent to the AI reports or shown on the farm's website. The app's "read aloud" button uses your phone's own voice and sends nothing.</li>
           <li><strong>Notifications:</strong> if an owner or manager allows notifications, the phone's notification address (from Apple or Google, through Expo) and which kinds they want (new harvests, new sales). It is deleted when they sign out or delete their account.</li>
           <li><strong>Location:</strong> when you allow it, where on the farm a work entry was saved and where each photo was taken (the place saved in the photo itself, or, for a photo taken in the app, the phone's location at that moment). The app asks only while you are using it, never in the background.</li>
           <li><strong>App use:</strong> which screens of the app you open, for how long, and when you save, change or delete an entry, with your phone type and app version. Never what you type, names you enter or photos. Only the farm's owner sees it, to make the app easier to use. It is kept for one year.</li>
@@ -53,14 +54,14 @@
       <ul>
         <li>Workers see only their own entries.</li>
         <li>The farm's owners and managers see the farm's records, as far as the access the owner gave them allows.</li>
-        <li>Photos, videos and farm documents are private. They open only through short-lived links the app creates for people signed in to that farm.</li>
+        <li>Photos, videos, voice notes and farm documents are private. They open only through short-lived links the app creates for people signed in to that farm.</li>
         <li>A farm may choose to show its harvests (crop, weight, quality and photos, never names or notes) on its own website.</li>
       </ul>
 
       <h2>Where it is kept</h2>
       <p>
         Records and photos are stored with Supabase in Mumbai, India. The app's server runs on Vercel, also in Mumbai.
-        When a farm turns it on, a full-size copy of each photo and video is also saved in the farm's own Google Drive.
+        When a farm turns it on, a full-size copy of each photo, video and voice note is also saved in the farm's own Google Drive.
         Sign-in uses Google. App updates come from Expo. Crash reports, when turned on, go to Sentry. When a farm turns
         on the weekly farm health report or the monthly farm review, its photos, with the entry's date, type, field or
         crop and note (never names or phone numbers), are sent to Anthropic, whose Claude AI describes what they show;

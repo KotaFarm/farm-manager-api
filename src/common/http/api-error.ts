@@ -51,7 +51,7 @@ export const ERROR_CODES = {
   ASSIST_OFF: 'ASSIST_OFF',
   /** 429: that help used this month's budget or the person's daily limit. */
   ASSIST_LIMIT: 'ASSIST_LIMIT',
-  /** 403: the farm's videos used this month's space (VIDEO_MONTHLY_MB); photos still go. */
+  /** 403: the farm's videos and voice notes used this month's space (VIDEO_MONTHLY_MB); photos still go. */
   VIDEO_LIMIT: 'VIDEO_LIMIT',
   /** 503: copying photos to Google Drive isn't set up (DRIVE_COPY_URL / DRIVE_COPY_SECRET). */
   DRIVE_OFF: 'DRIVE_OFF',

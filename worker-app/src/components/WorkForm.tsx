@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Icon, Surface, Text, TouchableRipple } from 'react-native-paper';
 import { CHECK_EVERY_SAVE, LONG_HOURS, MANY_WORKERS, labourHours, lineFrom, sameAsLabel, stepHours, stepWorkers, todayISO, usableLines, workLabel, workLooksOdd, type LastWork } from '../lib/draft';
 import { yesterdayISO } from '../lib/harvest';
+import { SCREEN_HELP } from '../lib/speak';
 import type { PendingPhoto } from '../lib/outbox';
 import { formatDate } from '../lib/records/format';
 import type { ActivityType, LineInput, Zone } from '../lib/types';
@@ -11,6 +12,7 @@ import { ActivityGrid, Stepper, ZoneChips } from './pickers';
 import { EntryCheck, type CheckRow } from './EntryCheck';
 import { FeatureTip } from './FeatureTip';
 import { PhotoAdd } from './PhotoAdd';
+import { VoiceNoteAdd } from './VoiceNote';
 import { radius, useMode, usePalette } from './theme';
 import { Banner, Button, Header, Heading, Tap, TextField, TextLink } from './ui';
 
@@ -72,6 +74,7 @@ export function WorkForm(props: {
   const hours = hoursPick ?? usual?.hoursEach ?? 2;
   const [lines, setLines] = useState<LineInput[]>([]);
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
+  const [voice, setVoice] = useState<PendingPhoto | null>(null);
   const [note, setNote] = useState('');
   const [noteOpen, setNoteOpen] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
@@ -148,7 +151,7 @@ export function WorkForm(props: {
   }
 
   function save() {
-    if (all.length === 0 && !note.trim()) {
+    if (all.length === 0 && !note.trim() && !voice) {
       setHint(pickFirst);
       return;
     }
@@ -159,6 +162,7 @@ export function WorkForm(props: {
           text: `${workLabel([l], typeName, zoneName)}\n${l.workerCount} × ${l.hoursEach} h = ${labourHours(l)} h`,
         })),
         ...(photos.length ? [{ emoji: '📷', text: t(`Photos: ${photos.length}`, `फोटो: ${photos.length}`) }] : []),
+        ...(voice ? [{ emoji: '🎤', text: t('Voice note', 'आवाज़ नोट') }] : []),
       ]);
       return;
     }
@@ -168,7 +172,8 @@ export function WorkForm(props: {
   async function send() {
     setCheck(null);
     setSaving(true);
-    const error = await props.onSave({ lines: all, note, photos, ...(all.length ? { label: workLabel(all, typeName, zoneName) } : {}) });
+    const media = voice ? [...photos, voice] : photos;
+    const error = await props.onSave({ lines: all, note, photos: media, ...(all.length ? { label: workLabel(all, typeName, zoneName) } : {}) });
     if (error) {
       setHint(error);
       setSaving(false);
@@ -180,7 +185,7 @@ export function WorkForm(props: {
 
   return (
     <>
-      <Header title={props.title} subtitle={props.subtitle} badge={props.badge} onBack={props.onLeave} />
+      <Header title={props.title} subtitle={props.subtitle} badge={props.badge} onBack={props.onLeave} speak={SCREEN_HELP.work} />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {props.tell ? (
           <View style={styles.tellBox} testID="tell-box">
@@ -282,6 +287,7 @@ export function WorkForm(props: {
         <Text style={[styles.total, { color: p.muted }]}>= {labourHours({ workerCount: workers, hoursEach: hours })} {t('labour-hours', 'कुल घंटे')}</Text>
 
         <PhotoAdd photos={photos} onChange={setPhotos} label="Work photo" />
+        <VoiceNoteAdd note={voice} onChange={setVoice} />
 
         {noteOpen || note ? (
           <TextField

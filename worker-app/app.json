@@ -47,7 +47,14 @@
         {
           "cameraPermission": "Take photos of harvests, soil and farm work to add to your farm's records.",
           "photosPermission": "Choose photos of harvests, soil and farm work to add to your farm's records.",
-          "microphonePermission": false
+          "microphonePermission": "Record voice notes and the sound of farm videos for your farm's records."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Record voice notes and the sound of farm videos for your farm's records.",
+          "enableBackgroundPlayback": false
         }
       ],
       [

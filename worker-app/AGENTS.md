@@ -171,9 +171,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   iPhone re-makes gallery videos at 640×480 H.264, `GALLERY_VIDEO_PRESET`).
   `pickFromGallery` stays photos-only (farm documents). **No "Record
   video" on iPhones yet** (`CAN_RECORD` in `PhotoAdd.tsx`): the camera
-  records sound and the installed builds have no microphone permission
-  (`microphonePermission: false` in `app.json`; adding it changes the
-  native fingerprint, so a new store build); iPhones pick videos from the
+  records sound and builds before the voice-notes build (Dec 2026) had no
+  microphone permission; that build adds it, so `CAN_RECORD` can be turned
+  on for iPhones once it is installed. iPhones pick videos from the
   gallery. A video is never shrunk (phones can't without a native module):
   it is kept as it is (`keepPhoto(uri, id, ext)`, so its address ends in
   `.mp4` / `.mov`, `idb:<id>.mov` on the web) only if it is at most
@@ -198,9 +198,44 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the phone says it plays once sent. Feature tip `2026-12-videos` (owner
   side, on `PhotoAdd`).
 - **Photo update** (`photo-update.tsx`, a tile on the worker home): photos
-  (at least one), optional field, optional note → outbox work entry with no
-  lines; the field name goes on each photo as `caption`. Shown as "Photo
-  update" in the day list.
+  and / or a voice note (at least one of them), optional field, optional
+  note → outbox work entry with no lines; the field name goes on each photo
+  (and the voice note) as `caption`. Shown as "Photo update" in the day list.
+- **Voice notes** (Gagan, Dec 2026: workers who can't type; API side in
+  root `AGENTS.md` → Voice notes). `VoiceNoteAdd`
+  (`src/components/VoiceNote.tsx`, "Speak a note · बोलकर बताएँ") sits on
+  Add work (`WorkForm`, so the owner's Add work has it too), Add harvest
+  (`HarvestForm`, worker and owner) and Photo update: tap, speak, tap ■;
+  it stops by itself at `VOICE_MAX_SECONDS` (30, Gagan) with a countdown
+  "0:09 / 0:30". Recorded with `expo-audio` (`VOICE_RECORDING`: mono AAC
+  32 kbps in an .m4a on phones and Safari; Chrome records Opus WebM, kept
+  as `.weba`), kept on the phone by `keepVoice` (`device.ts`, `voiceType`
+  in `media.ts`) and added to the entry's photos as a `PendingPhoto` with
+  an `audio/…` type, its own `original` (so it goes to Drive like a video).
+  Before saving it can be played or deleted (the phone copy is forgotten);
+  the picture check lists "🎤 Voice note"; a voice note alone is enough to
+  save a work entry or a photo update. The outbox treats it like a video
+  (a lasting refusal, e.g. 403 `VIDEO_LIMIT`, sends the entry without it).
+  Shown by `PhotoStrip` (so every entry card, the Work log's `Thumbs` and
+  record details): `isAudioUri` (`.m4a` / `.aac` / `.weba` / `.ogg`, also
+  inside our signed `/v1/photos?p=…` links; `isVideoUri` says no to them
+  though they live in `videos/`) puts a `VoicePlayer`
+  (`src/components/VoicePlayer.tsx`, ▶ / ❚❚ and "0:06 / 0:14") above the
+  photo row. Microphone permission: `expo-audio` and `expo-image-picker` in
+  `app.json` (both carry the same text), so this needed a new store build.
+- **Read aloud** (Gagan, Dec 2026, for workers who can't read well;
+  `src/lib/speak.ts`, `src/components/SpeakButton.tsx`). The worker
+  `Header` takes `speak` (text in Hindi) and shows a big 🔊 that reads the
+  screen (`SCREEN_HELP`: home with the name and today's hours, Add work,
+  Add harvest, Photo update); every worker `Heading` with a Hindi line has
+  a small 🔊 that says that question. A second tap stops; leaving the
+  screen stops. After a save, home says "सेव हो गया" (`saySaved`). It uses
+  the phone's own text-to-speech (`expo-speech`, Hindi `hi-IN`, rate 0.9;
+  the browser's voices on the web app): free, no server, offline on most
+  phones. A phone with no Hindi voice (`hasHindiVoice`, asked once, gives
+  up after `VOICES_WAIT_MS`) or set to English shows no 🔊 at all. Owner
+  screens have none. Tests mock both modules (`test/mocks/expo-audio.ts`,
+  `test/mocks/expo-speech.ts`, set in `test/setup.ts`).
 - **Owner photo update** (`owner-photo-update.tsx`, "+ Add" → Photo update):
   the same photos / field / note form for Owners and Managers
   (`field:write`), sent through the owner outbox (`useOwnerWork().add` with
@@ -1131,9 +1166,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   Connect key role App Manager). Over-the-air updates go to both
   channels, `preview` and `production`. Testers are added in App Store
   Connect → TestFlight (each build lasts 90 days).
-- Store settings: iPhone only (`supportsTablet: false`), no microphone
-  permission (`microphonePermission: false` on `expo-image-picker`), each
-  permission says why. Store forms, privacy answers and review notes:
+- Store settings: iPhone only (`supportsTablet: false`); the microphone
+  (voice notes, Dec 2026) is asked for only when a worker taps "Speak a
+  note", with the same reason on `expo-audio` and `expo-image-picker`;
+  `expo-audio`'s background playback is off. Each permission says why. Store forms, privacy answers and review notes:
   `../docs/STORE.md`. Changing `app.json` changes the native fingerprint, so
   it needs a new build.
 - Owner Google sign-in on phones opens a browser sheet and returns to

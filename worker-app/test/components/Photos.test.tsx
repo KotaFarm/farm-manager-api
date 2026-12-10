@@ -118,3 +118,12 @@ test('a video shows as a ▶ tile (never downloaded for a tile) and plays in the
   expect(screen.queryByTestId('video-player')).toBeNull();
   prefetch.mockRestore();
 });
+
+test('voice notes on an entry show as players above its photos; a voice note alone too', async () => {
+  await render(<PhotoStrip uris={['https://p/1.jpg', 'https://api/v1/photos?p=f1%2Fvideos%2Fa.m4a&e=1&s=x']} label="Work photo" />);
+  expect(screen.getAllByTestId('voice-note')).toHaveLength(1);
+  expect(screen.getByLabelText('Work photo 1 of 1, open')).toBeTruthy();
+  await render(<PhotoStrip uris={['idb:b.weba']} />);
+  expect(screen.queryByLabelText(/open/)).toBeNull();
+  expect(screen.getAllByTestId('voice-note').length).toBeGreaterThan(0);
+});

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Modal, StyleSheet, View, type ImageStyle, type StyleProp } from 'react-native';
 import { Icon, IconButton, Text, TouchableRipple } from 'react-native-paper';
-import { isVideoUri } from '../lib/media';
+import { isAudioUri, isVideoUri } from '../lib/media';
 import { useShownUri } from '../lib/photoFiles';
 import { radius } from './theme';
 import { VideoPlayer } from './VideoPlayer';
+import { VoicePlayer } from './VoicePlayer';
 
 /**
  * Tiles get a 400 px copy, full screen a 1280 px WebP one, made ahead of
@@ -73,15 +74,19 @@ export function useBrokenPhotos(): [Set<string>, (key: string) => void] {
   return [broken, mark];
 }
 
-/** A row of small photos; tap one to see them full screen. */
+/**
+ * A row of small photos; tap one to see them full screen. Voice notes ride
+ * on the same list (lib/media.ts `isAudioUri`): each shows above the row as
+ * a ▶ player.
+ */
 export function PhotoStrip(props: { uris: string[]; size?: number; label?: string; testID?: string }) {
   const [open, setOpen] = useState<number | null>(null);
   const [broken, markBroken] = useBrokenPhotos();
-  const uris = props.uris.filter((u) => !broken.has(u));
-  if (!uris.length) return null;
+  const voices = props.uris.filter(isAudioUri);
+  const uris = props.uris.filter((u) => !broken.has(u) && !isAudioUri(u));
   const size = props.size ?? 72;
   const label = props.label ?? 'Photo';
-  return (
+  const strip = uris.length ? (
     <View style={styles.strip} testID={props.testID}>
       {uris.map((u, i) => (
         <TouchableRipple key={u} accessibilityRole="imagebutton" accessibilityLabel={`${label} ${i + 1} of ${uris.length}, open`} onPressIn={() => prefetchFull(u)} onPress={() => setOpen(i)} borderless style={{ borderRadius: radius.sm }}>
@@ -89,6 +94,15 @@ export function PhotoStrip(props: { uris: string[]; size?: number; label?: strin
         </TouchableRipple>
       ))}
       {open !== null ? <PhotoViewer uris={uris} start={open} onClose={() => setOpen(null)} /> : null}
+    </View>
+  ) : null;
+  if (!voices.length) return strip;
+  return (
+    <View style={styles.media}>
+      {voices.map((v) => (
+        <VoicePlayer key={v} uri={v} />
+      ))}
+      {strip}
     </View>
   );
 }
@@ -136,6 +150,7 @@ export function PhotoViewer(props: { uris: string[]; start: number; onClose: () 
 
 const styles = StyleSheet.create({
   strip: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  media: { gap: 6 },
   thumb: { borderRadius: radius.sm, backgroundColor: '#E5E7E1' },
   missing: { backgroundColor: '#E5E7E1' },
   video: { backgroundColor: '#2B2F2A', alignItems: 'center', justifyContent: 'center' },

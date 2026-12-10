@@ -2,7 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import {
   CAMERA_VIDEO_QUALITY, GALLERY_VIDEO_PRESET, LAST_KNOWN_MAX_AGE_MS, PHOTO_MAX_SIDE, PHOTO_QUALITY, GALLERY_MAX, VIDEO_MAX_BYTES, VIDEO_MAX_SECONDS,
-  READ_WIDTH, currentLocation, newClientId, photoForReading, pickFromGallery, pickMedia, pickPhoto, recordVideo, shrinkPhoto, videoType,
+  READ_WIDTH, VOICE_MAX_SECONDS, currentLocation, keepVoice, newClientId, photoForReading, pickFromGallery, pickMedia, pickPhoto, recordVideo, shrinkPhoto, videoType,
 } from '../../src/lib/device';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }));
@@ -281,5 +281,19 @@ describe('photoForReading', () => {
     expect(await photoForReading('file:///p.jpg')).toBeNull();
     mockManip.renderAsync.mockRejectedValue(new Error('gone'));
     expect(await photoForReading('file:///p.jpg')).toBeNull();
+  });
+});
+
+describe('keepVoice', () => {
+  test('a phone recording is kept as an .m4a, its own original; a browser WebM one as .weba; 30 s at most', async () => {
+    expect(VOICE_MAX_SECONDS).toBe(30);
+    expect(await keepVoice('file:///cache/rec.m4a')).toEqual({
+      uri: 'kept:uuid-1.m4a:file:///cache/rec.m4a',
+      mimeType: 'audio/mp4',
+      takenAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      original: 'kept:uuid-1.m4a:file:///cache/rec.m4a',
+      originalType: 'audio/mp4',
+    });
+    expect(await keepVoice('blob:x', 'audio/webm;codecs=opus')).toMatchObject({ uri: 'kept:uuid-1.weba:blob:x', mimeType: 'audio/webm' });
   });
 });

@@ -1,6 +1,6 @@
 import { setCurrentLang } from '../../src/lib/lang';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
+import { render, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 import { currentLocation, newClientId, pickFromGallery, pickPhoto } from '../../src/lib/device';
 import { enqueue } from '../../src/lib/outbox';
 import { takeJustSaved } from '../../src/lib/justSaved';
@@ -20,6 +20,8 @@ jest.mock('../../src/lib/device', () => {
   newClientId: jest.fn(() => 'client-1'),
   pickPhoto: jest.fn(), pickFromGallery: g, pickMedia: jest.fn(async () => ({ picked: (await g()) ?? [], skipped: 0 })), recordVideo: jest.fn(async () => ({ picked: [], skipped: 0 })),
   currentLocation: jest.fn(),
+  VOICE_MAX_SECONDS: 30,
+  keepVoice: jest.fn(async () => ({ uri: 'file:///docs/v.m4a', mimeType: 'audio/mp4', original: 'file:///docs/v.m4a', originalType: 'audio/mp4' })),
 });
 });
 jest.mock('../../src/lib/draft', () => ({ ...jest.requireActual('../../src/lib/draft'), todayISO: () => '2026-11-29' }));
@@ -285,4 +287,29 @@ test('an Owner viewing as a worker is told nothing is saved', async () => {
   } finally {
     setPreviewing(false);
   }
+});
+
+test('a voice note goes with the entry and shows in the picture check', async () => {
+  const user = userEvent.setup();
+  await render(<AddWorkScreen />);
+  await user.press(screen.getByRole('button', { name: 'Weeding' }));
+  for (let i = 0; i < 16; i += 1) await user.press(screen.getByRole('button', { name: 'More hours' }));
+  await user.press(screen.getByTestId('voice-record'));
+  await user.press(screen.getByTestId('voice-stop'));
+  await screen.findByTestId('voice-note');
+  await user.press(screen.getByTestId('save'));
+  expect(within(screen.getByTestId('entry-check')).getByText(/Voice note/)).toBeOnTheScreen();
+  await user.press(screen.getByTestId('check-yes'));
+  expect(mockEnqueue.mock.calls[0][0].photos).toEqual([expect.objectContaining({ mimeType: 'audio/mp4' })]);
+});
+
+test('a voice note alone can be saved', async () => {
+  const user = userEvent.setup();
+  await render(<AddWorkScreen />);
+  await user.press(screen.getByTestId('voice-record'));
+  await user.press(screen.getByTestId('voice-stop'));
+  await screen.findByTestId('voice-note');
+  await user.press(screen.getByTestId('save'));
+  expect(mockEnqueue.mock.calls[0][0].payload.lines).toEqual([]);
+  expect(mockEnqueue.mock.calls[0][0].photos).toHaveLength(1);
 });
