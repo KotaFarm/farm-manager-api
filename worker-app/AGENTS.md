@@ -828,10 +828,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `TAB_SCREENS` (`ownerNav.ts`: the bottom tabs and Field sections)
   `animation: 'none'` (the owner found the slide on every tab tap too
   much); screens opened on top keep the usual transition.
-  The sale form's buyer picker has "+ New buyer" (type a name in place;
-  added through the records queue like any customer, so it works offline,
-  and selected at once; a name already on the list picks that buyer) as
-  well as "+ Add “…”" after a search.
+  The sale form's buyer picker has "+ New buyer" (name, plus optional
+  contact number and location, typed in place; added through the records
+  queue like any customer, so it works offline, and selected at once; a
+  name already on the list picks that buyer) as well as "+ Add “…”" after
+  a search. A buyer is three things (Gagan, Dec 2026: "name, contact and
+  location"): `name`, `phone` (shown as "Contact" / संपर्क, digits only,
+  same check as the API) and `location` ("Location" / जगह), all on the
+  API's `customers` already; contact and location stay optional so older
+  buyers keep working. The picked buyer's contact · location shows under
+  the picker, and an opened sale lists them (from the customer list).
   Sales and Customers are one component (`src/components/SalesAndCustomers.tsx`,
   `view="sales" | "customers"`); a new customer can still be added from the
   sale form. Tabs, sections and "+ Add" items follow `farmCan`.

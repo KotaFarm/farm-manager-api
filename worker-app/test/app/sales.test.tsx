@@ -157,8 +157,18 @@ test('"+ New buyer" in place: needs a name, adds and selects it, reuses a same-n
   await user.press(screen.getByRole('link', { name: 'New buyer' }));
   expect(screen.getByLabelText('New buyer name').props.value).toBe('Meena');
   await user.type(screen.getByLabelText('New buyer name'), '  Devi');
+  // Contact and location are optional; a bad contact number is refused.
+  await user.type(screen.getByLabelText('New buyer contact'), 'abc');
   await user.press(screen.getByTestId('add-buyer-inline'));
-  expect(recordsState.change).toHaveBeenCalledWith({ type: 'create', kind: 'customer', clientId: 'cust-1', body: { name: 'Meena Devi' } });
+  expect(screen.getByText(/Phone must be digits/)).toBeOnTheScreen();
+  expect(recordsState.change).not.toHaveBeenCalled();
+  await user.clear(screen.getByLabelText('New buyer contact'));
+  await user.type(screen.getByLabelText('New buyer contact'), '98765 43210');
+  await user.type(screen.getByLabelText('New buyer location'), ' Bundi ');
+  await user.press(screen.getByTestId('add-buyer-inline'));
+  expect(recordsState.change).toHaveBeenCalledWith({
+    type: 'create', kind: 'customer', clientId: 'cust-1', body: { name: 'Meena Devi', phone: '98765 43210', location: 'Bundi' },
+  });
   expect(screen.queryByTestId('new-buyer-inline')).toBeNull();
   expect(screen.getByLabelText('Find or add a buyer').props.value).toBe('');
   // Same name as a buyer already on the list (even turned off): that one is picked, no duplicate.
@@ -167,8 +177,11 @@ test('"+ New buyer" in place: needs a name, adds and selects it, reuses a same-n
   await user.press(screen.getByTestId('add-buyer-inline'));
   expect(recordsState.change).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('button', { name: 'Old Buyer', selected: true })).toBeOnTheScreen();
+  // The picked buyer's contact and location show under the picker.
+  await user.press(screen.getByRole('button', { name: 'Ravi' }));
+  expect(screen.getByText('9876500011 · Kota')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Save' }));
-  expect(recordsState.change).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'sale', body: expect.objectContaining({ customerId: '9' }) }));
+  expect(recordsState.change).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'sale', body: expect.objectContaining({ customerId: '7' }) }));
 });
 
 test('buyer search finds by name or phone; an exact name offers no add; walk-in clears', async () => {
@@ -197,6 +210,9 @@ test('edit in place sends only what changed; nothing changed sends nothing; dele
   await render(<SalesScreen />);
   await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
   expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();
+  // The buyer's contact and location come from the customer list.
+  expect(within(screen.getByTestId('record-details')).getByText('9876500011')).toBeOnTheScreen();
+  expect(within(screen.getByTestId('record-details')).getByText('Kota')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Edit' }));
   await user.press(screen.getByRole('button', { name: 'Save' }));
   expect(recordsState.change).not.toHaveBeenCalled();
@@ -287,7 +303,7 @@ describe('customers tab', () => {
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByText(/Enter a name/)).toBeOnTheScreen();
     await user.type(screen.getByLabelText('Customer name'), 'Meena');
-    await user.type(screen.getByLabelText('Village or town'), 'Bundi');
+    await user.type(screen.getByLabelText('Location'), 'Bundi');
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'create', kind: 'customer', clientId: 'cid-1', body: { name: 'Meena', location: 'Bundi' } });
 
@@ -298,7 +314,7 @@ describe('customers tab', () => {
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'customer', id: '7', body: { active: false } });
     await user.press(screen.getByRole('button', { name: 'Active' }));
     expect(recordsState.change).toHaveBeenCalledTimes(2);
-    await user.clear(screen.getByLabelText('Phone'));
+    await user.clear(screen.getByLabelText('Contact number'));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'customer', id: '7', body: { phone: null } });
     expect(screen.getByText('Customer saved')).toBeOnTheScreen();
