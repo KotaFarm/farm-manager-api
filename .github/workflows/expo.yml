@@ -75,11 +75,16 @@ jobs:
           if [ "${{ inputs.android_build }}" = "true" ]; then echo "native=true" >> "$GITHUB_OUTPUT"; echo "app=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" 2>/dev/null || git diff --name-only HEAD~1 HEAD)
           # Send an update: run by hand, a direct push (paths-filtered), a
-          # deploy push that changed the app, or a daily Deploy run that put a
-          # waiting web app live.
+          # deploy push that changed the app or put the web app live, or a
+          # daily Deploy run that put a waiting web app live.
           if [ "${{ github.event_name }}" != push ] && [ "${{ github.event_name }}" != schedule ]; then app=true
           elif [ "${{ inputs.from_deploy }}" != true ]; then app=true
           elif [ "${{ github.event_name }}" = schedule ]; then app=${{ inputs.app_deployed && 'true' || 'false' }}
+          # The web app went live in this run: phones get the same code, even
+          # when this push itself didn't touch worker-app/ (Dec 10 2026: the
+          # push that fixed a failed app deploy shipped the web app but no
+          # phone update, so swipe-to-delete stayed off phones).
+          elif [ "${{ inputs.app_deployed }}" = true ]; then app=true
           elif echo "$files" | grep -qE '^(worker-app/|\.github/workflows/expo\.yml)'; then app=true
           else app=false; fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
