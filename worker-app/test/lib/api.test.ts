@@ -183,6 +183,17 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[0][1].headers['X-Farm-Id']).toBe('f1');
   });
 
+  test('work log: a page at a time, the farm named', async () => {
+    fetchMock.mockResolvedValue(reply(200, { data: [], nextCursor: null }));
+    await api.workLog('gtok', 'f1');
+    await api.workLog('gtok', 'f1', '2026-12-08|5');
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+      'http://localhost:3000/v1/activities?paged=true&limit=60',
+      'http://localhost:3000/v1/activities?paged=true&limit=60&cursor=2026-12-08%7C5',
+    ]);
+    expect(fetchMock.mock.calls[0][1].headers['X-Farm-Id']).toBe('f1');
+  });
+
   test('crop endpoints (owner Crops screen)', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     await api.allCrops('gtok', 'f1');

@@ -205,8 +205,24 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the same photos / field / note form for Owners and Managers
   (`field:write`), sent through the owner outbox (`useOwnerWork().add` with
   no lines and no worker), field as each photo's caption.
-- **Latest photos** for owners: Field → Photos (`photos.tsx`, first Field
-  section, so the Field tab opens on it) and a strip on Today; data from
+- **Work log** for owners (Gagan, Dec 2026: "I see harvest, sales, why not
+  see work"): Field → Work (`work.tsx`, the first Field section, so the
+  Field tab opens on it; "Today on the farm" on Today opens it too). Every
+  work entry on the farm, newest day first (`useWorkLog`:
+  `GET /activities?paged=true&limit=60`, saved copy first, "Show earlier
+  work" follows `nextCursor`; an entry on two pages shows once). Each day's
+  heading has its hours and how many people (left off the last day shown
+  while more pages exist, since it may go on there); each entry shows who
+  (`enteredByLabel`), its hours, one line per line of work ("Weeding ·
+  Okra Field · 3 people × 2 h", the line's note), the entry's note and its
+  photos / videos (`Thumbs`, tap for full screen). A photo update (no
+  lines) says "Photo update · <field>". Read only for now: fixing an entry
+  from here is a later step. Refreshes on focus, on coming back and every
+  5 min (`whileOpen`).
+  Announced once with the tip `2026-12-work-log` under "Today on the
+  farm", whose empty state says "tap to see earlier days".
+- **Latest photos** for owners: Field → Photos (`photos.tsx`, the second
+  Field section) and a strip on Today; data from
   `usePhotoFeed` (`GET /photo-feed`, saved copy first, "Show photos before…"
   adds 30 days; Today's row comes with `GET /today` instead). Tapping a photo opens `PhotoViewer` with title · field ·
   who · day and the note. The grid draws `PHOTO_PAGE` (36) tiles and 36
@@ -678,6 +694,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     each with this month under it ("₹… this month", "… kg this month") and
     opening Sales / Harvest / Plantings; no 7-day chart. Then
     "Today on the farm" (each person's hours and kg today, from the API;
+    a tap opens the Work log;
     no "No entry yet" row; a saved copy from another day is not shown),
     Tasks (`TasksCard`, see Tasks above), Needs attention only when
     something does (no "Nothing needs attention" row; "trees due" opens
@@ -723,7 +740,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     `pendingHarvestFixes`); a Viewer gets no pencil.
   - **Sales** (`sales.tsx`, sales only). `/sales?sale=<id>` opens that sale;
     each "Latest sales" row on Today and notifications link there.
-  - **Field**: Photos · Trees · Plantings (`SectionTabs`), where tree
+  - **Field**: Work · Photos · Trees · Plantings (`SectionTabs`), where tree
     checks happen and plantings are kept. **Plantings** (`plantings.tsx`)
     is a Field section (no back arrow); its corner "+ Planting" adds one.
     The status chip on a row opens a small sheet ("Okra: finished?",

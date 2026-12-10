@@ -37,6 +37,8 @@ function links(xs: (NavLink | null)[]): NavLink[] {
 /** Screens under the Field tab (daily field updates), in order. */
 export function fieldSections(farm: MemberFarm | null): NavLink[] {
   return links([
+    // Work first: the Field tab opens on the day's work (Gagan, Dec 2026: "I see harvest, sales, why not see work").
+    farmCan(farm, 'field:read') ? { key: 'work', label: 'Work', icon: 'clock-outline', path: '/work' } : null,
     farmCan(farm, 'field:read') ? { key: 'photos', label: 'Photos', icon: 'image', path: '/photos' } : null,
     canSeeTrees(farm) ? { key: 'trees', label: 'Trees', icon: 'pine-tree', path: '/trees' } : null,
     canSeePlantings(farm) ? { key: 'plantings', label: 'Plantings', icon: 'sprout', path: '/plantings' } : null,
@@ -136,4 +138,4 @@ export function addActions(farm: MemberFarm | null): NavLink[] {
  * transition.
  */
 // One string, not a list of quoted names: the icon-font check reads every quoted word (more is an icon name).
-export const TAB_SCREENS: ReadonlySet<string> = new Set('owner harvests sales photos trees plantings more workers reports'.split(' '));
+export const TAB_SCREENS: ReadonlySet<string> = new Set('owner harvests sales work photos trees plantings more workers reports'.split(' '));

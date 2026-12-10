@@ -47,6 +47,16 @@ export interface FeatureNews {
  */
 export const WHATS_NEW: FeatureNews[] = [
   {
+    id: '2026-12-work-log',
+    announce: true,
+    applies: (farm) => farmCan(farm, 'field:read'),
+    icon: 'clock-outline',
+    title: 'New: see the work log',
+    titleHi: 'नया: सारा काम एक जगह',
+    bodyHi: 'यह कार्ड दबाएँ, या Field → Work, और हर काम देखें: किसने, क्या काम, कौन सा खेत, घंटे, नोट और फ़ोटो।',
+    body: 'Tap this card, or Field → Work, to see every work entry: who, what work, which field, hours, notes and photos.',
+  },
+  {
     id: '2026-12-tell-work',
     announce: true,
     applies: (farm) => farmCan(farm, 'field:write'),

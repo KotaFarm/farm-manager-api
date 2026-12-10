@@ -22,6 +22,7 @@ import type { TodayWork } from '../lib/types';
 import { PlantingChecksCard } from '../components/PlantingChecksCard';
 import { TasksCard } from '../components/TasksCard';
 import { FarmReviewRow } from '../components/FarmReviewRow';
+import { FeatureTip } from '../components/FeatureTip';
 
 /**
  * Owner / Manager home (the Today tab), one phone screen (Gagan, Dec 2026:
@@ -131,7 +132,7 @@ export default function OwnerHomeScreen() {
           ))}
         </View>
 
-        {today?.day ? <TodayOnFarm day={today.day} onPress={() => router.push('/reports' as never)} /> : null}
+        {today?.day ? <TodayOnFarm day={today.day} onPress={() => router.push('/work' as never)} /> : null}
 
         {/* A new monthly farm review, until it is opened (Owners and Managers). */}
         <FarmReviewRow />
@@ -244,10 +245,11 @@ function TodayOnFarm({ day, onPress }: { day: TodayWork; onPress: () => void }) 
             </View>
           ))
         ) : (
-          <Text style={styles.note}>No work recorded yet today. Entries show here as soon as workers save them.</Text>
+          <Text style={styles.note}>No work recorded yet today. Entries show here as soon as workers save them; tap to see earlier days.</Text>
         )}
         {more > 0 ? <Text style={styles.note}>+{more} more</Text> : null}
       </Tap>
+      <FeatureTip id="2026-12-work-log" />
     </Surface>
   );
 }

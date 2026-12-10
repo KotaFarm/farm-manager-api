@@ -35,7 +35,7 @@ export function photoCaption(p: PhotoFeedItem): string {
 }
 
 /**
- * Owner Field → Photos (the Field tab opens here): every photo workers and managers sent (work and
+ * Owner Field → Photos: every photo workers and managers sent (work and
  * photo updates, harvests, plantings, tree checks), newest day first. Tap
  * one to see it full screen with who, what and where.
  */
