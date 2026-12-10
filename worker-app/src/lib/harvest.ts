@@ -137,3 +137,37 @@ export function periodStart(period: Period, now: Date = new Date()): string | un
   if (period === 'year') return `${today.slice(0, 4)}-01-01`;
   return undefined;
 }
+
+/** Two weights this close count as "the same harvest" (kg, or a share of the bigger one). */
+export const TWIN_KG = 0.2;
+export const TWIN_SHARE = 0.2;
+
+/**
+ * A harvest already on the phone that looks like the one about to be saved:
+ * same crop, same farm day, about the same weight (within `TWIN_KG` or
+ * `TWIN_SHARE`). `uses` are the phone's own saves (also those still waiting
+ * for signal) and the harvests it has a copy of, so this works offline.
+ */
+export function sameDayTwin(uses: { cropId: string; date: string; kg?: number }[], h: { cropId: string; date: string; kg: number }): number | null {
+  const twin = uses.find(
+    (u) =>
+      u.cropId === h.cropId &&
+      u.date.slice(0, 10) === h.date &&
+      typeof u.kg === 'number' &&
+      Math.abs(u.kg - h.kg) <= Math.max(TWIN_KG, TWIN_SHARE * Math.max(u.kg, h.kg)),
+  );
+  return twin ? (twin.kg as number) : null;
+}
+
+/**
+ * The warning on the check before saving a likely duplicate, as [English, Hindi]
+ * (owner screens show English only); `day` is "today", "yesterday" or a formatted date.
+ */
+export function twinWarning(kg: number, day: string): [string, string] {
+  const hiDay = day === 'today' ? 'आज' : day === 'yesterday' ? 'कल' : day;
+  const enDay = day === 'today' || day === 'yesterday' ? day : `for ${day}`;
+  return [
+    `${formatKg(kg)} of this crop is already saved ${enDay}. Is this a new harvest?`,
+    `इस फसल का ${round2(kg)} किलो ${hiDay} पहले से सेव है। क्या यह नई तुड़ाई है?`,
+  ];
+}

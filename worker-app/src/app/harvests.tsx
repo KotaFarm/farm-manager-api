@@ -1,11 +1,12 @@
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { AddFab, OwnerScroll } from '../components/ownerNav';
 import { CropPicker } from '../components/CropPicker';
-import { Chips, DateField, Details, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, RecordCard, Thumbs, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
+import { Chips, DateField, Details, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, RecordCard, Thumbs, pullToRefresh, recordStyles as rs, UNDO_MS, useSavedNotice } from '../components/records';
 import { PhotoAdd } from '../components/PhotoAdd';
+import { SwipeToDelete } from '../components/SwipeToDelete';
 import { whileOpen } from '../lib/liveRefresh';
 import type { PendingPhoto } from '../lib/outbox';
 import { Banner, Header, Screen, TextLink } from '../components/ui';
@@ -23,7 +24,8 @@ import type { Crop, Grade, HarvestFix, HarvestView } from '../lib/types';
 /**
  * Owner screen, laid out like Sales: period, a light total card with the top crops, then harvests by day.
  * Tap one to see it, photos first (read only); Owners and Managers fix it with the sheet's pencil
- * (kg, day, crop, grade, note, add photos, or delete; saved on the phone first, so it works offline).
+ * (kg, day, crop, grade, note, add photos, or delete; saved on the phone first, so it works offline),
+ * or swipe a row left for Delete, with Undo (`useSwipeDeletes`).
  */
 export default function HarvestsScreen() {
   const router = useRouter();
@@ -40,6 +42,7 @@ export default function HarvestsScreen() {
   const insights = useCropInsights();
   const { refresh } = data;
   const { notify, notice } = useSavedNotice();
+  const swiped = useSwipeDeletes(data.remove, notify);
 
   // Back from Add Harvest: show the new one.
   useFocusEffect(
@@ -106,11 +109,13 @@ export default function HarvestsScreen() {
               : 'No harvests yet. They show here as soon as someone adds one.'}
           </Muted>
         ) : null}
-        {byDay(data.recent ?? [], (h) => h.harvestDate).map((g) => (
+        {byDay((data.recent ?? []).filter((h) => !swiped.hidden.has(h.id)), (h) => h.harvestDate).map((g) => (
           <View key={g.day} style={styles.group}>
             <Text style={rs.dayHeader}>{formatDate(g.day)}</Text>
             {g.rows.map((h) => (
-              <RecordCard key={h.id} title={h.crop.name} subtitle={harvestLine(h)} value={formatKg(h.weightKg)} onPress={() => setOpen(h)} />
+              <SwipeToDelete key={h.id} label={`${h.crop.name} ${formatKg(h.weightKg)}`} onDelete={canEdit ? () => swiped.remove(h.id) : undefined} testID={`harvest-${h.id}`}>
+                <RecordCard title={h.crop.name} subtitle={harvestLine(h)} value={formatKg(h.weightKg)} onPress={() => setOpen(h)} />
+              </SwipeToDelete>
             ))}
           </View>
         ))}
@@ -148,6 +153,63 @@ export default function HarvestsScreen() {
       {notice}
     </Screen>
   );
+}
+
+/**
+ * Swipe-to-delete with Undo (Gagan, Dec 2026: "make harvest delete easy").
+ * A swiped harvest leaves the list at once and "Harvest deleted · Undo"
+ * shows; the delete itself (`useHarvests().remove`, through the outbox) is
+ * queued only when the Undo has gone (`UNDO_MS`), so Undo never has to take
+ * back something already sent. Leaving the screen queues the waiting ones
+ * at once. A refused delete brings the row back with the reason.
+ */
+export function useSwipeDeletes(remove: (id: string) => Promise<string | null>, notify: (text: string, undo?: () => void) => void) {
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  // The latest remove (it closes over the current list).
+  const removeRef = useRef(remove);
+  useEffect(() => {
+    removeRef.current = remove;
+  }, [remove]);
+  const show = useCallback((id: string) => {
+    setHidden((was) => {
+      const next = new Set(was);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+  const commit = useCallback(
+    async (id: string) => {
+      timers.current.delete(id);
+      const error = await removeRef.current(id);
+      show(id);
+      if (error) notify(error);
+    },
+    [notify, show],
+  );
+  useEffect(() => {
+    const waiting = timers.current;
+    return () => {
+      for (const [id, timer] of waiting) {
+        clearTimeout(timer);
+        void removeRef.current(id);
+      }
+      waiting.clear();
+    };
+  }, []);
+  const removeLater = useCallback(
+    (id: string) => {
+      setHidden((was) => new Set(was).add(id));
+      timers.current.set(id, setTimeout(() => void commit(id), UNDO_MS));
+      notify('Harvest deleted', () => {
+        clearTimeout(timers.current.get(id));
+        timers.current.delete(id);
+        show(id);
+      });
+    },
+    [commit, notify, show],
+  );
+  return { hidden, remove: removeLater };
 }
 
 /** "Grade: High · By Ramesh · 1 photo · Tender". */

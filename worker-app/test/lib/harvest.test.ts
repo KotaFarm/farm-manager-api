@@ -11,6 +11,8 @@ import {
   harvestProblem,
   parseKg,
   periodStart,
+  sameDayTwin,
+  twinWarning,
   yesterdayISO,
 } from '../../src/lib/harvest';
 
@@ -101,4 +103,26 @@ test('builds the API request; grade and note only when given', () => {
   expect(buildHarvestPayload({ ...base, grade: 'HIGH', note: ' fresh ' })).toEqual({
     harvestDate: '2026-11-29', clientId: 'c1', cropId: '17', weightKg: 2.5, quality: 'HIGH', notes: 'fresh',
   });
+});
+
+test('sameDayTwin finds a harvest of the same crop, day and about the same kg', () => {
+  const uses = [
+    { cropId: '17', date: '2026-11-29T00:00:00.000Z', kg: 5 },
+    { cropId: '15', date: '2026-11-29', kg: 3 },
+    { cropId: '15', date: '2026-11-29' }, // a pick with no weight
+  ];
+  expect(sameDayTwin(uses, { cropId: '17', date: '2026-11-29', kg: 5.8 })).toBe(5);
+  expect(sameDayTwin(uses, { cropId: '17', date: '2026-11-29', kg: 7 })).toBeNull(); // a second picking
+  expect(sameDayTwin(uses, { cropId: '17', date: '2026-11-28', kg: 5 })).toBeNull(); // another day
+  expect(sameDayTwin(uses, { cropId: '15', date: '2026-11-29', kg: 3.2 })).toBe(3);
+  expect(sameDayTwin(uses, { cropId: '9', date: '2026-11-29', kg: 3 })).toBeNull();
+  // Small weights: within 0.2 kg.
+  expect(sameDayTwin([{ cropId: '1', date: '2026-11-29', kg: 0.5 }], { cropId: '1', date: '2026-11-29', kg: 0.7 })).toBe(0.5);
+});
+
+test('twinWarning names the day, in English and Hindi', () => {
+  expect(twinWarning(5, 'today')).toEqual(['5 kg of this crop is already saved today. Is this a new harvest?', 'इस फसल का 5 किलो आज पहले से सेव है। क्या यह नई तुड़ाई है?']);
+  expect(twinWarning(5, 'yesterday')[0]).toMatch(/saved yesterday/);
+  expect(twinWarning(5, 'yesterday')[1]).toMatch(/कल/);
+  expect(twinWarning(5, '27 Nov')[0]).toMatch(/saved for 27 Nov/);
 });

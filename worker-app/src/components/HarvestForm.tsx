@@ -5,7 +5,7 @@ import { ActivityIndicator, Switch, Text, TextInput } from 'react-native-paper';
 import { cropIcon } from '../lib/cropIcon';
 import { byFarmUse, recentRow, rememberCropPick, searchCrops, suggestCrops, type CropUse } from '../lib/cropSuggest';
 import { CHECK_EVERY_SAVE, todayISO } from '../lib/draft';
-import { GRADES, formatKg, harvestProblem, kgWarning, parseKg, pressKg, usualKg, yesterdayISO } from '../lib/harvest';
+import { GRADES, formatKg, harvestProblem, kgWarning, parseKg, pressKg, sameDayTwin, twinWarning, usualKg, yesterdayISO } from '../lib/harvest';
 import type { PendingPhoto } from '../lib/outbox';
 import type { Crop, Grade } from '../lib/types';
 import { EntryCheck, KgPad, type CheckRow } from './EntryCheck';
@@ -41,7 +41,9 @@ const GRADE_FACE: Record<Grade, string> = { HIGH: '😀', MEDIUM: '🙂', LOW: '
  * Add Harvest on one screen: crop tiles (Recent first) → weight on a big
  * number pad → grade faces (optional) → photo → Save. Today is the default
  * day. A weight far above the crop's usual (`usualKg` from past picks and
- * `history`) shows a warning and a picture check before saving.
+ * `history`) shows a warning and a picture check before saving, and so does
+ * one that looks saved already (same crop, day and about the same kg:
+ * `sameDayTwin`, from the same offline lists).
  * Used by workers (saved to the outbox) and owners. The crop list offers
  * "Recent" crops first (`suggestCrops`, all offline) with the rest behind
  * "All crops", and a search box.
@@ -78,6 +80,8 @@ export function HarvestForm(props: {
   const [hint, setHint] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [check, setCheck] = useState<CheckRow[] | null>(null);
+  // What the check warns about: a likely duplicate first, else the weight.
+  const [checkWarning, setCheckWarning] = useState<string | null>(null);
   const [allOpen, setAllOpen] = useState(false);
   const [reading, setReading] = useState(false);
   const [readNote, setReadNote] = useState<{ tone: 'info' | 'warn'; text: string } | null>(null);
@@ -200,7 +204,14 @@ export function HarvestForm(props: {
     const problem = harvestProblem({ cropId, kg });
     setHint(problem);
     if (problem) return;
-    if (CHECK_EVERY_SAVE || warning) {
+    // Same crop, same day, about the same kg already on the phone: likely saved twice (Gagan, Dec 2026).
+    const twin = sameDayTwin(uses, { cropId: cropId as string, date, kg: kg as number });
+    if (CHECK_EVERY_SAVE || warning || twin !== null) {
+      setCheckWarning(
+        twin !== null
+          ? t(...twinWarning(twin, date === today ? 'today' : date === yesterday ? 'yesterday' : formatDate(date)))
+          : warning,
+      );
       const g = GRADES.find((x) => x.value === grade);
       setCheck([
         { emoji: '🌿', text: t((crop as Crop).name, (crop as Crop).localName ?? (crop as Crop).name) },
@@ -342,7 +353,7 @@ export function HarvestForm(props: {
       <View style={s.footer}>
         <Button label={t('Save', 'सेव करें')} icon="check" onPress={save} busy={saving} testID="save-harvest" />
       </View>
-      <EntryCheck rows={check} warning={warning} onYes={() => void send()} onChange={() => setCheck(null)} />
+      <EntryCheck rows={check} warning={checkWarning} onYes={() => void send()} onChange={() => setCheck(null)} />
     </>
   );
 }

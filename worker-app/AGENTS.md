@@ -272,7 +272,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   is read from it), note behind a link. **Sanity check:** a crop's usual kg is the median of its latest
   10 weights (`usualKg`); more than 3× usual and 5 kg more (or above
   `BIG_KG` 50 with no history) shows a warning under the weight
-  (`kgWarning`) and the picture check before saving. All offline, no extra request.
+  (`kgWarning`) and the picture check before saving. **Likely duplicates**
+  (Gagan, Dec 2026: "if someone accidentally makes a similar entry of
+  harvest the same day, warn them"): a harvest of the same crop on the same
+  farm day within 0.2 kg or 20% of one the phone already knows
+  (`sameDayTwin` in `src/lib/harvest.ts`, over the same lists as the usual
+  kg: this phone's own saves, waiting ones too, plus the owner's saved
+  farm list or the worker's own harvests) opens the picture check with
+  "5 kg of this crop is already saved today. Is this a new harvest?"
+  (`twinWarning`); Yes, save still saves (a second picking is normal), so
+  it is a hint, not a rule. All offline, no extra request.
 - **Harvest photo fills the form, behind a switch** (owners; API in root
   `AGENTS.md` → Harvest photo → form). Gagan, Dec 2026: first "keep a
   simple photo upload", then "give the user a toggle… on by default".
@@ -746,7 +755,17 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     (read only; Owners and Managers also see a "Farm review" row: the
     crop's one line from the monthly farm review, via `useCropInsights`,
     `GET /v1/farm-review`, saved copy, nothing shown on failure, with a
-    "See farm review" link to `farm-review.tsx`); the pencil lets Owners and Managers fix it
+    "See farm review" link to `farm-review.tsx`). **Swipe a row left for
+    Delete** (Gagan, Dec 2026: "make harvest delete easy"; `field:write`
+    only, like the pencil): `SwipeToDelete` (`src/components/SwipeToDelete.tsx`,
+    React Native's own touch responders, so no new native module, works
+    on the web too; a clearly sideways move takes the touch from the list,
+    a tap on an open row closes it, screen readers get a "Delete" action).
+    Delete hides the row at once with "Harvest deleted · Undo"; the outbox
+    delete (`useHarvests().remove`) is queued only once the Undo has gone
+    (`UNDO_MS`, `useSwipeDeletes` in `harvests.tsx`), or at once when the
+    screen closes, so Undo never has to take back a sent delete; a refused
+    one comes back with the reason. The pencil lets Owners and Managers fix it
     (kilograms, day, crop, grade, note, or Delete; only changed
     fields are sent, as a `fix-harvest` outbox entry with the farm id, so it
     works offline and a waiting fix still shows after a reload,

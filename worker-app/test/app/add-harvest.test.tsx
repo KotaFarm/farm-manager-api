@@ -268,3 +268,43 @@ test('an Owner viewing as a worker is told nothing is saved', async () => {
     setPreviewing(false);
   }
 });
+
+test('a harvest that looks saved already (same crop, day, about the same kg) asks before saving', async () => {
+  await AsyncStorage.clear();
+  await AsyncStorage.setItem('farmwork.read.myHarvests.f1.w1', JSON.stringify([
+    { id: 'h1', crop: { id: '17', name: 'Okra' }, harvestDate: '2026-11-29T00:00:00.000Z', weightKg: 5 },
+    { id: 'h2', crop: { id: '17', name: 'Okra' }, harvestDate: '2026-11-28T00:00:00.000Z', weightKg: 5 },
+    { id: 'h3', crop: { id: '17', name: 'Okra' }, harvestDate: '2026-11-20T00:00:00.000Z', weightKg: 5 },
+  ]));
+  const user = userEvent.setup();
+  await render(<AddHarvestScreen />);
+  await within(await screen.findByTestId('recent-crops')).findByRole('button', { name: 'Okra' });
+  await user.press(screen.getByRole('button', { name: 'Okra' }));
+  await pad(user, '5');
+  expect(screen.queryByTestId('kg-warning')).not.toBeOnTheScreen();
+  await user.press(screen.getByTestId('save-harvest'));
+  expect(within(screen.getByTestId('entry-check')).getByText(/5 kg of this crop is already saved today/)).toBeOnTheScreen();
+  expect(mockEnqueue).not.toHaveBeenCalled();
+  await user.press(screen.getByTestId('check-change'));
+  await user.press(screen.getByRole('button', { name: 'Yesterday' }));
+  await user.press(screen.getByTestId('save-harvest'));
+  expect(within(screen.getByTestId('entry-check')).getByText(/already saved yesterday/)).toBeOnTheScreen();
+  // Still a new harvest: save anyway.
+  await user.press(screen.getByTestId('check-yes'));
+  expect(mockEnqueue.mock.calls[0][0].payload.weightKg).toBe(5);
+});
+
+test('a different weight the same day saves without asking', async () => {
+  await AsyncStorage.clear();
+  await AsyncStorage.setItem('farmwork.read.myHarvests.f1.w1', JSON.stringify([
+    { id: 'h1', crop: { id: '17', name: 'Okra' }, harvestDate: '2026-11-29T00:00:00.000Z', weightKg: 5 },
+  ]));
+  const user = userEvent.setup();
+  await render(<AddHarvestScreen />);
+  await within(await screen.findByTestId('recent-crops')).findByRole('button', { name: 'Okra' });
+  await user.press(screen.getByRole('button', { name: 'Okra' }));
+  await pad(user, '9');
+  await user.press(screen.getByTestId('save-harvest'));
+  expect(screen.queryByTestId('entry-check')).not.toBeOnTheScreen();
+  expect(mockEnqueue).toHaveBeenCalled();
+});
