@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { customerBody, customerForm, customerProblem, saleBody, saleForm, saleProblem, type CustomerForm, type SaleForm } from '../lib/records/forms';
 import type { Body } from '../lib/records/ops';
 import type { Crop, CustomerView, SaleView } from '../lib/types';
-import { AuditText, Chips, DateField, EditorActions, Field, Hint, Input, SearchBox, recordStyles as rs } from './records';
+import { AuditText, Chips, DateField, EditorActions, Field, Hint, Input, Muted, SearchBox, recordStyles as rs } from './records';
 import { CropPicker } from './CropPicker';
 import { Button, TextLink } from './ui';
 
@@ -25,8 +25,8 @@ export function SaleEditor(props: {
   onSave: (body: Body, form: SaleForm) => void;
   onCancel: () => void;
   onDelete?: () => void;
-  /** Quick-add a buyer by name; returns its (local) id. */
-  onNewCustomer: (name: string) => string;
+  /** Quick-add a buyer (name, and contact / location if typed); returns its (local) id. */
+  onNewCustomer: (name: string, more?: { phone?: string; location?: string }) => string;
 }) {
   const [f, setF] = useState<SaleForm>(() => saleForm(props.sale));
   const [hint, setHint] = useState<string | null>(null);
@@ -45,11 +45,23 @@ export function SaleEditor(props: {
     : [...active].sort((a, b) => rank(a.id) - rank(b.id)).slice(0, CUSTOMER_CHIPS);
   const chosen = active.find((c) => c.id === f.customerId);
   if (chosen && !shown.includes(chosen)) shown.unshift(chosen);
+  // The picked buyer's contact and location, so the right one is easy to confirm.
+  const chosenInfo = chosen ? [chosen.phone, chosen.location].filter(Boolean).join(' · ') : '';
   const exact = active.some((c) => c.name.toLowerCase() === q);
-  // "+ New buyer": type a name in place; it is saved with the sale (works offline).
+  // "+ New buyer": name, contact and location in place; saved with the sale (works offline).
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newPlace, setNewPlace] = useState('');
   const [nameHint, setNameHint] = useState<string | null>(null);
+
+  function closeAdd() {
+    setAdding(false);
+    setNewName('');
+    setNewPhone('');
+    setNewPlace('');
+    setNameHint(null);
+  }
 
   function addBuyer() {
     const name = newName.trim().replace(/\s+/g, ' ');
@@ -57,12 +69,17 @@ export function SaleEditor(props: {
       setNameHint('Type the buyer’s name');
       return;
     }
+    const problem = customerProblem({ name, phone: newPhone, location: newPlace });
+    if (problem) {
+      setNameHint(problem);
+      return;
+    }
     // Same name already on the list (also a turned-off one): pick it instead of a duplicate.
     const same = props.customers.find((c) => c.name.trim().toLowerCase() === name.toLowerCase());
-    set({ customerId: same ? same.id : props.onNewCustomer(name) });
-    setAdding(false);
-    setNewName('');
-    setNameHint(null);
+    const { phone, location } = customerBody({ name, phone: newPhone, location: newPlace });
+    const more = { ...(phone ? { phone: phone as string } : {}), ...(location ? { location: location as string } : {}) };
+    set({ customerId: same ? same.id : props.onNewCustomer(name, more) });
+    closeAdd();
     setFind('');
   }
 
@@ -94,6 +111,7 @@ export function SaleEditor(props: {
           value={f.customerId ?? ''}
           onChange={(v) => set({ customerId: v || null })}
         />
+        {chosenInfo ? <Muted>{chosenInfo}</Muted> : null}
         {q && !exact ? (
           <Chips
             label="Add buyer"
@@ -108,6 +126,8 @@ export function SaleEditor(props: {
         {adding ? (
           <View style={rs.editor} testID="new-buyer-inline">
             <Input label="New buyer name" value={newName} onChangeText={setNewName} placeholder="e.g. Sunita" autoFocus />
+            <Input label="New buyer contact" value={newPhone} onChangeText={setNewPhone} keyboardType="phone-pad" placeholder="Contact number · संपर्क (optional)" />
+            <Input label="New buyer location" value={newPlace} onChangeText={setNewPlace} placeholder="Location · जगह (optional), e.g. Kota" />
             <Hint text={nameHint} />
             <View style={styles.row}>
               <View style={styles.grow}>
@@ -117,10 +137,7 @@ export function SaleEditor(props: {
                 <Button
                   label="Cancel"
                   variant="secondary"
-                  onPress={() => {
-                    setAdding(false);
-                    setNameHint(null);
-                  }}
+                  onPress={closeAdd}
                 />
               </View>
             </View>
@@ -146,7 +163,7 @@ export function SaleEditor(props: {
   );
 }
 
-/** Customer editor: name, phone, place; existing ones can be turned off. */
+/** Customer editor: name, contact (phone), location; existing ones can be turned off. */
 export function CustomerEditor(props: {
   customer?: CustomerView;
   onSave: (body: Body) => void;
@@ -168,11 +185,11 @@ export function CustomerEditor(props: {
       <Field en="Name" hi="नाम">
         <Input label="Customer name" value={f.name} onChangeText={(name) => set({ name })} autoFocus={!props.customer} />
       </Field>
-      <Field en="Phone" hi="फ़ोन">
-        <Input label="Phone" value={f.phone} onChangeText={(phone) => set({ phone })} keyboardType="phone-pad" placeholder="—" />
+      <Field en="Contact" hi="संपर्क">
+        <Input label="Contact number" value={f.phone} onChangeText={(phone) => set({ phone })} keyboardType="phone-pad" placeholder="e.g. 98765 43210" />
       </Field>
-      <Field en="Village / town" hi="गाँव / शहर">
-        <Input label="Village or town" value={f.location} onChangeText={(location) => set({ location })} placeholder="e.g. Kota" />
+      <Field en="Location" hi="जगह">
+        <Input label="Location" value={f.location} onChangeText={(location) => set({ location })} placeholder="Village or town, e.g. Kota" />
       </Field>
       {props.customer && props.onToggleActive ? (
         <Chips

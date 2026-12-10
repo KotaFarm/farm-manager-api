@@ -61,9 +61,9 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
   if (!canSeeSales(owner.farm)) return <Redirect href="/owner" />;
   const refused = r.ops.filter((o) => o.stuck).length;
 
-  function newCustomer(name: string): string {
+  function newCustomer(name: string, more: { phone?: string; location?: string } = {}): string {
     const clientId = r.newClientId();
-    void r.change({ type: 'create', kind: 'customer', clientId, body: { name } });
+    void r.change({ type: 'create', kind: 'customer', clientId, body: { name, ...more } });
     return localId(clientId);
   }
 
@@ -144,7 +144,7 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
   let sheet: { title: string; body: ReactNode; onEdit?: () => void } | null = null;
   if (open === 'new-sale') sheet = { title: 'New sale', body: saleEditor() };
   else if (open === 'new-customer') sheet = { title: 'New customer', body: <CustomerEditor onSave={(b) => saveCustomer(undefined, b)} onCancel={() => setOpen(null)} /> };
-  else if (openSale) sheet = { title: 'Sale', body: edit ? saleEditor(openSale) : <SaleDetails sale={openSale} />, onEdit: pencil };
+  else if (openSale) sheet = { title: 'Sale', body: edit ? saleEditor(openSale) : <SaleDetails sale={openSale} customers={customers} />, onEdit: pencil };
   else if (openCustomer) {
     const st = stats.get(openCustomer.id);
     sheet = {
@@ -155,8 +155,8 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
       ) : (
         <Details
           rows={[
-            ['Phone', openCustomer.phone],
-            ['Place', openCustomer.location],
+            ['Contact', openCustomer.phone],
+            ['Location', openCustomer.location],
             ['Sales', st ? `${st.count} · ${formatInr(st.amountInr)}` : 'None yet'],
             ['Status', openCustomer.active ? null : 'Turned off'],
           ]}
@@ -263,14 +263,17 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
   );
 }
 
-/** One sale, read only: day, what, buyer, how much, amount, note, who. */
-function SaleDetails({ sale: s }: { sale: SaleView }) {
+/** One sale, read only: day, what, buyer (with contact and location), how much, amount, note, who. */
+function SaleDetails({ sale: s, customers }: { sale: SaleView; customers: CustomerView[] }) {
+  const buyer = s.customer ? customers.find((c) => c.id === s.customer?.id) : undefined;
   return (
     <Details
       rows={[
         ['Date', formatDate(s.saleDate)],
         ['Crop', s.crop?.name ?? 'Other goods'],
         ['Buyer', s.customer?.name ?? 'Walk-in'],
+        ['Buyer contact', buyer?.phone ?? null],
+        ['Buyer location', buyer?.location ?? null],
         ['Quantity', s.quantityKg ? formatKg(s.quantityKg) : null],
         ['Amount', formatInr(s.amountInr)],
       ]}
