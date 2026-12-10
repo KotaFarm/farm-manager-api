@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import { todayISO } from './draft';
 import { readFailure, useRetryWhileOffline } from './offline';
 import { useOwner } from './owner';
 import { farmCan } from './permissions';
@@ -8,7 +9,7 @@ import { useSaved } from './useSaved';
 import type { PhotoFeed, PhotoFeedItem, PhotoFeedKind } from './types';
 
 const DAY = 86_400_000;
-const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+const iso = (t: number) => todayISO(new Date(t));
 
 /**
  * The owner's Latest photos. The last 30 days show from the saved copy at

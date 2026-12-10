@@ -1,4 +1,5 @@
 import { todayISO } from '../draft';
+import { awayFromFarm, phoneZoneName } from '../farmTime';
 
 /** Formatting for the owner record screens. Pure functions. */
 
@@ -23,19 +24,37 @@ export function formatKg(kg: number): string {
   return `${round2(kg)} kg`;
 }
 
-/** "3 Dec" this year, "3 Dec 2025" otherwise. Takes ISO dates or timestamps. */
+/**
+ * "3 Dec" this year (the farm's year), "3 Dec 2025" otherwise. Takes a
+ * calendar day (an entry's date, "2026-12-03" or "2026-12-03T00:00:00.000Z"):
+ * it is shown as it is. A moment someone did something (`createdAt`) goes
+ * through `formatMomentDay` instead.
+ */
 export function formatDate(iso: string, now: Date = new Date()): string {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
   const label = `${d} ${MONTHS[m - 1]}`;
-  return y === now.getFullYear() ? label : `${label} ${y}`;
+  return String(y) === todayISO(now).slice(0, 4) ? label : `${label} ${y}`;
 }
 
-/** "1 Dec, 9:14 AM" for a moment, in the phone's time zone. */
+/** The farm's day of a moment ("2026-12-09T20:00:00Z" → "10 Dec" in India). */
+export function formatMomentDay(iso: string, now: Date = new Date()): string {
+  return formatDate(todayISO(new Date(iso)), now);
+}
+
+/**
+ * "1 Dec, 9:14 AM" for a moment, in the phone's own time zone (where the
+ * person reading is). When the phone isn't on the farm's zone the zone is
+ * named ("1 Dec, 9:14 AM PST"), so a time read in California isn't taken
+ * for India's.
+ */
 export function formatDateTime(iso: string, now: Date = new Date()): string {
   const t = new Date(iso);
   const day = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
   const h = t.getHours();
-  return `${formatDate(day, now)}, ${h % 12 || 12}:${String(t.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  const [y, m, d] = day.split('-').map(Number);
+  const date = y === now.getFullYear() ? `${d} ${MONTHS[m - 1]}` : `${d} ${MONTHS[m - 1]} ${y}`;
+  const zone = awayFromFarm(t) ? phoneZoneName(t) : null;
+  return `${date}, ${h % 12 || 12}:${String(t.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}${zone ? ` ${zone}` : ''}`;
 }
 
 /** Whole days from an ISO date to today (0 = today). */
@@ -65,7 +84,7 @@ export function sinceLabel(iso: string, now: Date = new Date()): string {
   if (mins < 1) return 'just now';
   if (mins < 60) return `${mins} min ago`;
   if (mins < 24 * 60) return `${Math.floor(mins / 60)} h ago`;
-  return formatDate(iso, now);
+  return formatMomentDay(iso, now);
 }
 
 /** "Added by Gagan · 3 Dec · Edited by Asha · 4 Dec" (the audit trail). */
@@ -73,9 +92,9 @@ export function auditLine(
   row: { enteredByLabel: string | null; editedByLabel: string | null; createdAt: string; updatedAt?: string },
   now: Date = new Date(),
 ): string {
-  const added = `Added by ${row.enteredByLabel ?? 'unknown'} · ${formatDate(row.createdAt, now)}`;
+  const added = `Added by ${row.enteredByLabel ?? 'unknown'} · ${formatMomentDay(row.createdAt, now)}`;
   if (!row.editedByLabel) return added;
-  return `${added} · Edited by ${row.editedByLabel} · ${formatDate(row.updatedAt ?? row.createdAt, now)}`;
+  return `${added} · Edited by ${row.editedByLabel} · ${formatMomentDay(row.updatedAt ?? row.createdAt, now)}`;
 }
 
 /** What someone typed → a positive number (accepts "2,5"), or null. */

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from './api';
+import { setFarmZone } from './farmTime';
 import { PreviewSessionContext } from './preview';
 import { KEYS, load, remove, save } from './storage';
 import type { Device, Session } from './types';
@@ -51,6 +52,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     })();
   }, []);
+
+  // Entry days ("today") follow the worker's farm's time zone.
+  useEffect(() => {
+    if (session) setFarmZone(session.farm.timezone);
+  }, [session]);
 
   const setDevice = useCallback(async (next: Device | null) => {
     if (next) await save(KEYS.device, next);

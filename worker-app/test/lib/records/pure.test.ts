@@ -1,4 +1,5 @@
-import { agoLabel, auditLine, daysSince, formatDate, formatDateTime, formatInr, formatKg, parseAmount, parseCount, shiftDate, sinceLabel } from '../../../src/lib/records/format';
+import { setFarmZone, phoneZoneName } from '../../../src/lib/farmTime';
+import { agoLabel, auditLine, daysSince, formatDate, formatDateTime, formatInr, formatMomentDay, formatKg, parseAmount, parseCount, shiftDate, sinceLabel } from '../../../src/lib/records/format';
 import {
   compact, customerBody, customerForm, customerProblem, diff, nextTag, plantingBody, plantingForm, plantingProblem,
   saleBody, saleForm, saleProblem, treeBody, treeForm, treeProblem,
@@ -197,9 +198,26 @@ describe('sales summary', () => {
 });
 
 test('formatDateTime: day and 12-hour time on the phone', () => {
+  // A phone on the farm's own zone: no zone name.
+  setFarmZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
   const now = new Date(2026, 11, 3);
   expect(formatDateTime(new Date(2026, 11, 1, 9, 5).toISOString(), now)).toBe('1 Dec, 9:05 AM');
   expect(formatDateTime(new Date(2026, 11, 1, 0, 30).toISOString(), now)).toBe('1 Dec, 12:30 AM');
   expect(formatDateTime(new Date(2025, 5, 1, 15, 45).toISOString(), now)).toBe('1 Jun 2025, 3:45 PM');
   expect(formatDateTime(new Date(2026, 11, 1, 12, 0).toISOString())).toMatch(/^1 Dec( 2026)?, 12:00 PM$/);
+  setFarmZone(null);
+});
+
+test("formatDateTime: names the phone's zone when it is not the farm's", () => {
+  // A farm no test machine sits in (UTC+14), so the phone is always away from it.
+  setFarmZone('Pacific/Kiritimati');
+  const t = new Date(2026, 11, 1, 21, 14);
+  expect(formatDateTime(t.toISOString(), new Date(2026, 11, 3))).toBe(`1 Dec, 9:14 PM ${phoneZoneName(t)}`);
+  setFarmZone(null);
+});
+
+test("formatMomentDay: the farm's day of a moment", () => {
+  // 20:00 UTC on 9 Dec is already 10 Dec in India.
+  expect(formatMomentDay('2026-12-09T20:00:00Z', new Date('2026-12-10T00:00:00Z'))).toBe('10 Dec');
+  expect(auditLine({ enteredByLabel: 'G', editedByLabel: null, createdAt: '2026-12-09T20:00:00Z' }, new Date('2026-12-10T00:00:00Z'))).toBe('Added by G · 10 Dec');
 });

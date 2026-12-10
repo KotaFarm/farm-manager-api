@@ -1,3 +1,4 @@
+import { farmDayOf } from './farmTime';
 import type { CreateActivityPayload, LineInput } from './types';
 
 /** Rules for the Add Work form. Pure functions — no UI, no network. */
@@ -61,11 +62,13 @@ export function workLooksOdd(lines: { workerCount: number; hoursEach: number }[]
   return lines.some((l) => l.hoursEach >= LONG_HOURS || l.workerCount >= MANY_WORKERS);
 }
 
-/** Today's date on the phone's clock, as YYYY-MM-DD. */
+/**
+ * Today on the farm (the farm's time zone, `farmTime.ts`), as YYYY-MM-DD,
+ * wherever the phone is: an entry made from California lands on the
+ * farm's day. With a moment, the farm's day at that moment.
+ */
 export function todayISO(now: Date = new Date()): string {
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${m}-${d}`;
+  return farmDayOf(now);
 }
 
 /** The API request for a finished entry. */

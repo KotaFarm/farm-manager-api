@@ -4,6 +4,8 @@ export interface Farm {
   id: string;
   name: string;
   slug: string;
+  /** The farm's IANA time zone ("Asia/Kolkata"): entry days are counted in it. Missing from older APIs and saved logins: India. */
+  timezone?: string;
 }
 
 export interface WorkerSummary {

@@ -328,7 +328,7 @@ export class WorkersService {
     const { farm, open } = await this.farmFor(key);
     const workers = await this.repo.listActive(farm.id);
     return {
-      farm: { id: farm.id, name: farm.name, slug: farm.slug },
+      farm: { id: farm.id, name: farm.name, slug: farm.slug, timezone: farm.timezone },
       workers: workers.map((w) => ({
         id: w.id,
         name: w.name,
@@ -478,7 +478,7 @@ export class WorkersService {
   /** The login answer for a worker (also used by sign-in codes, `CodeLoginService`). */
   async session(
     worker: { id: string; farmId: string; tokenVersion: number; name: string; permissions: unknown },
-    farm: { id: string; name: string; slug: string },
+    farm: { id: string; name: string; slug: string; timezone?: string },
     options: { preview?: boolean } = {},
   ) {
     const { token, expiresAt } = await this.tokens.sign(worker, options);
@@ -486,7 +486,7 @@ export class WorkersService {
       token,
       expiresAt,
       worker: { id: worker.id, name: worker.name },
-      farm: { id: farm.id, name: farm.name, slug: farm.slug },
+      farm: { id: farm.id, name: farm.name, slug: farm.slug, timezone: farm.timezone },
       /** What this worker may use, so the phone shows only those screens. */
       permissions: workerPermissions(worker.permissions),
     };

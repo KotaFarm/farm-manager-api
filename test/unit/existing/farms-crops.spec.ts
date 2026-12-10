@@ -9,7 +9,7 @@ import type { PrismaService } from '../../../src/prisma/prisma.service';
 import { mockPrisma, type PrismaMock } from '../../helpers/mocks';
 
 const user = { id: 'u1' };
-const membership = { farmId: 'f1', role: 'admin', farm: { id: 'f1', name: 'Kovana', slug: 'kovana' } };
+const membership = { farmId: 'f1', role: 'admin', farm: { id: 'f1', name: 'Kovana', slug: 'kovana', timezone: 'Asia/Kolkata' } };
 
 describe('FarmsService', () => {
   const repo = {
@@ -78,7 +78,7 @@ describe('FarmsRepository', () => {
 });
 
 describe('FarmsController', () => {
-  it('lists my farms for the switcher', async () => {
+  it("lists my farms for the switcher, with each farm's time zone (the app counts days in it)", async () => {
     const svc = { listMyFarms: vi.fn(async () => [membership]) };
     const ctl = new FarmsController(svc as unknown as FarmsService);
     expect(await ctl.listMine(user)).toEqual([
@@ -86,6 +86,7 @@ describe('FarmsController', () => {
         id: 'f1',
         name: 'Kovana',
         slug: 'kovana',
+        timezone: 'Asia/Kolkata',
         role: 'owner',
         permissions: ['field:write', 'sales:write', 'team:write', 'hours:read', 'setup:write'],
       },
