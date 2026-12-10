@@ -17,7 +17,7 @@ name: Supabase settings
 #    store a web page or script.
 #
 # Needs one secret: SUPABASE_ACCESS_TOKEN (supabase.com → Account →
-# Access Tokens). Without it this workflow does nothing.
+# Access Tokens; make it with Expires: Never, see docs/RENEWALS.md). Without it this workflow does nothing.
 # This repo is public, so every step prints yes/no answers only, never
 # keys, settings values or data.
 
@@ -57,9 +57,17 @@ jobs:
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
             echo "::warning::SUPABASE_ACCESS_TOKEN is not set (repository → Settings → Secrets → Actions). Nothing changed."
             echo "ready=no" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=yes" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          # An expired or revoked token answers 401 everywhere: say so plainly
+          # instead of failing on the first settings call (docs/RENEWALS.md).
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$PROJECT_REF")
+          if [ "$code" = "401" ] || [ "$code" = "403" ]; then
+            echo "::error::Supabase refused SUPABASE_ACCESS_TOKEN (HTTP $code): it has expired or was revoked. Make a new one at supabase.com/dashboard/account/tokens with Expires: Never, and save it as the GitHub secret SUPABASE_ACCESS_TOKEN (docs/RENEWALS.md)."
+            exit 1
+          fi
+          echo "ready=yes" >> "$GITHUB_OUTPUT"
 
       - name: Sign-in settings
         if: steps.setup.outputs.ready == 'yes'

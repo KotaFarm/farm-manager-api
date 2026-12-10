@@ -621,6 +621,21 @@ never reused or renamed.
   repo variables `SENTRY_DSN_API` / `SENTRY_DSN_APP` win), and the app DSN
   is in `worker-app/eas.json` and `expo.yml` for phone builds and updates.
   "Sentry check" (`sentry-check.yml`) sends a test message to both.
+- **Renewals** (Gagan, Dec 2026: "the app should not require any
+  maintenance for the next year"; `docs/RENEWALS.md` is the full list of
+  what expires and what only the owner can do): `.github/workflows/renewals.yml`
+  runs every Monday. It re-enables every scheduled workflow through the API
+  (GitHub switches them off in a public repo after 60 days without a
+  commit), then `scripts/ci/renewals.mjs` checks the Supabase, Vercel,
+  Expo and Google keys in GitHub secrets, that the Supabase project isn't
+  paused, the Apple certificate and App Store profile on Expo, the HTTPS
+  certificates, the `kotaearth.com` registration and the dates in
+  `.github/renewals.json`. Anything broken or near its end opens one issue
+  "Renewals needed" that @-mentions the owner (GitHub emails him), closed
+  by the first clean run. When you add a secret, token or anything else
+  that can expire, add a check there (or a date in `renewals.json`) and a
+  line in `docs/RENEWALS.md` in the same change. New tokens are made
+  without expiry where the service allows it (Supabase, Vercel, Expo).
 - **Uptime:** `.github/workflows/uptime.yml` checks `/v1/health/ready` and
   the web app every 15 minutes; a failed run emails the repo admins.
 - **Backups:** `.github/workflows/backup.yml` dumps the live database every
@@ -835,7 +850,9 @@ staging copy of each on a staging Supabase project.
   Reviewer demo farm) had never run on their own by Dec 2 2026. Most likely
   cause: GitHub ties a `schedule:` to whoever last changed that workflow
   file, and every one had last been pushed by the Claude app. A commit the
-  owner merges on github.com should re-arm them. After an agent
+  owner merges on github.com should re-arm them. The weekly "Renewals"
+  workflow also re-enables them so 60 quiet days can't switch them off.
+  After an agent
   changes a scheduled workflow, check its `event=schedule` runs the next
   day; if none appear, the owner must merge a change to that file again.
 - **Demo data:** `npm run demo -- add|remove` adds or removes ~30 days of
