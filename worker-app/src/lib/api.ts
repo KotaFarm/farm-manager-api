@@ -6,6 +6,7 @@ import { readPhoto } from './photoFiles';
 import { PREVIEW_ONLY, previewing } from './preview';
 import type { UsageBatch } from './usage';
 import type {
+  WorkLogPage,
   MemberPreview,
   AccessInput,
   ActivityType,
@@ -71,6 +72,9 @@ import type {
 type Body = Record<string, unknown>;
 
 /** Give up on an API call after this long: a stuck call on weak signal must not hold up everything behind it. */
+/** Work entries per page of the owner's work log. */
+export const WORK_LOG_PAGE = 60;
+
 export const REQUEST_TIMEOUT_MS = 20_000;
 /** A photo is bigger, so it gets longer. */
 export const UPLOAD_TIMEOUT_MS = 90_000;
@@ -299,6 +303,10 @@ export const api = {
   zones: (token: string, farmId?: string) => request<Zone[]>('/zones', { token, farmId }),
 
   activityTypes: (token: string, farmId?: string) => request<ActivityType[]>('/activity-types', { token, farmId }),
+
+  /** The farm's work log for owners, newest first, a page at a time (`cursor` = the previous page's `nextCursor`). */
+  workLog: (token: string, farmId: string, cursor?: string, limit = WORK_LOG_PAGE) =>
+    request<WorkLogPage>(`/activities?paged=true&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { token, farmId }),
 
   recentActivities: (token: string, limit = 20) =>
     request<ActivityView[]>(`/activities?limit=${limit}`, { token }),

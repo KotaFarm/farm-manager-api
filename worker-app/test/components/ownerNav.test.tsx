@@ -64,8 +64,8 @@ test('section tabs hide when there is only one screen', async () => {
 test('tabs, sections and + Add follow permissions', () => {
   expect(ownerTabs(ownerFarm).map((t) => t.key)).toEqual(['today', 'harvest', 'sales', 'field', 'menu']);
   expect(ownerTabs(null).map((t) => t.key)).toEqual(['today', 'menu']);
-  // A Viewer: every tab, Field opening on Photos.
-  expect(ownerTabs({ ...managerFarm, role: 'viewer' }).find((t) => t.key === 'field')?.path).toBe('/photos');
+  // A Viewer: every tab, Field opening on Work.
+  expect(ownerTabs({ ...managerFarm, role: 'viewer' }).find((t) => t.key === 'field')?.path).toBe('/work');
   // An Admin (office): Workers · Hours · More, and More doesn't repeat them.
   const office = { ...managerFarm, role: 'office' };
   expect(ownerTabs(office).map((t) => t.key)).toEqual(['workers', 'hours', 'menu']);
@@ -78,7 +78,7 @@ test('tabs, sections and + Add follow permissions', () => {
   expect(teamSections(managerFarm).map((s) => s.key)).toEqual(['workers']);
   expect([...teamSections(null), ...reportSections(null)]).toEqual([]);
   // Plantings change every season: they sit with the field work, not in setup.
-  expect(fieldSections(ownerFarm).map((s) => s.key)).toEqual(['photos', 'trees', 'plantings']);
+  expect(fieldSections(ownerFarm).map((s) => s.key)).toEqual(['work', 'photos', 'trees', 'plantings']);
   // Rarely changed data lives under More.
   expect(setupSections(ownerFarm).map((s) => s.key)).toEqual(['farm-profile', 'zones', 'infrastructure', 'documents', 'work-types', 'crops', 'customers', 'tag-tree']);
   expect(teamSections(ownerFarm).map((s) => s.key)).toEqual(['workers', 'people']);

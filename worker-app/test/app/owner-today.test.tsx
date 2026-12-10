@@ -99,7 +99,7 @@ describe('Today tab', () => {
     ...over,
   });
 
-  test('who worked today: totals, each person, who has no entry yet; tap for Hours', async () => {
+  test('who worked today: totals, each person, who has no entry yet; tap for the work log', async () => {
     mockToday.value = { harvestKg: 42, hours: 18.5, day: day() };
     const user = userEvent.setup();
     await render(<OwnerHomeScreen />);
@@ -110,7 +110,7 @@ describe('Today tab', () => {
     expect(screen.getByText('+1 more')).toBeOnTheScreen();
     expect(screen.queryByText(/No entry yet/)).not.toBeOnTheScreen();
     await user.press(screen.getByTestId('today-work'));
-    expect(router.push).toHaveBeenLastCalledWith('/reports');
+    expect(router.push).toHaveBeenLastCalledWith('/work');
   });
 
   test('who worked today: nothing yet', async () => {
@@ -301,7 +301,7 @@ describe('Today tab', () => {
     await user.press(screen.getByTestId('tab-harvest'));
     expect(router.replace).toHaveBeenLastCalledWith('/harvests');
     await user.press(screen.getByTestId('tab-field'));
-    expect(router.replace).toHaveBeenLastCalledWith('/photos');
+    expect(router.replace).toHaveBeenLastCalledWith('/work');
     await user.press(screen.getByTestId('tab-sales'));
     expect(router.replace).toHaveBeenLastCalledWith('/sales');
     await user.press(screen.getByTestId('tab-menu'));

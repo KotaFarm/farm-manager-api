@@ -131,7 +131,7 @@ export default function OwnerHomeScreen() {
           ))}
         </View>
 
-        {today?.day ? <TodayOnFarm day={today.day} onPress={() => router.push('/reports' as never)} /> : null}
+        {today?.day ? <TodayOnFarm day={today.day} onPress={() => router.push('/work' as never)} /> : null}
 
         {/* A new monthly farm review, until it is opened (Owners and Managers). */}
         <FarmReviewRow />

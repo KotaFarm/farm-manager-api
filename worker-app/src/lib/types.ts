@@ -152,6 +152,13 @@ export interface ActivityLineView {
   workerCount: number;
   hoursEach: number;
   labourHours: number;
+  notes?: string | null;
+}
+
+/** One page of the farm's work log, newest first. */
+export interface WorkLogPage {
+  data: ActivityView[];
+  nextCursor: string | null;
 }
 
 export interface ActivityView {
@@ -160,7 +167,11 @@ export interface ActivityView {
   description: string | null;
   clientId: string | null;
   enteredByLabel: string;
-  photos: { url: string }[];
+  /** The worker it was saved for or by (null: a member's own entry or a temporary hire). */
+  worker?: { id: string; name: string } | null;
+  /** A temporary hire's name ("Other" on Add work). */
+  otherWorker?: string | null;
+  photos: { url: string; caption?: string | null }[];
   lines: ActivityLineView[];
   labourHours: number;
   /** When it was saved (ISO); a worker may fix it for 24 hours after. Old saved copies have none. */
