@@ -247,6 +247,58 @@ describe('Harvests screen', () => {
   });
 });
 
+describe('Harvests: swipe to delete', () => {
+  const swipeOpen = async (id: string) => {
+    const row = screen.getByTestId(`harvest-${id}-row`);
+    row.props.onStartShouldSetResponderCapture({ nativeEvent: { pageX: 300, pageY: 10 } });
+    await act(async () => row.props.onResponderRelease({ nativeEvent: { pageX: 150, pageY: 10 } }));
+  };
+  afterEach(() => jest.useRealTimers());
+
+  test('swipe, Delete: gone at once with Undo; the delete is sent only when Undo has gone', async () => {
+    jest.useFakeTimers();
+    Object.assign(mockData, { recent: [okra, guava] });
+    mockData.remove.mockResolvedValue(null);
+    await render(<HarvestsScreen />);
+    await swipeOpen('1');
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete Okra 3 kg' }));
+    expect(screen.queryByText('Okra')).not.toBeOnTheScreen();
+    expect(screen.getByText('Harvest deleted')).toBeOnTheScreen();
+    // Undo brings it back and nothing is sent.
+    await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByText('Okra')).toBeOnTheScreen();
+    await act(async () => jest.advanceTimersByTime(10000));
+    expect(mockData.remove).not.toHaveBeenCalled();
+    // Again, and let the Undo go.
+    await swipeOpen('2');
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete Guava 3 kg' }));
+    await act(async () => jest.advanceTimersByTime(6000));
+    expect(mockData.remove).toHaveBeenCalledWith('2');
+  });
+
+  test('a refused delete brings the harvest back and says why; leaving the screen sends waiting ones', async () => {
+    jest.useFakeTimers();
+    Object.assign(mockData, { recent: [okra, guava] });
+    mockData.remove.mockResolvedValueOnce('Your role can\'t do this.').mockResolvedValue(null);
+    const { unmount } = await render(<HarvestsScreen />);
+    await fireEvent(screen.getByTestId('harvest-1'), 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
+    await act(async () => jest.advanceTimersByTime(6000));
+    expect(screen.getByText('Okra')).toBeOnTheScreen();
+    expect(screen.getByText('Your role can\'t do this.')).toBeOnTheScreen();
+    await fireEvent(screen.getByTestId('harvest-2'), 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
+    expect(mockData.remove).toHaveBeenCalledTimes(1);
+    await unmount();
+    expect(mockData.remove).toHaveBeenLastCalledWith('2');
+  });
+
+  test('people who can\'t delete get no swipe', async () => {
+    ownerState.farm = { ...ownerFarm, role: 'viewer' };
+    Object.assign(mockData, { recent: [okra] });
+    await render(<HarvestsScreen />);
+    expect(screen.queryByTestId('harvest-1-row')).not.toBeOnTheScreen();
+  });
+});
+
 describe('Owner Add Harvest', () => {
   test('the farm\'s recent harvests come first under Recent; search finds the rest; the pick is remembered', async () => {
     const user = userEvent.setup();
@@ -450,5 +502,22 @@ describe('Owner Add Harvest: AI autofill behind a switch', () => {
     expect(await screen.findByText(/From the photo: 5 kg/)).toBeOnTheScreen();
     await user.press(screen.getAllByLabelText('Remove harvest photo')[0]);
     expect(mockReader.fn).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('Owner Add Harvest: likely duplicates', () => {
+  test('a harvest like one the farm already has that day asks first, naming the day', async () => {
+    const user = userEvent.setup();
+    const day = shiftDate(todayISO(), -2);
+    mockData.crops = [{ id: '17', name: 'Okra', localName: null }];
+    mockData.recent = [{ ...okra, harvestDate: `${day}T00:00:00.000Z`, weightKg: 3 }];
+    await render(<OwnerAddHarvestScreen />);
+    await user.press(within(screen.getByTestId('recent-crops')).getByRole('button', { name: 'Okra' }));
+    await user.press(screen.getByRole('button', { name: '3' }));
+    await user.press(screen.getByLabelText('Day before'));
+    await user.press(screen.getByLabelText('Day before'));
+    await user.press(screen.getByTestId('save-harvest'));
+    expect(within(screen.getByTestId('entry-check')).getByText(`3 kg of this crop is already saved for ${formatDate(day)}. Is this a new harvest?`)).toBeOnTheScreen();
+    expect(mockData.add).not.toHaveBeenCalled();
   });
 });
