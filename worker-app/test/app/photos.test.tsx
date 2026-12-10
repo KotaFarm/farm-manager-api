@@ -73,7 +73,7 @@ test('caption: title, where, who and day, then the note', () => {
   expect(photoCaption(item('a', '2026-12-02') as never)).toMatch(/^Weeding · Okra Field · Ramesh · .+\nSoil dry$/);
   expect(photoCaption(item('b', '2026-12-02', { where: null, note: null }) as never)).not.toContain('\n');
   const taken = new Date(2026, 11, 1, 9, 14).toISOString();
-  expect(photoCaption(item('c', '2026-12-02', { takenAt: taken, note: null }) as never)).toMatch(/\nTaken 1 Dec(?: 2026)?, 9:14 AM$/);
+  expect(photoCaption(item('c', '2026-12-02', { takenAt: taken, note: null }) as never)).toMatch(/\nTaken 1 Dec(?: 2026)?, 9:14 AM(?: \S+)?$/);
 });
 
 test('a photo that cannot be shown leaves no blank tile', async () => {

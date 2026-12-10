@@ -21,6 +21,8 @@ export class FarmsController {
       id: m.farm.id,
       name: m.farm.name,
       slug: m.farm.slug,
+      /** The farm's IANA time zone: the app counts entry days ("today") in it, wherever the phone is. */
+      timezone: m.farm.timezone,
       role: memberRole(m.role),
       /** What this person may do here, so the app can hide the rest. */
       permissions: memberPermissions(m.role),

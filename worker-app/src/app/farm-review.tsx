@@ -8,7 +8,7 @@ import { Banner, Button, Header, Screen, Tap } from '../components/ui';
 import { ownerColors as colors, radius } from '../components/theme';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
-import { formatDate } from '../lib/records/format';
+import { formatMomentDay } from '../lib/records/format';
 import { useFarmReview } from '../lib/useFarmReview';
 import type { FarmReviewView } from '../lib/types';
 
@@ -75,7 +75,7 @@ export default function FarmReviewScreen() {
         ) : (
           <>
             <View style={styles.card}>
-              <Text style={styles.muted}>{formatDate(review.createdAt.slice(0, 10))}</Text>
+              <Text style={styles.muted}>{formatMomentDay(review.createdAt)}</Text>
               <Text style={styles.headline} testID="review-headline">
                 {review.headline}
               </Text>

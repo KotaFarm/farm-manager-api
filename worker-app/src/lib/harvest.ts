@@ -88,11 +88,11 @@ export function formatKg(kg: number): string {
   return `${round2(kg)} kg`;
 }
 
-/** Yesterday on the phone's clock, as YYYY-MM-DD. */
+/** Yesterday on the farm (the day before `todayISO`), as YYYY-MM-DD. */
 export function yesterdayISO(now: Date = new Date()): string {
-  const d = new Date(now);
-  d.setDate(d.getDate() - 1);
-  return todayISO(d);
+  const d = new Date(`${todayISO(now)}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
 }
 
 /** Why the form can't be saved yet (English · Hindi), or null. */

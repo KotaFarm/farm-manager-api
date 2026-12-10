@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
+import { todayISO } from '../lib/draft';
 import { useOwner } from '../lib/owner';
 import { useFarmReview, useReviewSeen } from '../lib/useFarmReview';
 import { AREA, LEVEL, LightDots } from './reviewLights';
@@ -21,7 +22,7 @@ export function FarmReviewRow() {
   const [seen, setSeen] = useReviewSeen(farm?.id);
   const review = view?.review;
   if (!review || seen === review.id) return null;
-  const month = MONTHS[new Date(review.createdAt).getUTCMonth()];
+  const month = MONTHS[Number(todayISO(new Date(review.createdAt)).slice(5, 7)) - 1];
   const said = review.status.map((l) => `${AREA[l.area]} ${LEVEL[l.level].label}`).join(', ');
   return (
     <Tap

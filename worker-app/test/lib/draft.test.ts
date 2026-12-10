@@ -40,8 +40,11 @@ describe('draft rules', () => {
     });
   });
 
-  test("today's date uses the phone's local calendar", () => {
-    expect(todayISO(new Date(2026, 0, 5, 23, 30))).toBe('2026-01-05');
+  test("today's date is the farm's (India) day, wherever the phone is", () => {
+    // 6 PM in California on 5 Jan is already 6 Jan on the farm.
+    expect(todayISO(new Date('2026-01-06T02:00:00Z'))).toBe('2026-01-06');
+    expect(todayISO(new Date('2026-01-05T18:29:00Z'))).toBe('2026-01-05');
+    expect(todayISO(new Date('2026-01-05T18:30:00Z'))).toBe('2026-01-06');
     expect(todayISO()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 

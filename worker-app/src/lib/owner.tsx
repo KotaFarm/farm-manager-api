@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { ApiError, api } from './api';
+import { setFarmZone } from './farmTime';
 import { farmCan } from './permissions';
 import { PREVIEW_ONLY, PreviewSessionContext, previewing, setPeekingAs, setPreviewing } from './preview';
 import { forgetPush } from './push';
@@ -113,6 +114,12 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     setViewAs(next);
   }, []);
   const stopViewAs = useCallback(() => preview(null), [preview]);
+
+  // Entry days ("today") follow this farm's time zone, wherever the phone is.
+  const zone = farm?.timezone;
+  useEffect(() => {
+    if (farm) setFarmZone(zone);
+  }, [farm, zone]);
 
   const clear = useCallback(async () => {
     preview(null);

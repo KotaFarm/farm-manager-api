@@ -361,6 +361,32 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   the labour report's `by:` grouping use it (`by:other:<lower-case name>`),
   so a temp hire's hours don't count as the owner's.
 
+## Dates and time zones (Gagan, Dec 2026)
+
+The farm is in India; the owner often uses the app from California and
+workers from India ("honor timezone… entries made from India and USA both").
+- **Entry days are the farm's day.** Work, harvest, sale, planting, tree
+  check and task days are plain dates (`@db.Date`, no time), counted in the
+  farm's time zone (`farms.timezone`, default `Asia/Kolkata`), never the
+  phone's: an entry made at 7 PM in California is saved on the next India
+  day, so records group on one calendar and match Today. The app works
+  this out (`todayISO` → `farmDayOf`, `worker-app/src/lib/farmTime.ts`);
+  `GET /v1/farms` and the worker device setup / login answers send each
+  farm's `timezone` for it (missing = India).
+- **Moments are UTC** (`created_at`, `updated_at`, `done_at`, photos'
+  `taken_at`): shown as a clock time in the reader's own zone, with the
+  zone named when the phone isn't on the farm's ("1 Dec, 9:14 PM PST",
+  `formatDateTime`); shown as a day, the farm's day of that moment
+  (`formatMomentDay`, e.g. "Added by … · 10 Dec").
+- The API's own "today" (`farmDay` in `tasks.service.ts`, Today, overdue
+  tasks, planting checks, usage days, Drive file names, photo feed and
+  farm-health weeks) is still a fixed India offset (+5:30), not
+  `farms.timezone`: right for every farm so far; a farm outside India
+  would need those to read its zone.
+- Entries saved before Dec 2026 from the US may sit a day early: phones
+  never sent their zone, so they can't be told apart and were left as
+  they are (fix one by changing its date).
+
 ## Announcing new features (Gagan, Dec 2026)
 
 Only **key** features are announced, and only inside the app, the way the

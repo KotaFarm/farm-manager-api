@@ -894,6 +894,15 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   English · Hindi. The farm code card shows only to roles that may read
   it (`canSeeFarmCode`: `team:write` or `field:write`, never a Viewer),
   and `useWorkers` doesn't ask for it otherwise.
+- **Dates follow the farm, clock times the phone** (root `AGENTS.md` →
+  Dates and time zones). `todayISO()` / `yesterdayISO()` are the farm's day
+  (`src/lib/farmTime.ts`: `farmDayOf`, India's fixed +5:30 or `Intl` for
+  other zones), set from the signed-in farm's `timezone` by
+  `OwnerProvider` / `SessionProvider` (`setFarmZone`). Never take an entry
+  day from the phone's calendar (`getDate()` and friends). A timestamp
+  shown as a day goes through `formatMomentDay`, never `formatDate`
+  (which shows a calendar day as it is); a clock time through
+  `formatDateTime`, which names the phone's zone when it isn't the farm's.
 - **Dates on owner forms** (`DateField` in `src/components/records.tsx`):
   ‹ day › arrows, Today / Yesterday chips, and tapping the date opens
   `CalendarSheet` (`src/components/Calendar.tsx`: a plain React Native

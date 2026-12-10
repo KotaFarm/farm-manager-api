@@ -40,7 +40,7 @@ import type { FarmContext } from '../../../src/common/auth/principal';
 import { mockPrisma, type PrismaMock } from '../../helpers/mocks';
 import { check } from '../../helpers/validate';
 
-const farm = { id: 'f1', name: 'Kovana', slug: 'kovana' };
+const farm = { id: 'f1', name: 'Kovana', slug: 'kovana', timezone: 'Asia/Kolkata' };
 const WORKER_ID = '4ae9c286-f850-4c62-9706-1f0c3ab0935c';
 const unique = Object.assign(new Error('dup'), { code: 'P2002' });
 
@@ -668,7 +668,7 @@ describe('WorkersService — renewing a worker login', () => {
     repo.findWithFarm.mockResolvedValue(worker);
     expect(await svc.renew(ctx)).toEqual({
       token: 'fresh', expiresAt: new Date(1), worker: { id: WORKER_ID, name: 'Ramesh' },
-      farm: { id: 'f1', name: 'Kovana', slug: 'kovana' }, permissions: ['field:read'],
+      farm: { id: 'f1', name: 'Kovana', slug: 'kovana', timezone: 'Asia/Kolkata' }, permissions: ['field:read'],
     });
     expect(repo.findWithFarm).toHaveBeenCalledWith(WORKER_ID);
     expect(tokens.sign).toHaveBeenCalledWith(worker, {});
@@ -702,7 +702,7 @@ describe('WorkersService — Owner previews the app as a worker ("View as")', ()
     repo.findWithFarm.mockResolvedValue(worker);
     expect(await svc.preview(owner, WORKER_ID)).toEqual({
       token: 'peek', expiresAt: new Date(2), worker: { id: WORKER_ID, name: 'Ramesh' },
-      farm: { id: 'f1', name: 'Kovana', slug: 'kovana' }, permissions: ['field:write'], preview: true,
+      farm: { id: 'f1', name: 'Kovana', slug: 'kovana', timezone: 'Asia/Kolkata' }, permissions: ['field:write'], preview: true,
     });
     expect(tokens.sign).toHaveBeenCalledWith(worker, { preview: true });
     // No login counted, no PIN try, nothing written.
