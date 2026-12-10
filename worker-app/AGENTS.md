@@ -219,6 +219,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   lines) says "Photo update · <field>". Read only for now: fixing an entry
   from here is a later step. Refreshes on focus, on coming back and every
   5 min (`whileOpen`).
+  Announced once with the tip `2026-12-work-log` under "Today on the
+  farm", whose empty state says "tap to see earlier days".
 - **Latest photos** for owners: Field → Photos (`photos.tsx`, the second
   Field section) and a strip on Today; data from
   `usePhotoFeed` (`GET /photo-feed`, saved copy first, "Show photos before…"
