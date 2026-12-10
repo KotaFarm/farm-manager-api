@@ -7,8 +7,9 @@ import { Button, Tap } from "./ui";
 
 /**
  * "New version ready · Restart" floating at the top of every screen once a
- * phone has downloaded a new version, so nobody has to close and reopen the
- * app twice. Nothing is restarted without a tap: a half-filled form stays.
+ * phone has downloaded a new version that didn't start by itself (it landed
+ * while someone was using the app: a half-filled form stays until they tap,
+ * come back after a while, or next open the app; `useBackgroundUpdates`).
  */
 export function UpdateBanner() {
   const { ready } = useAppUpdates();
