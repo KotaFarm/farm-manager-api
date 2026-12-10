@@ -797,7 +797,11 @@ staging copy of each on a staging Supabase project.
 - Push to `main`: `deploy.yml` runs both CI workflows, then `deploy-env.yml`
   for staging (only when the variable `STAGING_API_URL` is set), then
   production (backup → `prisma migrate deploy` → upload →
-  `scripts/ci/smoke.mjs` → promote → smoke → auto-rollback). Deploy jobs run
+  `scripts/ci/smoke.mjs` → promote → smoke → auto-rollback). Checks that
+  run right after promote ask again for up to ~30 s before failing (the
+  live address can answer from the old version for a moment: on Dec 10
+  2026 a good app build was rolled back that way, so swipe-to-delete never
+  reached phones). Deploy jobs run
   only when the repo variable `DEPLOY_PIPELINE` is `on`. Each project is
   uploaded only if `scripts/ci/needs-deploy.mjs` finds changes in its part
   (`worker-app/` → app; anything else but `*.md` → API) or its settings

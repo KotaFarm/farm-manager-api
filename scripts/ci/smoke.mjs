@@ -79,10 +79,18 @@ const appChecks = {
     expect(res.status === 200, `got ${res.status}`);
   },
   'app has the right API address built in': async () => {
-    const html = await (await get(`${base}/`)).text();
-    const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => new URL(m[1], `${base}/`).href);
+    // Right after promote the live address can still answer for a moment
+    // with a page and bundles that don't match yet (Dec 10 2026: a good
+    // build passed this on its own address, failed it on the live one a
+    // second after promote, and was rolled back). Ask again before failing.
+    let scripts = [];
+    for (let attempt = 1; attempt <= 6; attempt++) {
+      const html = await (await get(`${base}/`)).text();
+      scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => new URL(m[1], `${base}/`).href);
+      for (const src of scripts) if ((await (await get(src)).text()).includes(expectedApi)) return;
+      if (attempt < 6) await sleep(5000);
+    }
     expect(scripts.length > 0, 'no <script> tags in index.html');
-    for (const src of scripts) if ((await (await get(src)).text()).includes(expectedApi)) return;
     expect(false, `none of ${scripts.length} bundles mention ${expectedApi} (check EXPO_PUBLIC_API_URL)`);
   },
   'deep links work (/auth-callback)': async () => {
