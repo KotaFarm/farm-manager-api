@@ -1,0 +1,114 @@
+name: Renewals
+
+# Keeps the app running for a year with nobody looking after it
+# (docs/RENEWALS.md). Every Monday:
+#  1. Keep schedules alive: GitHub switches off scheduled workflows in a
+#     public repo after 60 days without a commit, which would stop the
+#     nightly backup, AppSheet sync, uptime checks and this check itself.
+#     Re-enabling them through the API resets that clock.
+#  2. Check everything that can expire (scripts/ci/renewals.mjs): the
+#     Supabase, Vercel, Expo and Google keys in GitHub secrets, the Supabase
+#     project not paused, the Apple certificate and profile on Expo, HTTPS
+#     certificates, the kotaearth.com registration, and the dates in
+#     .github/renewals.json (Apple membership, store rules).
+#  3. Anything that needs a person opens (or updates) one issue,
+#     "Renewals needed", mentioning the owner so GitHub emails him, with
+#     what to do. When all is well again the issue is closed.
+# Logs print states and dates only, never keys (this repo is public).
+
+on:
+  # Schedules need a commit by a person to start (AGENTS.md → Scheduled jobs).
+  schedule:
+    - cron: '30 3 * * 1'   # Monday 09:00 India time
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/renewals.yml', '.github/renewals.json', 'scripts/ci/renewals.mjs']
+
+permissions:
+  contents: read
+  actions: write   # re-enable scheduled workflows
+  issues: write    # the "Renewals needed" issue
+
+concurrency:
+  group: renewals
+  cancel-in-progress: false
+
+jobs:
+  renewals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      ISSUE_TITLE: Renewals needed
+      OWNER_LOGIN: gaganmani90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Keep scheduled workflows switched on
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/workflows?per_page=100" \
+            --jq '.workflows[] | select(.state == "active" or .state == "disabled_inactivity") | "\(.id) \(.state) \(.path)"' |
+          while read -r id state path; do
+            gh api -X PUT "repos/$REPO/actions/workflows/$id/enable" >/dev/null
+            echo "$path: was $state, enabled"
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check what can expire
+        id: check
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: lrwqgicdbyipozuxyako
+          PROD_SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
+          PROD_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SUPABASE_SERVICE_ROLE_KEY }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_PROJECT: '@gaganmani90/farm-activity-app'
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          TLS_HOSTS: kovana-farm-api.vercel.app,kovana-farm-app.vercel.app,kotaearth.com
+          DOMAINS: kotaearth.com
+          RENEWAL_DATES_FILE: .github/renewals.json
+        run: |
+          set +e
+          node scripts/ci/renewals.mjs report.md
+          rc=$?
+          echo "needs=$([ "$rc" -eq 0 ] && echo no || echo yes)" >> "$GITHUB_OUTPUT"
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open or update the issue
+        if: steps.check.outputs.needs == 'yes'
+        run: |
+          set -euo pipefail
+          {
+            echo "@$OWNER_LOGIN something needs renewing for the Kovana app to keep working. Checked $(date -u +%F) by the [Renewals workflow]($GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID)."
+            echo
+            cat report.md
+            echo
+            echo "This issue closes by itself at the first weekly check where everything is fine (or run Actions → Renewals → Run workflow after fixing)."
+          } > body.md
+          n=$(gh api "repos/$REPO/issues?state=open&per_page=100" --jq "[.[] | select(.title == \"$ISSUE_TITLE\" and .pull_request == null)][0].number // empty")
+          if [ -n "$n" ]; then
+            gh api -X PATCH "repos/$REPO/issues/$n" -F body=@body.md >/dev/null
+            gh api -X POST "repos/$REPO/issues/$n/comments" -f body="@$OWNER_LOGIN still needed this week, see the list above." >/dev/null
+            echo "Updated issue #$n"
+          else
+            gh api -X POST "repos/$REPO/issues" -f title="$ISSUE_TITLE" -F body=@body.md --jq '"Opened issue #\(.number)"'
+          fi
+          echo "::error::Something needs renewing; see the run summary or the \"$ISSUE_TITLE\" issue."
+          exit 1
+
+      - name: Close the issue when all is well
+        if: steps.check.outputs.needs == 'no'
+        run: |
+          set -euo pipefail
+          for n in $(gh api "repos/$REPO/issues?state=open&per_page=100" --jq ".[] | select(.title == \"$ISSUE_TITLE\" and .pull_request == null) | .number"); do
+            gh api -X POST "repos/$REPO/issues/$n/comments" -f body="All renewals are fine again ($(date -u +%F))." >/dev/null
+            gh api -X PATCH "repos/$REPO/issues/$n" -f state=closed >/dev/null
+            echo "Closed issue #$n"
+          done

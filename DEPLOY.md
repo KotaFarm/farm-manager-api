@@ -150,7 +150,8 @@ nothing deploys: GitHub only runs the tests.
    <https://vercel.com/account/settings/tokens> → **Create Token**. Name
    `github-deploy`, **Scope**: the account or team that owns the
    `kovana-farm-api` and `kovana-farm-app` projects, **Expiration**: No
-   expiration (or a year, and set a reminder). Tap **Create** and copy it:
+   expiration (the weekly "Renewals" check warns before a dated one runs
+   out; `docs/RENEWALS.md`). Tap **Create** and copy it:
    Vercel shows it only once.
 2. **Save it in GitHub.** Open
    <https://github.com/KotaFarm/farm-manager-api/settings/secrets/actions/new>

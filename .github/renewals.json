@@ -1,0 +1,20 @@
+[
+  {
+    "what": "Apple Developer Program membership (99 USD a year)",
+    "date": "",
+    "warnDays": 45,
+    "how": "developer.apple.com/account → Membership details: turn on automatic renewal, then put the renewal date in .github/renewals.json. If it lapses the app leaves the App Store."
+  },
+  {
+    "what": "Google Play: new uploads must target the newest Android (expected API 37)",
+    "date": "2027-08-31",
+    "warnDays": 120,
+    "how": "Only for a new Play upload: upgrade the Expo SDK in worker-app/ (it sets the target), build, upload. Installed apps and over-the-air updates keep working."
+  },
+  {
+    "what": "App Store: new uploads must be built with the newest Xcode (expected late April)",
+    "date": "2027-04-28",
+    "warnDays": 60,
+    "how": "Only for a new iPhone build: upgrade the Expo SDK in worker-app/ so EAS builds with the new Xcode. Installed apps and over-the-air updates keep working."
+  }
+]
