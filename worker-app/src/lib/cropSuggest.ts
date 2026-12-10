@@ -8,6 +8,8 @@ export interface CropUse {
   date: string;
   /** The weight saved, when known: makes the crop's "usual" kg (`usualKg`). */
   kg?: number;
+  /** Who saved it (another person's harvest), for the duplicate warning. */
+  by?: string;
 }
 
 /** Crops offered under "Recent" at the top of the harvest form. */

@@ -111,13 +111,13 @@ test('sameDayTwin finds a harvest of the same crop, day and about the same kg', 
     { cropId: '15', date: '2026-11-29', kg: 3 },
     { cropId: '15', date: '2026-11-29' }, // a pick with no weight
   ];
-  expect(sameDayTwin(uses, { cropId: '17', date: '2026-11-29', kg: 5.8 })).toBe(5);
+  expect(sameDayTwin(uses, { cropId: '17', date: '2026-11-29', kg: 5.8 })?.kg).toBe(5);
   expect(sameDayTwin(uses, { cropId: '17', date: '2026-11-29', kg: 7 })).toBeNull(); // a second picking
   expect(sameDayTwin(uses, { cropId: '17', date: '2026-11-28', kg: 5 })).toBeNull(); // another day
-  expect(sameDayTwin(uses, { cropId: '15', date: '2026-11-29', kg: 3.2 })).toBe(3);
+  expect(sameDayTwin(uses, { cropId: '15', date: '2026-11-29', kg: 3.2 })?.kg).toBe(3);
   expect(sameDayTwin(uses, { cropId: '9', date: '2026-11-29', kg: 3 })).toBeNull();
   // Small weights: within 0.2 kg.
-  expect(sameDayTwin([{ cropId: '1', date: '2026-11-29', kg: 0.5 }], { cropId: '1', date: '2026-11-29', kg: 0.7 })).toBe(0.5);
+  expect(sameDayTwin([{ cropId: '1', date: '2026-11-29', kg: 0.5 }], { cropId: '1', date: '2026-11-29', kg: 0.7 })?.kg).toBe(0.5);
 });
 
 test('twinWarning names the day, in English and Hindi', () => {
@@ -125,4 +125,12 @@ test('twinWarning names the day, in English and Hindi', () => {
   expect(twinWarning(5, 'yesterday')[0]).toMatch(/saved yesterday/);
   expect(twinWarning(5, 'yesterday')[1]).toMatch(/कल/);
   expect(twinWarning(5, '27 Nov')[0]).toMatch(/saved for 27 Nov/);
+});
+
+test('twinWarning names who saved the other one', () => {
+  expect(twinWarning(5, 'today', 'Prabha')).toEqual([
+    'Prabha has already saved 5 kg of this crop today. Is this a new harvest?',
+    'Prabha ने आज इस फसल का 5 किलो पहले से सेव किया है। क्या यह नई तुड़ाई है?',
+  ]);
+  expect(sameDayTwin([{ cropId: '1', date: '2026-11-29', kg: 5, by: 'Prabha' }], { cropId: '1', date: '2026-11-29', kg: 5 })?.by).toBe('Prabha');
 });

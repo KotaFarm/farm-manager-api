@@ -8,6 +8,7 @@ import { FarmAccessGuard } from '../access/farm-access.guard';
 import { HarvestsService } from './harvests.service';
 import {
   CreateHarvestDto,
+  FarmHarvestsQueryDto,
   HarvestExportQueryDto,
   HarvestQueryDto,
   HarvestReportQueryDto,
@@ -36,6 +37,17 @@ export class HarvestsController {
   @Get()
   list(@CurrentFarm() farm: FarmContext, @Query() q: HarvestQueryDto) {
     return this.harvests.list(farm, q);
+  }
+
+  /**
+   * Everyone's harvests of the last few farm days, workers included, so
+   * nobody enters the same picking twice. Read only for others' entries;
+   * no notes. `mine` marks the caller's own.
+   */
+  @Can('field:read')
+  @Get('farm')
+  farm(@CurrentFarm() farm: FarmContext, @Query() q: FarmHarvestsQueryDto) {
+    return this.harvests.farmRecent(farm, q.days);
   }
 
   /** Spreadsheet download: one row per harvest. */

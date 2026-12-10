@@ -62,6 +62,11 @@ export function HarvestForm(props: {
    * (only what is still empty); off, it is a plain photo.
    */
   readPhoto?: HarvestPhotoReader | null;
+  /**
+   * Other people's harvests the phone knows (the farm's list), only for the
+   * duplicate check, so they don't change this person's Recent crops or usual kg.
+   */
+  others?: CropUse[];
 }) {
   useLang();
   const p = usePalette();
@@ -205,11 +210,11 @@ export function HarvestForm(props: {
     setHint(problem);
     if (problem) return;
     // Same crop, same day, about the same kg already on the phone: likely saved twice (Gagan, Dec 2026).
-    const twin = sameDayTwin(uses, { cropId: cropId as string, date, kg: kg as number });
-    if (CHECK_EVERY_SAVE || warning || twin !== null) {
+    const twin = sameDayTwin([...uses, ...(props.others ?? [])], { cropId: cropId as string, date, kg: kg as number });
+    if (CHECK_EVERY_SAVE || warning || twin) {
       setCheckWarning(
-        twin !== null
-          ? t(...twinWarning(twin, date === today ? 'today' : date === yesterday ? 'yesterday' : formatDate(date)))
+        twin
+          ? t(...twinWarning(twin.kg as number, date === today ? 'today' : date === yesterday ? 'yesterday' : formatDate(date), twin.by))
           : warning,
       );
       const g = GRADES.find((x) => x.value === grade);

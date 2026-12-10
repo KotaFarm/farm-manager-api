@@ -206,6 +206,20 @@ export interface HarvestView {
   createdAt?: string;
 }
 
+/** A harvest in the farm's list (`GET /harvests/farm`): everyone's, read only for others'; no note. */
+export interface FarmHarvestView {
+  id: string;
+  harvestDate: string;
+  crop: { id: string; name: string; localName: string | null };
+  weightKg: number;
+  quality: Grade | null;
+  enteredByLabel: string;
+  photos: { url: string }[];
+  createdAt: string;
+  /** The caller entered it. */
+  mine: boolean;
+}
+
 /** A change to a harvest: a worker changes kg, grade or note on their own; Owners and Managers may also change the day and crop. */
 export interface HarvestFix {
   weightKg?: number;

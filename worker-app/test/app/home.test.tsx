@@ -14,7 +14,7 @@ jest.mock('../../src/lib/session', () => require('../mocks/session'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { recentActivities: jest.fn(), recentHarvests: jest.fn() },
+  api: { recentActivities: jest.fn(), recentHarvests: jest.fn(), farmHarvests: jest.fn() },
 }));
 jest.mock('../../src/lib/device', () => ({ newClientId: () => 'fix-1' }));
 jest.mock('../../src/lib/outbox', () => ({
@@ -24,7 +24,7 @@ jest.mock('../../src/lib/outbox', () => ({
   enqueue: jest.fn(),
   isChange: jest.requireActual('../../src/lib/outbox').isChange,
 }));
-const mockApi = api as unknown as { recentActivities: jest.Mock; recentHarvests: jest.Mock };
+const mockApi = api as unknown as { recentActivities: jest.Mock; recentHarvests: jest.Mock; farmHarvests: jest.Mock };
 const mockSync = syncOutbox as jest.Mock;
 const mockPending = listPending as jest.Mock;
 const mockDiscard = discard as jest.Mock;
@@ -62,6 +62,7 @@ beforeEach(async () => {
   mockPending.mockResolvedValue([]);
   mockApi.recentActivities.mockResolvedValue(recent);
   mockApi.recentHarvests.mockResolvedValue([]);
+  mockApi.farmHarvests.mockResolvedValue([]);
 });
 
 test('needs a login', async () => {
@@ -225,6 +226,40 @@ test('a worker limited to looking sees their entries but no add buttons; with no
   expect(await screen.findByText(/Namaste/)).toBeOnTheScreen();
   expect(mockApi.recentHarvests).not.toHaveBeenCalled();
   expect(mockApi.recentActivities).not.toHaveBeenCalled();
+});
+
+test('shows other people\'s harvests today, read only (not mine, not earlier days)', async () => {
+  const user = userEvent.setup();
+  const farmHarvest = (id: string, extra = {}) => ({
+    id, harvestDate: '2026-11-29T00:00:00.000Z', crop: { id: '17', name: 'Okra', localName: 'भिंडी' }, weightKg: 4, quality: null,
+    enteredByLabel: 'Prabha', photos: [], createdAt: 'x', mine: false, ...extra,
+  });
+  mockApi.farmHarvests.mockResolvedValue([
+    farmHarvest('1'),
+    farmHarvest('2', { crop: { id: '15', name: 'Guava', localName: null }, weightKg: 9, enteredByLabel: 'Ramesh', mine: true }),
+    farmHarvest('3', { harvestDate: '2026-11-28T00:00:00.000Z', enteredByLabel: 'Sonu' }),
+    farmHarvest('4', { crop: { id: '15', name: 'Guava', localName: null }, weightKg: 1, enteredByLabel: 'Manager' }),
+  ]);
+  await render(<HomeScreen />);
+  const others = await screen.findByTestId('others-harvests');
+  expect(mockApi.farmHarvests).toHaveBeenCalledWith('tok');
+  expect(screen.getByLabelText('Okra, 4 kg, Prabha')).toBeOnTheScreen();
+  expect(screen.getByLabelText('Guava, 1 kg, Manager')).toHaveTextContent(/Guava1 kg/);
+  expect(screen.queryByText(/Sonu/)).not.toBeOnTheScreen();
+  expect(screen.queryByText('9 kg')).not.toBeOnTheScreen();
+  // Nothing to fix: no button on another person's harvest.
+  await user.press(screen.getByLabelText('Okra, 4 kg, Prabha'));
+  expect(screen.queryByText(/Fix/)).not.toBeOnTheScreen();
+  expect(others).toHaveTextContent(/By Prabha/);
+  // Saved for Add harvest's duplicate check.
+  await waitFor(async () => expect(JSON.parse((await AsyncStorage.getItem('farmwork.read.farmHarvests.f1.w1')) as string)).toHaveLength(4));
+});
+
+test('an API without the farm list keeps the rest of home working', async () => {
+  mockApi.farmHarvests.mockRejectedValue(new Error('404'));
+  await render(<HomeScreen />);
+  expect(await screen.findByText('Weeding · Okra Field · 2 × 3 h')).toBeOnTheScreen();
+  expect(screen.queryByTestId('others-harvests')).not.toBeOnTheScreen();
 });
 
 describe('Link Google', () => {

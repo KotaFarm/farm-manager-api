@@ -278,10 +278,14 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   farm day within 0.2 kg or 20% of one the phone already knows
   (`sameDayTwin` in `src/lib/harvest.ts`, over the same lists as the usual
   kg: this phone's own saves, waiting ones too, plus the owner's saved
-  farm list or the worker's own harvests) opens the picture check with
-  "5 kg of this crop is already saved today. Is this a new harvest?"
-  (`twinWarning`); Yes, save still saves (a second picking is normal), so
-  it is a hint, not a rule. All offline, no extra request.
+  farm list or the worker's own harvests, and on a worker's Add harvest
+  also the farm's harvests by others, `others` on `HarvestForm`, from the
+  home screen's saved `reads.farmHarvests.<farm>.<worker>`) opens the
+  picture check with "5 kg of this crop is already saved today. Is this a
+  new harvest?", or "Prabha has already saved 5 kg of this crop today…"
+  when someone else saved it (`twinWarning(kg, day, by)`); Yes, save still
+  saves (a second picking is normal), so it is a hint, not a rule. All
+  offline, no extra request.
 - **Harvest photo fills the form, behind a switch** (owners; API in root
   `AGENTS.md` → Harvest photo → form). Gagan, Dec 2026: first "keep a
   simple photo upload", then "give the user a toggle… on by default".
@@ -599,6 +603,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   hours and kg (sent + waiting), big Add tiles, and each entry marked
   "Sent ✓" or "Waiting for signal". Pull down to send and reload
   (`pullToRefresh(onRefresh, colors.primary)`).
+  **Harvests by others today** (Gagan, Dec 2026: "workers should be able to
+  view harvest entries so they can avoid duplicates… not update entries
+  made by others"): home also fetches `api.farmHarvests` (`GET
+  /v1/harvests/farm`, last 2 farm days, saved as `reads.farmHarvests.<me>`
+  for Add harvest's duplicate check) and lists today's ones that aren't
+  `mine` (crop, kg, "By <name>") as plain cards with no pencil. A failed
+  fetch of it leaves the rest of home working.
   **Workers fix their own entries:** a card saved less than 24 hours ago
   (`DayItem.fixable`, from the view's `createdAt`) or still waiting on the
   phone shows a pencil; tapping opens `FixSheet`. A sent harvest: change kg,

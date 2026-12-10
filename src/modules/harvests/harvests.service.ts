@@ -15,7 +15,8 @@ import {
 } from './harvests.repository';
 import { decodeCursor, pageOf } from '../../common/utils/query.dto';
 import { EXPORT_PAGE, forEachPage } from '../../common/utils/report-sql';
-import { enteredByLabel, round2, toHarvestView } from './harvest.view';
+import { enteredByLabel, round2, toFarmHarvestView, toHarvestView } from './harvest.view';
+import { farmDay } from '../tasks/tasks.service';
 import type {
   CreateHarvestDto,
   HarvestExportQueryDto,
@@ -25,6 +26,10 @@ import type {
 } from './dto/harvest.dto';
 
 const DEFAULT_LIST_LIMIT = 50;
+/** Farm days `GET /harvests/farm` shows by default: today and yesterday. */
+export const FARM_HARVEST_DAYS = 2;
+/** At most this many rows (a week of a busy farm is well under it). */
+export const FARM_HARVEST_LIMIT = 200;
 
 /** Rules for harvests: recording, listing, fixing mistakes, totals. */
 @Injectable()
@@ -93,6 +98,20 @@ export class HarvestsService {
     const after = q.paged && q.cursor ? decodeCursor(q.cursor) : undefined;
     const rows = await this.repo.list(this.filter(ctx, q), q.paged ? limit + 1 : limit, after);
     return pageOf(rows, limit, q.paged, toHarvestView, (h) => ({ date: h.harvestDate, id: h.id }));
+  }
+
+  /**
+   * Everyone's harvests of the last `days` farm days (today included),
+   * newest first, for anyone who may see harvests, workers too (Gagan,
+   * Dec 2026: two workers entered the same picking; seeing the farm's
+   * harvests lets them check first). Read only: fixing and deleting still
+   * go through `assertMayChange`, so a worker changes only their own.
+   */
+  async farmRecent(ctx: FarmContext, days = FARM_HARVEST_DAYS, now = new Date()) {
+    const from = new Date(`${farmDay(now)}T00:00:00.000Z`);
+    from.setUTCDate(from.getUTCDate() - (days - 1));
+    const rows = await this.repo.list({ farmId: ctx.farmId, from }, FARM_HARVEST_LIMIT);
+    return rows.map((h) => toFarmHarvestView(h, ctx.principal));
   }
 
   /**

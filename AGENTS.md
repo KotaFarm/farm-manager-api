@@ -261,7 +261,14 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    Never check a role name in a service. Workers only ever see their own entries
    (tree checks too: `GET /v1/trees/:id/checks` and the records copy filter
    by `workerId`),
-   and may fix or delete only their own work / harvest entries for 24 hours
+   with one exception: `GET /v1/harvests/farm` (Gagan, Dec 2026: Sonu
+   saved a harvest Prabha had already saved) lists everyone's harvests of
+   the last `days` (1–7, default 2) farm days to anyone with `field:read`,
+   workers too: `toFarmHarvestView` (crop, kg, grade, who, photos, `mine`;
+   never notes or client ids), at most `FARM_HARVEST_LIMIT` (200). It is
+   read only: fixing or deleting another person's entry is still refused,
+   and the worker app shows them without a pencil. Workers
+   may fix or delete only their own work / harvest entries for 24 hours
    after saving: call `assertMayChange(ctx.principal, row)`
    (`src/common/auth/own-entry.ts`) in the service instead of `@MembersOnly()`.
 5. **Ids are BigInt** in the database and strings in JSON (`main.ts` patches
