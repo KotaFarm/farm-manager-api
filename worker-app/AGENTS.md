@@ -611,6 +611,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   copy and shows a grey `OfflineLine` ("Offline, will update") and retries
   every 20 s; only real refusals show a red Banner. The farm code is not
   saved on the phone.
+- **Data stays current while the app is open** (Gagan, Dec 2026: "does it
+  also sync the data with the UI?"): `whileOpen(refresh)`
+  (`src/lib/liveRefresh.ts`) fetches again each time the app comes back to
+  the screen and every `LIVE_REFRESH_MS` (5 min) while it is on screen,
+  never in the background; unchanged answers are body-less 304s (ETags).
+  Used by the owner's Today (`useToday`), the records copy (`useRecords`:
+  sales, customers, plantings, trees; also sends waiting changes), and,
+  only while they are the focused tab (`useFocusEffect`), Harvests, Photos
+  and the worker home (which also sends its outbox). A new screen that
+  shows farm data others change should use it the same way.
 - **Owner list screens** (Sales, Harvests, Plantings) share one
   layout: filters in one sideways row (`Chips row`), a light total card
   (`recordStyles.summary`), rows by day (`byDay`). Trees is grouped by crop
