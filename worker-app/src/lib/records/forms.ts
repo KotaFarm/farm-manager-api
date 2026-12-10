@@ -20,9 +20,9 @@ export function diff(before: Body, after: Body): Body {
   return out;
 }
 
-/** Drop empty fields (for creates). */
+/** Drop empty fields (for creates); a `false` switch is the default, so it is left out too. */
 export function compact(body: Body): Body {
-  return Object.fromEntries(Object.entries(body).filter(([, v]) => v !== null && v !== undefined && v !== ''));
+  return Object.fromEntries(Object.entries(body).filter(([, v]) => v !== null && v !== undefined && v !== '' && v !== false));
 }
 
 const text = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
@@ -36,6 +36,8 @@ export interface SaleForm {
   cropId: string | null;
   kg: string;
   customerId: string | null;
+  /** Sold at a market: no buyer. */
+  market: boolean;
   note: string;
 }
 
@@ -46,6 +48,7 @@ export function saleForm(s?: SaleView): SaleForm {
     cropId: s?.crop?.id ?? null,
     kg: text(s?.quantityKg),
     customerId: s?.customer?.id ?? null,
+    market: !!s?.market,
     note: s?.notes ?? '',
   };
 }
@@ -62,7 +65,8 @@ export function saleBody(f: SaleForm): Body {
     amountInr: parseAmount(f.amount, MAX_INR),
     cropId: f.cropId,
     quantityKg: f.kg.trim() ? parseAmount(f.kg, MAX_KG) : null,
-    customerId: f.customerId,
+    customerId: f.market ? null : f.customerId,
+    market: f.market,
     notes: note(f.note),
   };
 }

@@ -522,6 +522,8 @@ model Sale {
   quantityKg Decimal? @map("quantity_kg") @db.Decimal(10, 2)
   amountInr  Decimal  @map("amount_inr") @db.Decimal(12, 2)
   customerId BigInt?  @map("customer_id")
+  /// Sold at a market (someone took produce out to sell), not to a buyer on the list or a walk-in at the farm. Never with a customer.
+  market     Boolean  @default(false)
   notes      String?
   // Set by the phone so a retried offline upload is saved only once.
   // Imported rows use "appsheet:sale:<AppSheet ID>".

@@ -11,7 +11,7 @@ import { useOwner } from '../lib/owner';
 import { formatDate, formatInr, formatKg } from '../lib/records/format';
 import { compact, diff, saleBody, saleForm, customerBody, customerForm } from '../lib/records/forms';
 import { localId } from '../lib/records/ops';
-import { byDay, customerStats, mostUsed, regulars, salesInPeriod, salesTotals } from '../lib/records/summary';
+import { buyerLabel, byDay, customerStats, mostUsed, regulars, salesInPeriod, salesTotals } from '../lib/records/summary';
 import { canSeeSales, modeBadge } from '../lib/records/access';
 import { useRecords } from '../lib/records/useRecords';
 import type { CustomerView, SaleView } from '../lib/types';
@@ -223,7 +223,7 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
                 {g.rows.map((s) => (
                   <RecordCard
                     key={s.id}
-                    title={`${s.crop?.name ?? 'Other goods'} · ${s.customer?.name ?? 'Walk-in'}`}
+                    title={`${s.crop?.name ?? 'Other goods'} · ${buyerLabel(s)}`}
                     subtitle={[s.quantityKg ? formatKg(s.quantityKg) : null, s.notes].filter(Boolean).join(' · ') || null}
                     value={formatInr(s.amountInr)}
                     pending={r.pending.has(s.id)}
@@ -271,7 +271,7 @@ function SaleDetails({ sale: s, customers }: { sale: SaleView; customers: Custom
       rows={[
         ['Date', formatDate(s.saleDate)],
         ['Crop', s.crop?.name ?? 'Other goods'],
-        ['Buyer', s.customer?.name ?? 'Walk-in'],
+        ['Buyer', buyerLabel(s)],
         ['Buyer contact', buyer?.phone ?? null],
         ['Buyer location', buyer?.location ?? null],
         ['Quantity', s.quantityKg ? formatKg(s.quantityKg) : null],

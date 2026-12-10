@@ -7,6 +7,9 @@ import { AuditText, Chips, DateField, EditorActions, Field, Hint, Input, Muted, 
 import { CropPicker } from './CropPicker';
 import { Button, TextLink } from './ui';
 
+/** The buyer chip for a market sale (someone took produce out to sell). */
+const MARKET = 'market';
+
 /** How many customers to show as chips before asking to search. */
 export const CUSTOMER_CHIPS = 8;
 
@@ -78,7 +81,7 @@ export function SaleEditor(props: {
     const same = props.customers.find((c) => c.name.trim().toLowerCase() === name.toLowerCase());
     const { phone, location } = customerBody({ name, phone: newPhone, location: newPlace });
     const more = { ...(phone ? { phone: phone as string } : {}), ...(location ? { location: location as string } : {}) };
-    set({ customerId: same ? same.id : props.onNewCustomer(name, more) });
+    set({ market: false, customerId: same ? same.id : props.onNewCustomer(name, more) });
     closeAdd();
     setFind('');
   }
@@ -107,9 +110,13 @@ export function SaleEditor(props: {
         <SearchBox value={find} onChangeText={setFind} placeholder="Find or add a buyer" />
         <Chips
           label="Buyer"
-          options={[{ value: '', en: 'Walk-in', hi: 'फुटकर' }, ...shown.map((c) => ({ value: c.id, en: c.name }))]}
-          value={f.customerId ?? ''}
-          onChange={(v) => set({ customerId: v || null })}
+          options={[
+            { value: '', en: 'Walk-in', hi: 'फुटकर' },
+            { value: MARKET, en: 'Market', hi: 'बाज़ार' },
+            ...shown.map((c) => ({ value: c.id, en: c.name })),
+          ]}
+          value={f.market ? MARKET : (f.customerId ?? '')}
+          onChange={(v) => set(v === MARKET ? { market: true, customerId: null } : { market: false, customerId: v || null })}
         />
         {chosenInfo ? <Muted>{chosenInfo}</Muted> : null}
         {q && !exact ? (
@@ -118,7 +125,7 @@ export function SaleEditor(props: {
             options={[{ value: 'new', en: `+ Add “${find.trim()}”`, hi: 'नया ग्राहक' }]}
             value={null}
             onChange={() => {
-              set({ customerId: props.onNewCustomer(find.trim()) });
+              set({ market: false, customerId: props.onNewCustomer(find.trim()) });
               setFind('');
             }}
           />

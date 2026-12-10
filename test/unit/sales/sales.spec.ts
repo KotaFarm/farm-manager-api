@@ -47,6 +47,7 @@ function sale(over: Partial<SaleRecord> = {}): SaleRecord {
     quantityKg: '3' as never,
     amountInr: '120' as never,
     customerId: 5n,
+    market: false,
     notes: null,
     clientId: 'client-123',
     createdBy: 'u1',
@@ -88,7 +89,7 @@ describe('SalesService.create', () => {
     const v = await svc.create(ownerCtx, { ...base, notes: '  paid cash ', clientId: 'client-123' });
     expect(repo.create).toHaveBeenCalledWith({
       farmId: 'f1', saleDate: new Date('2026-08-03'), cropId: 9n, quantityKg: 3, amountInr: 120,
-      customerId: 5n, notes: 'paid cash', clientId: 'client-123', createdBy: 'u1',
+      customerId: 5n, market: undefined, notes: 'paid cash', clientId: 'client-123', createdBy: 'u1',
     });
     expect(v).toMatchObject({ amountInr: 120, quantityKg: 3, crop: cowpea, customer: ravi });
     expect(notifications.newSale).toHaveBeenCalledWith(ownerCtx, v);
@@ -100,6 +101,16 @@ describe('SalesService.create', () => {
     expect(repo.findCrop).not.toHaveBeenCalled();
     expect(repo.findCustomer).not.toHaveBeenCalled();
     expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ cropId: undefined, customerId: undefined, notes: undefined, createdBy: undefined }));
+  });
+
+  it('records a market sale, never with a buyer', async () => {
+    const { svc, repo } = makeService();
+    repo.create.mockResolvedValueOnce(sale({ customerId: null, customer: null, market: true }));
+    const v = await svc.create(ownerCtx, { saleDate: '2026-08-03', amountInr: 900, market: true });
+    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ market: true, customerId: undefined }));
+    expect(v).toMatchObject({ market: true, customer: null });
+    await expect(svc.create(ownerCtx, { ...base, market: true })).rejects.toThrow('A market sale has no buyer');
+    expect(repo.create).toHaveBeenCalledTimes(1);
   });
 
   it('returns the saved sale on a retry', async () => {
@@ -169,11 +180,11 @@ describe('SalesService reads, fixes and totals', () => {
     const { svc, repo } = makeService();
     await svc.update(ownerCtx, '1', { saleDate: '2026-08-04', cropId: '9', customerId: '5', amountInr: 100, quantityKg: null, notes: ' x ' });
     expect(repo.update).toHaveBeenCalledWith(1n, {
-      saleDate: new Date('2026-08-04'), cropId: 9n, quantityKg: null, amountInr: 100, customerId: 5n, notes: 'x', updatedBy: 'u1',
+      saleDate: new Date('2026-08-04'), cropId: 9n, quantityKg: null, amountInr: 100, customerId: 5n, market: false, notes: 'x', updatedBy: 'u1',
     }, undefined);
     await svc.update(ownerCtx, '1', { cropId: null, customerId: null, notes: null });
     expect(repo.update).toHaveBeenLastCalledWith(1n, {
-      saleDate: undefined, cropId: null, quantityKg: undefined, amountInr: undefined, customerId: null, notes: null, updatedBy: 'u1',
+      saleDate: undefined, cropId: null, quantityKg: undefined, amountInr: undefined, customerId: null, market: undefined, notes: null, updatedBy: 'u1',
     }, undefined);
     await svc.update(ownerCtx, '1', {});
     expect(repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ cropId: undefined, customerId: undefined, notes: undefined }), undefined);
@@ -181,6 +192,18 @@ describe('SalesService reads, fixes and totals', () => {
     expect(repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ amountInr: 5 }), 2);
     repo.update.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'P2025' }));
     await expect(svc.update(ownerCtx, '1', { amountInr: 5 }, 2)).rejects.toMatchObject({ response: { code: 'EDIT_CONFLICT' } });
+  });
+
+  it('marking a market sale clears its buyer; a buyer and the market at once is refused', async () => {
+    const { svc, repo } = makeService();
+    await svc.update(ownerCtx, '1', { market: true });
+    expect(repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ market: true, customerId: null }), undefined);
+    await svc.update(ownerCtx, '1', { market: false, customerId: null });
+    expect(repo.update).toHaveBeenLastCalledWith(1n, expect.objectContaining({ market: false, customerId: null }), undefined);
+    repo.update.mockClear();
+    await expect(svc.update(ownerCtx, '1', { market: true, customerId: '5' })).rejects.toThrow('A market sale has no buyer');
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(toSaleView(sale()).market).toBe(false);
   });
 
   it('refuses to fix a missing sale or point it elsewhere', async () => {
@@ -323,7 +346,7 @@ describe('SalesRepository', () => {
     for (const [g, text] of [
       ['crop', "COALESCE(c.name, 'Other goods')"],
       ['month', "to_char(s.sale_date, 'YYYY-MM')"],
-      ['customer', "COALESCE(cu.name, 'Walk-in')"],
+      ['customer', "COALESCE(cu.name, CASE WHEN s.market THEN 'Market' ELSE 'Walk-in' END)"],
     ] as const) {
       await repo.reportGroups({ farmId: 'f1' }, g);
       expect(sqlOf().sql).toContain(text);
@@ -391,7 +414,8 @@ describe('sales validation', () => {
 
   it('allows null to clear fields on update', async () => {
     expect((await check(UpdateSaleDto, { cropId: null, quantityKg: null, customerId: null, notes: null })).errors).toHaveLength(0);
-    expect((await check(UpdateSaleDto, { amountInr: 'x', cropId: 'y' })).properties.sort()).toEqual(['amountInr', 'cropId']);
+    expect((await check(UpdateSaleDto, { amountInr: 'x', cropId: 'y', market: 'yes' })).properties.sort()).toEqual(['amountInr', 'cropId', 'market']);
+    expect((await check(CreateSaleDto, { saleDate: '2026-08-03', amountInr: 5, market: 1 })).properties).toEqual(['market']);
   });
 
   it('checks queries and customers', async () => {
