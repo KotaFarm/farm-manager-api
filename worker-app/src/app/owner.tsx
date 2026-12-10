@@ -10,7 +10,7 @@ import { firstName, useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
 import { todayISO } from '../lib/draft';
 import { formatDate, formatInr } from '../lib/records/format';
-import { checkDue, salesInPeriod, salesTotals } from '../lib/records/summary';
+import { buyerLabel, checkDue, salesInPeriod, salesTotals } from '../lib/records/summary';
 import { useRecords } from '../lib/records/useRecords';
 import { formatHours } from '../lib/useLabourReport';
 import { useToday } from '../lib/useToday';
@@ -191,7 +191,7 @@ export default function OwnerHomeScreen() {
               >
                 <View style={styles.rowMain}>
                   <Text style={styles.rowTitle} numberOfLines={1}>
-                    {s.crop?.name ?? 'Other goods'} · {s.customer?.name ?? 'Walk-in'}
+                    {s.crop?.name ?? 'Other goods'} · {buyerLabel(s)}
                   </Text>
                   <Text style={styles.note}>{formatDate(s.saleDate)}</Text>
                 </View>

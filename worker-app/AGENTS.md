@@ -851,6 +851,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   API's `customers` already; contact and location stay optional so older
   buyers keep working. The picked buyer's contact · location shows under
   the picker, and an opened sale lists them (from the customer list).
+  The buyer chips start with Walk-in and **Market** (a worker took produce
+  out to sell; `market: true`, no buyer, see the root AGENTS.md → Market
+  sales); lists, Today and an opened sale name the buyer with
+  `buyerLabel` (buyer, "Market" or "Walk-in"). `compact` leaves `false`
+  out of creates, so an ordinary sale doesn't send `market`.
   Sales and Customers are one component (`src/components/SalesAndCustomers.tsx`,
   `view="sales" | "customers"`); a new customer can still be added from the
   sale form. Tabs, sections and "+ Add" items follow `farmCan`.

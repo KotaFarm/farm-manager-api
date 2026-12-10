@@ -43,11 +43,16 @@ export class CreateSaleDto {
   @Max(100000000)
   amountInr!: number;
 
-  /** Buyer from GET /customers. Leave out for walk-in sales. */
+  /** Buyer from GET /customers. Leave out for walk-in and market sales. */
   @IsOptional()
   @IdString()
   @Matches(ID_PATTERN, { message: `customerId ${ID_MESSAGE}` })
   customerId?: string;
+
+  /** Sold at a market (someone took produce out to sell). A market sale has no customerId. */
+  @IsOptional()
+  @IsBoolean()
+  market?: boolean;
 
   @IsOptional()
   @IsString()
@@ -90,6 +95,11 @@ export class UpdateSaleDto {
   @IdString()
   @Matches(ID_PATTERN, { message: `customerId ${ID_MESSAGE}` })
   customerId?: string | null;
+
+  /** true: a market sale (clears the buyer); false: not. Picking a buyer also turns it off. */
+  @IsOptional()
+  @IsBoolean()
+  market?: boolean;
 
   @IsOptional()
   @ValidateIf((_, v) => v !== null)

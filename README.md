@@ -113,11 +113,11 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET | `/harvests/export.csv` | `field:read` | harvest spreadsheet |
 | GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | `field:read` | kilograms by group; all time (no `from`, members) adds each crop's pre-tracking `baseline_kg` to the total and crop groups (`totals.baselineKg`) |
 | **Sales** | | | |
-| POST, GET | `/sales` | add: `sales:write`; list: `sales:read` | add a sale (crop, kg, ₹, customer; offline-safe `clientId`) / list |
+| POST, GET | `/sales` | add: `sales:write`; list: `sales:read` | add a sale (crop, kg, ₹, customer or `market: true`; offline-safe `clientId`) / list |
 | PATCH, DELETE | `/sales/:id` | `sales:write` (members only) | fix or delete a sale |
-| GET | `/reports/sales?groupBy=crop\|month\|customer` | `sales:read` | rupees and kilograms by group |
+| GET | `/reports/sales?groupBy=crop\|month\|customer` | `sales:read` | rupees and kilograms by group (by customer: `customer:market` "Market", `customer:none` "Walk-in") |
 | GET, POST | `/customers` | list: `sales:read`; add: `sales:write` | buyers A–Z (`?all=true` includes turned-off) / add one |
-| PATCH | `/customers/:id` | `sales:write` | rename, change phone or place, turn off |
+| PATCH | `/customers/:id` | `sales:write` | rename, change contact (phone) or location, turn off |
 | **Plantings and trees** | | | |
 | POST, GET | `/plantings` | add: `field:write`; list: `field:read` | add a planting (crop, zone, method, seed/saplings, photos; offline-safe) / list (workers see their own) |
 | PATCH, DELETE | `/plantings/:id` | `field:write` (members only) | fix, mark finished, or delete; `stillGrowing: true` answers Today's "still growing?" check (alone it is not an edit); `photos` adds photos with any change (captioned Finished / Still growing / Update) |

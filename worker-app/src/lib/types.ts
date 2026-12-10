@@ -413,6 +413,8 @@ export interface SaleView extends Audit {
   quantityKg: number | null;
   amountInr: number;
   customer: { id: string; name: string } | null;
+  /** Sold at a market (someone took produce out to sell); never with a customer. Missing in copies saved before it existed. */
+  market?: boolean;
   notes: string | null;
   clientId: string | null;
 }
@@ -423,6 +425,7 @@ export interface SalePayload {
   quantityKg?: number | null;
   amountInr: number;
   customerId?: string | null;
+  market?: boolean;
   notes?: string | null;
 }
 

@@ -40,6 +40,11 @@ export function salesTotals(sales: SaleView[]): SalesTotals {
   return { amountInr: round2(amount), quantityKg: round2(kg), count: sales.length, byCrop };
 }
 
+/** Who a sale went to, as the lists show it: the buyer, "Market" or "Walk-in". */
+export function buyerLabel(s: Pick<SaleView, 'customer' | 'market'>): string {
+  return s.customer?.name ?? (s.market ? 'Market' : 'Walk-in');
+}
+
 /** Per customer: number of sales and rupees. */
 export function customerStats(sales: SaleView[]): Map<string, { count: number; amountInr: number }> {
   const out = new Map<string, { count: number; amountInr: number }>();

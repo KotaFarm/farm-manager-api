@@ -76,19 +76,22 @@ describe('format', () => {
 describe('forms', () => {
   test('diff keeps only changed fields; compact drops empty ones', () => {
     expect(diff({ a: 1, b: null, c: 'x' }, { a: 1, b: 2, c: 'y' })).toEqual({ b: 2, c: 'y' });
-    expect(compact({ a: 1, b: null, c: '', d: undefined, e: 0 })).toEqual({ a: 1, e: 0 });
+    expect(compact({ a: 1, b: null, c: '', d: undefined, e: 0, f: false, g: true })).toEqual({ a: 1, e: 0, g: true });
   });
 
   test('sale form round trip, problems and body', () => {
     const f = saleForm(sale({ notes: 'cash' }));
-    expect(f).toEqual({ date: '2026-11-30', amount: '240', cropId: '1', kg: '4', customerId: '7', note: 'cash' });
+    expect(f).toEqual({ date: '2026-11-30', amount: '240', cropId: '1', kg: '4', customerId: '7', market: false, note: 'cash' });
+    expect(saleForm(sale({ customer: null, market: true })).market).toBe(true);
+    // A market sale never carries a buyer.
+    expect(saleBody({ ...f, market: true })).toMatchObject({ customerId: null, market: true });
     expect(saleForm()).toMatchObject({ amount: '', cropId: null, kg: '', customerId: null, note: '' });
     expect(saleForm(sale({ crop: null, customer: null, quantityKg: null, notes: null }))).toMatchObject({ cropId: null, kg: '', customerId: null, note: '' });
     expect(saleProblem({ ...f, amount: '' })).toMatch(/amount/);
     expect(saleProblem({ ...f, kg: 'x' })).toMatch(/Kilograms/);
     expect(saleProblem(f)).toBeNull();
     expect(saleBody({ ...f, kg: '2,5' }).quantityKg).toBe(2.5);
-    expect(saleBody({ ...f, kg: ' ', note: '  ' })).toEqual({ saleDate: '2026-11-30', amountInr: 240, cropId: '1', quantityKg: null, customerId: '7', notes: null });
+    expect(saleBody({ ...f, kg: ' ', note: '  ' })).toEqual({ saleDate: '2026-11-30', amountInr: 240, cropId: '1', quantityKg: null, customerId: '7', market: false, notes: null });
   });
 
   test('customer form', () => {

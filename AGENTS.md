@@ -1246,6 +1246,17 @@ staging copy of each on a staging Supabase project.
   `DELETE /v1/push-devices/:token` on sign-out. Not farm-scoped: a person
   in two farms hears about both. Phones need push credentials on Expo:
   an APNs key (iOS) and FCM V1 (Android), see `worker-app/AGENTS.md`.
+- **Market sales** (Gagan, Dec 2026: "whether worker goes out to sell
+  stuff; otherwise all entries coming as walk-in"): `sales.market`
+  (boolean, default false). A sale is to a buyer on the list
+  (`customerId`), at a market (`market: true`), or else a walk-in at the
+  farm. A market sale never has a buyer: `SalesService` refuses both at
+  once (400, message `MARKET_NO_BUYER`), `PATCH` with `market: true` clears the
+  buyer, and picking a buyer turns `market` off. Views carry `market`; the
+  sales report by customer puts them under `customer:market` "Market"
+  (walk-ins stay `customer:none`). The app's buyer chips are Walk-in ·
+  Market · buyers (`buyerLabel` in `worker-app/src/lib/records/summary.ts`
+  names a sale's buyer everywhere). The AppSheet import never sets it.
 - `GET /v1/records` gives the owner phone one copy of sales, customers,
   plantings, trees, checks, crops and zones; each section follows the same
   permission as its own list endpoint and is empty otherwise. Planting and

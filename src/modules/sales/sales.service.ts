@@ -18,6 +18,9 @@ import type {
 
 const DEFAULT_LIST_LIMIT = 50;
 
+/** A sale is either to a buyer on the list or at a market, never both. */
+export const MARKET_NO_BUYER = 'A market sale has no buyer. Pick the market or a buyer, not both.';
+
 /** Rupees or kilograms, rounded to 2 decimals (avoids 0.1 + 0.2 noise). */
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -32,6 +35,7 @@ export function toSaleView(s: SaleRecord) {
     quantityKg: s.quantityKg === null ? null : Number(s.quantityKg),
     amountInr: Number(s.amountInr),
     customer: s.customer,
+    market: s.market,
     notes: s.notes,
     clientId: s.clientId,
     createdAt: s.createdAt,
@@ -68,6 +72,7 @@ export class SalesService {
 
   /** Record a sale. Safe to retry: a known clientId returns the saved sale. */
   async create(ctx: FarmContext, dto: CreateSaleDto) {
+    if (dto.market && dto.customerId) throw new BadRequestException(MARKET_NO_BUYER);
     const [existing, crop, customer] = await Promise.all([
       dto.clientId ? this.repo.findByClientId(ctx.farmId, dto.clientId) : null,
       dto.cropId ? this.repo.findCrop(ctx.farmId, BigInt(dto.cropId)) : undefined,
@@ -85,6 +90,7 @@ export class SalesService {
         quantityKg: dto.quantityKg,
         amountInr: dto.amountInr,
         customerId: customer?.id,
+        market: dto.market || undefined,
         notes: dto.notes?.trim() || undefined,
         clientId: dto.clientId,
         createdBy: ctx.principal.kind === 'member' ? ctx.principal.userId : undefined,
@@ -117,6 +123,7 @@ export class SalesService {
   }
 
   async update(ctx: FarmContext, id: string, dto: UpdateSaleDto, expected?: number) {
+    if (dto.market && dto.customerId) throw new BadRequestException(MARKET_NO_BUYER);
     const [sale, crop, customer] = await Promise.all([
       this.repo.findById(ctx.farmId, BigInt(id)),
       dto.cropId ? this.repo.findCrop(ctx.farmId, BigInt(dto.cropId)) : undefined,
@@ -130,7 +137,9 @@ export class SalesService {
       cropId: dto.cropId === null ? null : crop?.id,
       quantityKg: dto.quantityKg,
       amountInr: dto.amountInr,
-      customerId: dto.customerId === null ? null : customer?.id,
+      // A market sale has no buyer: marking it clears the buyer, picking a buyer unmarks it.
+      customerId: dto.customerId === null || dto.market ? null : customer?.id,
+      market: customer ? false : dto.market,
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
       updatedBy: editor(ctx.principal),
     }, expected));

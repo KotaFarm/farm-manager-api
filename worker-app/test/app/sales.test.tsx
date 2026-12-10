@@ -205,6 +205,33 @@ test('buyer search finds by name or phone; an exact name offers no add; walk-in 
   expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'sale', id: '5', body: { customerId: null } });
 });
 
+test('market sales: picked like a buyer, shown as Market, and switching back to a buyer unmarks it', async () => {
+  const user = userEvent.setup();
+  recordsState.newClientId.mockReturnValueOnce('sale-m');
+  recordsState.data = base({ sales: [sale({ saleDate: today }), sale({ id: '6', saleDate: today, customer: null, market: true })] });
+  await render(<SalesScreen />);
+  expect(screen.getByText('Okra · Market')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Okra · Market' }));
+  expect(within(screen.getByTestId('record-details')).getByText('Market')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Edit' }));
+  expect(screen.getByRole('button', { name: 'Market', selected: true })).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Ravi' }));
+  await user.press(screen.getByRole('button', { name: 'Save' }));
+  expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'sale', id: '6', body: { customerId: '7', market: false } });
+  // A sale to Ravi moved to the market: the buyer is cleared.
+  await user.press(screen.getByRole('button', { name: 'Okra · Ravi' }));
+  await user.press(screen.getByRole('button', { name: 'Edit' }));
+  await user.press(screen.getByRole('button', { name: 'Market' }));
+  await user.press(screen.getByRole('button', { name: 'Save' }));
+  expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'sale', id: '5', body: { customerId: null, market: true } });
+  // A new market sale.
+  await user.press(screen.getByTestId('new-sale'));
+  await user.type(screen.getByLabelText('Amount in rupees'), '900');
+  await user.press(screen.getByRole('button', { name: 'Market' }));
+  await user.press(screen.getByRole('button', { name: 'Save' }));
+  expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'create', kind: 'sale', clientId: 'sale-m', body: { saleDate: today, amountInr: 900, market: true } });
+});
+
 test('edit in place sends only what changed; nothing changed sends nothing; delete', async () => {
   const user = userEvent.setup();
   await render(<SalesScreen />);

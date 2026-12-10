@@ -25,6 +25,7 @@ export interface CreateSaleInput {
   quantityKg?: number;
   amountInr: number;
   customerId?: bigint;
+  market?: boolean;
   notes?: string;
   clientId?: string;
   createdBy?: string;
@@ -36,6 +37,7 @@ export interface UpdateSaleInput {
   quantityKg?: number | null;
   amountInr?: number;
   customerId?: bigint | null;
+  market?: boolean;
   notes?: string | null;
   updatedBy?: string;
 }
@@ -70,8 +72,8 @@ const SALE_GROUP_SQL: Record<SaleGroup, { key: Prisma.Sql; label: Prisma.Sql }> 
   crop: { key: Prisma.sql`'crop:' || COALESCE(c.id::text, 'none')`, label: Prisma.sql`COALESCE(c.name, 'Other goods')` },
   month: { key: Prisma.sql`'month:' || to_char(s.sale_date, 'YYYY-MM')`, label: Prisma.sql`to_char(s.sale_date, 'YYYY-MM')` },
   customer: {
-    key: Prisma.sql`'customer:' || COALESCE(cu.id::text, 'none')`,
-    label: Prisma.sql`COALESCE(cu.name, 'Walk-in')`,
+    key: Prisma.sql`'customer:' || COALESCE(cu.id::text, CASE WHEN s.market THEN 'market' ELSE 'none' END)`,
+    label: Prisma.sql`COALESCE(cu.name, CASE WHEN s.market THEN 'Market' ELSE 'Walk-in' END)`,
   },
 };
 
@@ -133,7 +135,8 @@ export class SalesRepository {
   /**
    * Rupees, kilograms and counts per group, added up by the database. Keys
    * and labels as the report always used: `crop:<id>` (`crop:none` "Other
-   * goods"), `month:YYYY-MM`, `customer:<id>` (`customer:none` "Walk-in").
+   * goods"), `month:YYYY-MM`, `customer:<id>` (`customer:none` "Walk-in",
+   * `customer:market` "Market").
    */
   reportGroups(filter: SaleFilter, groupBy: SaleGroup) {
     const g = SALE_GROUP_SQL[groupBy];
