@@ -1065,7 +1065,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - **Over-the-air updates** (`expo-updates`, `runtimeVersion` policy
   `fingerprint`): GitHub Actions "Phone apps" (`expo.yml`) runs
   `npm run check`, then `eas update` (channels `preview` and `production`)
-  for every change to `worker-app/` on main. With the deploy pipeline on, it
+  for every change to `worker-app/` on main, and whenever a Deploy run puts
+  the web app live (`app_deployed`), so a deploy that was rolled back and
+  shipped by a later push still reaches phones. With the deploy pipeline on, it
   runs from `deploy.yml` after the production deploy and only if the live
   API already has that commit's API code, so phones never get ahead of the
   API (`scripts/ci/needs-deploy.mjs`, `CODE_ONLY`); otherwise it waits for
