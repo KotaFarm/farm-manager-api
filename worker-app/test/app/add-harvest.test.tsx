@@ -165,6 +165,22 @@ test('a weight far above the usual warns and asks with pictures before saving', 
   await waitFor(async () => expect(JSON.parse((await AsyncStorage.getItem('farmwork.read.cropPicks.worker.w1')) as string)[0]).toEqual({ cropId: '17', date: '2026-11-28', kg: 40 }));
 });
 
+test('a harvest someone else saved today warns with their name', async () => {
+  await AsyncStorage.clear();
+  await AsyncStorage.setItem('farmwork.read.farmHarvests.f1.w1', JSON.stringify([
+    { id: 'h9', crop: { id: '17', name: 'Okra' }, harvestDate: '2026-11-29T00:00:00.000Z', weightKg: 5, enteredByLabel: 'Prabha', mine: false },
+    { id: 'h8', crop: { id: '15', name: 'Guava' }, harvestDate: '2026-11-29T00:00:00.000Z', weightKg: 2, enteredByLabel: 'Ramesh', mine: true },
+  ]));
+  const user = userEvent.setup();
+  await render(<AddHarvestScreen />);
+  await user.press(await screen.findByRole('button', { name: 'Okra' }));
+  await pad(user, '5');
+  await user.press(screen.getByTestId('save-harvest'));
+  expect(within(screen.getByTestId('entry-check')).getByText(/Prabha has already saved 5 kg of this crop today/)).toBeOnTheScreen();
+  await user.press(screen.getByTestId('check-yes'));
+  expect(mockEnqueue).toHaveBeenCalled();
+});
+
 test('without history, more than BIG_KG warns', async () => {
   const user = userEvent.setup();
   await render(<AddHarvestScreen />);

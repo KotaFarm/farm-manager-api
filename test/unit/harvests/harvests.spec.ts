@@ -12,9 +12,10 @@ import {
   HarvestReportsController,
   HarvestsController,
 } from '../../../src/modules/harvests/harvests.controller';
-import { enteredByLabel, round2, toHarvestView } from '../../../src/modules/harvests/harvest.view';
+import { enteredByLabel, round2, toFarmHarvestView, toHarvestView } from '../../../src/modules/harvests/harvest.view';
 import {
   CreateHarvestDto,
+  FarmHarvestsQueryDto,
   HarvestQueryDto,
   HarvestReportQueryDto,
   UpdateHarvestDto,
@@ -199,6 +200,29 @@ describe('HarvestsService reads, fixes and totals', () => {
       5,
       undefined,
     );
+  });
+
+  it("the farm's harvests: everyone's, the last farm days, no notes, the caller's own marked", async () => {
+    s.repo.list.mockResolvedValueOnce([record(), record({ id: 2n, workerId: 'w2', worker: { id: 'w2', name: 'Prabha' } })]);
+    // 20:00 UTC on Dec 9 is already Dec 10 on the farm (India).
+    const rows = await s.svc.farmRecent(workerCtx, undefined, new Date('2026-12-09T20:00:00Z'));
+    expect(s.repo.list).toHaveBeenCalledWith({ farmId: 'f1', from: new Date('2026-12-09T00:00:00Z') }, 200);
+    expect(rows.map((r) => [r.enteredByLabel, r.mine])).toEqual([['Ramesh', true], ['Prabha', false]]);
+    expect(rows[0]).not.toHaveProperty('notes');
+    expect(rows[0]).not.toHaveProperty('clientId');
+    expect(rows[0]).toMatchObject({ weightKg: 2.5, crop: okra, photos: [{ url: 'https://p/1.jpg', caption: null }] });
+    s.repo.list.mockResolvedValueOnce([]);
+    await s.svc.farmRecent(memberCtx, 7, new Date('2026-12-10T05:00:00Z'));
+    expect(s.repo.list).toHaveBeenLastCalledWith({ farmId: 'f1', from: new Date('2026-12-04T00:00:00Z') }, 200);
+    await s.svc.farmRecent(memberCtx);
+    expect(s.repo.list).toHaveBeenCalledTimes(3);
+  });
+
+  it('marks a member\'s own entry as theirs, never a worker\'s it was entered for', () => {
+    const byMe = record({ worker: null, enteredBy: { id: 'u1', fullName: 'Gagan', email: null } });
+    expect(toFarmHarvestView(byMe, memberCtx.principal).mine).toBe(true);
+    expect(toFarmHarvestView(record({ enteredBy: { id: 'u1', fullName: 'Gagan', email: null } }), memberCtx.principal).mine).toBe(false);
+    expect(toFarmHarvestView(record({ worker: null }), workerCtx.principal).mine).toBe(false);
   });
 
   it('pages with a cursor when asked', async () => {
@@ -488,6 +512,7 @@ describe('controllers', () => {
     update: vi.fn(async () => 'u'),
     remove: vi.fn(async () => 'd'),
     report: vi.fn(async () => 'r'),
+    farmRecent: vi.fn(async () => 'farm'),
   };
   const svc = s as unknown as HarvestsService;
 
@@ -495,6 +520,8 @@ describe('controllers', () => {
     const ctl = new HarvestsController(svc);
     expect(await ctl.create(workerCtx, base)).toBe('c');
     expect(await ctl.list(workerCtx, {})).toBe('l');
+    expect(await ctl.farm(workerCtx, { days: 3 })).toBe('farm');
+    expect(s.farmRecent).toHaveBeenCalledWith(workerCtx, 3);
     expect(await ctl.export(memberCtx, {})).toBe('csv');
     expect(await ctl.update(memberCtx, '1', {})).toBe('u');
     await ctl.update(memberCtx, '1', {}, '"4"');
@@ -533,5 +560,8 @@ describe('validation', () => {
     expect((await check(HarvestQueryDto, { limit: '20', cropId: '3' })).instance.limit).toBe(20);
     expect((await check(HarvestQueryDto, { limit: '0', cropId: 'x' })).properties.sort()).toEqual(['cropId', 'limit']);
     expect((await check(HarvestReportQueryDto, { groupBy: 'zone' })).properties).toEqual(['groupBy']);
+    expect((await check(FarmHarvestsQueryDto, { days: '3' })).instance.days).toBe(3);
+    expect((await check(FarmHarvestsQueryDto, { days: '8' })).properties).toEqual(['days']);
+    expect((await check(FarmHarvestsQueryDto, {})).errors).toHaveLength(0);
   });
 });

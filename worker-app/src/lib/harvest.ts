@@ -146,26 +146,35 @@ export const TWIN_SHARE = 0.2;
  * A harvest already on the phone that looks like the one about to be saved:
  * same crop, same farm day, about the same weight (within `TWIN_KG` or
  * `TWIN_SHARE`). `uses` are the phone's own saves (also those still waiting
- * for signal) and the harvests it has a copy of, so this works offline.
+ * for signal) and the harvests it has a copy of (the farm's, workers' too),
+ * so this works offline. `by` says who saved it, when known.
  */
-export function sameDayTwin(uses: { cropId: string; date: string; kg?: number }[], h: { cropId: string; date: string; kg: number }): number | null {
-  const twin = uses.find(
-    (u) =>
-      u.cropId === h.cropId &&
-      u.date.slice(0, 10) === h.date &&
-      typeof u.kg === 'number' &&
-      Math.abs(u.kg - h.kg) <= Math.max(TWIN_KG, TWIN_SHARE * Math.max(u.kg, h.kg)),
+export function sameDayTwin<T extends { cropId: string; date: string; kg?: number; by?: string }>(uses: T[], h: { cropId: string; date: string; kg: number }): T | null {
+  return (
+    uses.find(
+      (u) =>
+        u.cropId === h.cropId &&
+        u.date.slice(0, 10) === h.date &&
+        typeof u.kg === 'number' &&
+        Math.abs(u.kg - h.kg) <= Math.max(TWIN_KG, TWIN_SHARE * Math.max(u.kg, h.kg)),
+    ) ?? null
   );
-  return twin ? (twin.kg as number) : null;
 }
 
 /**
  * The warning on the check before saving a likely duplicate, as [English, Hindi]
- * (owner screens show English only); `day` is "today", "yesterday" or a formatted date.
+ * (owner screens show English only); `day` is "today", "yesterday" or a
+ * formatted date; `by` who saved the other one, when known.
  */
-export function twinWarning(kg: number, day: string): [string, string] {
+export function twinWarning(kg: number, day: string, by?: string): [string, string] {
   const hiDay = day === 'today' ? 'आज' : day === 'yesterday' ? 'कल' : day;
   const enDay = day === 'today' || day === 'yesterday' ? day : `for ${day}`;
+  if (by) {
+    return [
+      `${by} has already saved ${formatKg(kg)} of this crop ${enDay}. Is this a new harvest?`,
+      `${by} ने ${hiDay} इस फसल का ${round2(kg)} किलो पहले से सेव किया है। क्या यह नई तुड़ाई है?`,
+    ];
+  }
   return [
     `${formatKg(kg)} of this crop is already saved ${enDay}. Is this a new harvest?`,
     `इस फसल का ${round2(kg)} किलो ${hiDay} पहले से सेव है। क्या यह नई तुड़ाई है?`,

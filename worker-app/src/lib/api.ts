@@ -20,6 +20,7 @@ import type {
   FarmKey,
   HarvestGroup,
   HarvestReport,
+  FarmHarvestView,
   HarvestView,
   JoinCode,
   LabourGroup,
@@ -337,6 +338,10 @@ export const api = {
 
   recentHarvests: (token: string, limit = 20, farmId?: string) =>
     request<HarvestView[]>(`/harvests?limit=${limit}`, { token, farmId }),
+
+  /** Everyone's harvests of the last `days` farm days (workers too), so nobody enters a picking twice. */
+  farmHarvests: (token: string, days = 2, farmId?: string) =>
+    request<FarmHarvestView[]>(`/harvests/farm?days=${days}`, { token, farmId }),
 
   createHarvest: (token: string, payload: CreateHarvestPayload, farmId?: string) =>
     request<HarvestView>('/harvests', { method: 'POST', body: payload, token, farmId }),

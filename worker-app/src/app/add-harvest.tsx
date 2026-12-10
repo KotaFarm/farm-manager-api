@@ -12,7 +12,7 @@ import { enqueue } from '../lib/outbox';
 import { PREVIEW_ONLY, previewing } from '../lib/preview';
 import { KEYS } from '../lib/storage';
 import { useSaved } from '../lib/useSaved';
-import type { HarvestView } from '../lib/types';
+import type { FarmHarvestView, HarvestView } from '../lib/types';
 import { useMemo } from 'react';
 import { useSession } from '../lib/session';
 import { useCatalog } from '../lib/useCatalog';
@@ -26,6 +26,9 @@ export default function AddHarvestScreen() {
   const me = session ? `${session.farm.id}.${session.worker.id}` : null;
   const [mine] = useSaved<HarvestView[]>(me && `${KEYS.reads}.myHarvests.${me}`, []);
   const history = useMemo(() => mine.map((h) => ({ cropId: h.crop.id, date: h.harvestDate, kg: h.weightKg })), [mine]);
+  // Everyone else's recent harvests (also saved by the home screen), only for the duplicate warning.
+  const [farm] = useSaved<FarmHarvestView[]>(me && `${KEYS.reads}.farmHarvests.${me}`, []);
+  const others = useMemo(() => farm.filter((h) => !h.mine).map((h) => ({ cropId: h.crop.id, date: h.harvestDate, kg: h.weightKg, by: h.enteredByLabel })), [farm]);
 
   // Wait for the saved login: a reload (web, or Restart after an update) lands here directly.
   if (!ready) return null;
@@ -55,7 +58,7 @@ export default function AddHarvestScreen() {
     <Screen>
       <Header title={biParts('Add Harvest', 'फसल तुड़ाई जोड़ें').main} subtitle={biParts('Add Harvest', 'फसल तुड़ाई जोड़ें').second} onBack={leave} />
       {catalog ? (
-        <HarvestForm crops={catalog.crops} onSave={save} scope={`worker.${workerId}`} history={history} />
+        <HarvestForm crops={catalog.crops} onSave={save} scope={`worker.${workerId}`} history={history} others={others} />
       ) : (
         <View style={styles.loading}>
           {error ? (

@@ -272,6 +272,8 @@ describe('api client', () => {
     await api.crops('tok');
     await api.recentHarvests('tok');
     await api.recentHarvests('gtok', 5, 'f1');
+    await api.farmHarvests('tok');
+    await api.farmHarvests('gtok', 7, 'f1');
     await api.createHarvest('tok', { harvestDate: '2026-11-29', clientId: 'c', cropId: '17', weightKg: 2 });
     await api.deleteHarvest('gtok', 'f1', '9');
     await api.updateHarvest('tok', '9', { weightKg: 3 });
@@ -300,6 +302,8 @@ describe('api client', () => {
       'GET http://localhost:3000/v1/crops',
       'GET http://localhost:3000/v1/harvests?limit=20',
       'GET http://localhost:3000/v1/harvests?limit=5',
+      'GET http://localhost:3000/v1/harvests/farm?days=2',
+      'GET http://localhost:3000/v1/harvests/farm?days=7',
       'POST http://localhost:3000/v1/harvests',
       'DELETE http://localhost:3000/v1/harvests/9',
       'PATCH http://localhost:3000/v1/harvests/9',
@@ -325,9 +329,10 @@ describe('api client', () => {
       'GET http://localhost:3000/v1/usage?days=30',
       'GET http://localhost:3000/v1/usage?days=7',
     ]);
-    expect(fetchMock.mock.calls[8][1].headers['X-Farm-Id']).toBe('f1');
+    expect(fetchMock.mock.calls[10][1].headers['X-Farm-Id']).toBe('f1');
     expect(fetchMock.mock.calls[2][1].headers).toEqual({ ...appHeaders(), Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
-    expect(fetchMock.mock.calls[7][1].headers['X-Farm-Id']).toBe('f1');
+    expect(fetchMock.mock.calls[4][1].headers['X-Farm-Id']).toBe('f1');
+    expect(fetchMock.mock.calls[9][1].headers['X-Farm-Id']).toBe('f1');
   });
 
   test('worker login endpoints need no token', async () => {

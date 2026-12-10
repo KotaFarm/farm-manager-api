@@ -5,6 +5,7 @@ import {
   IsDateString,
   IsEnum,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -136,6 +137,19 @@ export class HarvestQueryDto extends PagedListDto {
   @IsOptional()
   @Matches(ID_PATTERN, { message: `cropId ${ID_MESSAGE}` })
   cropId?: string;
+}
+
+/** Longest look back for the farm's harvests (`GET /harvests/farm`). */
+export const FARM_HARVEST_MAX_DAYS = 7;
+
+export class FarmHarvestsQueryDto {
+  /** Farm days to show, today included (default 2: today and yesterday; at most 7). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(FARM_HARVEST_MAX_DAYS)
+  days?: number;
 }
 
 export const HARVEST_GROUPS = ['crop', 'month', 'grade', 'worker'] as const;

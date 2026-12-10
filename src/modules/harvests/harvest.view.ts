@@ -1,4 +1,5 @@
 import { personLabel } from '../../common/utils/audit';
+import type { Principal } from '../../common/auth/principal';
 import type { HarvestRecord } from './harvests.repository';
 
 /** Kilograms, rounded to 2 decimals (avoids 0.1 + 0.2 noise). */
@@ -33,3 +34,24 @@ export function toHarvestView(h: HarvestRecord) {
 }
 
 export type HarvestView = ReturnType<typeof toHarvestView>;
+
+/**
+ * A harvest as anyone on the farm sees it in the farm's list (`GET
+ * /harvests/farm`, workers included): what, how much, who, when and the
+ * photos, so nobody enters the same picking twice. Never the note (it can
+ * hold private remarks) or ids of people. `mine`: the caller entered it.
+ */
+export function toFarmHarvestView(h: HarvestRecord, principal: Principal) {
+  const mine = principal.kind === 'worker' ? h.worker?.id === principal.workerId : !h.worker && h.enteredBy?.id === principal.userId;
+  return {
+    id: h.id,
+    harvestDate: h.harvestDate,
+    crop: h.crop,
+    weightKg: Number(h.weightKg),
+    quality: h.quality,
+    enteredByLabel: enteredByLabel(h),
+    photos: h.photos.map((p) => ({ url: p.url, caption: p.caption })),
+    createdAt: h.createdAt,
+    mine,
+  };
+}

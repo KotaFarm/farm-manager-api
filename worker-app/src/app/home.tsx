@@ -25,7 +25,7 @@ import { useAfterSignIn } from '../lib/useSignIn';
 import { KEYS } from '../lib/storage';
 import { useSaved } from '../lib/useSaved';
 import { workerCan } from '../lib/permissions';
-import type { ActivityView, HarvestFix, HarvestView } from '../lib/types';
+import type { ActivityView, FarmHarvestView, HarvestFix, HarvestView } from '../lib/types';
 import { workerDay, type DayItem } from '../lib/workerDay';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -39,6 +39,9 @@ export default function HomeScreen() {
   const me = session ? `${session.farm.id}.${session.worker.id}` : null;
   const [recent, setRecent] = useSaved<ActivityView[]>(me && `${KEYS.reads}.myWork.${me}`, []);
   const [harvests, setHarvests] = useSaved<HarvestView[]>(me && `${KEYS.reads}.myHarvests.${me}`, []);
+  // Everyone's harvests of the last two days (Gagan, Dec 2026: Sonu saved one Prabha had already saved):
+  // shown read only, and Add harvest warns from them.
+  const [farmHarvests, setFarmHarvests] = useSaved<FarmHarvestView[]>(me && `${KEYS.reads}.farmHarvests.${me}`, []);
   const [pending, setPending] = useState<PendingEntry[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -71,12 +74,15 @@ export default function HomeScreen() {
     try {
       // Only ask for what this worker may see.
       const sees = workerCan(me, 'field:read');
-      const [work, picked] = await Promise.all([
+      const [work, picked, farm] = await Promise.all([
         sees ? api.recentActivities(me.token) : [],
         sees ? api.recentHarvests(me.token, 10) : [],
+        // The farm's list is extra: an API without it must not stop the rest.
+        sees ? api.farmHarvests(me.token).catch(() => null) : [],
       ]);
       setRecent(work);
       setHarvests(picked);
+      if (farm) setFarmHarvests(farm);
       setSyncing(false);
       return { recent: work, harvests: picked };
     } catch {
@@ -84,7 +90,7 @@ export default function HomeScreen() {
       setSyncing(false);
       return null;
     }
-  }, [session, setSession, router, setRecent, setHarvests]);
+  }, [session, setSession, router, setRecent, setHarvests, setFarmHarvests]);
 
   useFocusEffect(
     useCallback(() => {
@@ -177,6 +183,7 @@ export default function HomeScreen() {
 
   const day = workerDay({ pending, work: recent, harvests, today: todayISO() });
   const canAdd = workerCan(session, 'field:write');
+  const othersToday = farmHarvests.filter((h) => !h.mine && h.harvestDate.slice(0, 10) === todayISO());
 
   return (
     <Screen>
@@ -220,6 +227,25 @@ export default function HomeScreen() {
           ))}
           {pending.length > 0 ? <Button label={bi('Send now', 'अभी भेजें')} variant="secondary" icon="sync" onPress={refresh} busy={syncing} /> : null}
         </View>
+
+        {othersToday.length > 0 ? (
+          <View style={styles.section} testID="others-harvests">
+            <Heading en="Harvests by others today" hi="आज दूसरों की तुड़ाई" />
+            {othersToday.map((h) => (
+              <View key={h.id} style={styles.card} accessible accessibilityLabel={`${h.crop.name}, ${formatKg(h.weightKg)}, ${h.enteredByLabel}`}>
+                <View style={styles.cardTop}>
+                  <Icon source="basket" size={20} color={colors.primary} />
+                  <Text style={styles.cardTitle}>
+                    {h.crop.name}
+                    {h.crop.localName ? ` · ${h.crop.localName}` : ''}
+                  </Text>
+                  <Text style={styles.cardHours}>{formatKg(h.weightKg)}</Text>
+                </View>
+                <Text style={styles.cardNote}>{bi(`By ${h.enteredByLabel}`, `${h.enteredByLabel} ने सेव किया`)}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         {day.earlier.length > 0 ? (
           <View style={styles.section}>
