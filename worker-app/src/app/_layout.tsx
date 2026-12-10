@@ -10,7 +10,7 @@ import { FarmIcons } from '../components/FarmIcons';
 import { FirstIntro } from '../components/FirstIntro';
 import { ViewAsFrame } from '../components/ViewAs';
 import { paperThemes } from '../components/theme';
-import { useUpdateOnForeground } from '../lib/appUpdates';
+import { useBackgroundUpdates } from '../lib/appUpdates';
 import { startErrorReporting } from '../lib/errors';
 import { LangProvider } from '../lib/lang';
 import { OwnerProvider } from '../lib/owner';
@@ -34,7 +34,7 @@ export default function RootLayout() {
   useEffect(() => {
     void startErrorReporting();
   }, []);
-  useUpdateOnForeground();
+  useBackgroundUpdates();
   useOpenFromNotification();
   return (
     <PaperProvider theme={paperThemes.worker} settings={paperSettings}>

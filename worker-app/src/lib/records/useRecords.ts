@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
 import { newClientId } from '../device';
+import { whileOpen } from '../liveRefresh';
 import { useOwner } from '../owner';
 import { waitsForParent, type Change } from './ops';
 import { canSeePlantings, canSeeSales, recordsAccess } from './access';
@@ -28,10 +28,7 @@ export function useRecords() {
     if (!farmId) return;
     store.setToken(token);
     void store.sync();
-    const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') void store.sync();
-    });
-    return () => sub.remove();
+    return whileOpen(() => store.sync());
   }, [farmId, store, token]);
 
   // Changes still waiting (not refused, not waiting on another): keep trying.

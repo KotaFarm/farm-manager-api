@@ -7,6 +7,7 @@ import { PhotoImage, PhotoViewer, prefetchFull, useBrokenPhotos } from '../compo
 import { Chips, Muted, OfflineLine, pullToRefresh, recordStyles as rs } from '../components/records';
 import { radius } from '../components/theme';
 import { Banner, Button, Header, Screen } from '../components/ui';
+import { whileOpen } from '../lib/liveRefresh';
 import { useOwner } from '../lib/owner';
 import { fieldSections } from '../lib/ownerNav';
 import { modeBadge } from '../lib/records/access';
@@ -55,6 +56,7 @@ export default function PhotosScreen() {
   useFocusEffect(
     useCallback(() => {
       void refresh();
+      return whileOpen(refresh);
     }, [refresh]),
   );
 

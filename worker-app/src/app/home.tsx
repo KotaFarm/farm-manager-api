@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text } from 'react-native-paper';
 import { Banner, Button, Header, Heading, Screen, Tap, TextLink, Tile } from '../components/ui';
 import { TOUCH, colors, radius } from '../components/theme';
+import { whileOpen } from '../lib/liveRefresh';
 import { api } from '../lib/api';
 import { bi, useLang } from '../lib/lang';
 import { LangChooser } from '../components/LangChooser';
@@ -110,6 +111,7 @@ export default function HomeScreen() {
       const saved = takeJustSaved();
       if (saved) notify(bi(`Saved: ${saved.label}`, 'सेव हो गया'), () => void undo(saved.clientId));
       void refresh();
+      return whileOpen(refresh);
     }, [session, refresh, notify]),
   );
 

@@ -1,17 +1,32 @@
 import * as Updates from "expo-updates";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 
 /**
  * Over-the-air updates on phones (iOS / Android). Expo checks once when the
- * app opens and, with `fallbackToCacheTimeout: 0`, only downloads then: the
- * new version would run from the *next* open, so people saw an old screen
- * after "close and reopen once". Here the app also checks each time it comes
- * back to the screen, and once a new version is downloaded the app shows a
- * "Restart" button (`UpdateBanner`) instead of waiting for another open.
+ * app opens and, with `fallbackToCacheTimeout: 0`, only downloads then (an
+ * opening never waits on a slow network): on its own a new version would run
+ * from the *next* open. So the app looks for new versions in the background
+ * (`useBackgroundUpdates`): each time it comes back to the screen and every
+ * `CHECK_EVERY_MS` while it is open. A downloaded version starts by itself
+ * only at a moment nobody is in the middle of something:
+ * - it finished downloading in the first `FRESH_MS` after the app opened, or
+ *   after it came back from `AWAY_MS` or more away (the screen has only just
+ *   appeared, so this looks like a slightly longer opening);
+ * - the app comes back after `AWAY_MS` or more away with one waiting.
+ * Otherwise `UpdateBanner` offers "Restart", and the next opening runs it.
+ * Entries waiting to be sent are kept on the phone (outbox) and carry a
+ * `clientId`, so a restart never loses or doubles one.
  * The web app updates itself through its service worker (`public/index.html`),
  * so all of this is off there and in development (`updatesOn`).
  */
+
+/** How often an open app looks for a new version. */
+export const CHECK_EVERY_MS = 30 * 60_000;
+/** Away from the app this long = whatever was on screen is finished; a waiting version may start. */
+export const AWAY_MS = 15 * 60_000;
+/** A version that lands this soon after the app (re)appears starts at once. */
+export const FRESH_MS = 10_000;
 
 /** Over-the-air updates apply: a phone build (not the web app, not development). */
 export function updatesOn(): boolean {
@@ -74,14 +89,56 @@ export function restartApp(): Promise<void> {
   return Updates.reloadAsync();
 }
 
-/** Look for a new version each time the app comes back to the screen. Used once, in the root layout. */
-export function useUpdateOnForeground() {
+/**
+ * Keeps phones on the newest version without anyone closing the app (see
+ * the top of this file for when a downloaded version starts by itself).
+ * Used once, in the root layout.
+ */
+export function useBackgroundUpdates() {
+  const { isUpdatePending } = Updates.useUpdates();
+  const pending = useRef(false);
+  /** When the current "nothing started yet" moment began: app opened, or back after a long time away. */
+  const freshSince = useRef<number | null>(null);
+  const awaySince = useRef<number | null>(null);
+  const restarting = useRef(false);
+
+  const apply = useCallback(() => {
+    if (restarting.current) return;
+    restarting.current = true;
+    restartApp().catch(() => {
+      restarting.current = false;
+    });
+  }, []);
+
+  useEffect(() => {
+    freshSince.current ??= Date.now();
+    pending.current = updatesOn() && isUpdatePending;
+    if (pending.current && Date.now() - freshSince.current <= FRESH_MS) apply();
+  }, [isUpdatePending, apply]);
+
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") void fetchNewVersion();
+      if (state === "background") {
+        awaySince.current ??= Date.now();
+        return;
+      }
+      if (state !== "active") return;
+      const away = awaySince.current;
+      awaySince.current = null;
+      if (away !== null && Date.now() - away >= AWAY_MS) {
+        if (pending.current) return apply();
+        freshSince.current = Date.now();
+      }
+      void fetchNewVersion();
     });
-    return () => sub.remove();
-  }, []);
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") void fetchNewVersion();
+    }, CHECK_EVERY_MS);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [apply]);
 }
 
 /**

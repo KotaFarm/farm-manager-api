@@ -611,6 +611,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   copy and shows a grey `OfflineLine` ("Offline, will update") and retries
   every 20 s; only real refusals show a red Banner. The farm code is not
   saved on the phone.
+- **Data stays current while the app is open** (Gagan, Dec 2026: "does it
+  also sync the data with the UI?"): `whileOpen(refresh)`
+  (`src/lib/liveRefresh.ts`) fetches again each time the app comes back to
+  the screen and every `LIVE_REFRESH_MS` (5 min) while it is on screen,
+  never in the background; unchanged answers are body-less 304s (ETags).
+  Used by the owner's Today (`useToday`), the records copy (`useRecords`:
+  sales, customers, plantings, trees; also sends waiting changes), and,
+  only while they are the focused tab (`useFocusEffect`), Harvests, Photos
+  and the worker home (which also sends its outbox). A new screen that
+  shows farm data others change should use it the same way.
 - **Owner list screens** (Sales, Harvests, Plantings) share one
   layout: filters in one sideways row (`Chips row`), a light total card
   (`recordStyles.summary`), rows by day (`byDay`). Trees is grouped by crop
@@ -993,13 +1003,23 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the next Deploy that puts the API live. The update job has a time limit
   (`timeout-minutes`: 15 for sending, 25 for the job): a hung `eas update`
   once held every later Deploy in the queue for hours. Expo checks when the
-  app opens but (`fallbackToCacheTimeout: 0`) only downloads then, so on its
-  own a phone runs a new version only from the open after next. So the app
-  also checks each time it comes back to the screen (`useUpdateOnForeground`
-  in `_layout.tsx`, `src/lib/appUpdates.ts`), and once a version is
-  downloaded `UpdateBanner` floats "New version ready · Restart" at the top
-  of every screen (a tap restarts; nothing restarts by itself, so a form
-  being filled is kept). More → App version (`AppVersion`) shows what a phone
+  app opens but (`fallbackToCacheTimeout: 0`, so opening never waits on a
+  slow network) only downloads then, so on its own a phone runs a new
+  version only from the open after next. So the app keeps itself current in
+  the background (`useBackgroundUpdates` in `_layout.tsx`,
+  `src/lib/appUpdates.ts`; Gagan, Dec 2026: "why not refresh the app in
+  background?"): it checks each time it comes back to the screen and every
+  `CHECK_EVERY_MS` (30 min) while open, and a downloaded version **starts by
+  itself** only when nobody is in the middle of something: it landed within
+  `FRESH_MS` (10 s) of the app opening or coming back from `AWAY_MS`
+  (15 min) or more away, or the app comes back after `AWAY_MS` with one
+  waiting. A short trip out (camera, a call) never restarts it, so a
+  half-filled form is kept; queued entries live in the outbox with a
+  `clientId`, so a restart never loses or doubles one. Otherwise
+  `UpdateBanner` floats "New version ready · Restart" at the top of every
+  screen (a tap restarts). Don't restart while the app is in the
+  background (`reloadAsync` there is unreliable on iOS) or on a timer while
+  someone uses it. More → App version (`AppVersion`) shows what a phone
   runs ("Update 2 Dec 21:26 · <first 8 of the update id> · production", or
   "Installed version" before any update) with "Check for updates", so
   anyone can tell whether a fix has reached their phone. All of this is off

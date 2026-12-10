@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import { whileOpen } from './liveRefresh';
 import { readFailure, useRetryWhileOffline } from './offline';
 import { useOwner } from './owner';
 import { farmCan } from './permissions';
@@ -67,6 +68,7 @@ export function useToday(): TodayNumbers | null {
       if (saved) setNumbers(saved.day && saved.day.date !== todayISO() ? { ...saved, day: undefined } : saved);
       await refresh();
     })();
+    return whileOpen(refresh);
   }, [farmId, allowed, refresh]);
 
   return allowed ? numbers : null;

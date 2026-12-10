@@ -6,6 +6,7 @@ import { AddFab, OwnerScroll } from '../components/ownerNav';
 import { CropPicker } from '../components/CropPicker';
 import { Chips, DateField, Details, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, RecordCard, Thumbs, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
 import { PhotoAdd } from '../components/PhotoAdd';
+import { whileOpen } from '../lib/liveRefresh';
 import type { PendingPhoto } from '../lib/outbox';
 import { Banner, Header, Screen, TextLink } from '../components/ui';
 import { modeBadge } from '../lib/records/access';
@@ -44,6 +45,7 @@ export default function HarvestsScreen() {
   useFocusEffect(
     useCallback(() => {
       void refresh();
+      return whileOpen(refresh);
     }, [refresh]),
   );
 
