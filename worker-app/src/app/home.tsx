@@ -22,6 +22,7 @@ import { useOwner } from '../lib/owner';
 import { PREVIEW_ONLY, previewing } from '../lib/preview';
 import { useSession } from '../lib/session';
 import { useAfterSignIn } from '../lib/useSignIn';
+import { SCREEN_HELP, saySaved } from '../lib/speak';
 import { KEYS } from '../lib/storage';
 import { useSaved } from '../lib/useSaved';
 import { workerCan } from '../lib/permissions';
@@ -115,7 +116,11 @@ export default function HomeScreen() {
         await refresh();
       }
       const saved = takeJustSaved();
-      if (saved) notify(bi(`Saved: ${saved.label}`, 'सेव हो गया'), () => void undo(saved.clientId));
+      if (saved) {
+        notify(bi(`Saved: ${saved.label}`, 'सेव हो गया'), () => void undo(saved.clientId));
+        // Said aloud too, for workers who can't read the notice.
+        void saySaved();
+      }
       void refresh();
       return whileOpen(refresh);
     }, [session, refresh, notify]),
@@ -188,7 +193,7 @@ export default function HomeScreen() {
   return (
     <Screen>
       {/* No "Switch" to the name list (it showed everyone's names to guess PINs at, Gagan); Sign out at the bottom forgets the farm instead. */}
-      <Header title={`Namaste, ${session.worker.name}`} farm={session.farm.name} />
+      <Header title={`Namaste, ${session.worker.name}`} farm={session.farm.name} speak={SCREEN_HELP.home(session.worker.name, day.hours)} />
       <ScrollView testID="home-scroll" contentContainerStyle={styles.body} refreshControl={pullToRefresh(() => void refresh(), colors.primary)}>
         <Surface elevation={1} style={styles.today}>
           <Text style={styles.todayLabel}>{bi('Today', 'आज')} · {formatDate(todayISO())}</Text>

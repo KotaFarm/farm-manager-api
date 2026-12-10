@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { coded } from '../../common/http/api-error';
-import { VIDEO_FOLDER, VIDEO_TYPES, isVideoType, videoMonthlyBytes } from '../../common/utils/videos';
+import { RECORDING_TYPES, VIDEO_FOLDER, isRecordingType, videoMonthlyBytes } from '../../common/utils/videos';
 
 export const PHOTO_TYPES = {
   'image/jpeg': 'jpg',
@@ -17,11 +17,11 @@ export const PHOTO_TYPES = {
 } as const;
 export type PhotoContentType = keyof typeof PHOTO_TYPES;
 
-/** What an entry's "photos" may be: a photo, or a short video (src/common/utils/videos.ts). */
-export const MEDIA_TYPES = { ...PHOTO_TYPES, ...VIDEO_TYPES } as const;
+/** What an entry's "photos" may be: a photo, a short video or a voice note (src/common/utils/videos.ts). */
+export const MEDIA_TYPES = { ...PHOTO_TYPES, ...RECORDING_TYPES } as const;
 export type MediaContentType = keyof typeof MEDIA_TYPES;
 
-export const VIDEO_LIMIT_MESSAGE = "This month's space for videos is used up. Send photos instead; videos work again next month.";
+export const VIDEO_LIMIT_MESSAGE = "This month's space for videos and voice notes is used up. Send photos instead; they work again next month.";
 
 /** Farm documents: a PDF, or a photo / scan of the paper. */
 export const DOCUMENT_TYPES = { 'application/pdf': 'pdf', ...PHOTO_TYPES } as const;
@@ -49,17 +49,17 @@ export const VIEW_SECONDS = 600;
 @Injectable()
 export class UploadsService {
   /**
-   * A photo goes under `<farmId>/activities/<month>/`; a video under
-   * `<farmId>/videos/<month>/`, only while the farm's videos this month take
+   * A photo goes under `<farmId>/activities/<month>/`; a video or voice note
+   * under `<farmId>/videos/<month>/`, only while the farm's recordings this month take
    * less than `VIDEO_MONTHLY_MB` (403 `VIDEO_LIMIT` otherwise: the free
    * plan's storage is small). The bucket refuses any file over 15 MB.
    */
   async createPhotoUpload(farmId: string, contentType: MediaContentType) {
     const month = new Date().toISOString().slice(0, 7);
-    if (isVideoType(contentType)) {
+    if (isRecordingType(contentType)) {
       const folder = `${farmId}/${VIDEO_FOLDER}/${month}`;
       if ((await this.folderBytes(folder)) >= videoMonthlyBytes()) throw coded(ForbiddenException, 'VIDEO_LIMIT', VIDEO_LIMIT_MESSAGE);
-      return this.signUpload(`${folder}/${randomUUID()}.${VIDEO_TYPES[contentType]}`, contentType);
+      return this.signUpload(`${folder}/${randomUUID()}.${RECORDING_TYPES[contentType]}`, contentType);
     }
     return this.signUpload(`${farmId}/activities/${month}/${randomUUID()}.${PHOTO_TYPES[contentType]}`, contentType);
   }

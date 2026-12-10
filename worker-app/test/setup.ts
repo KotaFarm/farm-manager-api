@@ -17,3 +17,7 @@ jest.mock('react-native/Libraries/Modal/Modal', () => {
   const m = require('./mocks/modal');
   return { __esModule: true, default: m.default, modalDismiss: m.modalDismiss };
 });
+
+// Voice notes and read aloud: no native audio in tests (`test/mocks/expo-audio.ts`, `expo-speech.ts`).
+jest.mock('expo-audio', () => require('./mocks/expo-audio'));
+jest.mock('expo-speech', () => require('./mocks/expo-speech'));

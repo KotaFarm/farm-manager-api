@@ -17,6 +17,7 @@ import { useRouter } from 'expo-router';
 import type { OwnerTab } from '../lib/ownerNav';
 import { biParts, bi, useLang } from '../lib/lang';
 import { FabScrollProvider, OwnerNav } from './ownerNav';
+import { SpeakButton } from './SpeakButton';
 import { MAX_WIDTH, ModeProvider, TOUCH, paperThemes, palettes, radius, useMode, usePalette, type Mode } from './theme';
 
 export type { IconName };
@@ -53,6 +54,8 @@ export function Header(props: {
   right?: ReactNode;
   /** The signed-in farm's name; Kovana Natural Farm until one is known. */
   farm?: string;
+  /** Worker screens: what the 🔊 reads aloud in Hindi (hidden on phones that can't). */
+  speak?: string;
 }) {
   const p = usePalette();
   const mode = useMode();
@@ -87,6 +90,7 @@ export function Header(props: {
           {props.badge}
         </Text>
       ) : null}
+      {props.speak && !owner ? <SpeakButton text={props.speak} color={p.onPrimary} big label="Read this screen aloud · सुनें" /> : null}
       {props.right}
     </Surface>
   );
@@ -187,12 +191,21 @@ export function Heading(props: { en: string; hi?: string }) {
   const p = usePalette();
   useLang();
   // Owner screens are English only; worker screens follow the phone's language.
-  const { main, second } = useMode() === 'owner' ? { main: props.en, second: undefined } : biParts(props.en, props.hi);
-  return (
+  const owner = useMode() === 'owner';
+  const { main, second } = owner ? { main: props.en, second: undefined } : biParts(props.en, props.hi);
+  const text = (
     <Text variant="titleSmall" style={[styles.heading, { color: p.text }]}>
       {main}
       {second ? <Text style={[styles.headingHi, { color: p.muted }]}> · {second}</Text> : null}
     </Text>
+  );
+  // Worker questions have a small 🔊 that says them in Hindi.
+  if (owner || !props.hi) return text;
+  return (
+    <View style={styles.headingRow}>
+      {text}
+      <SpeakButton text={props.hi} color={p.muted} label={`Hear: ${props.en} · सुनें`} />
+    </View>
   );
 }
 
@@ -382,6 +395,7 @@ const styles = StyleSheet.create({
   },
   bannerText: { flex: 1, fontSize: 14, fontWeight: '600' },
   heading: { fontWeight: '700' },
+  headingRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   headingHi: { fontWeight: '500' },
   input: { fontSize: 17 },
   inputBig: { fontSize: 24, fontWeight: '700' },

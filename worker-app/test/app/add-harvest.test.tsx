@@ -16,7 +16,7 @@ jest.mock('../../src/lib/useCatalog', () => ({ useCatalog: jest.fn() }));
 jest.mock('../../src/lib/outbox', () => ({ enqueue: jest.fn(), forgetPhotos: jest.fn() }));
 jest.mock('../../src/lib/device', () => {
   const g = jest.fn();
-  return ({ newClientId: jest.fn(() => 'client-1'), pickPhoto: jest.fn(), pickFromGallery: g, pickMedia: jest.fn(async () => ({ picked: (await g()) ?? [], skipped: 0 })), recordVideo: jest.fn(async () => ({ picked: [], skipped: 0 })) });
+  return ({ newClientId: jest.fn(() => 'client-1'), pickPhoto: jest.fn(), pickFromGallery: g, pickMedia: jest.fn(async () => ({ picked: (await g()) ?? [], skipped: 0 })), recordVideo: jest.fn(async () => ({ picked: [], skipped: 0 })), VOICE_MAX_SECONDS: 30, keepVoice: jest.fn(async () => ({ uri: 'file:///docs/v.m4a', mimeType: 'audio/mp4', original: 'file:///docs/v.m4a', originalType: 'audio/mp4' })) });
 });
 jest.mock('../../src/lib/draft', () => ({ ...jest.requireActual('../../src/lib/draft'), todayISO: () => '2026-11-29' }));
 jest.mock('../../src/lib/harvest', () => ({ ...jest.requireActual('../../src/lib/harvest'), yesterdayISO: () => '2026-11-28' }));
@@ -323,4 +323,18 @@ test('a different weight the same day saves without asking', async () => {
   await user.press(screen.getByTestId('save-harvest'));
   expect(screen.queryByTestId('entry-check')).not.toBeOnTheScreen();
   expect(mockEnqueue).toHaveBeenCalled();
+});
+
+test('a voice note rides with the harvest and shows in the picture check', async () => {
+  const user = userEvent.setup();
+  await render(<AddHarvestScreen />);
+  await user.press(await screen.findByRole('button', { name: 'Okra' }));
+  await pad(user, '99');
+  await user.press(screen.getByTestId('voice-record'));
+  await user.press(screen.getByTestId('voice-stop'));
+  await screen.findByTestId('voice-note');
+  await user.press(screen.getByTestId('save-harvest'));
+  expect(within(screen.getByTestId('entry-check')).getByText(/Voice note/)).toBeOnTheScreen();
+  await user.press(screen.getByTestId('check-yes'));
+  expect(mockEnqueue.mock.calls[0][0].photos).toEqual([expect.objectContaining({ mimeType: 'audio/mp4' })]);
 });

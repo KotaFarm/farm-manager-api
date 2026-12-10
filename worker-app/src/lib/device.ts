@@ -5,6 +5,7 @@ import * as Location from 'expo-location';
 import { fileBytes, forgetPhoto, keepPhoto, readPhoto } from './photoFiles';
 import { exifMeta, localIso, type PhotoMeta } from './photoMeta';
 import type { PendingPhoto } from './outbox';
+import { voiceType } from './media';
 
 /** Phone features: ids, camera, location. Thin wrappers so screens stay simple. */
 
@@ -235,4 +236,20 @@ export async function currentLocation(
   } catch {
     return null;
   }
+}
+
+/** Voice notes stop by themselves at this length (Gagan, Dec 2026: 30 s, like videos). */
+export const VOICE_MAX_SECONDS = 30;
+
+/**
+ * Keep a just-recorded voice note until it is sent: the recorder's file
+ * (phones: an .m4a in the cache) or `blob:` link (web) is copied where the
+ * phone won't clear it. On the web the browser decides the format (Chrome
+ * WebM, Safari MPEG-4), so `blobType` says which. Like a video it is its
+ * own original, so it also goes to the farm's Google Drive.
+ */
+export async function keepVoice(uri: string, blobType?: string): Promise<PendingPhoto> {
+  const { type, ext } = voiceType(blobType);
+  const kept = await keepPhoto(uri, newClientId(), ext);
+  return { uri: kept, mimeType: type, takenAt: localIso(new Date()), original: kept, originalType: type };
 }

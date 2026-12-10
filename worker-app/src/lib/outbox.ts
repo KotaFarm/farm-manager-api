@@ -1,6 +1,6 @@
 import { ApiError, PhotoMissingError, api, uploadPhoto } from './api';
 import { queueOriginals, sendOriginals } from './driveOriginals';
-import { isVideo } from './media';
+import { isAudio, isVideo } from './media';
 import { forgetPhoto } from './photoFiles';
 import { PREVIEW_ONLY, previewing } from './preview';
 import { KEYS, load, save } from './storage';
@@ -15,7 +15,7 @@ import { trackAction } from './usage';
 
 export interface PendingPhoto {
   uri: string;
-  /** image/… for a photo; video/… for a short video, which rides along the same way (lib/media.ts). */
+  /** image/… for a photo; video/… for a short video, audio/… for a voice note: they ride along the same way (lib/media.ts). */
   mimeType: string;
   /** Set once uploaded, so a retry doesn't upload it again. */
   uploadedUrl?: string;
@@ -306,9 +306,9 @@ export async function uploadPhotos(token: string, photos: PendingPhoto[], farmId
         // 503: the server has no photo storage set up — send the work without it.
         if (e instanceof ApiError && e.status === 503) continue;
         if (e instanceof PhotoMissingError) continue;
-        // A video the server or storage won't take (this month's video space is used up: 403
+        // A video or voice note the server or storage won't take (this month's space is used up: 403
         // VIDEO_LIMIT; too big; an older server): the entry goes without it rather than waiting for ever.
-        if (isVideo(photo) && e instanceof ApiError && videoRefused(e.status)) continue;
+        if ((isVideo(photo) || isAudio(photo)) && e instanceof ApiError && videoRefused(e.status)) continue;
         throw e;
       }
     }

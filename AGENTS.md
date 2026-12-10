@@ -466,7 +466,7 @@ never reused or renamed.
   API serves signed links).
 - **Bucket limits and what sharp may read** (Dec 2026 security review):
   the "Supabase settings" workflow keeps `farm-photos` to photos, short
-  videos (mp4, mov, webm, 3gp) and PDFs (`BUCKET_TYPES`) of at most 15 MB
+  videos (mp4, mov, webm, 3gp), voice notes (m4a, aac, webm audio, ogg) and PDFs (`BUCKET_TYPES`) of at most 15 MB
   (`BUCKET_MAX_BYTES`), so a signed
   upload can't fill the free plan or store a web page. Before shrinking,
   `photoFormat` checks the file's first bytes: only JPEG, PNG, WebP and
@@ -497,6 +497,22 @@ never reused or renamed.
     5 MB video played 100 times is 0.5 GB). If storage gets tight, lower
     `VIDEO_MONTHLY_MB` on the API; a later step could drop month-old videos
     from Supabase once they are in Drive.
+- **Voice notes** (Gagan, Dec 2026: workers who can't type speak a note of
+  up to 30 s on Add work, Add harvest and Photo update; app side in
+  `worker-app/AGENTS.md`). A voice note is one more "photo" of its entry,
+  exactly like a video: `POST /v1/uploads/photo` takes `VOICE_TYPES`
+  (`audio/mp4`, `audio/x-m4a` → `.m4a`; `audio/aac`; `audio/webm` →
+  `.weba`, so it is never taken for a WebM video; `audio/ogg`) and signs
+  them into the same `<farmId>/videos/<YYYY-MM>/` folder, so they share
+  `VIDEO_MONTHLY_MB` (`RECORDING_TYPES`, `isRecordingType`) and everything
+  that skips videos skips them (`isVideoPath` knows the audio extensions:
+  no `&w=` copies, no sharp, no Claude, not on the public API, not in the
+  weekly backup). The photo feed leaves them out (`NOT_VOICE` in
+  `SHOWABLE`, by extension): they show on their own entry (the Work log,
+  harvests, the worker's day), never in the photo grid. 30 s of mono AAC
+  at 32 kbps is about 120 KB. They go to Drive like videos (the phone sends
+  the file as its own original). The "Supabase settings" workflow's
+  `BUCKET_TYPES` lists the audio types. No new endpoint or column.
 - **Photos must be ours:** every create that takes `photos` passes them
   through `ownFarmPhotos(ctx.farmId, dto.photos)` (`src/common/utils/photos.ts`):
   only files in our storage under that farm's folder are accepted (400

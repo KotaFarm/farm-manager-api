@@ -53,6 +53,7 @@ Tracking: **No** (no ads, no cross-app tracking, no data brokers).
 | Phone number (customers' numbers an owner types in Sales; a worker's mobile number an owner adds for sign-in codes by SMS) | Yes | Yes | App functionality |
 | Photos | Yes | Yes | App functionality |
 | Videos (short clips on entries, with their sound) | Yes | Yes | App functionality |
+| Audio data (voice notes of up to 30 s that workers record on an entry instead of typing a note) | Yes | Yes | App functionality |
 | Precise location (work entries and photos, only while in use) | Yes | Yes | App functionality |
 | Other user content (work, harvest and sales records, notes, the farm's profile: name, area, place, zones, infrastructure, and farm documents Owners upload) | Yes | Yes | App functionality |
 | User ID | Yes | Yes | App functionality |
@@ -61,14 +62,18 @@ Tracking: **No** (no ads, no cross-app tracking, no data brokers).
 | Product interaction (screens opened, time on them, saves / edits / deletes; seen only by the farm's Owner, kept a year) | Yes | Yes | Analytics |
 
 Not collected: contacts, health, financial info, browsing or search history,
-purchases, advertising data, audio.
+purchases, advertising data.
+
+Read aloud (🔊 on worker screens, Dec 2026) uses the phone's own text-to-speech
+on the phone: nothing is sent anywhere for it.
 
 ## Google Play: Data safety
 
 - Data is **encrypted in transit:** Yes (HTTPS only).
 - Users can **request deletion:** Yes (in the app: More → Delete my account; link above).
-- **Shared with third parties:** No (Supabase, Vercel, Expo, Sentry, Google Drive (the farm's own, for full-size photo and video copies when the farm turns it on), Google Firebase (texts workers' sign-in codes to the number the farm saved for them) and Anthropic, which describes farm photos for the weekly farm health report, reads photos and record totals for the monthly farm review, reads Owners' and Managers' harvest photos (scale weight and crop), writes the Hindi name and description of crops Owners and Managers add, and turns what they say or type about the day's work into the work form (with work types, fields and workers' names) when a farm turns these on, are service providers, which Play does not count as sharing).
+- **Shared with third parties:** No (Supabase, Vercel, Expo, Sentry, Google Drive (the farm's own, for full-size photo, video and voice-note copies when the farm turns it on), Google Firebase (texts workers' sign-in codes to the number the farm saved for them) and Anthropic, which describes farm photos for the weekly farm health report, reads photos and record totals for the monthly farm review, reads Owners' and Managers' harvest photos (scale weight and crop), writes the Hindi name and description of crops Owners and Managers add, and turns what they say or type about the day's work into the work form (with work types, fields and workers' names) when a farm turns these on, are service providers, which Play does not count as sharing).
 - Collected: Personal info (name, email, user IDs, phone number), Photos, Videos,
+  Audio (voice or sound recordings: voice notes on entries, optional),
   Location (precise, optional), App activity (other user-generated content),
   Device or other IDs (push notification address, optional),
   App info and performance (crash logs, if on), App activity (app
@@ -232,7 +237,7 @@ and `expo-apple-authentication`, which needs a new phone build).
 ## Things already done in the app for review
 
 - Delete my account (More tab) removes the Google sign-in, profile and farm access (`DELETE /v1/auth/me`).
-- No microphone permission (`microphonePermission: false`); camera, photos and location each say why they are asked.
+- Microphone (Dec 2026, voice notes): asked only when a worker taps "Speak a note"; the permission text says why (`expo-audio` and `expo-image-picker` in `app.json`). Camera, photos and location each say why they are asked too. App Store Connect → App Privacy needs "Audio Data" added before the next review.
 - Photos are re-saved without GPS/EXIF before upload, and stored privately.
 - iPhone only (`supportsTablet: false`), portrait.
 - `ITSAppUsesNonExemptEncryption: false` (HTTPS only), so no export compliance form per build.

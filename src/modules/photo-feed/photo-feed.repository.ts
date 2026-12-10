@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PhotoSource } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PERSON } from '../../common/utils/audit';
+import { NOT_VOICE } from '../../common/utils/videos';
 
 export interface FeedFilter {
   farmId: string;
@@ -17,9 +18,10 @@ const WHO = { worker: { select: { name: true } }, enteredBy: PERSON } as const;
 /**
  * Only photos the app can show. AppSheet harvests whose photo couldn't be
  * copied keep a Google Drive page link (source GOOGLE_DRIVE): not an image,
- * so it would be a blank tile.
+ * so it would be a blank tile. Voice notes aren't pictures either (they
+ * show on their entry, e.g. the Work log, never in the photo grid).
  */
-const SHOWABLE = { source: { not: PhotoSource.GOOGLE_DRIVE } } as const;
+const SHOWABLE = { source: { not: PhotoSource.GOOGLE_DRIVE }, ...NOT_VOICE } as const;
 
 /** Photos from every kind of entry, newest day first. Prisma calls only. */
 @Injectable()

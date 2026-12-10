@@ -202,6 +202,19 @@ describe('UploadsService: videos', () => {
     expect(JSON.parse(String(init.body))).toEqual({ prefix: expect.stringMatching(/^f1\/videos\/\d{4}-\d{2}$/), limit: 1000, offset: 0 });
   });
 
+  it('signs a voice note in the same folder and under the same cap; WebM audio as .weba', async () => {
+    vi.stubEnv('VIDEO_MONTHLY_MB', '1');
+    storage([[]]);
+    const m4a = await new UploadsService().createPhotoUpload('f1', 'audio/mp4');
+    expect(m4a.path).toMatch(/^f1\/videos\/\d{4}-\d{2}\/[0-9a-f-]{36}\.m4a$/);
+    expect(m4a.headers['Content-Type']).toBe('audio/mp4');
+    storage([[]]);
+    expect((await new UploadsService().createPhotoUpload('f1', 'audio/webm')).path).toMatch(/\.weba$/);
+    vi.stubEnv('VIDEO_MONTHLY_MB', '0');
+    storage([[]]);
+    await expect(new UploadsService().createPhotoUpload('f1', 'audio/aac')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it("403 VIDEO_LIMIT once this month's videos fill the space (pages through the list); photos still go", async () => {
     vi.stubEnv('VIDEO_MONTHLY_MB', '1');
     const full = Array.from({ length: 1000 }, () => ({ metadata: { size: 1000 } }));
@@ -234,6 +247,8 @@ describe('UploadsService: videos', () => {
   it('takes video types for uploads and Drive originals', async () => {
     expect((await check(PhotoUploadDto, { contentType: 'video/mp4' })).errors).toHaveLength(0);
     expect((await check(PhotoUploadDto, { contentType: 'video/avi' })).properties).toEqual(['contentType']);
+    expect((await check(PhotoUploadDto, { contentType: 'audio/x-m4a' })).errors).toHaveLength(0);
+    expect((await check(PhotoUploadDto, { contentType: 'audio/wav' })).properties).toEqual(['contentType']);
   });
 });
 
