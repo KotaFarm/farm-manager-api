@@ -19,6 +19,10 @@ test('India is 5:30 ahead all year; other zones follow summer time', () => {
   expect(zoneOffsetMinutes(new Date('2026-01-15T12:00:00Z'), 'America/Los_Angeles')).toBe(-480);
   expect(zoneOffsetMinutes(new Date('2026-07-15T12:00:00Z'), 'America/Los_Angeles')).toBe(-420);
   expect(zoneOffsetMinutes(new Date('2026-07-15T12:00:00Z'), 'UTC')).toBe(0);
+  // Across New Year: still 31 Dec in California, already 1 Jan in Tokyo.
+  expect(zoneOffsetMinutes(new Date('2027-01-01T02:00:00Z'), 'America/Los_Angeles')).toBe(-480);
+  expect(zoneOffsetMinutes(new Date('2026-12-31T20:00:00Z'), 'Asia/Tokyo')).toBe(540);
+  expect(farmDayOf(new Date('2026-12-31T20:00:00Z'), 'Asia/Tokyo')).toBe('2027-01-01');
 });
 
 test("an evening entry in California lands on the farm's day", () => {

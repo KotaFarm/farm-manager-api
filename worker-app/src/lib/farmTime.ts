@@ -39,15 +39,17 @@ export function zoneOffsetMinutes(at: Date, tz: string = zone): number {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: tz,
     hourCycle: 'h23',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
+    year: '2-digit',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
   }).formatToParts(at);
   const part = Object.fromEntries(parts.map((p) => [p.type, p.value]));
   const n = (type: string) => Number(part[type]);
-  const asUtc = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour') % 24, n('minute'));
+  // Two-digit year: the zone's year is the UTC year or one either side.
+  const year = at.getUTCFullYear() + (n('year') - (at.getUTCFullYear() % 100));
+  const asUtc = Date.UTC(year, n('month') - 1, n('day'), n('hour') % 24, n('minute'));
   return Math.round((asUtc - Math.floor(at.getTime() / 60_000) * 60_000) / 60_000);
 }
 
