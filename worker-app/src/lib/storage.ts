@@ -32,6 +32,8 @@ export const KEYS = {
   whatsNew: 'farmwork.whatsNew',
   /** Full-size photos waiting to go to Google Drive (`DriveOriginal[]`, lib/driveOriginals.ts). */
   driveOriginals: 'farmwork.driveOriginals',
+  /** This phone's "AI fills the harvest form from the scale photo" switch (boolean, on by default). */
+  harvestAutofill: 'farmwork.harvestAutofill',
 } as const;
 
 /**

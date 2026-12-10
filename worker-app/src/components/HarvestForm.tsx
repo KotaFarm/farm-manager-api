@@ -1,7 +1,7 @@
 import { bi, biParts, cropParts, useLang } from '../lib/lang';
 import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from 'react-native-paper';
+import { ActivityIndicator, Switch, Text, TextInput } from 'react-native-paper';
 import { cropIcon } from '../lib/cropIcon';
 import { byFarmUse, recentRow, rememberCropPick, searchCrops, suggestCrops, type CropUse } from '../lib/cropSuggest';
 import { CHECK_EVERY_SAVE, todayISO } from '../lib/draft';
@@ -17,6 +17,8 @@ import { DateField } from './records';
 import { formatDate } from '../lib/records/format';
 import { KEYS } from '../lib/storage';
 import { useSaved } from '../lib/useSaved';
+import { photoReadNote } from '../lib/harvestPhoto';
+import type { HarvestPhotoReader } from '../lib/useHarvestPhotoReader';
 
 
 /** What the form hands back when the worker taps Save. */
@@ -51,6 +53,13 @@ export function HarvestForm(props: {
   scope?: string;
   /** Recent harvests already on the phone (owner's saved list), newest first. */
   history?: CropUse[];
+  /**
+   * Owners whose farm has the form help on: a switch lets them turn on
+   * "AI fills the form from the scale photo" (off by default, remembered on
+   * the phone). On, the photo goes first and fills the weight and crop
+   * (only what is still empty); off, it is a plain photo.
+   */
+  readPhoto?: HarvestPhotoReader | null;
 }) {
   useLang();
   const p = usePalette();
@@ -70,6 +79,11 @@ export function HarvestForm(props: {
   const [saving, setSaving] = useState(false);
   const [check, setCheck] = useState<CheckRow[] | null>(null);
   const [allOpen, setAllOpen] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [readNote, setReadNote] = useState<{ tone: 'info' | 'warn'; text: string } | null>(null);
+  // Gagan, Dec 2026: AI autofill on by default; the switch turns it off (a plain photo).
+  const [autofillOn, setAutofillOn] = useSaved<boolean>(props.readPhoto ? KEYS.harvestAutofill : null, true);
+  const autofill = !!props.readPhoto && autofillOn;
 
   // Trees (Neem, Sheesham…) are planted and tracked, not harvested.
   const [added, setAdded] = useState<Crop[]>([]);
@@ -121,9 +135,65 @@ export function HarvestForm(props: {
     );
   }
 
-  // A plain photo (Gagan, Dec 2026: no reading of the scale to fill the form, just the photo).
-  const photoButton = (
-    <PhotoAdd photos={photos} onChange={setPhotos} tips="harvest" label="Harvest photo" en="Photo of the scale" hi="तराज़ू की फोटो" />
+  /** Photos changed; with autofill on, a newly added photo fills in what is still empty. */
+  async function photosChanged(next: PendingPhoto[]) {
+    const added = next.length > photos.length ? next[photos.length] : null;
+    setPhotos(next);
+    const reader = props.readPhoto;
+    // Only photos are read (a short video rides along as it is).
+    if (!added || !reader || !autofill || !added.mimeType.startsWith('image/')) return;
+    setReading(true);
+    setReadNote(null);
+    const read = await reader(added);
+    setReading(false);
+    if (typeof read === 'string') {
+      setReadNote({ tone: 'warn', text: read });
+      return;
+    }
+    const found = read.cropId ? crops.find((c) => c.id === read.cropId) : undefined;
+    if (read.kg !== null) setKgText((x) => x || String(read.kg));
+    if (found) setCropId((x) => x ?? found.id);
+    setHint(null);
+    setReadNote(photoReadNote(read, found?.name ?? null));
+  }
+
+  const photoSection = (
+    <View style={s.readBox} testID={autofill ? 'photo-first' : 'photo-section'}>
+      {props.readPhoto ? (
+        <View style={s.switchRow}>
+          <Text style={s.switchText}>AI fills the form from the scale photo</Text>
+          <Switch
+            testID="autofill-switch"
+            accessibilityLabel="AI fills the form from the scale photo"
+            value={autofill}
+            color={p.primary}
+            onValueChange={(on) => {
+              setAutofillOn(on);
+              setReadNote(null);
+            }}
+          />
+        </View>
+      ) : null}
+      <PhotoAdd
+        photos={photos}
+        onChange={(next) => void photosChanged(next)}
+        tips="harvest"
+        label="Harvest photo"
+        en={autofill ? 'Photo of the scale: fills the form' : 'Photo of the scale'}
+        hi="तराज़ू की फोटो"
+      />
+      {reading ? (
+        <View style={s.readingRow}>
+          <ActivityIndicator size="small" color={p.primary} />
+          <Text style={s.muted}>Reading the photo…</Text>
+        </View>
+      ) : null}
+      {readNote ? (
+        <Banner tone={readNote.tone} testID="photo-read">
+          {readNote.text}
+        </Banner>
+      ) : null}
+    </View>
   );
 
   function save() {
@@ -156,6 +226,7 @@ export function HarvestForm(props: {
   return (
     <>
       <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
+        {autofill ? photoSection : null}
         <Heading en="Which crop?" hi="कौन सी फसल?" />
         {owner || crops.length > SEARCH_FROM || searching ? (
           <TextField
@@ -250,7 +321,7 @@ export function HarvestForm(props: {
           </View>
         )}
 
-        {photoButton}
+        {autofill ? null : photoSection}
 
         {noteOpen || note ? (
           <TextField
@@ -313,6 +384,10 @@ function makeStyles(p: Palette) {
     optionEn: { fontSize: 14, fontWeight: '700', color: p.text },
     day: { ...box, flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
     dayText: { fontSize: 15, fontWeight: '700', color: p.text },
+    readBox: { gap: 8 },
+    readingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    switchText: { flex: 1, fontSize: 14, color: p.text },
     footer: { padding: 16, backgroundColor: p.surface, borderTopWidth: 1, borderTopColor: p.border },
   });
 }

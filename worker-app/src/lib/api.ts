@@ -46,6 +46,7 @@ import type {
   TreeView,
   TreeCheckView,
   HarvestFix,
+  HarvestPhotoRead,
   PushDeviceInput,
   PushPrefs,
   FarmProfile,
@@ -359,6 +360,10 @@ export const api = {
 
   /** Whether Claude's form help ("Tell the app") is on for this farm (Owners and Managers). */
   assistStatus: (token: string, farmId: string) => request<{ on: boolean }>('/assist', { token, farmId }),
+
+  /** Claude reads a harvest photo: the weight on the scale and the crop (either may be null). Nothing is saved. */
+  readHarvestPhoto: (token: string, farmId: string, image: string, mediaType: 'image/jpeg') =>
+    request<HarvestPhotoRead>('/assist/harvest-photo', { method: 'POST', body: { image, mediaType }, token, farmId }),
 
   /** "Tell the app": Claude turns what was said or typed about the work into the work form's fields. Nothing is saved. */
   tellWork: (token: string, farmId: string, text: string) => request<WorkRead>('/assist/tell-work', { method: 'POST', body: { text }, token, farmId }),

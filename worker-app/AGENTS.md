@@ -273,12 +273,25 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   10 weights (`usualKg`); more than 3× usual and 5 kg more (or above
   `BIG_KG` 50 with no history) shows a warning under the weight
   (`kgWarning`) and the picture check before saving. All offline, no extra request.
-- **No harvest photo reading** (Gagan, Dec 2026: "no need to make it
-  smart… keep a simple photo upload"): Add harvest's photo is a plain
-  photo for owners and workers alike; the old "Photo of the scale: fills
-  the form" reader (`useHarvestPhotoReader`, `photoForReading`) is gone and
-  its tip item was removed (id `2026-12-harvest-photo` retired, never reuse it). `useAssistOn()`
-  (`src/lib/useAssistOn.ts`) is still the switch for "Tell the app".
+- **Harvest photo fills the form, behind a switch** (owners; API in root
+  `AGENTS.md` → Harvest photo → form). Gagan, Dec 2026: first "keep a
+  simple photo upload", then "give the user a toggle… on by default".
+  `useHarvestPhotoReader()` (`src/lib/useHarvestPhotoReader.ts`) returns a
+  reader, or null when the farm's form help is off (`useAssistOn()`,
+  `src/lib/useAssistOn.ts`, also the switch for "Tell the app") or the
+  person can't add harvests. `owner-add-harvest.tsx` passes it to
+  `HarvestForm` as `readPhoto`; the form then shows a switch "AI fills the
+  form from the scale photo" (`testID autofill-switch`), **on by default**,
+  remembered on the phone (`KEYS.harvestAutofill`). On: the photo section
+  moves to the top (`photo-first`, "Photo of the scale: fills the form"), a
+  newly added photo (never a video) is shrunk to a 1024 px JPEG
+  (`photoForReading` in `device.ts`) and sent; "Reading the photo…" shows
+  meanwhile; it fills only what is still empty (never overwrites a typed
+  weight or a picked crop), a crop from outside the Recent row joins it,
+  and `photoReadNote` (`src/lib/harvestPhoto.ts`) says what was filled.
+  Off: a plain photo at the bottom (`photo-section`). Workers' Add harvest
+  is unchanged (plain photo). The old tip id `2026-12-harvest-photo` stays
+  retired.
 - **Photos on a harvest fix** (owners; API in root `AGENTS.md`): the
   harvest editor (`HarvestEditor` in `harvests.tsx`) shows the harvest's
   photos and a `PhotoAdd` ("Add a photo"); a photo alone is a change.
