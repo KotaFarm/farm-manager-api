@@ -148,12 +148,11 @@ click in Play Console ("Promote release"). Set up once:
    `com.kotafarm.farmwork` → Service credentials → "Google service account
    key for Expo Submit" → Add → upload the `.json`. Then delete the file
    from the computer.
-5. GitHub → repo Settings → Secrets and variables → Actions → Variables →
-   New variable `PLAY_AUTO` = `on`.
-
-From then on: native change on main (or "Phone apps" → Run workflow →
-"Also build the Google Play file") → build on Expo → upload to Internal
-testing. Turn it off by setting `PLAY_AUTO` to anything else.
+Done Dec 11 2026, so it is on by default. From then on: native change on
+main (or "Phone apps" → Run workflow → "Also build the Google Play file") →
+build on Expo → upload to Internal testing. To stop it, add the repo
+variable `PLAY_AUTO` = `off` (GitHub → Settings → Secrets and variables →
+Actions → Variables); the play job then only builds the `.aab`.
 
 ## Apple: unlisted distribution (Gagan chose Dec 4 2026)
 

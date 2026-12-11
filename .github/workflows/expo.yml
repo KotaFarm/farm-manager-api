@@ -71,9 +71,9 @@ jobs:
       - id: diff
         env:
           IOS_AUTO: 'true'  # iPhone credentials are stored on Expo (made 2026-12-02)
-          # Google Play internal testing: on once the Play service account key
-          # is on Expo (repo variable PLAY_AUTO = on; docs/STORE.md).
-          PLAY_AUTO: ${{ vars.PLAY_AUTO == 'on' && 'true' || 'false' }}
+          # Google Play internal testing: on since the Play service account key
+          # went on Expo (Dec 11 2026); repo variable PLAY_AUTO = off stops it.
+          PLAY_AUTO: ${{ vars.PLAY_AUTO != 'off' && 'true' || 'false' }}
         run: |
           if [ "${{ inputs.ios_build }}" = "true" ]; then echo "ios=true" >> "$GITHUB_OUTPUT"; fi
           if [ "${{ inputs.play_build }}" = "true" ]; then echo "play=true" >> "$GITHUB_OUTPUT"; fi
@@ -97,7 +97,7 @@ jobs:
             echo "native=true" >> "$GITHUB_OUTPUT"
             # A new iPhone build too, once IOS_AUTO is true.
             if [ "$IOS_AUTO" = "true" ]; then echo "ios=true" >> "$GITHUB_OUTPUT"; fi
-            # And a Google Play file sent to internal testing, once PLAY_AUTO is on.
+            # And a Google Play file sent to internal testing, unless PLAY_AUTO is off.
             if [ "$PLAY_AUTO" = "true" ]; then echo "play=true" >> "$GITHUB_OUTPUT"; fi
           else
             echo "native=false" >> "$GITHUB_OUTPUT"
@@ -178,12 +178,12 @@ jobs:
 
   # Google Play: the release file (.aab, profile "production", channel
   # production). Runs by hand with "Also build the Google Play file", and on
-  # every native change once the repo variable PLAY_AUTO is "on". With
-  # PLAY_AUTO on, the finished build is sent to Play's internal testing track
+  # every native change unless the repo variable PLAY_AUTO is "off". The
+  # finished build is sent to Play's internal testing track
   # (--auto-submit, submit.production.android in eas.json) with the Google
-  # service account key stored on Expo; no Google key in GitHub. Without it,
-  # download the .aab from the build's page on expo.dev and upload it in Play
-  # Console (the very first upload must be by hand: docs/STORE.md).
+  # service account key stored on Expo; no Google key in GitHub. With
+  # PLAY_AUTO off, download the .aab from the build's page on expo.dev and
+  # upload it in Play Console by hand.
   play:
     needs: [changes, update]
     if: needs.changes.outputs.play == 'true' && needs.update.outputs.sent == 'true'
@@ -197,7 +197,7 @@ jobs:
           cache-dependency-path: worker-app/package-lock.json
       - run: npm ci
       # Starts the build on Expo and returns; build + upload take ~15-60 minutes there.
-      - run: npx eas-cli@latest build --platform android --profile production --non-interactive --no-wait ${{ vars.PLAY_AUTO == 'on' && '--auto-submit' || '' }}
+      - run: npx eas-cli@latest build --platform android --profile production --non-interactive --no-wait ${{ vars.PLAY_AUTO != 'off' && '--auto-submit' || '' }}
 
   # iPhone: builds on Expo and sends the build to TestFlight (--auto-submit,
   # App Store Connect app id in eas.json). Uses only credentials stored on
