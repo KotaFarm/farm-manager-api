@@ -62,7 +62,10 @@ workflow re-checks at once.
 - **Backups**: nightly database, weekly photos, every photo also in the
   farm's Google Drive (`AGENTS.md` → Monitoring and backups).
 - **Android**: the upload key on Expo is valid for decades; Play App Signing
-  holds the release key.
+  holds the release key. The Play service account key on Expo (internal
+  testing uploads) never expires unless an organisation policy says so; if
+  uploads start failing, make a new JSON key for the same service account
+  and replace it on Expo (`docs/STORE.md` → Automatic internal testing).
 - **Push**: the Apple Push key (.p8) never expires; the FCM V1 key doesn't
   either unless an organisation policy says so.
 - **Logins**: workers' tokens renew themselves; owners' Google sessions

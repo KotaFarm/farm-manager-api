@@ -1148,7 +1148,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - **Google Play:** "Phone apps" → Run workflow → "Also build the Google
   Play file" builds the `.aab` (profile `production`) for the Play Console;
   the first upload and the closed test are by hand (`../docs/STORE.md` →
-  Google Play setup).
+  Google Play setup). Once the repo variable `PLAY_AUTO` is `on` (after the
+  Play service account key is on Expo, `../docs/STORE.md` → Automatic
+  internal testing), every native change also builds the `.aab` and sends
+  it to Play's internal testing track (`--auto-submit`,
+  `submit.production.android`: track `internal`, `releaseStatus`
+  `completed`). Like the Apple key, the Google key lives only on Expo,
+  never in GitHub.
 - **App Store listing:** `store.config.json` (EAS Metadata) holds the App
   Store text, manual release and App Review notes; GitHub Actions
   "App Store listing" (`app-store-listing.yml`) pushes it with the App Store

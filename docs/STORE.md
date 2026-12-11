@@ -122,6 +122,39 @@ Later releases: every change on main reaches installed apps over the air
 (both channels), so a new `.aab` is needed only when native parts change
 (the "Phone apps" run says so).
 
+### Automatic internal testing (Dec 2026)
+
+After the first release has been uploaded by hand (Google refuses API
+uploads before that), every native change on main builds a new `.aab` and
+sends it to Play's **Internal testing** track, rolled out at once
+(`submit.production.android` in `worker-app/eas.json`: track `internal`,
+release status `completed`; the `play` job in `expo.yml` with
+`--auto-submit`). Internal testers get it from Play in minutes, with no
+Google review. Moving a build on to Closed testing or Production stays a
+click in Play Console ("Promote release"). Set up once:
+
+1. Google Cloud console (https://console.cloud.google.com), signed in as the
+   Play account owner: pick or create a project → IAM & Admin → Service
+   accounts → Create service account (name `expo-play-submit`, no roles) →
+   open it → Keys → Add key → Create new key → JSON. A `.json` file
+   downloads. Never commit it (this repo is public).
+2. In the same project: APIs & Services → Library → **Google Play Android
+   Developer API** → Enable.
+3. Play Console → Users and permissions → Invite new users → the service
+   account's email (`…@….iam.gserviceaccount.com`) → App permissions → add
+   Kovana Farm → tick **Releases** (release to testing tracks, manage
+   testing tracks) → Invite user.
+4. expo.dev → project farm-activity-app → Credentials → Android →
+   `com.kotafarm.farmwork` → Service credentials → "Google service account
+   key for Expo Submit" → Add → upload the `.json`. Then delete the file
+   from the computer.
+5. GitHub → repo Settings → Secrets and variables → Actions → Variables →
+   New variable `PLAY_AUTO` = `on`.
+
+From then on: native change on main (or "Phone apps" → Run workflow →
+"Also build the Google Play file") → build on Expo → upload to Internal
+testing. Turn it off by setting `PLAY_AUTO` to anything else.
+
 ## Apple: unlisted distribution (Gagan chose Dec 4 2026)
 
 **Review history.** 1.0 (8), submitted Dec 6 2026, came back Dec 7 as
