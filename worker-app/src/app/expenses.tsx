@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { ExpenseEditor } from '../components/ExpenseEditor';
 import { AddButton, Chips, Details, EditSheet, EntryCard, Muted, SyncBar, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
-import { AddFab, OwnerScroll, SectionTabs, SyncDot } from '../components/ownerNav';
+import { AddMenu, OwnerScroll, SectionTabs, SyncDot } from '../components/ownerNav';
 import { Header, Screen } from '../components/ui';
 import { PERIODS, type Period } from '../lib/harvest';
 import type { PendingPhoto } from '../lib/outbox';
@@ -24,7 +24,7 @@ export const PAGE = 40;
 /**
  * Sales tab → Expenses (Owners and Managers only, Gagan, Dec 2026): what the
  * farm spent, by category, and what is still to pay. Rows come from the
- * records copy (the expense sheet's rows too, copied daily); "+ Expense"
+ * records copy (the expense sheet's rows too, copied daily); "+ Add" → Expense
  * adds one with a bill photo. Works offline like Sales.
  */
 export default function ExpensesScreen() {
@@ -98,10 +98,10 @@ export default function ExpensesScreen() {
     };
 
   return (
-    <Screen mode="owner" tab="sales" fab={open === 'new' ? null : <AddFab label="Expense" onPress={() => setOpen('new')} testID="new-expense" />}>
+    <Screen mode="owner" tab="sales" fab={open === 'new' ? null : <AddMenu here={{ expense: () => setOpen('new') }} />}>
       <Header
         badge={modeBadge(owner.farm.role)}
-        title="Expenses"
+        title="Money"
         right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={refused} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />}
       />
       <OwnerScroll testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
@@ -128,7 +128,7 @@ export default function ExpensesScreen() {
           ))}
         </View>
         {r.ready && inPeriod.length === 0 ? (
-          <Muted>{expenses.length > 0 ? 'No expenses in this period.' : 'No expenses yet. Tap “+ Expense” and take a photo of the bill.'}</Muted>
+          <Muted>{expenses.length > 0 ? 'No expenses in this period.' : 'No expenses yet. Tap “+ Add”, then Expense, and take a photo of the bill.'}</Muted>
         ) : null}
         {byDay(inPeriod.slice(0, limit), (e) => e.spentOn).map((g) => (
           <View key={g.day} style={{ gap: 8 }}>

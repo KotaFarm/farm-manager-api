@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
 import { createContext, useCallback, useContext, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, BottomNavigation, FAB, Icon, TouchableRipple } from 'react-native-paper';
 import { useOwner } from '../lib/owner';
-import { addActions, ownerTabs, type NavLink, type OwnerTab } from '../lib/ownerNav';
+import { addGroups, ownerTabs, type AddGroup, type NavLink, type OwnerTab } from '../lib/ownerNav';
 import { sinceLabel } from '../lib/records/format';
 import { Segmented } from './records';
 import { TOUCH, ownerColors as c, radius } from './theme';
@@ -88,42 +88,86 @@ export function OwnerScroll(props: ComponentProps<typeof ScrollView>) {
   return <ScrollView scrollEventThrottle={32} {...props} onScroll={both} />;
 }
 
-/** "+ Add" on Today, Field and More: one button that opens a short menu of the daily things this person may add. */
-export function AddMenu() {
+/**
+ * "+ Add", the same on every owner tab (Today, Harvest, Money, Field, More):
+ * one button that opens a sheet of everything this person may add, in short
+ * groups of big tiles (`addGroups`). Gagan, Dec 2026: the old floating menu's
+ * labels were hard to read and the + did different things on different tabs.
+ * `here` lets a screen handle a choice itself (the Sales screen opens its own
+ * new-sale form instead of opening Sales again).
+ */
+export function AddMenu(props: { here?: Partial<Record<string, () => void>> }) {
   const router = useRouter();
   const { farm } = useOwner();
   const [open, setOpen] = useState(false);
   const { compact } = useContext(FabScroll);
-  const actions = addActions(farm);
-  if (!actions.length) return null;
+  const groups = addGroups(farm);
+  if (!groups.length) return null;
+  const close = () => setOpen(false);
+  function pick(key: string, path: string) {
+    close();
+    const own = props.here?.[key];
+    if (own) own();
+    else router.push(path as never);
+  }
   return (
-    <FAB.Group
-      open={open}
-      visible
-      icon={open ? 'close' : 'plus'}
-      label={open || compact ? undefined : 'Add'}
-      accessibilityLabel={open ? 'Close add menu' : 'Add'}
-      testID="add-menu"
-      color={c.onPrimary}
-      fabStyle={styles.fab}
-      // Paper's MD3 labels are dark text with no background, which all but vanished on this dark
-      // backdrop (Gagan, Dec 2026: "the text are barely visible"). Each label is a white pill with
-      // large dark text instead, so it reads on any screen behind it.
-      backdropColor="rgba(10,15,40,0.6)"
-      onStateChange={({ open: o }) => setOpen(o)}
-      actions={actions.map((a) => ({
-        icon: a.icon,
-        label: a.label,
-        testID: `add-${a.key}`,
-        color: c.primary,
-        style: styles.action,
-        containerStyle: styles.actionLabel,
-        labelStyle: styles.actionLabelText,
-        labelTextColor: c.text,
-        labelMaxFontSizeMultiplier: 1.6,
-        onPress: () => router.push(a.path as never),
-      }))}
-    />
+    <>
+      <FAB
+        icon="plus"
+        label={compact ? undefined : 'Add'}
+        accessibilityLabel="Add"
+        testID="add-menu"
+        color={c.onPrimary}
+        onPress={() => setOpen(true)}
+        style={[styles.fab, styles.fabCorner]}
+      />
+      <AddSheet groups={groups} open={open} onClose={close} onPick={pick} />
+    </>
+  );
+}
+
+/** The "+ Add" sheet itself: a title, then each group's big tiles. */
+export function AddSheet(props: { groups: AddGroup[]; open: boolean; onClose: () => void; onPick: (key: string, path: string) => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={props.open} transparent animationType="slide" onRequestClose={props.onClose} statusBarTranslucent>
+      <Pressable style={styles.shade} onPress={props.onClose} accessibilityRole="button" accessibilityLabel="Close add menu" testID="add-menu-shade" />
+      <View style={[styles.sheet, { paddingBottom: 16 + insets.bottom }]} testID="add-sheet">
+        <View style={styles.sheetHead}>
+          <Text style={styles.sheetTitle} accessibilityRole="header">
+            What do you want to add?
+          </Text>
+          <TouchableRipple onPress={props.onClose} accessibilityRole="button" accessibilityLabel="Close" style={styles.close} borderless>
+            <Icon source="close" size={24} color={c.muted} />
+          </TouchableRipple>
+        </View>
+        {props.groups.map((g) => (
+          <View key={g.key} style={styles.addGroup}>
+            <Text style={styles.addGroupTitle}>{g.title}</Text>
+            <View style={styles.tiles}>
+              {g.links.map((a) => (
+                <TouchableRipple
+                  key={a.key}
+                  onPress={() => props.onPick(a.key, a.path)}
+                  accessibilityRole="button"
+                  accessibilityLabel={a.label}
+                  testID={`add-${a.key}`}
+                  style={styles.tile}
+                  borderless
+                >
+                  <View style={styles.tileInner}>
+                    <Icon source={a.icon} size={28} color={c.primary} />
+                    <Text style={styles.tileText} numberOfLines={2}>
+                      {a.label}
+                    </Text>
+                  </View>
+                </TouchableRipple>
+              ))}
+            </View>
+          </View>
+        ))}
+      </View>
+    </Modal>
   );
 }
 
@@ -194,19 +238,26 @@ const styles = StyleSheet.create({
   bar: { backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border },
   fab: { backgroundColor: c.primary },
   fabCorner: { position: 'absolute', right: 16, bottom: 16 },
-  action: { backgroundColor: c.primaryTint },
-  actionLabel: {
+  shade: { flex: 1, backgroundColor: 'rgba(10,15,40,0.55)' },
+  sheet: {
     backgroundColor: c.surface,
-    borderRadius: radius.pill,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    elevation: 3,
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
+    paddingTop: 8,
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
   },
-  actionLabelText: { fontSize: 17, fontWeight: '700' },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
+  sheetTitle: { fontSize: 19, fontWeight: '700', color: c.text },
+  close: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: 'center', justifyContent: 'center' },
+  addGroup: { marginTop: 10 },
+  addGroupTitle: { fontSize: 13, fontWeight: '700', color: c.muted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tile: { flexBasis: '30%', flexGrow: 0, flexShrink: 1, minWidth: 96, borderRadius: radius.md, backgroundColor: c.ground },
+  tileInner: { alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 14, paddingHorizontal: 4, minHeight: 84 },
+  tileText: { fontSize: 15, fontWeight: '700', color: c.text, textAlign: 'center' },
   dot: { minWidth: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: 'center', justifyContent: 'center' },
   dotWide: { paddingHorizontal: 10 },
   dotRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

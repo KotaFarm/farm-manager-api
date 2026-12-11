@@ -584,7 +584,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   "+ Add" or "Look around" for a Viewer, More; an Admin gets Workers,
   Hours, More). Never shown during "View as". The e2e script taps Skip
   after the PIN login: keep the "Skip" label. Empty lists teach the next
-  step instead ("No harvests yet. Tap “+ Harvest”…", "No sales yet…",
+  step instead ("No harvests yet. Tap “+ Add”, then Harvest…", "No sales yet…",
   "No workers yet… farm code and their PIN"), worded for whether the
   person can add.
 - **Owners stay signed in too:** `OwnerProvider` opens on the saved farm and
@@ -757,8 +757,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   setup data that rarely changes is tucked under More.** Daily / seasonal:
   work hours, harvests, sales, photo updates, tree checks, plantings
   (moved out of Farm setup, Gagan, Dec 2026). Rare: crops, customers,
-  tagging trees, workers / PINs, people / roles. Keep new screens on the
-  right side of that line.
+  workers / PINs, people / roles. Keep new screens on the right side of
+  that line. And so a manager never has to remember where things are
+  (Gagan, Dec 2026: "too many things… should be easy to find"): **everything
+  you add is in the one "+ Add" sheet, the same on every tab; More is only
+  for looking things up.** A new kind of entry goes into `addGroups`, never
+  into More.
   Five bottom tabs (`<Screen tab=…>`; the More tab's key is `'menu'`, its
   icon, so no new icon name lands in the font):
   - **Today** (`owner.tsx`), one phone screen (Gagan, Dec 2026: "make it
@@ -823,7 +827,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     fields are sent, as a `fix-harvest` outbox entry with the farm id, so it
     works offline and a waiting fix still shows after a reload,
     `pendingHarvestFixes`); a Viewer gets no pencil.
-  - **Sales** (`sales.tsx`, sales only). `/sales?sale=<id>` opens that sale;
+  - **Money** (`sales.tsx`, sales only; the tab and header say "Sales" for
+    someone who can't see expenses, e.g. a Viewer; key and route stay `sales`). `/sales?sale=<id>` opens that sale;
     each "Latest sales" row on Today and notifications link there.
     **Sales | Expenses** at the top (`SectionTabs`, `salesSections` in
     `src/lib/records/expenses.ts`), only for Owners and Managers
@@ -838,14 +843,15 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     photo (`PhotoAdd`), big ₹ amount, eight category tiles (a sheet-only
     category joins them when fixing such a row), date, note, Paid / To pay.
     Saved through the records queue (`kind: 'expense'`, bills ride on the
-    create / update like planting photos), so it works offline. Not in
-    "+ Add" (Gagan's menus thread keeps that menu as it is). Tip:
+    create / update like planting photos), so it works offline. Added from
+    "+ Add" → Money → Expense (`/expenses?add=1`; on the Expenses screen
+    it opens the form in place). Tip:
     `2026-12-expenses` under the switch on Sales. The category keys `fuel`
     and `tools` are also icon names, so `test/iconGlyphs.test.ts` lists them
     in `NOT_ICONS`.
   - **Field**: Work · Photos · Trees · Plantings (`SectionTabs`), where tree
     checks happen and plantings are kept. **Plantings** (`plantings.tsx`)
-    is a Field section (no back arrow); its corner "+ Planting" adds one.
+    is a Field section (no back arrow); "+ Add" → Planting opens the new-planting form in place.
     The status chip on a row opens a small sheet ("Okra: finished?",
     `StatusChange` in `PlantingEditor.tsx`) with an optional photo and
     Mark finished / Mark growing; the planting form has an optional photo
@@ -879,7 +885,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     English and scientific name under it and the count on the right, and
     tapping it shows the plain facts (one line about it, grown height and
     growth, "Good for", when and from where it was planted). Read only.
-  - **More** (`more.tsx`; old `/team` redirects here): who is signed in,
+  - **More** (`more.tsx`; old `/team` redirects here), for looking things
+    up only, never adding (`moreGroups`: Reports · Lists · Farm setup): who is signed in,
     Reports (Farm review: `farm-review.tsx`, Owners and Managers, the
     monthly AI review as status lights (good / watch / risk, the word always
     shown beside the colour) and crops grouped by verdict, tap a crop for its
@@ -908,10 +915,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     (`work-types.tsx`: English + Hindi name, hide / show again), all but
     Documents from `useFarmSetup` (profile, zones, work types and
     infrastructure in one `Promise.all`, saved copy first, straight to the
-    API like Crops). Kind labels live in `src/lib/farmKinds.ts`, in step
-    with the API's `farm-definition/kinds.ts`; then Crops, Customers
-    (`customers.tsx`), Tag a new tree → `/trees?add=1`), Team (Workers,
-    People & roles), Sign out, Delete my account (a small red `TextLink danger`, not a big
+    API like Crops), and People & roles. Kind labels live in
+    `src/lib/farmKinds.ts`, in step with the API's
+    `farm-definition/kinds.ts`), Lists (`listSections`: Crops, Buyers
+    (`customers.tsx`, titled "Buyers" like the sale form's "+ New buyer";
+    route `/customers` kept), Workers), Sign out, Delete my account (a small red `TextLink danger`, not a big
     button; asks once,
     `api.deleteAccount`, then signs out; a farm's only Owner sees why it was
     refused), and App version (which update this phone runs, "Check for
@@ -923,14 +931,23 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     (`moreGroups`) leaves out what is already a tab. People & roles is
     Owner-only (`setup:write`). `useRecords` loads nothing for an Admin
     (no sales or field), so they never hit a refused `/records`.
-  "+ Add" (`AddMenu`, on Today, Field and More) offers only the daily
-  actions: Work, Harvest, Sale, Photo update, Tree check, Planting
-  (`addActions`). Harvest and Sales use their own corner `AddFab` (one
-  tap); `?add=1` opens the form. Tagging trees and customers are not in "+ Add".
-  Its labels are white pills with 17 px bold dark text on a 60% dark backdrop
-  (`containerStyle` / `labelStyle` on each action): Paper's MD3 default is
-  dark text with no background, which was barely readable on the backdrop
-  (Gagan, Dec 2026). Keep a background behind the labels.
+  **"+ Add"** (`AddMenu` in `src/components/ownerNav.tsx`) is the same on
+  every owner tab: Today, Harvest, Money (Sales and Expenses), Field (Work,
+  Photos, Trees, Plantings) and More. It opens a bottom sheet (`AddSheet`,
+  an RN `Modal`: "What do you want to add?", a close button, tap the shade
+  to close) of big tiles in three groups (`addGroups` in `ownerNav.ts`,
+  only what the person may add; no button at all when that is nothing):
+  **Every day** Work, Harvest, Photo update · **Money** Sale, Expense ·
+  **Plants & trees** Planting, Tree check, Tag a tree. Each tile pushes
+  its form (`?add=1` opens it; tree check `/trees?due=1`), except where a
+  screen passes `here` to handle it in place (Sales → its new-sale form,
+  Expenses → Add expense, Plantings → New planting, Trees → Tag a tree).
+  Gagan, Dec 2026: the old floating `FAB.Group` labels were hard to read
+  (dark text, no background, on a dark shade) and the + did different
+  things on different tabs; keep text on a solid background. Test ids:
+  `add-menu` (the button), `add-sheet`, `add-<key>` (tiles). Only list
+  screens of rare data (Buyers, Workers, Crops, Zones, Work types,
+  Infrastructure, Documents) keep a one-purpose corner `AddFab`.
   Tab switches are instant: `_layout.tsx` gives the screens in
   `TAB_SCREENS` (`ownerNav.ts`: the bottom tabs and Field sections)
   `animation: 'none'` (the owner found the slide on every tab tap too

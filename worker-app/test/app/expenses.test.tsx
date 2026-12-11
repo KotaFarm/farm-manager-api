@@ -104,7 +104,8 @@ test('one expense says "1 expense"; show more pages', async () => {
 test('add: the bill photo, amount and category are what it needs; Undo deletes it', async () => {
   const user = userEvent.setup();
   await render(<ExpensesScreen />);
-  await user.press(screen.getByTestId('new-expense'));
+  await user.press(screen.getByTestId('add-menu'));
+  await user.press(screen.getByTestId('add-expense'));
   const sheet = within(screen.getByTestId('edit-sheet'));
   await user.press(sheet.getByRole('button', { name: 'Save' }));
   expect(screen.getByText(/Enter the amount/)).toBeOnTheScreen();
@@ -132,7 +133,8 @@ test('add: the bill photo, amount and category are what it needs; Undo deletes i
 test('add without a photo; Undo after it was sent deletes the server row', async () => {
   const user = userEvent.setup();
   await render(<ExpensesScreen />);
-  await user.press(screen.getByTestId('new-expense'));
+  await user.press(screen.getByTestId('add-menu'));
+  await user.press(screen.getByTestId('add-expense'));
   const sheet = within(screen.getByTestId('edit-sheet'));
   await user.type(sheet.getByLabelText('Amount in rupees'), '90');
   await user.press(sheet.getByRole('button', { name: 'Fuel' }));
@@ -147,7 +149,7 @@ test('"?add=1" opens the form; cancel closes it', async () => {
   params.add = '1';
   await render(<ExpensesScreen />);
   expect(screen.getByText('Add expense')).toBeOnTheScreen();
-  expect(screen.queryByTestId('new-expense')).toBeNull();
+  expect(screen.queryByTestId('add-menu')).toBeNull();
   await userEvent.setup().press(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.queryByText('Add expense')).toBeNull();
   await userEvent.setup().press(screen.getByText('⛽ Fuel'));

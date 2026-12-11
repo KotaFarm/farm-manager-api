@@ -123,7 +123,7 @@ describe('Plantings', () => {
     params.add = '1';
     await render(<PlantingsScreen />);
     expect(screen.getByText('New planting')).toBeOnTheScreen();
-    expect(screen.queryByTestId('new-planting')).toBeNull();
+    expect(screen.queryByTestId('add-menu')).toBeNull();
   });
 
   test('from Today\'s "harvested, no planting logged": the form opens with that crop picked', async () => {
@@ -138,7 +138,8 @@ describe('Plantings', () => {
     const user = userEvent.setup();
     recordsState.data = base({ plantings: [planting()] });
     await render(<PlantingsScreen />);
-    await user.press(screen.getByTestId('new-planting'));
+    await user.press(screen.getByTestId('add-menu'));
+  await user.press(screen.getByTestId('add-planting'));
     await user.press(within(screen.getByTestId('edit-sheet')).getByRole('button', { name: 'Neem' }));
     mockPick.mockResolvedValueOnce({ uri: 'file://new.jpg', mimeType: 'image/jpeg' });
     await user.press(screen.getByRole('button', { name: 'Add photo' }));
@@ -167,7 +168,8 @@ describe('Plantings', () => {
   test('add a planting: crop required, plants and seed in grams, no status', async () => {
     const user = userEvent.setup();
     await render(<PlantingsScreen />);
-    await user.press(screen.getByTestId('new-planting'));
+    await user.press(screen.getByTestId('add-menu'));
+  await user.press(screen.getByTestId('add-planting'));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByText(/Pick the crop/)).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Neem' }));
@@ -182,10 +184,12 @@ describe('Plantings', () => {
       type: 'create', kind: 'planting', clientId: 'cid-1',
       body: { sowDate: shiftDate(today, -1), cropId: '40', zoneId: '10', method: 'NURSERY', seedKg: 0.025, saplings: 40, notes: 'shade net' },
     });
-    await user.press(screen.getByTestId('new-planting'));
+    await user.press(screen.getByTestId('add-menu'));
+  await user.press(screen.getByTestId('add-planting'));
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByTestId('new-planting')).toBeOnTheScreen();
-    await user.press(screen.getByTestId('new-planting'));
+    expect(screen.getByTestId('add-menu')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('add-menu'));
+  await user.press(screen.getByTestId('add-planting'));
     await user.press(screen.getByRole('button', { name: 'Close form' }));
     expect(screen.queryByTestId('edit-sheet')).toBeNull();
   });
@@ -225,14 +229,16 @@ describe('Plantings', () => {
     recordsState.data = base({ plantings: [planting()] });
     await render(<PlantingsScreen />);
     // Add, then Undo: deleted by its local id (not sent yet).
-    await user.press(screen.getByTestId('new-planting'));
+    await user.press(screen.getByTestId('add-menu'));
+  await user.press(screen.getByTestId('add-planting'));
     await user.press(within(screen.getByTestId('edit-sheet')).getByRole('button', { name: 'Neem' }));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByText('Planting added')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Undo' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'delete', kind: 'planting', id: 'local:cid-1' });
     // Once sent, Undo deletes it by the server's id.
-    await user.press(screen.getByTestId('new-planting'));
+    await user.press(screen.getByTestId('add-menu'));
+  await user.press(screen.getByTestId('add-planting'));
     await user.press(within(screen.getByTestId('edit-sheet')).getByRole('button', { name: 'Neem' }));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     recordsState.data = base({ plantings: [planting(), planting({ id: '77', clientId: 'cid-1' })] });
@@ -432,12 +438,20 @@ describe('Trees', () => {
     expect(screen.getByText('Showing check due only')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Tree S-001' })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Tree S-002' })).toBeNull();
-    // Tagging is setup (More → Farm setup), so there is no "+ Tree" here, only the daily "+ Add".
+    // Tagging is in the "+ Add" sheet like every other add; there is no separate "+ Tree".
     expect(screen.queryByTestId('new-tree')).toBeNull();
     expect(screen.getByTestId('add-menu')).toBeOnTheScreen();
   });
 
-  test('opened from More → Tag a new tree: the tag-a-tree form is already open', async () => {
+  test('"+ Add" → Tag a tree on the Trees screen opens the tag form right here', async () => {
+    const user = userEvent.setup();
+    await render(<TreesScreen />);
+    await user.press(screen.getByTestId('add-menu'));
+    await user.press(screen.getByTestId('add-tag-tree'));
+    expect(screen.getByLabelText('Tree tag')).toBeOnTheScreen();
+  });
+
+  test('opened from "+ Add" → Tag a tree: the tag-a-tree form is already open', async () => {
     params.add = '1';
     await render(<TreesScreen />);
     expect(screen.getByLabelText('Tree tag')).toBeOnTheScreen();

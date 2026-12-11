@@ -114,10 +114,11 @@ describe('Harvests screen', () => {
     Object.assign(mockData, { report: { groupBy: 'crop', totals: { weightKg: 0, count: 0 }, groups: [] }, recent: [], error: 'Oops' });
     await render(<HarvestsScreen />);
     expect(screen.getByText('No harvests in this period.')).toBeOnTheScreen();
-    expect(screen.getByText(/^No harvests yet\. Tap “\+ Harvest”/)).toBeOnTheScreen();
+    expect(screen.getByText(/^No harvests yet\. Tap “\+ Add”, then Harvest/)).toBeOnTheScreen();
     expect(screen.getByText('Oops')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'All time' }));
     expect(mockUseHarvests).toHaveBeenLastCalledWith('all', false);
+    await user.press(screen.getByTestId('add-menu'));
     await user.press(screen.getByTestId('add-harvest'));
     expect(router.push).toHaveBeenCalledWith('/owner-add-harvest');
     // Harvest is its own tab now: no section switcher.

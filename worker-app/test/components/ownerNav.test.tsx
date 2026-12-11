@@ -1,7 +1,7 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { act, fireEvent } from '@testing-library/react-native';
 import { AddFab, FabScrollProvider, OwnerScroll, SectionTabs, SyncDot } from '../../src/components/ownerNav';
-import { addActions, fieldSections, moreGroups, ownerTabs, reportSections, setupSections, tabFor, teamSections } from '../../src/lib/ownerNav';
+import { addActions, addGroups, fieldSections, listSections, moreGroups, ownerTabs, reportSections, setupSections, tabFor } from '../../src/lib/ownerNav';
 import { managerFarm, ownerFarm } from '../mocks/owner';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
@@ -73,23 +73,32 @@ test('tabs, sections and + Add follow permissions', () => {
   expect(tabFor(ownerFarm, 'workers')).toBe('menu');
   expect(moreGroups(office)).toEqual([]);
   expect(addActions(office)).toEqual([]);
-  expect(moreGroups(ownerFarm).map((g) => g.key)).toEqual(['reports', 'setup', 'team']);
-  // People & roles is for Owners only.
-  expect(teamSections(managerFarm).map((s) => s.key)).toEqual(['workers']);
-  expect([...teamSections(null), ...reportSections(null)]).toEqual([]);
+  // More is for looking things up: Reports, Lists, and the Owner's Farm setup.
+  expect(moreGroups(ownerFarm).map((g) => g.key)).toEqual(['reports', 'lists', 'setup']);
+  expect(moreGroups(managerFarm).map((g) => g.key)).toEqual(['reports', 'lists']);
+  // Farm setup (with People & roles) is for Owners only.
+  expect(setupSections(managerFarm)).toEqual([]);
+  expect([...listSections(null), ...reportSections(null), ...setupSections(null)]).toEqual([]);
   // Plantings change every season: they sit with the field work, not in setup.
   expect(fieldSections(ownerFarm).map((s) => s.key)).toEqual(['work', 'photos', 'trees', 'plantings']);
-  // Rarely changed data lives under More.
-  expect(setupSections(ownerFarm).map((s) => s.key)).toEqual(['farm-profile', 'zones', 'infrastructure', 'documents', 'work-types', 'crops', 'customers', 'tag-tree']);
-  expect(teamSections(ownerFarm).map((s) => s.key)).toEqual(['workers', 'people']);
+  expect(setupSections(ownerFarm).map((s) => s.key)).toEqual(['farm-profile', 'zones', 'infrastructure', 'documents', 'work-types', 'people']);
+  expect(listSections(ownerFarm).map((s) => s.label)).toEqual(['Crops', 'Buyers', 'Workers']);
   // The Workers note says the farm code only to those who can see it (not Viewers).
-  expect(teamSections(ownerFarm)[0].note).toBe('Farm code, add workers, reset PINs');
-  expect(teamSections(managerFarm)[0].note).toBe('Who works here and the farm code');
-  expect(teamSections({ ...managerFarm, role: 'viewer' })[0].note).toBe('Who works here');
+  expect(listSections(ownerFarm)[2].note).toBe('Farm code, add workers, reset PINs');
+  expect(listSections(managerFarm)[2].note).toBe('Who works here and the farm code');
+  expect(listSections({ ...managerFarm, role: 'viewer' })[2].note).toBe('Who works here');
+  expect(listSections({ ...managerFarm, role: 'viewer' })[0].note).toBe('Crops and their notes');
   expect(reportSections(ownerFarm).map((s) => s.key)).toEqual(['farm-review', 'farm-health', 'reports']);
-  expect(setupSections({ ...managerFarm, role: 'viewer' }).map((s) => s.key)).toEqual(['crops', 'customers']);
-  // "+ Add" offers only the daily things.
-  expect(addActions(ownerFarm).map((a) => a.key)).toEqual(['work', 'harvest', 'sale', 'photo', 'check', 'planting']);
+  // The Sales tab is "Money" for those who see expenses too.
+  expect(ownerTabs(managerFarm).find((t) => t.key === 'sales')?.label).toBe('Money');
+  expect(ownerTabs({ ...managerFarm, role: 'viewer' }).find((t) => t.key === 'sales')?.label).toBe('Sales');
+  // "+ Add": everything you add, in three groups, the same on every tab.
+  expect(addGroups(ownerFarm).map((g) => [g.title, g.links.map((l) => l.key)])).toEqual([
+    ['Every day', ['work', 'harvest', 'photo']],
+    ['Money', ['sale', 'expense']],
+    ['Plants & trees', ['planting', 'check', 'tag-tree']],
+  ]);
+  expect(addActions(managerFarm).map((a) => a.key)).toEqual(['work', 'harvest', 'photo', 'sale', 'expense', 'planting', 'check', 'tag-tree']);
   expect(addActions({ ...managerFarm, role: 'viewer' })).toEqual([]);
 });
 

@@ -2,7 +2,7 @@ import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
-import { AddFab, OwnerScroll } from '../components/ownerNav';
+import { AddMenu, OwnerScroll } from '../components/ownerNav';
 import { CropPicker } from '../components/CropPicker';
 import { Chips, DateField, Details, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, EntryCard, Thumbs, pullToRefresh, recordStyles as rs, UNDO_MS, useSavedNotice } from '../components/records';
 import { PhotoAdd } from '../components/PhotoAdd';
@@ -28,7 +28,6 @@ import type { Crop, Grade, HarvestFix, HarvestView } from '../lib/types';
  * or swipe a row left for Delete, with Undo (`useSwipeDeletes`).
  */
 export default function HarvestsScreen() {
-  const router = useRouter();
   const owner = useOwner();
   const [period, setPeriod] = useState<Period>('month');
   const [open, setOpenRow] = useState<HarvestView | null>(null);
@@ -62,7 +61,7 @@ export default function HarvestsScreen() {
     <Screen
       mode="owner"
       tab="harvest"
-      fab={canEdit ? <AddFab label="Harvest" onPress={() => router.push('/owner-add-harvest')} testID="add-harvest" /> : null}
+      fab={<AddMenu />}
     >
       <Header badge={modeBadge(owner.farm.role)} title="Harvests" />
       <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} testID="harvests-scroll">
@@ -105,7 +104,7 @@ export default function HarvestsScreen() {
         {data.recent?.length === 0 ? (
           <Muted>
             {canEdit
-              ? 'No harvests yet. Tap “+ Harvest” to add one. Workers’ harvests show here as soon as they save them.'
+              ? 'No harvests yet. Tap “+ Add”, then Harvest. Workers’ harvests show here as soon as they save them.'
               : 'No harvests yet. They show here as soon as someone adds one.'}
           </Muted>
         ) : null}

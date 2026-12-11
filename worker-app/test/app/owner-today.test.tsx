@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, userEvent, within } from '@testing-library/react-native';
 import OwnerHomeScreen, { LATEST_SALES, PHOTOS_SHOWN } from '../../src/app/owner';
 import MoreScreen from '../../src/app/more';
 import TeamRedirect from '../../src/app/team';
@@ -279,17 +279,40 @@ describe('Today tab', () => {
     expect(screen.getByText('redirect:/workers')).toBeOnTheScreen();
   });
 
-  test('"+ Add" opens a short menu of the daily things this person may add', async () => {
+  test('"+ Add" opens one sheet of everything this person may add, in groups', async () => {
     const user = userEvent.setup();
     await render(<OwnerHomeScreen />);
+    expect(screen.queryByTestId('add-sheet')).toBeNull();
     await user.press(screen.getByRole('button', { name: 'Add' }));
-    expect(screen.getByRole('button', { name: 'Sale' })).toBeOnTheScreen();
-    expect(screen.getByText('Planting', { includeHiddenElements: true })).toBeOnTheScreen();
-    await user.press(screen.getByText('Sale', { includeHiddenElements: true }));
+    expect(screen.getByText('What do you want to add?')).toBeOnTheScreen();
+    for (const title of ['Every day', 'Money', 'Plants & trees']) expect(within(screen.getByTestId('add-sheet')).getByText(title)).toBeOnTheScreen();
+    for (const name of ['Work', 'Harvest', 'Photo update', 'Sale', 'Expense', 'Planting', 'Tree check', 'Tag a tree']) {
+      expect(within(screen.getByTestId('add-sheet')).getByRole('button', { name })).toBeOnTheScreen();
+    }
+    await user.press(within(screen.getByTestId('add-sheet')).getByRole('button', { name: 'Sale' }));
     expect(router.push).toHaveBeenLastCalledWith('/sales?add=1');
+    expect(screen.queryByTestId('add-sheet')).toBeNull();
     await user.press(screen.getByRole('button', { name: 'Add' }));
-    await user.press(screen.getByTestId('add-harvest', { includeHiddenElements: true }));
+    await user.press(screen.getByTestId('add-harvest'));
     expect(router.push).toHaveBeenLastCalledWith('/owner-add-harvest');
+    await user.press(screen.getByRole('button', { name: 'Add' }));
+    await user.press(screen.getByTestId('add-tag-tree'));
+    expect(router.push).toHaveBeenLastCalledWith('/trees?add=1');
+    // The shade and the close button shut it without going anywhere.
+    const pushes = router.push.mock.calls.length;
+    await user.press(screen.getByRole('button', { name: 'Add' }));
+    await user.press(screen.getByTestId('add-menu-shade'));
+    expect(screen.queryByTestId('add-sheet')).toBeNull();
+    await user.press(screen.getByRole('button', { name: 'Add' }));
+    await user.press(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByTestId('add-sheet')).toBeNull();
+    expect(router.push.mock.calls.length).toBe(pushes);
+  });
+
+  test('"+ Add" is not shown to someone who can add nothing', async () => {
+    ownerState.farm = { ...managerFarm, role: 'viewer' };
+    await render(<OwnerHomeScreen />);
+    expect(screen.queryByTestId('add-menu')).toBeNull();
   });
 
   test('bottom tabs go to each part; the current tab stays put', async () => {
@@ -321,18 +344,20 @@ describe('More tab', () => {
     expect(screen.getByText('redirect:/')).toBeOnTheScreen();
   });
 
-  test('who is signed in, Reports, Farm setup and Team, and Sign out', async () => {
+  test('who is signed in, Reports, Lists, Farm setup, and Sign out', async () => {
     const user = userEvent.setup();
     await render(<MoreScreen />);
     expect(screen.getByText('Gagan Mani')).toBeOnTheScreen();
     expect(screen.getByText('Owner · Kovana Natural Farm')).toBeOnTheScreen();
     expect(screen.getByText('Farm setup')).toBeOnTheScreen();
+    expect(screen.getByText('Lists')).toBeOnTheScreen();
+    // Adding lives in "+ Add", never in More.
+    expect(screen.queryByTestId('open-tag-tree')).toBeNull();
+    expect(screen.getByText('Buyers')).toBeOnTheScreen();
     await user.press(screen.getByTestId('open-crops'));
     expect(router.push).toHaveBeenLastCalledWith('/crops');
     await user.press(screen.getByTestId('open-customers'));
     expect(router.push).toHaveBeenLastCalledWith('/customers');
-    await user.press(screen.getByTestId('open-tag-tree'));
-    expect(router.push).toHaveBeenLastCalledWith('/trees?add=1');
     await user.press(screen.getByTestId('open-workers'));
     expect(router.push).toHaveBeenLastCalledWith('/workers');
     await user.press(screen.getByTestId('open-reports'));
