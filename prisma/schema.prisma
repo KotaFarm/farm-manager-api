@@ -66,6 +66,7 @@ model Farm {
   tasks          Task[]
   assistCalls    AssistCall[]
   loginCodes     LoginCode[]
+  expenses       Expense[]
 
   @@index([createdById])
   @@map("farms")
@@ -104,6 +105,8 @@ model Profile {
   taskAssignments   TaskAssignee[]
   farmsCreated      Farm[]           @relation("FarmCreatedBy")
   documentsAdded    FarmDocument[]   @relation("DocumentCreatedBy")
+  expensesEntered   Expense[]        @relation("ExpenseEnteredBy")
+  expensesEdited    Expense[]        @relation("ExpenseEditedBy")
 
   @@map("profiles")
 }
@@ -551,6 +554,44 @@ model Sale {
   @@map("sales")
 }
 
+// ── Farm expenses (Owners and Managers only) ──────────────
+// Money spent on the farm: labour, seeds, fuel, repairs, salaries, building…
+// Added in the app (Sales tab → Expenses) or copied daily from the farm's
+// expense Google Sheet ("Expense" tab; clientId "sheet:expense:<row>").
+// category is a key from EXPENSE_CATEGORIES in the API. Bills are rows of
+// the shared photos table (expense_id).
+model Expense {
+  id        BigInt   @id @default(autoincrement())
+  farmId    String   @map("farm_id") @db.Uuid
+  spentOn   DateTime @map("spent_on") @db.Date
+  amountInr Decimal  @map("amount_inr") @db.Decimal(12, 2)
+  category  String
+  notes     String?
+  /// false = still to pay (the sheet's PENDING).
+  paid      Boolean  @default(true)
+  // Set by the phone so a retried offline upload is saved only once.
+  // Rows copied from the sheet use "sheet:expense:<sheet row number>".
+  clientId  String?  @map("client_id")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  /// Goes up by 1 on every change; PATCH with If-Match: <version> is refused (409) if it moved.
+  version   Int      @default(1)
+
+  farm      Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  enteredBy Profile? @relation("ExpenseEnteredBy", fields: [createdBy], references: [id], onDelete: SetNull)
+  editedBy  Profile? @relation("ExpenseEditedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+  photos    Photo[]
+
+  @@unique([farmId, clientId])
+  @@index([farmId, spentOn(sort: Desc)])
+  @@index([createdBy])
+  @@index([updatedBy])
+  @@index([farmId, updatedAt])
+  @@map("expenses")
+}
+
 // ── Plantings and trees ───────────────────────────────────
 // A sowing or transplanting: what, where, when, how many.
 model Planting {
@@ -672,6 +713,8 @@ model Photo {
   treeCheckId BigInt?     @map("tree_check_id")
   /// A task's "done" photos (tasks.done_on set).
   taskId      BigInt?     @map("task_id")
+  /// An expense's bill (receipt / invoice photo). Never in the photo feed, farm health or Drive copy.
+  expenseId   BigInt?     @map("expense_id")
   // When and where the photo was taken (its EXIF data, or the phone at the shot). Null when unknown.
   takenAt     DateTime?   @map("taken_at")
   latitude    Decimal?    @db.Decimal(9, 6)
@@ -682,10 +725,12 @@ model Photo {
   planting  Planting?  @relation(fields: [plantingId], references: [id], onDelete: Cascade)
   treeCheck TreeCheck? @relation(fields: [treeCheckId], references: [id], onDelete: Cascade)
   task      Task?      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  expense   Expense?   @relation(fields: [expenseId], references: [id], onDelete: Cascade)
 
   @@index([plantingId])
   @@index([treeCheckId])
   @@index([taskId])
+  @@index([expenseId])
   @@index([farmId])
   @@map("photos")
 }

@@ -19,7 +19,7 @@ export class RecordsController {
   constructor(private readonly records: RecordsService) {}
 
   /**
-   * Sales, customers, plantings, trees, tree checks, crops and zones
+   * Sales, customers, plantings, trees, tree checks, crops, zones and (Owners and Managers) expenses
    * together. Send the last answer's `at` as `since` to get only what
    * changed (`full: false`, plus `deleted` ids).
    */

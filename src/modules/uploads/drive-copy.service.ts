@@ -36,7 +36,8 @@ export class DriveCopyService {
     const [farm, [work, harvest, other]] = await Promise.all([this.repo.farmSlug(farmId), this.repo.findPhoto(farmId, url)]);
     if (!farm || !driveCopyFarms().includes(farm.slug)) throw new NotFoundException(NOT_THIS_FARM_MESSAGE);
     const found = work ?? harvest ?? other;
-    if (!found) throw new NotFoundException('Photo not found');
+    // Bills of expenses stay out of the farm's photo folders (404: the phone drops the original).
+    if (!found || other?.expenseId) throw new NotFoundException('Photo not found');
     const folder: DriveFolder = work || other?.taskId ? 'Daily Work_Images' : harvest ? 'Harvest_Images' : other!.treeCheckId ? 'Progress_Images' : 'Plantings_Images';
     const name = driveName(driveStem(path, found.takenAt ?? found.createdAt), MEDIA_TYPES[contentType]);
     const expires = Math.floor(now / 1000) + DRIVE_TICKET_SECONDS;

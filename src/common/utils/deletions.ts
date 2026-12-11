@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 
 /** What a deletions row points at. Never rename one: phones keep them. */
-export type DeletionKind = 'sale' | 'planting' | 'harvest' | 'activity';
+export type DeletionKind = 'sale' | 'planting' | 'harvest' | 'activity' | 'expense';
 
 /**
  * Deletions are kept this long. A phone that last synced longer ago than

@@ -102,6 +102,9 @@ describe('DriveCopyService.ticket', () => {
     await expect(svc.ticket('f1', URL_OF('f1/activities/appsheet/a.jpg'), 'image/jpeg')).rejects.toBeInstanceOf(NotFoundException);
     await expect(svc.ticket('f1', 'https://evil.example/a.jpg', 'image/jpeg')).rejects.toBeInstanceOf(NotFoundException);
     expect(repo.findPhoto).not.toHaveBeenCalled();
+    // A bill of an expense never goes to the farm's photo folders.
+    const bill = { takenAt: null, createdAt: seen.createdAt, treeCheckId: null, taskId: null, expenseId: 3n };
+    await expect(service([null, null, bill]).svc.ticket('f1', URL_OF('f1/activities/2026-12/b.jpg'), 'image/jpeg')).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it("gives tickets only to the farms whose Drive it is (DRIVE_COPY_FARMS, default kovana)", async () => {

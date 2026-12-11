@@ -11,6 +11,7 @@ import { CatalogModule } from './modules/catalog/catalog.module';
 import { ActivitiesModule } from './modules/activities/activities.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 import { SalesModule } from './modules/sales/sales.module';
+import { ExpensesModule } from './modules/expenses/expenses.module';
 import { PlantingsModule } from './modules/plantings/plantings.module';
 import { PeopleModule } from './modules/people/people.module';
 import { RecordsModule } from './modules/records/records.module';
@@ -40,6 +41,7 @@ import { TodayModule } from './modules/today/today.module';
     ActivitiesModule,
     UploadsModule,
     SalesModule,
+    ExpensesModule,
     PlantingsModule,
     PeopleModule,
     RecordsModule,
