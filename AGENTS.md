@@ -1347,8 +1347,11 @@ staging copy of each on a staging Supabase project.
   `expense_id`). The records copy carries them (below).
   **The expense Google Sheet stays the owner's source too** ("Kaushik Farm
   Expense Report", tab `Expense`: Task, Description, Category, Expense,
-  Date, Service Status, Payment Status, Comments, File; the Bank Transfer
-  and Roles tabs are not read). `npm run import:expenses`
+  Date, Service Status, Payment Status, Comments, File). **Only the
+  Expense tab is ever read** (Gagan, Dec 2026: "I don't want bank transfer
+  sheet visible"): the Bank Transfer and Roles tabs must never be imported,
+  stored or shown in the app; `readTabRows(file, 'Expense')` is the one
+  read, and the downloaded workbook stays on the runner (no artifact). `npm run import:expenses`
   (`scripts/import-expenses.ts`, plan in `scripts/import/expenses.ts`)
   copies every row as an expense, `clientId = sheet:expense:<row number>`,
   daily from the "AppSheet import" workflow when the repo variables

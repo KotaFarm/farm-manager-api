@@ -45,6 +45,7 @@ async function main() {
   if (!farm) throw new Error(`Farm "${slug}" not found`);
 
   const [rows, existing] = await Promise.all([
+    // Only the Expense tab, ever (Gagan, Dec 2026): never Bank Transfer or Roles.
     readTabRows(file, 'Expense'),
     prisma.expense.findMany({
       where: { farmId: farm.id, clientId: { startsWith: SHEET_PREFIX } },
