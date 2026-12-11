@@ -147,16 +147,16 @@ describe('labels and roles', () => {
   test('screens and edit rights follow permissions; the badge says which mode', () => {
     const farm = (role: string, permissions?: MemberFarm['permissions']): MemberFarm => ({ id: 'f', name: 'F', slug: 'f', role, permissions });
     const manager = farm('manager');
-    expect(recordsAccess(manager)).toEqual({ sales: true, plantings: true, fixEntries: true, trees: true });
+    expect(recordsAccess(manager)).toEqual({ sales: true, plantings: true, fixEntries: true, trees: true, expenses: true });
     expect([canSeeSales(manager), canSeePlantings(manager), canSeeTrees(manager)]).toEqual([true, true, true]);
     // Viewer preset: sees sales, plantings and trees, changes nothing there.
     const viewer = farm('viewer');
-    expect(recordsAccess(viewer)).toEqual({ sales: false, plantings: false, fixEntries: false, trees: false });
+    expect(recordsAccess(viewer)).toEqual({ sales: false, plantings: false, fixEntries: false, trees: false, expenses: false });
     expect([canSeeSales(viewer), canSeePlantings(viewer), canSeeTrees(viewer)]).toEqual([true, true, true]);
     // Admin (office): none of these; a list saved by an older version changes nothing.
     const office = farm('office', ['field:write']);
     expect([canSeeSales(office), canSeePlantings(office), canSeeTrees(office)]).toEqual([false, false, false]);
-    expect(recordsAccess(office)).toEqual({ sales: false, plantings: false, fixEntries: false, trees: false });
+    expect(recordsAccess(office)).toEqual({ sales: false, plantings: false, fixEntries: false, trees: false, expenses: false });
     expect(recordsAccess(null).sales).toBe(false);
     expect(modeBadge('admin')).toBeUndefined(); // old stored admin = Owner: no chip
     expect(modeBadge('owner')).toBeUndefined();

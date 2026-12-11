@@ -42,6 +42,7 @@ import type {
   PhotoFeed,
   PhotoFeedKind,
   SaleView,
+  ExpenseView,
   CustomerView,
   PlantingView,
   TreeView,
@@ -560,6 +561,13 @@ export const api = {
     request<SaleView>(`/sales/${id}`, { method: 'PATCH', body, token, farmId, version }),
   deleteSale: (token: string, farmId: string, id: string) =>
     request<void>(`/sales/${id}`, { method: 'DELETE', token, farmId }),
+
+  createExpense: (token: string, farmId: string, body: Body) =>
+    request<ExpenseView>('/expenses', { method: 'POST', body, token, farmId }),
+  updateExpense: (token: string, farmId: string, id: string, body: Body, version?: number) =>
+    request<ExpenseView>(`/expenses/${id}`, { method: 'PATCH', body, token, farmId, version }),
+  deleteExpense: (token: string, farmId: string, id: string) =>
+    request<void>(`/expenses/${id}`, { method: 'DELETE', token, farmId }),
 
   createCustomer: (token: string, farmId: string, body: Body) =>
     request<CustomerView>('/customers', { method: 'POST', body, token, farmId }),

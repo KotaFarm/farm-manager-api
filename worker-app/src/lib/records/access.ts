@@ -15,6 +15,8 @@ export type RecordsAccess = {
   fixEntries: boolean;
   /** Tag trees, change their details or health, add tree checks. */
   trees: boolean;
+  /** See, add, fix and delete farm expenses (Owners and Managers). */
+  expenses: boolean;
 };
 
 export function recordsAccess(farm: MemberFarm | null): RecordsAccess {
@@ -23,6 +25,7 @@ export function recordsAccess(farm: MemberFarm | null): RecordsAccess {
     plantings: farmCan(farm, 'field:write'),
     fixEntries: farmCan(farm, 'field:write'),
     trees: farmCan(farm, 'field:write'),
+    expenses: canSeeExpenses(farm),
   };
 }
 
@@ -30,6 +33,11 @@ export function recordsAccess(farm: MemberFarm | null): RecordsAccess {
 export const canSeeSales = (farm: MemberFarm | null) => farmCan(farm, 'sales:read');
 export const canSeePlantings = (farm: MemberFarm | null) => farmCan(farm, 'field:read');
 export const canSeeTrees = (farm: MemberFarm | null) => farmCan(farm, 'field:read');
+/**
+ * Expenses are for Owners and Managers only, reading too (Gagan, Dec 2026):
+ * the API asks for `sales:write`, so a Viewer (Sales read) never sees them.
+ */
+export const canSeeExpenses = (farm: MemberFarm | null) => farmCan(farm, 'sales:write');
 
 /**
  * The amber label in the header: the role, for everyone but an Owner (Gagan,

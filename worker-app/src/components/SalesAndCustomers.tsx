@@ -4,7 +4,8 @@ import { View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { pullToRefresh, AddButton, Chips, Details, EditSheet, Muted, RecordCard, SyncBar, recordStyles as rs, useSavedNotice } from './records';
 import { CustomerEditor, SaleEditor } from './SalesEditors';
-import { AddFab, SyncDot, OwnerScroll } from './ownerNav';
+import { FeatureTip } from './FeatureTip';
+import { AddFab, SectionTabs, SyncDot, OwnerScroll } from './ownerNav';
 import { Header, Screen } from './ui';
 import { PERIODS, type Period } from '../lib/harvest';
 import { useOwner } from '../lib/owner';
@@ -13,6 +14,7 @@ import { compact, diff, saleBody, saleForm, customerBody, customerForm } from '.
 import { localId } from '../lib/records/ops';
 import { buyerLabel, byDay, customerStats, mostUsed, regulars, salesInPeriod, salesTotals } from '../lib/records/summary';
 import { canSeeSales, modeBadge } from '../lib/records/access';
+import { salesSections } from '../lib/records/expenses';
 import { useRecords } from '../lib/records/useRecords';
 import type { CustomerView, SaleView } from '../lib/types';
 
@@ -183,6 +185,9 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
 
         {tab === 'sales' ? (
           <>
+            <SectionTabs sections={salesSections(owner.farm)} current="sales" />
+            {/* Announced under the switch, where Expenses is (Owners and Managers). */}
+            <FeatureTip id="2026-12-expenses" />
             <Chips row label="Period" options={PERIODS.map((p) => ({ value: p.value, en: p.en }))} value={period} onChange={(v) => v && setPeriod(v as Period)} />
             <View style={rs.summary} testID="sales-summary">
               <Text style={rs.summaryLabel}>Received</Text>

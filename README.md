@@ -65,9 +65,9 @@ All paths are under `/v1`. Swagger docs at `/docs` when running locally (hidden 
 
 **Deletes** answer 204 with no body (crops answer 200 `{ removed: 'deleted' | 'hidden' }`, since that tells you which happened). **Hidden entries:** every list that hides turned-off entries (crops, customers, fields, work types) takes `?all=true`. **Offline retries:** a create that repeats a saved `clientId` answers the saved row with the header `Idempotent-Replayed: true`; a worker repeating someone else's `clientId` gets 409 `CLIENT_ID_TAKEN`.
 
-**Edit conflicts:** work entries, harvests, sales, customers, plantings and trees carry a `version` that goes up on every change. Send it back as `If-Match: <version>` on PATCH; if someone changed the record since, nothing is saved and the answer is 409 `EDIT_CONFLICT`. Without `If-Match` the edit applies as before.
+**Edit conflicts:** work entries, harvests, sales, customers, plantings, trees and expenses carry a `version` that goes up on every change. Send it back as `If-Match: <version>` on PATCH; if someone changed the record since, nothing is saved and the answer is 409 `EDIT_CONFLICT`. Without `If-Match` the edit applies as before.
 
-**Syncing the records copy:** `GET /records` answers `at`; send it back as `?since=<at>` to get only what was saved, changed or deleted since (`full: false`, `deleted: { sales: [ids], plantings: [ids] }`). Replace rows by id and drop the deleted ones. When the answer says `full: true` (no `since`, one older than 60 days, or too many changes), replace the whole copy.
+**Syncing the records copy:** `GET /records` answers `at`; send it back as `?since=<at>` to get only what was saved, changed or deleted since (`full: false`, `deleted: { sales: [ids], plantings: [ids], expenses: [ids] }`). Replace rows by id and drop the deleted ones. When the answer says `full: true` (no `since`, one older than 60 days, or too many changes), replace the whole copy.
 
 **App version:** the app sends `X-App-Version` (from `worker-app/app.json`) and `X-App-Platform`. With `MIN_APP_VERSION` set on the API, older apps get 426 `APP_TOO_OLD` ("please update"); calls without the header are never refused.
 
@@ -119,6 +119,10 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET | `/reports/sales?groupBy=crop\|month\|customer` | `sales:read` | rupees and kilograms by group (by customer: `customer:market` "Market", `customer:none` "Walk-in") |
 | GET, POST | `/customers` | list: `sales:read`; add: `sales:write` | buyers A–Z (`?all=true` includes turned-off) / add one |
 | PATCH | `/customers/:id` | `sales:write` | rename, change contact (phone) or location, turn off |
+| **Expenses** (Owners and Managers only) | | | |
+| POST, GET | `/expenses` | `sales:write` (members only) | add an expense (`spentOn`, `amountInr`, `category`, `notes`, `paid`, bill `photos`; offline-safe `clientId`) / list (`?category=`, `paged=true`) |
+| PATCH, DELETE | `/expenses/:id` | `sales:write` (members only) | fix (`If-Match`) or delete an expense |
+| GET | `/reports/expenses?groupBy=category\|month` | `sales:write` (members only) | rupees spent and still to pay by group |
 | **Plantings and trees** | | | |
 | POST, GET | `/plantings` | add: `field:write`; list: `field:read` | add a planting (crop, zone, method, seed/saplings, photos; offline-safe) / list (workers see their own) |
 | PATCH, DELETE | `/plantings/:id` | `field:write` (members only) | fix, mark finished, or delete; `stillGrowing: true` answers Today's "still growing?" check (alone it is not an edit); `photos` adds photos with any change (captioned Finished / Still growing / Update) |
@@ -129,7 +133,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | GET, POST | `/tasks` | list: `field:read`; add: `field:write` (members only; not an Owner: only for themselves) | tasks an Owner gives to Managers, or a Manager writes for themselves: `{ data, assignees }` (Owners: every task and who they can give one to; others: theirs), open ones and those done in the last 30 days / add (title, notes, `assigneeIds` (left out: the writer), optional `dueOn`; offline-safe); each task has `mine`, `overdue`, `canChange` |
 | PATCH, DELETE | `/tasks/:id` | `field:write` (members only; an Owner, or whoever wrote it) | change title, notes, people, due day, or `reopen: true` / delete |
 | POST | `/tasks/:id/done` | `field:write` (members only; one of its people, whoever wrote it, or an Owner) | mark done with `doneOn`, `note`, `photos`; the first one counts, a repeat answers the task as it is |
-| GET | `/records` | `sales:read` or `field:read` | one-trip copy for the phone: sales, customers, plantings, trees, tree checks, crops, zones (sections you can't see come back empty); `?since=<at>` answers only changes and deleted ids |
+| GET | `/records` | `sales:read` or `field:read` | one-trip copy for the phone: sales, customers, plantings, trees, tree checks, crops, zones, expenses (Owners and Managers only) (sections you can't see come back empty); `?since=<at>` answers only changes and deleted ids |
 | **Workers** | | | |
 | POST | `/worker-auth/device` | anyone | farm join code (or `farm` slug for farms in `WORKER_OPEN_FARMS`, default `kovana`) → farm name + workers to pick from (`phoneEnd` only with a code, `sms`) |
 | POST | `/worker-auth/login` | anyone | join code (or open farm's `farm` slug) + worker + PIN → worker token |

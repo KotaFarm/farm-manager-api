@@ -332,13 +332,15 @@ function createCall(token: string, f: string, op: CreateOp, body: Record<string,
       return api.createTree(token, f, body);
     case 'check':
       return api.createTreeCheck(token, f, op.parentId as string, body);
+    case 'expense':
+      return api.createExpense(token, f, body);
   }
 }
 
 function updateCall(
   token: string,
   f: string,
-  kind: 'sale' | 'customer' | 'planting' | 'tree',
+  kind: 'sale' | 'customer' | 'planting' | 'tree' | 'expense',
   id: string,
   body: Record<string, unknown>,
   version?: number,
@@ -352,10 +354,13 @@ function updateCall(
       return api.updatePlanting(token, f, id, body, version);
     case 'tree':
       return api.updateTree(token, f, id, body, version);
+    case 'expense':
+      return api.updateExpense(token, f, id, body, version);
   }
 }
 
-function deleteCall(token: string, f: string, kind: 'sale' | 'planting', id: string) {
+function deleteCall(token: string, f: string, kind: 'sale' | 'planting' | 'expense', id: string) {
+  if (kind === 'expense') return api.deleteExpense(token, f, id);
   return kind === 'sale' ? api.deleteSale(token, f, id) : api.deletePlanting(token, f, id);
 }
 

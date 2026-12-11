@@ -818,6 +818,24 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     `pendingHarvestFixes`); a Viewer gets no pencil.
   - **Sales** (`sales.tsx`, sales only). `/sales?sale=<id>` opens that sale;
     each "Latest sales" row on Today and notifications link there.
+    **Sales | Expenses** at the top (`SectionTabs`, `salesSections` in
+    `src/lib/records/expenses.ts`), only for Owners and Managers
+    (`canSeeExpenses`: `sales:write`; a Viewer sees Sales alone). Expenses
+    (`expenses.tsx`, Gagan, Dec 2026; API and the daily copy of the expense
+    sheet in root `AGENTS.md` → Farm expenses) has the period chips, "Spent"
+    with what is still to pay and the biggest categories, then rows by day;
+    a tapped row opens read only (bill first: a Drive-only bill is a "Photo
+    in Google Drive" button; "Expense sheet (copied daily)" for sheet rows),
+    the pencil edits. "+ Expense" (and `/expenses?add=1`) opens
+    `ExpenseEditor` (`src/components/ExpenseEditor.tsx`), one screen: bill
+    photo (`PhotoAdd`), big ₹ amount, eight category tiles (a sheet-only
+    category joins them when fixing such a row), date, note, Paid / To pay.
+    Saved through the records queue (`kind: 'expense'`, bills ride on the
+    create / update like planting photos), so it works offline. Not in
+    "+ Add" (Gagan's menus thread keeps that menu as it is). Tip:
+    `2026-12-expenses` under the switch on Sales. The category keys `fuel`
+    and `tools` are also icon names, so `test/iconGlyphs.test.ts` lists them
+    in `NOT_ICONS`.
   - **Field**: Work · Photos · Trees · Plantings (`SectionTabs`), where tree
     checks happen and plantings are kept. **Plantings** (`plantings.tsx`)
     is a Field section (no back arrow); its corner "+ Planting" adds one.

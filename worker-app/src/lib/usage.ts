@@ -156,6 +156,7 @@ export const SCREEN_LABELS: Record<string, string> = {
   harvests: 'Harvest',
   sales: 'Sales',
   customers: 'Customers',
+  expenses: 'Expenses',
   plantings: 'Plantings',
   trees: 'Trees',
   'tree/[id]': 'One tree',

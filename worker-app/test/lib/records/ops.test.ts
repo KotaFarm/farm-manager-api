@@ -13,7 +13,7 @@ import {
   type CreateOp,
   type Op,
 } from '../../../src/lib/records/ops';
-import { base, check, customer, planting, sale, tree } from './fixtures';
+import { base, check, customer, expense, planting, sale, tree } from './fixtures';
 
 const meta = { at: '2026-12-01T06:00:00.000Z', by: 'Asha' };
 const create = (over: Partial<CreateOp> & Pick<CreateOp, 'kind' | 'clientId' | 'body'>): CreateOp => ({ type: 'create', key: over.clientId, ...meta, ...over });
@@ -157,6 +157,16 @@ describe('applyOps: what the screens show', () => {
     expect(shown.data.trees[0]).toMatchObject({ lastCheckDate: '2026-12-01', health: 'UNHEALTHY' });
     expect(shown.data.checks[0]).toMatchObject({ id: 'local:ch1', treeId: '9', enteredByLabel: 'Asha' });
     expect(shown.data.checks.find((k) => k.id === 'local:ch2')?.enteredByLabel).toBe('You');
+  });
+
+  test('expenses: a new one shows at once with its bill; newest day first, then newest saved', () => {
+    const shown = applyOps(
+      base({ expenses: [expense({ id: '1', spentOn: '2026-11-01', createdAt: '2026-11-01T08:00:00.000Z' }), expense({ id: '2', spentOn: '2026-11-01', createdAt: '2026-11-01T09:00:00.000Z' })] }),
+      [create({ kind: 'expense', clientId: 'e1', body: { spentOn: '2026-12-01', amountInr: 90, category: 'fuel' }, photos: [{ uri: 'file://b', mimeType: 'image/jpeg' }] })],
+    );
+    expect(shown.data.expenses.map((e) => e.id)).toEqual(['local:e1', '2', '1']);
+    expect(shown.data.expenses[0]).toMatchObject({ amountInr: 90, paid: true, fromSheet: false, notes: null });
+    expect(shown.data.expenses[0].photos).toHaveLength(1);
   });
 
   test('a create the server already has shows the server copy, still pending', () => {

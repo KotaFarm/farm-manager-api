@@ -2,6 +2,7 @@ import type { PendingPhoto } from '../outbox';
 import type {
   Crop,
   CustomerView,
+  ExpenseView,
   PlantingView,
   SaleView,
   TreeCheckView,
@@ -16,7 +17,7 @@ import type {
  * or without signal. Pure functions only: no storage, no network.
  */
 
-export type Kind = 'sale' | 'customer' | 'planting' | 'tree' | 'check';
+export type Kind = 'sale' | 'customer' | 'planting' | 'tree' | 'check' | 'expense';
 export type Body = Record<string, unknown>;
 
 export interface Collections {
@@ -27,9 +28,11 @@ export interface Collections {
   checks: TreeCheckView[];
   crops: Crop[];
   zones: Zone[];
+  /** Owners and Managers only. */
+  expenses: ExpenseView[];
 }
 
-export const EMPTY: Collections = { sales: [], customers: [], plantings: [], trees: [], checks: [], crops: [], zones: [] };
+export const EMPTY: Collections = { sales: [], customers: [], plantings: [], trees: [], checks: [], crops: [], zones: [], expenses: [] };
 
 interface OpBase {
   /** Unique per change (the clientId for creates). */
@@ -67,7 +70,7 @@ export interface UpdateOp extends OpBase {
 
 export interface DeleteOp extends OpBase {
   type: 'delete';
-  kind: 'sale' | 'planting';
+  kind: 'sale' | 'planting' | 'expense';
   id: string;
 }
 
@@ -90,7 +93,8 @@ export function isLocal(id: string | null | undefined): boolean {
   return typeof id === 'string' && id.startsWith(LOCAL);
 }
 
-const LIST: Record<Kind, 'sales' | 'customers' | 'plantings' | 'trees' | 'checks'> = {
+const LIST: Record<Kind, 'sales' | 'customers' | 'plantings' | 'trees' | 'checks' | 'expenses'> = {
+  expense: 'expenses',
   sale: 'sales',
   customer: 'customers',
   planting: 'plantings',
@@ -203,6 +207,8 @@ function template(op: CreateOp): Record<string, unknown> {
       return { ...audit, zone: null, taggedDate: null, health: null, notes: null, lastCheckDate: null };
     case 'check':
       return { ...audit, treeId: op.parentId, notes: null, photos, enteredByLabel: op.by ?? 'You' };
+    case 'expense':
+      return { ...audit, notes: null, paid: true, photos, fromSheet: false };
   }
 }
 
@@ -216,6 +222,7 @@ export function sortAll(d: Collections): Collections {
     checks: [...d.checks].sort((a, b) => byDate<TreeCheckView>((x) => x.checkDate)(a, b) || b.createdAt.localeCompare(a.createdAt)),
     trees: [...d.trees].sort((a, b) => a.tag.localeCompare(b.tag, undefined, { numeric: true })),
     customers: [...d.customers].sort((a, b) => a.name.localeCompare(b.name)),
+    expenses: [...d.expenses].sort((a, b) => byDate<ExpenseView>((x) => x.spentOn)(a, b) || b.createdAt.localeCompare(a.createdAt)),
   };
 }
 
@@ -244,13 +251,13 @@ export function versionOf(d: Collections, kind: Kind, id: string): number | unde
   return (d[LIST[kind]] as { id: string; version?: number }[]).find((r) => r.id === id)?.version;
 }
 
-type Changed = Pick<Collections, 'sales' | 'customers' | 'plantings' | 'trees' | 'checks'>;
+type Changed = Pick<Collections, 'sales' | 'customers' | 'plantings' | 'trees' | 'checks' | 'expenses'>;
 
 /**
  * Fold "what changed since" into the copy: changed rows replace theirs by
  * id, new ones are added, deleted ones go; crops and fields come whole.
  */
-export function mergeChanges(d: Collections, changed: Changed & Pick<Collections, 'crops' | 'zones'>, deleted: { sales: string[]; plantings: string[] }): Collections {
+export function mergeChanges(d: Collections, changed: Changed & Pick<Collections, 'crops' | 'zones'>, deleted: { sales: string[]; plantings: string[]; expenses?: string[] }): Collections {
   const merge = <T extends { id: string }>(old: T[], fresh: T[], gone: string[] = []) => {
     const drop = new Set([...fresh.map((r) => r.id), ...gone]);
     return [...fresh, ...old.filter((r) => !drop.has(r.id))];
@@ -263,6 +270,7 @@ export function mergeChanges(d: Collections, changed: Changed & Pick<Collections
     checks: merge(d.checks, changed.checks),
     crops: changed.crops,
     zones: changed.zones,
+    expenses: merge(d.expenses, changed.expenses, deleted.expenses),
   };
 }
 
