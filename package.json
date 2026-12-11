@@ -26,6 +26,7 @@
     "import:daily-work": "ts-node scripts/import-appsheet-daily-work.ts",
     "import:sales": "ts-node scripts/import-appsheet-sales.ts",
     "import:plantings": "ts-node scripts/import-appsheet-plantings.ts",
+    "import:expenses": "ts-node scripts/import-expenses.ts",
     "import:fetch": "ts-node scripts/fetch-appsheet-from-drive.ts",
     "demo": "ts-node scripts/demo-data.ts",
     "photos:dates": "ts-node scripts/photo-dates.ts",

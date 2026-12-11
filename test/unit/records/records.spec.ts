@@ -12,6 +12,7 @@ import { RecordsQueryDto } from '../../../src/modules/records/records.dto';
 import { mockPrisma } from '../../helpers/mocks';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
 import type { SalesService } from '../../../src/modules/sales/sales.service';
+import type { ExpensesService } from '../../../src/modules/expenses/expenses.service';
 
 const ctx: FarmContext = {
   farmId: 'f1',
@@ -29,6 +30,7 @@ function setup() {
   };
   const crops = { list: vi.fn(async () => ['crop']) };
   const catalog = { listZones: vi.fn(async () => ['zone']) };
+  const expenses = { recent: vi.fn(async (): Promise<unknown[]> => ['expense']) };
   const repo = {
     deletedSince: vi.fn(async (): Promise<{ kind: string; recordId: bigint }[]> => [
       { kind: 'sale', recordId: 4n }, { kind: 'planting', recordId: 9n }, { kind: 'sale', recordId: 5n },
@@ -40,8 +42,9 @@ function setup() {
     crops as unknown as CropsService,
     catalog as unknown as CatalogService,
     repo as unknown as RecordsRepository,
+    expenses as unknown as ExpensesService,
   );
-  return { svc, sales, plantings, crops, catalog, repo };
+  return { svc, sales, plantings, crops, catalog, repo, expenses };
 }
 
 describe('RecordsService', () => {
@@ -51,7 +54,8 @@ describe('RecordsService', () => {
     expect(out).toEqual({
       at: expect.any(String), full: true,
       sales: ['sale'], customers: ['customer'], plantings: ['planting'], trees: ['tree'], checks: ['check'], crops: ['crop'], zones: ['zone'],
-      deleted: { sales: [], plantings: [] },
+      expenses: [],
+      deleted: { sales: [], plantings: [], expenses: [] },
     });
     expect(sales.recent).toHaveBeenCalledWith(ctx, SNAPSHOT_LIMIT, undefined);
     expect(sales.listCustomers).toHaveBeenCalledWith(ctx, true, undefined);
@@ -73,6 +77,31 @@ describe('RecordsService', () => {
 
     const seller = await setup().svc.snapshot({ ...ctx, permissions: ['sales:read'] });
     expect(seller).toMatchObject({ sales: ['sale'], customers: ['customer'], plantings: [], trees: [], checks: [] });
+  });
+
+  it('adds expenses only for members who may write sales (Owners and Managers), with their deletes', async () => {
+    const manager = { ...ctx, permissions: ['sales:read', 'sales:write', 'field:read', 'field:write'] } as FarmContext;
+    const { svc, expenses, repo } = setup();
+    repo.deletedSince.mockResolvedValueOnce([{ kind: 'expense', recordId: 7n }]);
+    const since = new Date(Date.now() - 60_000);
+    const out = await svc.snapshot(manager, since.toISOString());
+    expect(out).toMatchObject({ expenses: ['expense'], deleted: { expenses: ['7'] } });
+    const from = new Date(since.getTime() - SINCE_OVERLAP_MS);
+    expect(expenses.recent).toHaveBeenCalledWith(manager, SNAPSHOT_LIMIT, from);
+    expect(repo.deletedSince).toHaveBeenCalledWith('f1', ['sale', 'planting', 'expense'], from);
+
+    // A viewer (read only) or a worker never gets them.
+    const viewer = setup();
+    expect((await viewer.svc.snapshot(ctx)).expenses).toEqual([]);
+    const worker = setup();
+    await worker.svc.snapshot({ ...manager, principal: { kind: 'worker', workerId: 'w1', name: 'R' } });
+    expect(worker.expenses.recent).not.toHaveBeenCalled();
+    expect(viewer.expenses.recent).not.toHaveBeenCalled();
+
+    // Too many changed expenses: the whole copy instead.
+    const busy = setup();
+    busy.expenses.recent.mockResolvedValueOnce(Array.from({ length: SNAPSHOT_LIMIT }, () => 'row'));
+    expect((await busy.svc.snapshot(manager, new Date().toISOString())).full).toBe(true);
   });
 
   it('with since, answers only changes (looking 2 minutes further back) and the deleted ids', async () => {

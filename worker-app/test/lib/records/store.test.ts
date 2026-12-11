@@ -3,13 +3,13 @@ import { ApiError, api } from '../../../src/lib/api';
 import { uploadPhotos } from '../../../src/lib/outbox';
 import { FULL_COPY_MS, RecordsStore, recordsKey, recordsStore, resetStores, STALE_MS } from '../../../src/lib/records/store';
 import { setPeekingAs, setPreviewing } from '../../../src/lib/preview';
-import { base, check, customer, planting, sale, tree } from './fixtures';
+import { base, check, customer, planting, sale, tree, expense } from './fixtures';
 
 jest.mock('../../../src/lib/outbox', () => ({ uploadPhotos: jest.fn(), photosSaved: jest.fn(async () => undefined) }));
 jest.mock('../../../src/lib/driveOriginals', () => ({ sendOriginals: jest.fn(async () => 0) }));
 jest.mock('../../../src/lib/api', () => {
   const actual = jest.requireActual('../../../src/lib/api');
-  const names = ['records', 'createSale', 'updateSale', 'deleteSale', 'createCustomer', 'updateCustomer', 'createPlanting', 'updatePlanting', 'deletePlanting', 'createTree', 'updateTree', 'createTreeCheck'];
+  const names = ['records', 'createSale', 'updateSale', 'deleteSale', 'createCustomer', 'updateCustomer', 'createPlanting', 'updatePlanting', 'deletePlanting', 'createTree', 'updateTree', 'createTreeCheck', 'createExpense', 'updateExpense', 'deleteExpense'];
   return { ...actual, api: Object.fromEntries(names.map((n) => [n, jest.fn()])) };
 });
 const mockApi = api as unknown as Record<string, jest.Mock>;
@@ -86,6 +86,7 @@ test('after the first copy it asks only for changes, and takes the whole copy ag
     crops: [], zones: [], deleted: { sales: ['5'], plantings: ['3'] },
   });
   await s.sync(true);
+  expect(s.getState().data.expenses).toEqual([]);
   expect(mockApi.records).toHaveBeenLastCalledWith('gtok', 'f1', '2026-12-04T10:00:00.000Z');
   const d = s.getState().data;
   expect(d.sales.map((x) => x.id)).toEqual(['6']);
@@ -99,6 +100,18 @@ test('after the first copy it asks only for changes, and takes the whole copy ag
   await s.sync(true);
   expect(mockApi.records).toHaveBeenLastCalledWith('gtok', 'f1', '2026-12-04T10:05:00.000Z');
   expect(s.getState().data.sales.map((x) => x.id)).toEqual(['6']);
+  // Expenses come and go like sales.
+  mockApi.records.mockResolvedValueOnce({
+    at: '2026-12-04T10:07:00.000Z', full: false, sales: [], customers: [], plantings: [], trees: [], checks: [], crops: [], zones: [],
+    expenses: [expense({ id: '22' }), expense({ id: '23' })], deleted: { sales: [], plantings: [], expenses: [] },
+  });
+  await s.sync(true);
+  mockApi.records.mockResolvedValueOnce({
+    at: '2026-12-04T10:08:00.000Z', full: false, sales: [], customers: [], plantings: [], trees: [], checks: [], crops: [], zones: [],
+    expenses: [], deleted: { sales: [], plantings: [], expenses: ['22'] },
+  });
+  await s.sync(true);
+  expect(s.getState().data.expenses.map((x) => x.id)).toEqual(['23']);
 
   // A day after the last whole copy, the whole copy again.
   const later = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-04T10:00:00.000Z') + FULL_COPY_MS + 1);
@@ -205,6 +218,25 @@ test('each kind goes to its endpoint; checks upload photos and move the tree', a
   expect(st.data.sales).toEqual([]);
   expect(st.data.plantings.map((p) => p.id).sort()).toEqual(['3', '30']);
   expect(st.data.trees.find((t) => t.id === '9')).toMatchObject({ health: 'DEAD', lastCheckDate: '2026-12-01T00:00:00.000Z' });
+});
+
+test('expenses: create with the bill, edit, delete', async () => {
+  const s = makeStore();
+  await s.sync();
+  mockUpload.mockResolvedValue([{ url: 'https://s/bill.jpg', source: 'SUPABASE' }]);
+  mockApi.createExpense.mockResolvedValue(expense({ id: '40', clientId: 'e' }));
+  mockApi.updateExpense.mockResolvedValue(expense({ id: '21', paid: false }));
+  mockApi.deleteExpense.mockResolvedValue(undefined);
+  const photo = { uri: 'file://bill.jpg', mimeType: 'image/jpeg' };
+  await s.change({ type: 'create', kind: 'expense', clientId: 'e', body: { spentOn: '2026-12-01', amountInr: 90, category: 'fuel' }, photos: [photo] }, 'G');
+  await s.change({ type: 'update', kind: 'expense', id: '21', body: { paid: false } }, 'G');
+  await s.change({ type: 'delete', kind: 'expense', id: '40' }, 'G');
+  await s.sync();
+  await s.sync();
+  expect(mockApi.createExpense).toHaveBeenCalledWith('gtok', 'f1', expect.objectContaining({ clientId: 'e', photos: [{ url: 'https://s/bill.jpg', source: 'SUPABASE' }] }));
+  expect(mockApi.updateExpense).toHaveBeenCalledWith('gtok', 'f1', '21', { paid: false }, undefined);
+  expect(mockApi.deleteExpense).toHaveBeenCalledWith('gtok', 'f1', '40');
+  expect(s.getState().ops).toEqual([]);
 });
 
 test('a check without health leaves the tree health alone', async () => {

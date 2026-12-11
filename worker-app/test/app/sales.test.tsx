@@ -291,7 +291,7 @@ test('long lists page with "Show more"', async () => {
 
 test('read only for admins: totals and who added, no editing', async () => {
   const user = userEvent.setup();
-  recordsState.can = { sales: false, plantings: false, fixEntries: false, trees: false };
+  recordsState.can = { sales: false, plantings: false, fixEntries: false, trees: false, expenses: false };
   ownerState.farm = ownerFarm;
   await render(<SalesScreen />);
   expect(screen.queryByTestId('mode-badge')).toBeNull(); // an Owner has no role chip

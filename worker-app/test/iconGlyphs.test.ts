@@ -17,11 +17,14 @@ function files(dir: string, ext: RegExp): string[] {
   });
 }
 
+/** Quoted words in the app that are data, not icon names (expense categories), though an icon has the same name. */
+const NOT_ICONS = new Set(['fuel', 'tools']);
+
 function iconNames(paths: string[]): string[] {
   const found = new Set<string>();
   for (const p of paths) {
     for (const m of readFileSync(p, 'utf8').matchAll(/['"`]([a-z0-9][a-z0-9-]*)['"`]/g)) {
-      if (m[1] in full) found.add(m[1]);
+      if (m[1] in full && !NOT_ICONS.has(m[1])) found.add(m[1]);
     }
   }
   return [...found];

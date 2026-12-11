@@ -32,7 +32,7 @@ export const recordsState: {
   lastError: null,
   online: true,
   runs: 0,
-  can: { sales: true, plantings: true, fixEntries: true, trees: true },
+  can: { sales: true, plantings: true, fixEntries: true, trees: true, expenses: true },
   waiting: 0,
   change: jest.fn(async () => undefined),
   discard: jest.fn(async () => undefined),

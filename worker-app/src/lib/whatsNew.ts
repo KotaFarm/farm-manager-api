@@ -96,6 +96,16 @@ export const WHATS_NEW: FeatureNews[] = [
     bodyHi: 'हर फ़ोटो बटन से अब छोटे वीडियो (30 सेकंड तक) भी जोड़ सकते हैं, और गैलरी से एक साथ कई फ़ोटो या वीडियो।',
     body: 'Every photo button now takes short videos too (up to 30 seconds), and several photos or videos at once from the gallery.',
   },
+  {
+    id: '2026-12-expenses',
+    announce: true,
+    applies: (farm) => farmCan(farm, 'sales:write'),
+    icon: 'cash-multiple',
+    title: 'New: farm expenses',
+    titleHi: 'नया: खर्चे',
+    bodyHi: 'ऊपर Expenses दबाएँ: बिल की फ़ोटो, रकम और किस लिए, बस। खर्चे वाली शीट की सारी पंक्तियाँ भी यहाँ हर दिन आती हैं।',
+    body: 'Tap Expenses above: a photo of the bill, the amount and what it was for. The expense sheet\'s rows are copied in here every day too.',
+  },
 ];
 
 type Seen = Record<string, string[]>;

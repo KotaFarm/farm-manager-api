@@ -55,7 +55,7 @@ Tracking: **No** (no ads, no cross-app tracking, no data brokers).
 | Videos (short clips on entries, with their sound) | Yes | Yes | App functionality |
 | Audio data (voice notes of up to 30 s that workers record on an entry instead of typing a note) | Yes | Yes | App functionality |
 | Precise location (work entries and photos, only while in use) | Yes | Yes | App functionality |
-| Other user content (work, harvest and sales records, notes, the farm's profile: name, area, place, zones, infrastructure, and farm documents Owners upload) | Yes | Yes | App functionality |
+| Other user content (work, harvest and sales records, farm expenses and bill photos, notes, the farm's profile: name, area, place, zones, infrastructure, and farm documents Owners upload) | Yes | Yes | App functionality |
 | User ID | Yes | Yes | App functionality |
 | Device ID (push notification address, Owners and Managers who allow notifications) | Yes | Yes | App functionality |
 | Crash data | Yes, if `EXPO_PUBLIC_SENTRY_DSN` is set | No | App functionality |

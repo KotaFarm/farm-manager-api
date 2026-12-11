@@ -40,7 +40,7 @@ afterEach(() => {
 test('signed out: does nothing', async () => {
   ownerState.farm = null;
   const { result } = await renderHook(() => useRecords());
-  expect(result.current.can).toEqual({ sales: false, plantings: false, fixEntries: false, trees: false });
+  expect(result.current.can).toEqual({ sales: false, plantings: false, fixEntries: false, trees: false, expenses: false });
   expect(mockApi.records).not.toHaveBeenCalled();
 });
 
@@ -76,7 +76,7 @@ test('edit rights follow the role (a list saved by an older app is ignored)', as
   ownerState.farm = { ...ownerFarm, role: 'viewer', permissions: ['reports', 'work'] as never };
   const { result } = await renderHook(() => useRecords());
   await waitFor(() => expect(result.current.ready).toBe(true));
-  expect(result.current.can).toEqual({ sales: false, plantings: false, fixEntries: false, trees: false });
+  expect(result.current.can).toEqual({ sales: false, plantings: false, fixEntries: false, trees: false, expenses: false });
 });
 
 test('no signal: keeps trying with growing waits; a refused change can be thrown away', async () => {

@@ -276,7 +276,7 @@ describe('Plantings', () => {
 
   test('read only: no add, no toggle, just who added', async () => {
     const user = userEvent.setup();
-    recordsState.can = { sales: false, plantings: false, fixEntries: false, trees: false };
+    recordsState.can = { sales: false, plantings: false, fixEntries: false, trees: false, expenses: false };
     recordsState.data = base({ plantings: [planting(), planting({ id: '4', status: 'FINISHED' })] });
     await render(<PlantingsScreen />);
     await user.press(screen.getAllByRole('button', { name: 'All' })[0]);
@@ -493,7 +493,7 @@ describe('Trees', () => {
   });
 
   test('read only: no tagging; species list puts trees first', async () => {
-    recordsState.can = { sales: false, plantings: false, fixEntries: false, trees: false };
+    recordsState.can = { sales: false, plantings: false, fixEntries: false, trees: false, expenses: false };
     recordsState.data = base({ trees: [tree({ crop: { id: '40', name: 'Neem', localName: 'नीम' } }), tree({ id: '8', tag: 'S-002', crop: { id: '40', name: 'Neem', localName: null } })] });
     const user = userEvent.setup();
     await render(<TreesScreen />);
@@ -618,7 +618,7 @@ describe('One tree', () => {
 
   test('read only: details and checks, no editing', async () => {
     params.id = '9';
-    recordsState.can = { sales: false, plantings: false, fixEntries: false, trees: false };
+    recordsState.can = { sales: false, plantings: false, fixEntries: false, trees: false, expenses: false };
     await render(<TreeScreen />);
     expect(screen.getByRole('button', { name: 'Tree details' })).toBeDisabled();
     expect(screen.queryByTestId('new-check')).toBeNull();

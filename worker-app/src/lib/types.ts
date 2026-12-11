@@ -536,11 +536,35 @@ export interface TreeCheckPayload {
 }
 
 /** GET /records: everything the owner record screens show, in one trip. */
+// ── Farm expenses (Owners and Managers only) ──
+
+/** Keys stored by the API (EXPENSE_CATEGORIES there). The first eight are the Add expense tiles. */
+export type ExpenseCategory =
+  | 'labour' | 'seeds' | 'fuel' | 'repair' | 'tools' | 'salary' | 'building' | 'other'
+  | 'setup' | 'advice' | 'land' | 'farming';
+
+export interface ExpenseView extends Audit {
+  id: string;
+  spentOn: string;
+  amountInr: number;
+  category: ExpenseCategory;
+  notes: string | null;
+  /** false = still to pay. */
+  paid: boolean;
+  /** The bill. `source` GOOGLE_DRIVE: a Drive page (older sheet rows), opened in Drive, never shown as an image. */
+  photos: { url: string; source?: string; caption: string | null }[];
+  /** Copied from the farm's expense Google Sheet. */
+  fromSheet?: boolean;
+  clientId: string | null;
+}
+
 export interface RecordsSnapshot {
   at: string;
   /** False when the answer holds only what changed since the `since` asked for; then `deleted` lists removed ids. */
   full?: boolean;
-  deleted?: { sales: string[]; plantings: string[] };
+  deleted?: { sales: string[]; plantings: string[]; expenses?: string[] };
+  /** Owners and Managers only; missing from older APIs. */
+  expenses?: ExpenseView[];
   sales: SaleView[];
   customers: CustomerView[];
   plantings: PlantingView[];

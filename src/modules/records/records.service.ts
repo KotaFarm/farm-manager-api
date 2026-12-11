@@ -4,6 +4,7 @@ import type { Permission } from '../../common/auth/permissions';
 import type { DeletionKind } from '../../common/utils/deletions';
 import { CatalogService } from '../catalog/catalog.service';
 import { CropsService } from '../crops/crops.service';
+import { ExpensesService } from '../expenses/expenses.service';
 import { PlantingsService } from '../plantings/plantings.service';
 import { SalesService } from '../sales/sales.service';
 import { RecordsRepository } from './records.repository';
@@ -28,7 +29,7 @@ export const FULL_SYNC_AFTER_DAYS = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Everything the owner's Sales, Plantings and Trees screens show, in one
+ * Everything the owner's Sales (and Expenses), Plantings and Trees screens show, in one
  * request: the phone saves it and works from that copy, even offline.
  */
 @Injectable()
@@ -39,6 +40,7 @@ export class RecordsService {
     private readonly crops: CropsService,
     private readonly catalog: CatalogService,
     private readonly repo: RecordsRepository,
+    private readonly expenses: ExpensesService,
   ) {}
 
   /**
@@ -58,7 +60,7 @@ export class RecordsService {
     const from = since ? new Date(new Date(since).getTime() - SINCE_OVERLAP_MS) : undefined;
     if (from && now.getTime() - from.getTime() <= FULL_SYNC_AFTER_DAYS * DAY_MS) {
       const changes = await this.copy(ctx, now, from);
-      const cut = [changes.sales, changes.plantings, changes.checks].some((rows) => rows.length >= SNAPSHOT_LIMIT);
+      const cut = [changes.sales, changes.plantings, changes.checks, changes.expenses].some((rows) => rows.length >= SNAPSHOT_LIMIT);
       if (!cut) return changes;
     }
     return this.copy(ctx, now);
@@ -67,8 +69,14 @@ export class RecordsService {
   private async copy(ctx: FarmContext, now: Date, from?: Date) {
     const has = (...any: Permission[]) => any.some((p) => ctx.permissions.includes(p));
     const none = Promise.resolve([]);
-    const kinds: DeletionKind[] = [...(has('sales:read') ? ['sale' as const] : []), ...(has('field:read') ? ['planting' as const] : [])];
-    const [sales, customers, plantings, trees, checks, crops, zones, deletions] = await Promise.all([
+    // Expenses: Owners and Managers only, like their own endpoints (sales:write, members only).
+    const spends = has('sales:write') && ctx.principal.kind === 'member';
+    const kinds: DeletionKind[] = [
+      ...(has('sales:read') ? ['sale' as const] : []),
+      ...(has('field:read') ? ['planting' as const] : []),
+      ...(spends ? ['expense' as const] : []),
+    ];
+    const [sales, customers, plantings, trees, checks, crops, zones, deletions, expenses] = await Promise.all([
       has('sales:read') ? this.sales.recent(ctx, SNAPSHOT_LIMIT, from) : none,
       has('sales:read') ? this.sales.listCustomers(ctx, true, from) : none,
       has('field:read') ? this.plantings.listPlantings(ctx, { limit: SNAPSHOT_LIMIT }, from) : none,
@@ -77,6 +85,7 @@ export class RecordsService {
       this.crops.list(ctx.farmId),
       this.catalog.listZones(ctx.farmId),
       from ? this.repo.deletedSince(ctx.farmId, kinds, from) : Promise.resolve([] as { kind: string; recordId: bigint }[]),
+      spends ? this.expenses.recent(ctx, SNAPSHOT_LIMIT, from) : none,
     ]);
     const deletedOf = (kind: DeletionKind) => deletions.filter((d) => d.kind === kind).map((d) => d.recordId.toString());
     return {
@@ -89,7 +98,8 @@ export class RecordsService {
       checks,
       crops,
       zones,
-      deleted: { sales: deletedOf('sale'), plantings: deletedOf('planting') },
+      expenses,
+      deleted: { sales: deletedOf('sale'), plantings: deletedOf('planting'), expenses: deletedOf('expense') },
     };
   }
 }

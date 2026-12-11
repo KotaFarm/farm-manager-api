@@ -309,7 +309,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
    `assertOwnReplay(principal, row)` first (409 `CLIENT_ID_TAKEN` for
    someone else's row).
    **Edits and deletes phones keep a copy of** (work entries, harvests,
-   sales, customers, plantings, trees) follow three more rules:
+   sales, customers, plantings, trees, expenses) follow three more rules:
    - Every update sets `version: { increment: 1 }` (the AppSheet imports
      too) and views carry `version`. PATCH takes `If-Match: <version>`
      (`parseIfMatch`, `src/common/http/if-match.ts`); the repository puts
@@ -1329,8 +1329,49 @@ staging copy of each on a staging Supabase project.
   (walk-ins stay `customer:none`). The app's buyer chips are Walk-in ·
   Market · buyers (`buyerLabel` in `worker-app/src/lib/records/summary.ts`
   names a sale's buyer everywhere). The AppSheet import never sets it.
+- **Farm expenses** (`src/modules/expenses`, Gagan, Dec 2026: "only
+  manager or owner should have access"). Table `expenses` (`spent_on`
+  date, `amount_inr`, `category`, `notes`, `paid` (false = still to pay),
+  `client_id`, `created_by` / `updated_by`, `version`); bills are rows of
+  the shared `photos` table with `expense_id`. Every endpoint, reading
+  too, is `sales:write` + `@MembersOnly` (Owners and Managers; never a
+  Viewer, Admin or worker): `POST/GET /v1/expenses`, `PATCH/DELETE
+  /v1/expenses/:id` (If-Match, `noteDeletion('expense')`),
+  `GET /v1/reports/expenses?groupBy=category|month` (one `GROUP BY`,
+  amount and unpaid). Categories are `EXPENSE_CATEGORIES`
+  (`expense-categories.ts`; the app keeps the same keys in
+  `worker-app/src/lib/records/expenses.ts`): the first eight are the app's
+  tiles, `setup` / `advice` / `land` / `farming` come from the sheet.
+  Bills never go to the farm's Drive photo folders
+  (`/uploads/drive-original` answers 404 for them, the nightly copy skips
+  `expense_id`). The records copy carries them (below).
+  **The expense Google Sheet stays the owner's source too** ("Kaushik Farm
+  Expense Report", tab `Expense`: Task, Description, Category, Expense,
+  Date, Service Status, Payment Status, Comments, File; the Bank Transfer
+  and Roles tabs are not read). `npm run import:expenses`
+  (`scripts/import-expenses.ts`, plan in `scripts/import/expenses.ts`)
+  copies every row as an expense, `clientId = sheet:expense:<row number>`,
+  daily from the "AppSheet import" workflow when the repo variables
+  `EXPENSE_SHEET_ID` and `EXPENSE_IMAGES_FOLDER_ID` are set (`what:
+  expenses` runs it alone; the service account needs Viewer on the sheet
+  and the `Expense_Images` folder). Rules: CANCELLED rows, rows with no
+  amount and the total row are skipped; amounts like "₹1,200/-" or
+  "500+700" are read; a date the sheet doesn't have (or a day/month with
+  no year) is taken from the row above and the note says so; the category
+  is mapped from the sheet's Category plus words (`categoryOf`); paid
+  unless the payment says otherwise or the service is PENDING; Task,
+  Description and Comments become the note. Bills: AppSheet
+  `Expense_Images/…` files are shrunk and uploaded under
+  `<farm>/expenses/appsheet/`, Drive file links become `GOOGLE_DRIVE`
+  photo rows (opened in Drive). Rows changed in the sheet are updated
+  unless someone edited the expense in the app (`updatedBy` set); rows
+  gone from the sheet are deleted, never more than 20% of them in one run
+  (then the job warns and fails). Prints counts only. Views carry
+  `fromSheet`. Kovana, Dec 2026: 188 rows → 182 expenses (₹1.86 crore).
+  Not yet: the PDFs in `Expense_Files_` are only named in the note.
 - `GET /v1/records` gives the owner phone one copy of sales, customers,
-  plantings, trees, checks, crops and zones; each section follows the same
+  plantings, trees, checks, crops and zones (and expenses for those with
+  `sales:write`, members only); each section follows the same
   permission as its own list endpoint and is empty otherwise. Planting and
   tree-check photos carry `takenAt` (with `url`, `caption`), so the Trees
   dashboard dates growth photos by when they were taken.
@@ -1338,7 +1379,7 @@ staging copy of each on a staging Supabase project.
   `?since=`; then only rows with `updatedAt` after `since` minus
   `SINCE_OVERLAP_MS` (2 min, for saves still running and clock skew) come
   back (checks by `createdAt`; trees also when a check was added), with
-  `deleted: { sales, plantings }` ids and `full: false`. Crops and zones
+  `deleted: { sales, plantings, expenses }` ids and `full: false`. Crops and zones
   are always whole. A `since` older than `FULL_SYNC_AFTER_DAYS` (60, must
   stay below `DELETIONS_KEEP_DAYS`), none, or a section hitting
   `SNAPSHOT_LIMIT` gives the whole copy with `full: true` (the phone then

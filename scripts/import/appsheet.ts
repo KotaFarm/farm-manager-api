@@ -11,18 +11,23 @@ export type Row = Record<string, Cell>;
 
 /** Every row of one tab, keyed by the header row. Blank rows are dropped. */
 export async function readTab(file: string, tab: string): Promise<Row[]> {
+  return (await readTabRows(file, tab)).map((r) => r.values);
+}
+
+/** Like readTab, with each row's number in the sheet (the header is row 1). */
+export async function readTabRows(file: string, tab: string): Promise<{ row: number; values: Row }[]> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(file);
   const sheet = wb.worksheets.find((w) => w.name.trim() === tab);
   if (!sheet) throw new Error(`No "${tab}" tab in ${file}`);
   const header: string[] = [];
   sheet.getRow(1).eachCell({ includeEmpty: true }, (c, i) => (header[i] = String(c.value ?? '').trim()));
-  const rows: Row[] = [];
+  const rows: { row: number; values: Row }[] = [];
   sheet.eachRow((r, n) => {
     if (n === 1) return;
     const row: Row = {};
     header.forEach((h, i) => h && (row[h] = cellValue(r.getCell(i).value)));
-    if (Object.values(row).some((v) => v !== null && v !== '')) rows.push(row);
+    if (Object.values(row).some((v) => v !== null && v !== '')) rows.push({ row: n, values: row });
   });
   return rows;
 }
@@ -30,14 +35,14 @@ export async function readTab(file: string, tab: string): Promise<Row[]> {
 function cellValue(v: ExcelJS.CellValue): Cell {
   if (v === null || v === undefined) return null;
   if (v instanceof Date || typeof v === 'number' || typeof v === 'string') return v;
-  if (typeof v === 'object' && 'text' in v) return String(v.text); // hyperlink
+  if (typeof v === 'object' && 'text' in v) return cellValue(v.text as ExcelJS.CellValue); // hyperlink (its text may be rich text)
   if (typeof v === 'object' && 'result' in v) return cellValue(v.result as ExcelJS.CellValue); // formula
   if (typeof v === 'object' && 'richText' in v) return v.richText.map((t) => t.text).join('');
   return String(v);
 }
 
 export function text(v: Cell): string {
-  if (v === null) return '';
+  if (v === null || v === undefined) return '';
   if (v instanceof Date) return v.toISOString();
   return String(v).trim();
 }

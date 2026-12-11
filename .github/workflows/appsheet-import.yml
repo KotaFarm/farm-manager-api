@@ -14,7 +14,9 @@ name: AppSheet import
 #             GOOGLE_SERVICE_ACCOUNT_JSON   the service account's JSON key
 #   variables APPSHEET_SHEET_ID             the Google Sheet's id (from its URL)
 #             APPSHEET_IMAGES_FOLDER_ID     the Drive folder holding the *_Images folders
-# Share the sheet and the folder with the service account's email (Viewer).
+#             EXPENSE_SHEET_ID              the expense Google Sheet's id (tab "Expense"); unset = expenses skipped
+#             EXPENSE_IMAGES_FOLDER_ID      its "Expense_Images" Drive folder (bills); optional
+# Share the sheets and the folders with the service account's email (Viewer).
 #
 # This repository is public, so the job's log is too: the scripts print
 # counts only, never names, phone numbers or notes.
@@ -33,7 +35,7 @@ on:
         description: Which tabs to import
         type: choice
         default: all
-        options: [all, harvests, daily-work, sales, plantings]
+        options: [all, harvests, daily-work, sales, plantings, expenses]
       dry_run:
         description: Dry run (check everything, write nothing)
         type: boolean
@@ -75,10 +77,16 @@ jobs:
           if [ -n "$missing" ]; then echo "::error::Not set yet:$missing (see the top of this workflow file)"; exit 1; fi
 
       - name: Download the sheet and photos from Google Drive
+        if: inputs.what != 'expenses'
         run: npm run import:fetch -- --sheet "${{ vars.APPSHEET_SHEET_ID }}" --images "${{ vars.APPSHEET_IMAGES_FOLDER_ID }}" --out imports/cloud
+
+      - name: Download the expense sheet and bills from Google Drive
+        if: vars.EXPENSE_SHEET_ID != '' && (inputs.what == '' || inputs.what == 'all' || inputs.what == 'expenses')
+        run: npm run import:fetch -- --sheet "${{ vars.EXPENSE_SHEET_ID }}" ${{ vars.EXPENSE_IMAGES_FOLDER_ID && format('--images "{0}"', vars.EXPENSE_IMAGES_FOLDER_ID) || '' }} --out imports/expenses
 
       - name: Import
         env:
+          HAS_EXPENSES: ${{ vars.EXPENSE_SHEET_ID != '' && 'yes' || '' }}
           # A scheduled run has no inputs: import everything, for real, and
           # leave photos Drive doesn't have yet for the next day.
           WHAT: ${{ inputs.what || 'all' }}
@@ -88,8 +96,13 @@ jobs:
           F=imports/cloud/workbook.xlsx
           I=imports/cloud/images
           run() { echo "::group::$1"; npm run --silent "import:$1" -- --file "$F" "${@:2}" $DRY $SKIP; echo "::endgroup::"; }
+          expenses() {
+            if [ -z "$HAS_EXPENSES" ]; then echo "Expenses: EXPENSE_SHEET_ID not set yet, skipped."; return; fi
+            echo "::group::expenses"; npm run --silent import:expenses -- --file imports/expenses/workbook.xlsx --images imports/expenses/images $DRY; echo "::endgroup::"
+          }
           case "$WHAT" in
-            all)        run harvests --images "$I"; run daily-work --images "$I"; run sales; run plantings --images "$I" ;;
+            all)        run harvests --images "$I"; run daily-work --images "$I"; run sales; run plantings --images "$I"; expenses ;;
             sales)      run sales ;;
+            expenses)   expenses ;;
             *)          run "$WHAT" --images "$I" ;;
           esac

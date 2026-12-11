@@ -1,5 +1,5 @@
 import type { Collections } from '../../../src/lib/records/ops';
-import type { CustomerView, PlantingView, SaleView, TreeCheckView, TreeView } from '../../../src/lib/types';
+import type { CustomerView, ExpenseView, PlantingView, SaleView, TreeCheckView, TreeView } from '../../../src/lib/types';
 
 const audit = { createdAt: '2026-11-30T10:00:00.000Z', updatedAt: '2026-11-30T10:00:00.000Z', enteredByLabel: 'Gagan', editedByLabel: null };
 
@@ -42,6 +42,13 @@ export function check(over: Partial<TreeCheckView> = {}): TreeCheckView {
 export function base(over: Partial<Collections> = {}): Collections {
   return {
     sales: [sale()], customers: [customer()], plantings: [planting()], trees: [tree()], checks: [check()],
-    crops: [okra, neem], zones: [beds], ...over,
+    crops: [okra, neem], zones: [beds], expenses: [], ...over,
+  };
+}
+
+export function expense(over: Partial<ExpenseView> = {}): ExpenseView {
+  return {
+    ...audit, id: '21', spentOn: '2026-11-30T00:00:00.000Z', amountInr: 1500, category: 'fuel', notes: 'Diesel for the pump',
+    paid: true, photos: [], clientId: 'exp-client-1', ...over,
   };
 }
