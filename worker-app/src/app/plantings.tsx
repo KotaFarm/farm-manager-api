@@ -5,7 +5,7 @@ import { Text } from 'react-native-paper';
 import { PlantingEditor, StatusChange } from '../components/PlantingEditor';
 import { pullToRefresh, Chips, Details, EditSheet, Muted, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
 import { TOUCH, ownerColors as c, radius } from '../components/theme';
-import { AddFab, SectionTabs, SyncDot, OwnerScroll } from '../components/ownerNav';
+import { AddMenu, SectionTabs, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { Header, Screen, Tap } from '../components/ui';
 import { useOwner } from '../lib/owner';
 import { fieldSections } from '../lib/ownerNav';
@@ -126,7 +126,7 @@ export default function PlantingsScreen() {
     <Screen
       mode="owner"
       tab="field"
-      fab={r.can.plantings && open !== 'new' ? <AddFab label="Planting" onPress={() => setOpen('new')} testID="new-planting" /> : null}
+      fab={open === 'new' ? null : <AddMenu here={{ planting: () => setOpen('new') }} />}
     >
       <Header badge={modeBadge(owner.farm.role)} title="Plantings" right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
       <OwnerScroll testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>

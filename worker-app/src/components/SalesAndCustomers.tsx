@@ -5,7 +5,7 @@ import { Text } from 'react-native-paper';
 import { pullToRefresh, AddButton, Chips, Details, EditSheet, Muted, RecordCard, SyncBar, recordStyles as rs, useSavedNotice } from './records';
 import { CustomerEditor, SaleEditor } from './SalesEditors';
 import { FeatureTip } from './FeatureTip';
-import { AddFab, SectionTabs, SyncDot, OwnerScroll } from './ownerNav';
+import { AddFab, AddMenu, SectionTabs, SyncDot, OwnerScroll } from './ownerNav';
 import { Header, Screen } from './ui';
 import { PERIODS, type Period } from '../lib/harvest';
 import { useOwner } from '../lib/owner';
@@ -131,11 +131,11 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
     />
   );
 
-  // One "+" in the corner: a sale on the Sales tab, a customer on Customers. Hidden while its form is open.
+  // On Money (Sales), the same "+ Add" sheet as every tab; its Sale opens the form here.
   function fab() {
+    if (tab === 'sales') return open === 'new-sale' ? null : <AddMenu here={{ sale: () => setOpen('new-sale') }} />;
     if (!r.can.sales) return null;
-    if (tab === 'sales') return open === 'new-sale' ? null : <AddFab label="Sale" onPress={() => setOpen('new-sale')} testID="new-sale" />;
-    return open === 'new-customer' ? null : <AddFab label="Customer" onPress={() => setOpen('new-customer')} testID="new-customer" />;
+    return open === 'new-customer' ? null : <AddFab label="Buyer" onPress={() => setOpen('new-customer')} testID="new-customer" />;
   }
 
   // Sales and customers are numbered separately, so the open one is named with its kind.
@@ -172,7 +172,7 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
     <Screen mode="owner" tab={tab === 'sales' ? 'sales' : 'menu'} fab={fab()}>
       <Header
         badge={modeBadge(owner.farm.role)}
-        title={tab === 'sales' ? 'Sales' : 'Customers'}
+        title={tab === 'sales' ? (salesSections(owner.farm).length ? 'Money' : 'Sales') : 'Buyers'}
         subtitle={tab === 'customers' ? `${customers.filter((c) => c.active).length} active` : undefined}
         onBack={tab === 'customers' ? () => (router.canGoBack() ? router.back() : router.replace('/more')) : undefined}
         right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={refused} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
@@ -218,7 +218,7 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
                 {sales.length > 0
                   ? 'No sales in this period.'
                   : r.can.sales
-                    ? 'No sales yet. Tap “+ Sale” to record one; you can add the buyer in the same form.'
+                    ? 'No sales yet. Tap “+ Add”, then Sale; you can add the buyer in the same form.'
                     : 'No sales yet. They show here as soon as someone records one.'}
               </Muted>
             ) : null}
@@ -242,7 +242,7 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
           </>
         ) : (
           <>
-            {r.ready && customers.length === 0 ? <Muted>{r.can.sales ? 'No customers yet. Tap “+ Customer”, or add a buyer from the sale form.' : 'No customers yet.'}</Muted> : null}
+            {r.ready && customers.length === 0 ? <Muted>{r.can.sales ? 'No buyers yet. Tap “+ Buyer”, or add a buyer from the sale form.' : 'No buyers yet.'}</Muted> : null}
             {customers.map((c) => {
               const st = stats.get(c.id);
               return (

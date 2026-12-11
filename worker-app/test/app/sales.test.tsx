@@ -67,7 +67,7 @@ test('opened from "+ Add" on Today: the new-sale form is already open', async ()
   params.add = '1';
   await render(<SalesScreen />);
   expect(screen.getByText('New sale')).toBeOnTheScreen();
-  expect(screen.queryByTestId('new-sale')).toBeNull();
+  expect(screen.queryByTestId('add-menu')).toBeNull();
   delete params.add;
 });
 
@@ -106,7 +106,7 @@ test('one sale, pending and refused marks; empty period', async () => {
   expect(screen.getByText('Not accepted: Unknown crop')).toBeOnTheScreen();
   recordsState.data = base({ sales: [] });
   await rerender(<SalesScreen />);
-  expect(screen.getByText(/^No sales yet\. Tap “\+ Sale”/)).toBeOnTheScreen();
+  expect(screen.getByText(/^No sales yet\. Tap “\+ Add”, then Sale/)).toBeOnTheScreen();
   // Sales exist, just none in this period.
   recordsState.data = base({ sales: [sale({ saleDate: '2020-01-02' })] });
   await rerender(<SalesScreen />);
@@ -122,7 +122,8 @@ test('add a sale: amount first, a new buyer by name, sent without empty fields',
   const user = userEvent.setup();
   recordsState.newClientId.mockReturnValueOnce('cust-1').mockReturnValueOnce('sale-1');
   await render(<SalesScreen />);
-  await user.press(screen.getByTestId('new-sale'));
+  await user.press(screen.getByTestId('add-menu'));
+  await user.press(screen.getByTestId('add-sale'));
   await user.press(screen.getByRole('button', { name: 'Save' }));
   expect(screen.getByText(/Enter the amount/)).toBeOnTheScreen();
   await user.type(screen.getByLabelText('Amount in rupees'), '1250');
@@ -145,7 +146,8 @@ test('"+ New buyer" in place: needs a name, adds and selects it, reuses a same-n
   recordsState.data = base({ customers: [customer(), customer({ id: '9', name: 'Old Buyer', active: false })] });
   recordsState.newClientId.mockReturnValueOnce('cust-1').mockReturnValueOnce('sale-1');
   await render(<SalesScreen />);
-  await user.press(screen.getByTestId('new-sale'));
+  await user.press(screen.getByTestId('add-menu'));
+  await user.press(screen.getByTestId('add-sale'));
   await user.type(screen.getByLabelText('Amount in rupees'), '300');
   await user.press(screen.getByRole('link', { name: 'New buyer' }));
   await user.press(screen.getByTestId('add-buyer-inline'));
@@ -225,7 +227,8 @@ test('market sales: picked like a buyer, shown as Market, and switching back to 
   await user.press(screen.getByRole('button', { name: 'Save' }));
   expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'sale', id: '5', body: { customerId: null, market: true } });
   // A new market sale.
-  await user.press(screen.getByTestId('new-sale'));
+  await user.press(screen.getByTestId('add-menu'));
+  await user.press(screen.getByTestId('add-sale'));
   await user.type(screen.getByLabelText('Amount in rupees'), '900');
   await user.press(screen.getByRole('button', { name: 'Market' }));
   await user.press(screen.getByRole('button', { name: 'Save' }));
@@ -273,9 +276,10 @@ test('edit in place sends only what changed; nothing changed sends nothing; dele
   expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'delete', kind: 'sale', id: '5' });
   await user.press(screen.getByRole('button', { name: 'Undo' }));
   expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'create', kind: 'sale', clientId: 'cid-1', body: expect.objectContaining({ amountInr: 240 }) });
-  await user.press(screen.getByTestId('new-sale'));
+  await user.press(screen.getByTestId('add-menu'));
+  await user.press(screen.getByTestId('add-sale'));
   await user.press(screen.getByRole('button', { name: 'Cancel' }));
-  expect(screen.getByTestId('new-sale')).toBeOnTheScreen();
+  expect(screen.getByTestId('add-menu')).toBeOnTheScreen();
 });
 
 test('long lists page with "Show more"', async () => {
@@ -377,10 +381,10 @@ describe('customers tab', () => {
     const user = userEvent.setup();
     recordsState.data = base({ customers: [] });
     const { unmount } = await render(<CustomersScreen />);
-    expect(screen.getByText('No customers yet. Tap “+ Customer”, or add a buyer from the sale form.')).toBeOnTheScreen();
+    expect(screen.getByText('No buyers yet. Tap “+ Buyer”, or add a buyer from the sale form.')).toBeOnTheScreen();
     await unmount();
     recordsState.can = { ...recordsState.can, sales: false };
     await render(<CustomersScreen />);
-    expect(screen.getByText('No customers yet.')).toBeOnTheScreen();
+    expect(screen.getByText('No buyers yet.')).toBeOnTheScreen();
   });
 });
