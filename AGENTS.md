@@ -925,12 +925,15 @@ staging copy of each on a staging Supabase project.
 - Owner screens in the app: a new phone opens on a Worker / Owner choice
   (`start.tsx`); owners sign in on `owner-login.tsx` (also linked from the
   worker setup and name screens) and land on the Today tab (`owner.tsx`)
-  of a five-tab owner app (Today · Harvest · Sales · Field · More, see
+  of a five-tab owner app (Today · Harvest · Money (Sales | Expenses) · Field · More, see
   `worker-app/AGENTS.md`), each part shown only to people with that
   permission. An Admin (office) gets Workers · Hours · More instead. Layout rule (agreed with the owner): data that changes daily
   or every season (work, harvests, sales, photo updates, tree checks,
   plantings) is up front and one tap to add; rarely changed setup data
-  (crops, customers, workers, people) sits under More → Farm setup / Team.
+  (crops, buyers, workers, people) sits under More → Lists / Farm setup.
+  Everything you add is in one "+ Add" sheet, the same on every tab, in
+  groups (Every day · Money · Plants & trees); More is only for looking
+  things up (Gagan, Dec 2026: "easy to find").
   Plantings moved from Farm setup to Field (Gagan, Dec 2026: "it's on a
   field that keeps changing with the season"). CSV download screens are still to come.
 - Audit: sales, customers, plantings, trees, tree checks and harvests keep
@@ -1284,7 +1287,7 @@ staging copy of each on a staging Supabase project.
   the members' manage answers (`?all=true`, POST, PATCH; `MANAGE` select
   in `crops.repository.ts`) carry them: the pickers' `GET /v1/crops`, the
   records copy, the public API and the demo-farm copy never do.
-  The app screen is More → Farm setup → Crops (`worker-app/src/app/crops.tsx`);
+  The app screen is More → Lists → Crops (`worker-app/src/app/crops.tsx`);
   every owner crop picker also has an inline "+ New crop".
 - **Pre-tracking baseline:** `crops.baseline_kg` holds kilograms each crop
   gave before harvests were logged one by one (Kovana: 365.9 kg over 18

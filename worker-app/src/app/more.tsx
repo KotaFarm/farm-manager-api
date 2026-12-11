@@ -15,11 +15,13 @@ import { ROLE_LABELS, roleOf } from '../lib/permissions';
 import { modeBadge } from '../lib/records/access';
 
 /**
- * More tab: everything that rarely changes, kept out of the way of daily
- * work. Who is signed in, Reports (Hours), Farm setup (crops,
- * customers, tagging trees), Team (workers, people), Sign out and Delete my
- * account, Notifications (new harvests / sales, phones only), and which app version this is. Each group shows only what this person may open, and leaves
- * out what is already a bottom tab (Workers and Hours for an Admin).
+ * More tab: for looking things up, never for adding (adding is "+ Add").
+ * Who is signed in, Reports (farm review, farm health, hours), Lists (crops,
+ * buyers, workers), Farm setup (Owners: farm profile, zones, infrastructure,
+ * documents, work types, people & roles), View as, Notifications, Sign out,
+ * Delete my account and the app version. Each group shows only what this
+ * person may open, and leaves out what is already a bottom tab (Workers and
+ * Hours for an Admin).
  */
 export default function MoreScreen() {
   const router = useRouter();
