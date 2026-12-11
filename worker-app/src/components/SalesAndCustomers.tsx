@@ -2,7 +2,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Text } from 'react-native-paper';
-import { pullToRefresh, AddButton, Chips, Details, EditSheet, Muted, RecordCard, SyncBar, recordStyles as rs, useSavedNotice } from './records';
+import { pullToRefresh, AddButton, Chips, Details, EditSheet, EntryCard, Muted, RecordCard, SyncBar, recordStyles as rs, useSavedNotice } from './records';
 import { CustomerEditor, SaleEditor } from './SalesEditors';
 import { FeatureTip } from './FeatureTip';
 import { AddFab, SectionTabs, SyncDot, OwnerScroll } from './ownerNav';
@@ -226,10 +226,12 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
               <View key={g.day} style={{ gap: 8 }}>
                 <Text style={rs.dayHeader}>{formatDate(g.day)}</Text>
                 {g.rows.map((s) => (
-                  <RecordCard
+                  <EntryCard
                     key={s.id}
                     title={`${s.crop?.name ?? 'Other goods'} · ${buyerLabel(s)}`}
-                    subtitle={[s.quantityKg ? formatKg(s.quantityKg) : null, s.notes].filter(Boolean).join(' · ') || null}
+                    details={[s.quantityKg ? formatKg(s.quantityKg) : null]}
+                    by={s.enteredByLabel}
+                    note={s.notes}
                     value={formatInr(s.amountInr)}
                     pending={r.pending.has(s.id)}
                     error={r.errors.get(s.id)}

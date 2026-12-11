@@ -1,5 +1,5 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
-import { AddButton, Chips, DateField, EditorActions, Field, Hint, Input, PickChips, RecordCard, SearchBox, Segmented, SyncBar, Thumbs } from '../../src/components/records';
+import { AddButton, Chips, DateField, EditorActions, Field, Hint, Input, PickChips, RecordCard, EntryCard, entryLine, SearchBox, Segmented, SyncBar, Thumbs } from '../../src/components/records';
 import { todayISO } from '../../src/lib/draft';
 import { shiftDate } from '../../src/lib/records/format';
 
@@ -215,4 +215,23 @@ describe('cards and actions', () => {
 test('a field label without Hindi', async () => {
   await render(<Field en="Note"><Hint text="x" /></Field>);
   expect(screen.getByText('Note')).toBeOnTheScreen();
+});
+
+describe('EntryCard / entryLine', () => {
+  test('one line: details, who, photos, note; empty parts left out', () => {
+    expect(entryLine({ details: ['4 kg', null, false], by: 'Asha', photos: 2, note: 'Tender' })).toBe('4 kg · By Asha · 2 photos · Tender');
+    expect(entryLine({ by: 'Asha', photos: 1 })).toBe('By Asha · 1 photo');
+    expect(entryLine({ by: null, photos: 0, note: null })).toBeNull();
+    expect(entryLine({})).toBeNull();
+  });
+
+  test('renders the line under the title and opens on tap', async () => {
+    const user = userEvent.setup();
+    const onPress = jest.fn();
+    await render(<EntryCard title="Okra · Walk-in" value="₹240" details={['4 kg']} by="Gagan" note="cash" pending error="Bad" onPress={onPress} />);
+    expect(screen.getByText('4 kg · By Gagan · cash')).toBeOnTheScreen();
+    expect(screen.getByText('Not accepted: Bad')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Okra · Walk-in' }));
+    expect(onPress).toHaveBeenCalled();
+  });
 });

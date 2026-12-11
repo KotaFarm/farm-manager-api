@@ -102,7 +102,8 @@ test('one sale, pending and refused marks; empty period', async () => {
   recordsState.errors = new Map([['5', 'Unknown crop']]);
   const { rerender } = await render(<SalesScreen />);
   expect(screen.getByText('1 sale')).toBeOnTheScreen();
-  expect(screen.getByText('cash')).toBeOnTheScreen();
+  // Same card line as harvests: who added it, then the note.
+  expect(screen.getByText('By Gagan · cash')).toBeOnTheScreen();
   expect(screen.getByText('Not accepted: Unknown crop')).toBeOnTheScreen();
   recordsState.data = base({ sales: [] });
   await rerender(<SalesScreen />);

@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { AddFab, OwnerScroll } from '../components/ownerNav';
 import { CropPicker } from '../components/CropPicker';
-import { Chips, DateField, Details, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, RecordCard, Thumbs, pullToRefresh, recordStyles as rs, UNDO_MS, useSavedNotice } from '../components/records';
+import { Chips, DateField, Details, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, EntryCard, Thumbs, pullToRefresh, recordStyles as rs, UNDO_MS, useSavedNotice } from '../components/records';
 import { PhotoAdd } from '../components/PhotoAdd';
 import { SwipeToDelete } from '../components/SwipeToDelete';
 import { whileOpen } from '../lib/liveRefresh';
@@ -114,7 +114,7 @@ export default function HarvestsScreen() {
             <Text style={rs.dayHeader}>{formatDate(g.day)}</Text>
             {g.rows.map((h) => (
               <SwipeToDelete key={h.id} label={`${h.crop.name} ${formatKg(h.weightKg)}`} onDelete={canEdit ? () => swiped.remove(h.id) : undefined} testID={`harvest-${h.id}`}>
-                <RecordCard title={h.crop.name} subtitle={harvestLine(h)} value={formatKg(h.weightKg)} onPress={() => setOpen(h)} />
+                <EntryCard title={h.crop.name} value={formatKg(h.weightKg)} {...harvestEntry(h)} onPress={() => setOpen(h)} />
               </SwipeToDelete>
             ))}
           </View>
@@ -212,12 +212,10 @@ export function useSwipeDeletes(remove: (id: string) => Promise<string | null>, 
   return { hidden, remove: removeLater };
 }
 
-/** "Grade: High · By Ramesh · 1 photo · Tender". */
-export function harvestLine(h: HarvestView): string {
+/** A harvest's card line, "Grade: High · By Ramesh · 1 photo · Tender" (`EntryCard`). */
+export function harvestEntry(h: HarvestView) {
   const grade = gradeLabel(h.quality);
-  return [grade && `Grade: ${grade}`, `By ${h.enteredByLabel}`, h.photos.length ? `${h.photos.length} photo` : null, h.notes]
-    .filter(Boolean)
-    .join(' · ');
+  return { details: [grade && `Grade: ${grade}`], by: h.enteredByLabel, photos: h.photos.length, note: h.notes };
 }
 
 /**
