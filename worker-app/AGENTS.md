@@ -902,6 +902,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   actions: Work, Harvest, Sale, Photo update, Tree check, Planting
   (`addActions`). Harvest and Sales use their own corner `AddFab` (one
   tap); `?add=1` opens the form. Tagging trees and customers are not in "+ Add".
+  Its labels are white pills with 17 px bold dark text on a 60% dark backdrop
+  (`containerStyle` / `labelStyle` on each action): Paper's MD3 default is
+  dark text with no background, which was barely readable on the backdrop
+  (Gagan, Dec 2026). Keep a background behind the labels.
   Tab switches are instant: `_layout.tsx` gives the screens in
   `TAB_SCREENS` (`ownerNav.ts`: the bottom tabs and Field sections)
   `animation: 'none'` (the owner found the slide on every tab tap too
