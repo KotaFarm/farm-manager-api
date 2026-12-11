@@ -7,7 +7,7 @@ import { useOwner } from '../lib/owner';
 import { addActions, ownerTabs, type NavLink, type OwnerTab } from '../lib/ownerNav';
 import { sinceLabel } from '../lib/records/format';
 import { Segmented } from './records';
-import { TOUCH, ownerColors as c } from './theme';
+import { TOUCH, ownerColors as c, radius } from './theme';
 
 /** The owner's bottom tab bar: Today · Harvest · Sales · Field · More (each only if allowed). */
 export function OwnerNav(props: { tab: OwnerTab }) {
@@ -106,7 +106,10 @@ export function AddMenu() {
       testID="add-menu"
       color={c.onPrimary}
       fabStyle={styles.fab}
-      backdropColor="rgba(10,15,40,0.45)"
+      // Paper's MD3 labels are dark text with no background, which all but vanished on this dark
+      // backdrop (Gagan, Dec 2026: "the text are barely visible"). Each label is a white pill with
+      // large dark text instead, so it reads on any screen behind it.
+      backdropColor="rgba(10,15,40,0.6)"
       onStateChange={({ open: o }) => setOpen(o)}
       actions={actions.map((a) => ({
         icon: a.icon,
@@ -114,6 +117,10 @@ export function AddMenu() {
         testID: `add-${a.key}`,
         color: c.primary,
         style: styles.action,
+        containerStyle: styles.actionLabel,
+        labelStyle: styles.actionLabelText,
+        labelTextColor: c.text,
+        labelMaxFontSizeMultiplier: 1.6,
         onPress: () => router.push(a.path as never),
       }))}
     />
@@ -188,6 +195,18 @@ const styles = StyleSheet.create({
   fab: { backgroundColor: c.primary },
   fabCorner: { position: 'absolute', right: 16, bottom: 16 },
   action: { backgroundColor: c.primaryTint },
+  actionLabel: {
+    backgroundColor: c.surface,
+    borderRadius: radius.pill,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  actionLabelText: { fontSize: 17, fontWeight: '700' },
   dot: { minWidth: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: 'center', justifyContent: 'center' },
   dotWide: { paddingHorizontal: 10 },
   dotRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
