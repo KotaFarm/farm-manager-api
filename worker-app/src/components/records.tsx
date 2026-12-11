@@ -446,6 +446,48 @@ export function RecordCard(props: {
   );
 }
 
+/**
+ * "4 kg · By Ramesh · 1 photo · Tender": the one line under every entry card
+ * (harvests, sales, expenses), so they all read the same way. `by` is the
+ * view's `enteredByLabel` (null = nobody was recorded, left out).
+ */
+export function entryLine(e: { details?: (string | null | undefined | false)[]; by?: string | null; photos?: number; note?: string | null }): string | null {
+  const parts = [...(e.details ?? []), e.by ? `By ${e.by}` : null, e.photos ? `${e.photos} photo${e.photos === 1 ? '' : 's'}` : null, e.note];
+  return parts.filter(Boolean).join(' · ') || null;
+}
+
+/**
+ * One entry in a day's list (a harvest, a sale, an expense): what, how much,
+ * then `entryLine` (details, who added it, photos, note). Use it for every
+ * entry list so they look the same; `RecordCard` stays for setup lists
+ * (customers, plantings, trees).
+ */
+export function EntryCard(props: {
+  title: string;
+  value?: string | null;
+  details?: (string | null | undefined | false)[];
+  by?: string | null;
+  photos?: number;
+  note?: string | null;
+  pending?: boolean;
+  error?: string | null;
+  onPress?: () => void;
+  testID?: string;
+}) {
+  const line = entryLine(props);
+  return (
+    <RecordCard
+      testID={props.testID}
+      title={props.title}
+      subtitle={line}
+      value={props.value}
+      pending={props.pending}
+      error={props.error}
+      onPress={props.onPress}
+    />
+  );
+}
+
 /** Coloured label, e.g. a tree's health. */
 export function Badge(props: { text: string; fg: string; bg: string }) {
   return <Text style={[styles.badge, { color: props.fg, backgroundColor: props.bg }]}>{props.text}</Text>;

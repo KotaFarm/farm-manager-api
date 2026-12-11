@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { ExpenseEditor } from '../components/ExpenseEditor';
-import { AddButton, Chips, Details, EditSheet, Muted, RecordCard, SyncBar, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
+import { AddButton, Chips, Details, EditSheet, EntryCard, Muted, SyncBar, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
 import { AddMenu, OwnerScroll, SectionTabs, SyncDot } from '../components/ownerNav';
 import { Header, Screen } from '../components/ui';
 import { PERIODS, type Period } from '../lib/harvest';
@@ -134,10 +134,12 @@ export default function ExpensesScreen() {
           <View key={g.day} style={{ gap: 8 }}>
             <Text style={rs.dayHeader}>{formatDate(g.day)}</Text>
             {g.rows.map((e) => (
-              <RecordCard
+              <EntryCard
                 key={e.id}
                 title={`${categoryInfo(e.category).emoji} ${categoryInfo(e.category).en}${e.paid ? '' : ' · to pay'}`}
-                subtitle={e.notes}
+                by={e.enteredByLabel}
+                photos={e.photos.length}
+                note={e.notes}
                 value={formatInr(e.amountInr)}
                 pending={r.pending.has(e.id)}
                 error={r.errors.get(e.id)}

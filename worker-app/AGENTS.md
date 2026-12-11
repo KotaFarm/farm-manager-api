@@ -709,6 +709,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   layout: filters in one sideways row (`Chips row`), a light total card
   (`recordStyles.summary`), rows by day (`byDay`). Trees is grouped by crop
   or field under a dashboard instead (see Owner app layout → Field).
+  **Entries use one card, `EntryCard`** (`src/components/records.tsx`;
+  Gagan, Dec 2026: "in sales why does it not show who added the entry like
+  harvest… same in both places"): harvests, sales and expenses all show
+  title, value, then one line from `entryLine`: details (grade, kg…),
+  "By <enteredByLabel>", photo count, note. A new entry list uses it too,
+  never its own subtitle; `RecordCard` alone is for setup lists
+  (customers, plantings, trees).
   **Tapping a row opens it read only; editing is a separate step** (Gagan,
   Dec 2026: opening a harvest went straight into the form and its photos
   sat below it, unseen). Harvests, Sales, Customers and Plantings show the
