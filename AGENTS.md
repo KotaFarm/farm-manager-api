@@ -844,7 +844,9 @@ staging copy of each on a staging Supabase project.
 - Phone apps (iOS / Android): GitHub Actions "Phone apps" (`expo.yml`,
   secret `EXPO_TOKEN`, Expo account `gaganmani90`) sends every `worker-app/`
   change on main to installed apps as an over-the-air update and starts a
-  new Android build on Expo when native parts change. With the pipeline on,
+  new Android build on Expo when native parts change (plus a TestFlight
+  build, and a Google Play internal-testing upload once the repo variable
+  `PLAY_AUTO` is `on`). With the pipeline on,
   `deploy.yml` calls it after production, and it sends nothing (warning)
   unless the live API already serves that commit's API code: **phones must
   never get ahead of the API**. Don't add another trigger that publishes
