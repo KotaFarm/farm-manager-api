@@ -88,7 +88,7 @@ test('tabs, sections and + Add follow permissions', () => {
   expect(listSections(managerFarm)[2].note).toBe('Who works here and the farm code');
   expect(listSections({ ...managerFarm, role: 'viewer' })[2].note).toBe('Who works here');
   expect(listSections({ ...managerFarm, role: 'viewer' })[0].note).toBe('Crops and their notes');
-  expect(reportSections(ownerFarm).map((s) => s.key)).toEqual(['farm-review', 'farm-health', 'reports']);
+  expect(reportSections(ownerFarm).map((s) => s.key)).toEqual(['farm-review', 'harvest-months', 'farm-health', 'reports']);
   // The Sales tab is "Money" for those who see expenses too.
   expect(ownerTabs(managerFarm).find((t) => t.key === 'sales')?.label).toBe('Money');
   expect(ownerTabs({ ...managerFarm, role: 'viewer' }).find((t) => t.key === 'sales')?.label).toBe('Sales');

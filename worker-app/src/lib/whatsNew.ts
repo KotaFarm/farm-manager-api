@@ -47,6 +47,16 @@ export interface FeatureNews {
  */
 export const WHATS_NEW: FeatureNews[] = [
   {
+    id: '2026-12-best-months',
+    announce: true,
+    applies: (farm) => farmCan(farm, 'field:read'),
+    icon: 'calendar',
+    title: 'New: best months per crop',
+    titleHi: 'नया: हर फ़सल के अच्छे महीने',
+    bodyHi: 'ऊपर किसी फ़सल को दबाएँ, या “Best months by crop”, और देखें कि किस महीने सबसे ज़्यादा फ़सल मिलती है।',
+    body: 'Tap a crop above, or “Best months by crop”, to see which months it gives the most.',
+  },
+  {
     id: '2026-12-work-log',
     announce: true,
     applies: (farm) => farmCan(farm, 'field:read'),

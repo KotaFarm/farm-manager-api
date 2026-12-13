@@ -808,7 +808,24 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     planting for are hidden until the next Today answer (`checkRows`).
     Keep it this compact: no sentences or big buttons on Today.
     Tip: `2026-12-planting-checks`.
-  - **Harvest** (`harvests.tsx`): tap a harvest to see it with its photos
+  - **Harvest** (`harvests.tsx`): each crop row in the total card opens
+    its **Best months** (`/harvest-months?crop=<id>`), and "Best months by
+    crop" under it opens the screen on the biggest crop (also More →
+    Reports → Best months; `field:read`). `harvest-months.tsx` (Gagan,
+    Dec 2026; API in root `AGENTS.md` → Best months per crop): one answer
+    for every crop (`useHarvestMonths`, `GET /reports/harvest-months`,
+    saved under `reads.harvestMonths.<farmId>`, so it opens offline and
+    switching crops needs no request). Gagan chose both layouts:
+    **By crop** (default): the chosen crop's twelve months as bars, the
+    API's best months dark with their kg and named ("Best: Dec, Nov"), tap
+    a bar for its line ("Jul: 24.4 kg · 11 harvests", split by year once
+    there are two); under it "All crops", one row each with a 12-cell
+    strip (darker = more, best darkest), tap one to chart it. **Grid**:
+    every crop × month with its kilograms, tap a row to chart it. With one
+    year of records the months before the first harvest are dashed "no
+    records yet" (`unrecorded`), never shown as zero. Crop names Hindi
+    first (`cropName`). Tip `2026-12-best-months` under the total card.
+    Tap a harvest to see it with its photos
     (read only; Owners and Managers also see a "Farm review" row: the
     crop's one line from the monthly farm review, via `useCropInsights`,
     `GET /v1/farm-review`, saved copy, nothing shown on failure, with a
@@ -848,7 +865,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     it opens the form in place). Tip:
     `2026-12-expenses` under the switch on Sales. The category keys `fuel`
     and `tools` are also icon names, so `test/iconGlyphs.test.ts` lists them
-    in `NOT_ICONS`.
+    in `NOT_ICONS` (with Best months' layout key `grid`).
   - **Field**: Work · Photos · Trees · Plantings (`SectionTabs`), where tree
     checks happen and plantings are kept. **Plantings** (`plantings.tsx`)
     is a Field section (no back arrow); "+ Add" → Planting opens the new-planting form in place.
@@ -887,7 +904,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     growth, "Good for", when and from where it was planted). Read only.
   - **More** (`more.tsx`; old `/team` redirects here), for looking things
     up only, never adding (`moreGroups`: Reports · Lists · Farm setup): who is signed in,
-    Reports (Farm review: `farm-review.tsx`, Owners and Managers, the
+    Reports (Best months: `harvest-months.tsx`, see Harvest above; Farm review: `farm-review.tsx`, Owners and Managers, the
     monthly AI review as status lights (good / watch / risk, the word always
     shown beside the colour) and crops grouped by verdict, tap a crop for its
     line, "Full report (PDF)" opens the filed copy; `useFarmReview`, saved

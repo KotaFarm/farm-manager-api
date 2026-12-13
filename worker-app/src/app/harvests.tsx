@@ -9,7 +9,8 @@ import { PhotoAdd } from '../components/PhotoAdd';
 import { SwipeToDelete } from '../components/SwipeToDelete';
 import { whileOpen } from '../lib/liveRefresh';
 import type { PendingPhoto } from '../lib/outbox';
-import { Banner, Header, Screen, TextLink } from '../components/ui';
+import { Banner, Header, Screen, Tap, TextLink } from '../components/ui';
+import { FeatureTip } from '../components/FeatureTip';
 import { modeBadge } from '../lib/records/access';
 import { ownerColors as colors } from '../components/theme';
 import { GRADES, PERIODS, formatKg, gradeLabel, parseKg, type Period } from '../lib/harvest';
@@ -22,12 +23,14 @@ import { useHarvests } from '../lib/useHarvests';
 import type { Crop, Grade, HarvestFix, HarvestView } from '../lib/types';
 
 /**
- * Owner screen, laid out like Sales: period, a light total card with the top crops, then harvests by day.
+ * Owner screen, laid out like Sales: period, a light total card with the top crops (tap one, or
+ * "Best months by crop", for its harvest months: `harvest-months.tsx`), then harvests by day.
  * Tap one to see it, photos first (read only); Owners and Managers fix it with the sheet's pencil
  * (kg, day, crop, grade, note, add photos, or delete; saved on the phone first, so it works offline),
  * or swipe a row left for Delete, with Undo (`useSwipeDeletes`).
  */
 export default function HarvestsScreen() {
+  const router = useRouter();
   const owner = useOwner();
   const [period, setPeriod] = useState<Period>('month');
   const [open, setOpenRow] = useState<HarvestView | null>(null);
@@ -82,22 +85,32 @@ export default function HarvestsScreen() {
                     {report.totals.count} harvest{report.totals.count === 1 ? '' : 's'}
                   </Text>
                   {report.groups.slice(0, 5).map((g) => (
-                    <View key={g.key} style={styles.group}>
-                      <View style={rs.summaryRow}>
-                        <Text style={rs.summaryRowLabel}>
-                          {g.label} <Text style={styles.count}>×{g.count}</Text>
-                        </Text>
-                        <Text style={rs.summaryRowValue}>{formatKg(g.weightKg)}</Text>
+                    <Tap
+                      key={g.key}
+                      onPress={() => router.push(`/harvest-months?crop=${g.key.replace('crop:', '')}`)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${g.label}: best months`}
+                      testID={`summary-${g.key}`}
+                    >
+                      <View style={styles.group}>
+                        <View style={rs.summaryRow}>
+                          <Text style={rs.summaryRowLabel}>
+                            {g.label} <Text style={styles.count}>×{g.count}</Text>
+                          </Text>
+                          <Text style={rs.summaryRowValue}>{formatKg(g.weightKg)} ›</Text>
+                        </View>
+                        <View style={[rs.bar, { width: `${Math.max(4, Math.round((g.weightKg / Math.max(report.totals.weightKg, 0.001)) * 100))}%` }]} />
                       </View>
-                      <View style={[rs.bar, { width: `${Math.max(4, Math.round((g.weightKg / Math.max(report.totals.weightKg, 0.001)) * 100))}%` }]} />
-                    </View>
+                    </Tap>
                   ))}
                   {report.groups.length === 0 ? <Muted>No harvests in this period.</Muted> : null}
+                  <TextLink label="Best months by crop" icon="calendar" onPress={() => router.push('/harvest-months')} />
                 </>
               ) : (
                 <Muted>{data.offline ? 'Shows when there is signal.' : 'Loading…'}</Muted>
               )}
             </View>
+            <FeatureTip id="2026-12-best-months" />
           </>
         ) : null}
 

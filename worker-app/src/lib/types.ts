@@ -237,6 +237,25 @@ export interface HarvestReport {
   groups: { key: string; label: string; weightKg: number; count: number }[];
 }
 
+/** `GET /v1/reports/harvest-months`: each crop's kilograms per calendar month, all time, with its best months. */
+export interface HarvestMonths {
+  /** First month with any harvest (`YYYY-MM`); months before it weren't recorded. */
+  since: string | null;
+  years: number[];
+  /** Most kilograms first. */
+  crops: {
+    cropId: string;
+    name: string;
+    localName: string | null;
+    weightKg: number;
+    count: number;
+    /** Twelve, January first. */
+    months: { month: number; weightKg: number; count: number; years: { year: number; weightKg: number }[] }[];
+    /** Best months (1-12), biggest first; picked by the API. */
+    best: number[];
+  }[];
+}
+
 export type LabourGroup = 'worker' | 'activityType' | 'zone' | 'crop' | 'month';
 
 export interface LabourReport {

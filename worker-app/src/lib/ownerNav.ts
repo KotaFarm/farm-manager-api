@@ -78,6 +78,7 @@ export function setupSections(farm: MemberFarm | null): NavLink[] {
 export function reportSections(farm: MemberFarm | null): NavLink[] {
   return links([
     farmCan(farm, 'field:write') ? { key: 'farm-review', label: 'Farm review', icon: 'check-circle-outline', path: '/farm-review', note: 'Monthly: how the farm is doing, crop by crop' } : null,
+    farmCan(farm, 'field:read') ? { key: 'harvest-months', label: 'Best months', icon: 'calendar', path: '/harvest-months', note: 'Which months each crop gives the most' } : null,
     farmCan(farm, 'field:read') ? { key: 'farm-health', label: 'Farm health', icon: 'sprout', path: '/farm-health', note: 'Weekly report from the farm photos' } : null,
     farmCan(farm, 'hours:read') ? { key: 'reports', label: 'Hours', icon: 'clock-outline', path: '/reports', note: 'Labour hours by worker, work and field' } : null,
   ]);
