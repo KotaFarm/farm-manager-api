@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, userEvent, within } from '@testing-library/react-native';
-import OwnerHomeScreen, { LATEST_SALES, PHOTOS_SHOWN } from '../../src/app/owner';
+import OwnerHomeScreen, { LATEST_SALES, PHOTOS_SHOWN, SOLD_CROPS_SHOWN } from '../../src/app/owner';
 import MoreScreen from '../../src/app/more';
 import TeamRedirect from '../../src/app/team';
 import { api, ApiError } from '../../src/lib/api';
@@ -104,7 +104,7 @@ describe('Today tab', () => {
     const user = userEvent.setup();
     await render(<OwnerHomeScreen />);
     expect(screen.getByText('Today on the farm')).toBeOnTheScreen();
-    expect(screen.getByText('14 h · 4.5 kg')).toBeOnTheScreen();
+    expect(screen.getByText('14 h · 4.5 kg · ₹240')).toBeOnTheScreen();
     expect(screen.getByText('6 h · 4.5 kg')).toBeOnTheScreen();
     expect(screen.getByText('8 h')).toBeOnTheScreen();
     expect(screen.getByText('+1 more')).toBeOnTheScreen();
@@ -113,7 +113,29 @@ describe('Today tab', () => {
     expect(router.push).toHaveBeenLastCalledWith('/work');
   });
 
+  test("what was sold today shows on Today on the farm, from the phone's copy", async () => {
+    recordsState.data = base({
+      sales: [
+        sale({ id: '1', saleDate: today, amountInr: 300 }),
+        sale({ id: '2', saleDate: today, amountInr: 200, crop: { id: '2', name: 'Brinjal', localName: null } }),
+        sale({ id: '3', saleDate: today, amountInr: 100, crop: { id: '3', name: 'Garlic', localName: null } }),
+        sale({ id: '4', saleDate: today, amountInr: 50, crop: { id: '4', name: 'Guava', localName: null } }),
+        sale({ id: '5', saleDate: '2026-11-30T00:00:00.000Z', amountInr: 999, crop: { id: '5', name: 'Old', localName: null } }),
+      ],
+    });
+    mockToday.value = { harvestKg: 0, hours: 0, day: day({ hours: 0, kg: 0, people: [] }) };
+    await render(<OwnerHomeScreen />);
+    const sold = within(screen.getByTestId('today-sold'));
+    expect(SOLD_CROPS_SHOWN).toBe(3);
+    expect(sold.getByText('Sold Okra, Brinjal, Garlic +1 more')).toBeOnTheScreen();
+    expect(sold.getByText('₹650')).toBeOnTheScreen();
+    // Sales count as something happening today: no "No work recorded yet".
+    expect(screen.queryByText(/^No work recorded yet today/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Today on the farm: 0 people, ₹650' })).toBeOnTheScreen();
+  });
+
   test('who worked today: nothing yet', async () => {
+    recordsState.data = base({ sales: [] });
     mockToday.value = { harvestKg: 0, hours: 0, day: day({ hours: 0, kg: 0, people: [] }) };
     await render(<OwnerHomeScreen />);
     expect(screen.getByText(/^No work recorded yet today/)).toBeOnTheScreen();

@@ -10,7 +10,7 @@ import { firstName, useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
 import { todayISO } from '../lib/draft';
 import { formatDate, formatInr } from '../lib/records/format';
-import { buyerLabel, checkDue, salesInPeriod, salesTotals } from '../lib/records/summary';
+import { buyerLabel, checkDue, salesInPeriod, salesTotals, type SalesTotals } from '../lib/records/summary';
 import { useRecords } from '../lib/records/useRecords';
 import { formatHours } from '../lib/useLabourReport';
 import { useToday } from '../lib/useToday';
@@ -132,7 +132,7 @@ export default function OwnerHomeScreen() {
           ))}
         </View>
 
-        {today?.day ? <TodayOnFarm day={today.day} onPress={() => router.push('/work' as never)} /> : null}
+        {today?.day ? <TodayOnFarm day={today.day} sales={todaySales} onPress={() => router.push('/work' as never)} /> : null}
 
         {/* A new monthly farm review, until it is opened (Owners and Managers). */}
         <FarmReviewRow />
@@ -222,18 +222,36 @@ export const LATEST_SALES = 3;
 /** Photos in Today's one row (the API sends a few spare for ones that fail to load). */
 export const PHOTOS_SHOWN = 5;
 
-/** Who worked today: totals, each person's hours and kg, and active workers with no entry yet. */
-function TodayOnFarm({ day, onPress }: { day: TodayWork; onPress: () => void }) {
+/** Crops named on Today's "Sold" line before "+N more". */
+export const SOLD_CROPS_SHOWN = 3;
+
+/**
+ * Who worked today: totals, each person's hours and kg, and what was sold
+ * today (Gagan, Dec 2026: "Today on farm does not show sell?"). Sales come
+ * from the records copy (like the Sales today tile), so a sale saved on this
+ * phone shows at once, even offline.
+ */
+function TodayOnFarm({ day, sales, onPress }: { day: TodayWork; sales: SalesTotals; onPress: () => void }) {
   const shown = day.people.slice(0, 5);
   const more = day.people.length - shown.length;
   const amount = (hours: number, kg: number) => [hours ? formatHours(hours) : null, kg ? formatKg(kg) : null].filter(Boolean).join(' · ');
+  const total = [amount(day.hours, day.kg), sales.count ? formatInr(sales.amountInr) : null].filter(Boolean).join(' · ');
+  const crops = sales.byCrop.slice(0, SOLD_CROPS_SHOWN).map((g) => g.label);
+  const moreCrops = sales.byCrop.length - crops.length;
+  const sold = sales.count ? `Sold ${crops.join(', ')}${moreCrops > 0 ? ` +${moreCrops} more` : ''}` : '';
   return (
     <Surface elevation={1} style={styles.card}>
-      <Tap accessibilityRole="button" accessibilityLabel={`Today on the farm: ${day.people.length} people, ${amount(day.hours, day.kg) || 'nothing yet'}`} testID="today-work" onPress={onPress} style={styles.cardTap}>
+      <Tap
+        accessibilityRole="button"
+        accessibilityLabel={`Today on the farm: ${day.people.length} people, ${total || 'nothing yet'}`}
+        testID="today-work"
+        onPress={onPress}
+        style={styles.cardTap}
+      >
         <View style={styles.statHead}>
           <Icon source="account-group" size={18} color={c.muted} />
           <Text style={styles.statLabel}>Today on the farm</Text>
-          <Text style={styles.total}>{amount(day.hours, day.kg)}</Text>
+          <Text style={styles.total}>{total}</Text>
         </View>
         {shown.length ? (
           shown.map((p) => (
@@ -244,10 +262,19 @@ function TodayOnFarm({ day, onPress }: { day: TodayWork; onPress: () => void }) 
               <Text style={styles.personAmount}>{amount(p.hours, p.kg)}</Text>
             </View>
           ))
-        ) : (
+        ) : sales.count ? null : (
           <Text style={styles.note}>No work recorded yet today. Entries show here as soon as workers save them; tap to see earlier days.</Text>
         )}
         {more > 0 ? <Text style={styles.note}>+{more} more</Text> : null}
+        {sales.count ? (
+          <View style={styles.personRow} testID="today-sold">
+            <Icon source="cash" size={18} color={c.muted} />
+            <Text style={styles.personName} numberOfLines={1}>
+              {sold}
+            </Text>
+            <Text style={styles.personAmount}>{formatInr(sales.amountInr)}</Text>
+          </View>
+        ) : null}
       </Tap>
       <FeatureTip id="2026-12-work-log" />
     </Surface>

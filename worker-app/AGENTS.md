@@ -772,8 +772,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     today (`day.kg` from the API) and Growing (plantings not finished),
     each with this month under it ("₹… this month", "… kg this month") and
     opening Sales / Harvest / Plantings; no 7-day chart. Then
-    "Today on the farm" (each person's hours and kg today, from the API;
-    a tap opens the Work log;
+    "Today on the farm" (each person's hours and kg today, from the API,
+    plus a "Sold …" line with the crops sold today (`SOLD_CROPS_SHOWN` (3),
+    then "+N more") and their rupees, also added to the card's total;
+    sales come from the records copy like the Sales today tile, so a sale
+    shows at once, offline too; Gagan, Dec 2026: "Today on farm does not
+    show sell?"; a day with sales but no work has no "No work recorded"
+    line; a tap opens the Work log;
     no "No entry yet" row; a saved copy from another day is not shown),
     Tasks (`TasksCard`, see Tasks above), Needs attention only when
     something does (no "Nothing needs attention" row; "trees due" opens
