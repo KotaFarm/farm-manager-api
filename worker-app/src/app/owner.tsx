@@ -268,7 +268,7 @@ function TodayOnFarm({ day, sales, onPress }: { day: TodayWork; sales: SalesTota
         {more > 0 ? <Text style={styles.note}>+{more} more</Text> : null}
         {sales.count ? (
           <View style={styles.personRow} testID="today-sold">
-            <Icon source="cash" size={18} color={c.muted} />
+            <Icon source="cash-multiple" size={18} color={c.muted} />
             <Text style={styles.personName} numberOfLines={1}>
               {sold}
             </Text>
