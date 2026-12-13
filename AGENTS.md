@@ -1289,6 +1289,19 @@ staging copy of each on a staging Supabase project.
   records copy, the public API and the demo-farm copy never do.
   The app screen is More → Lists → Crops (`worker-app/src/app/crops.tsx`);
   every owner crop picker also has an inline "+ New crop".
+- **Best months per crop** (Gagan, Dec 2026: "make it clickable per crop
+  so we know which months are most productive"):
+  `GET /v1/reports/harvest-months` (`field:read`, on `HarvestReportsController`;
+  workers get only their own, like the other reports) is one `GROUP BY`
+  crop × year × calendar month (`HarvestsRepository.monthGroups`), turned
+  by `toHarvestMonths` (`harvest-months.logic.ts`) into `{ since, years,
+  crops }`: every crop with any harvest, most kilograms first, twelve
+  `months` each (`weightKg`, `count`, `years` split), and `best`: the
+  months that gave at least `BEST_SHARE` (half) of the crop's top month,
+  biggest first, at most `BEST_MAX` (3). The API picks them; the app only
+  draws them. Logged harvests only (the baseline has no dates). `since` is
+  the first month with any harvest, so the app can show earlier months as
+  "no records" rather than zero. App side: `worker-app/AGENTS.md` → Harvest.
 - **Pre-tracking baseline:** `crops.baseline_kg` holds kilograms each crop
   gave before harvests were logged one by one (Kovana: 365.9 kg over 18
   crops, from `prisma/seed.ts`; the same numbers as `Harvest.BASELINE` in the

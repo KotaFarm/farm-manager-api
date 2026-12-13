@@ -4,6 +4,7 @@ import { BadRequestException, NotFoundException, ForbiddenException } from '@nes
 import { HarvestQuality, PhotoSource, Prisma } from '@prisma/client';
 import { decodeCursor } from '../../../src/common/utils/query.dto';
 import { HarvestsService } from '../../../src/modules/harvests/harvests.service';
+import type { MonthGroupRow } from '../../../src/modules/harvests/harvest-months.logic';
 import {
   HarvestsRepository,
   type HarvestRecord,
@@ -79,6 +80,7 @@ function makeService() {
     list: vi.fn(async (): Promise<HarvestRecord[]> => [record()]),
     exportPage: vi.fn(async (): Promise<HarvestRecord[]> => []),
     reportGroups: vi.fn(async (): Promise<{ key: string; label: string; weightKg: number; count: number }[]> => []),
+    monthGroups: vi.fn(async (): Promise<MonthGroupRow[]> => []),
     cropBaselines: vi.fn(async (): Promise<{ id: bigint; name: string; baselineKg: unknown }[]> => []),
   };
   const crops = { resolveOrCreate: vi.fn(async () => ({ id: 99n })) };
@@ -314,6 +316,17 @@ describe('HarvestsService reads, fixes and totals', () => {
     { key: 'crop:15', label: 'Guava', weightKg: '6' as never, count: '2' as never },
   ];
 
+  it('answers each crop by month from the database; a worker gets their own', async () => {
+    s.repo.monthGroups.mockResolvedValueOnce([
+      { cropId: '15', name: 'Guava', localName: 'अमरूद', year: 2026, month: 12, weightKg: 64, count: 13 },
+    ]);
+    const out = await s.svc.months(memberCtx);
+    expect(s.repo.monthGroups).toHaveBeenLastCalledWith(expect.objectContaining({ farmId: 'f1', workerId: undefined }));
+    expect(out.crops[0]).toMatchObject({ name: 'Guava', best: [12], weightKg: 64 });
+    await s.svc.months(workerCtx);
+    expect(s.repo.monthGroups).toHaveBeenLastCalledWith(expect.objectContaining({ workerId: 'w1' }));
+  });
+
   it('totals kilograms by crop from the database, biggest first', async () => {
     s.repo.reportGroups.mockResolvedValueOnce(byCrop());
     const out = await s.svc.report(memberCtx, { groupBy: 'crop' });
@@ -501,6 +514,10 @@ describe('HarvestsRepository', () => {
     }
     await repo.reportGroups({ farmId: 'f1', cropId: 3n, workerId: 'w1', from: new Date('2026-10-01'), to: new Date('2026-10-31') }, 'crop');
     expect(sqlOf().values).toEqual(['f1', 3n, 'w1', '2026-10-01', '2026-10-31']);
+    await repo.monthGroups({ farmId: 'f1', workerId: 'w1' });
+    expect(sqlOf().sql).toContain('EXTRACT(MONTH FROM h.harvest_date)::int AS month');
+    expect(sqlOf().sql).toContain('GROUP BY 1, 2, 3, 4, 5');
+    expect(sqlOf().values).toEqual(['f1', 'w1']);
   });
 });
 
@@ -512,6 +529,7 @@ describe('controllers', () => {
     update: vi.fn(async () => 'u'),
     remove: vi.fn(async () => 'd'),
     report: vi.fn(async () => 'r'),
+    months: vi.fn(async () => 'm'),
     farmRecent: vi.fn(async () => 'farm'),
   };
   const svc = s as unknown as HarvestsService;
@@ -528,6 +546,8 @@ describe('controllers', () => {
     expect(s.update).toHaveBeenLastCalledWith(memberCtx, '1', {}, 4);
     expect(await ctl.remove(memberCtx, '1')).toBe('d');
     expect(await new HarvestReportsController(svc).harvest(memberCtx, { groupBy: 'crop' })).toBe('r');
+    expect(await new HarvestReportsController(svc).harvestMonths(memberCtx)).toBe('m');
+    expect(s.months).toHaveBeenCalledWith(memberCtx);
   });
 
   it('crops controller lists the farm crops for workers and members', async () => {

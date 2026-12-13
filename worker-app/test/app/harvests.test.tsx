@@ -77,6 +77,11 @@ describe('Harvests screen', () => {
     expect(screen.getByText('3 harvests')).toBeOnTheScreen();
     expect(screen.getByText('×2')).toBeOnTheScreen();
     expect(screen.getByText('29 Nov')).toBeOnTheScreen();
+    // A crop in the total card opens its best months; so does the link under it.
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Okra: best months' }));
+    expect(router.push).toHaveBeenLastCalledWith('/harvest-months?crop=17');
+    await userEvent.setup().press(screen.getByRole('link', { name: 'Best months by crop' }));
+    expect(router.push).toHaveBeenLastCalledWith('/harvest-months');
     expect(screen.getByText('Grade: High · By Ramesh · 1 photo · Tender')).toBeOnTheScreen();
     // A Viewer taps one for its details in the sheet (no editing); pull to refresh.
     ownerState.farm = { ...ownerFarm, role: 'viewer' };

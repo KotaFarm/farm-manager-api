@@ -113,6 +113,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | PATCH, DELETE | `/harvests/:id` | `field:write` (workers: own entry, 24 h after saving) | fix or delete a harvest; PATCH `photos` adds photos after its own (one it already has is skipped) |
 | GET | `/harvests/export.csv` | `field:read` | harvest spreadsheet |
 | GET | `/reports/harvest?groupBy=crop\|month\|grade\|worker` | `field:read` | kilograms by group; all time (no `from`, members) adds each crop's pre-tracking `baseline_kg` to the total and crop groups (`totals.baselineKg`) |
+| GET | `/reports/harvest-months` | `field:read` | each crop's kilograms per calendar month, all time (split by year), with its `best` months (≥ half the top month, at most 3); `since` = first month with any harvest; workers get their own |
 | **Sales** | | | |
 | POST, GET | `/sales` | add: `sales:write`; list: `sales:read` | add a sale (crop, kg, ₹, customer or `market: true`; offline-safe `clientId`) / list |
 | PATCH, DELETE | `/sales/:id` | `sales:write` (members only) | fix or delete a sale |

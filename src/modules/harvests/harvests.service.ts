@@ -17,6 +17,7 @@ import { decodeCursor, pageOf } from '../../common/utils/query.dto';
 import { EXPORT_PAGE, forEachPage } from '../../common/utils/report-sql';
 import { enteredByLabel, round2, toFarmHarvestView, toHarvestView } from './harvest.view';
 import { farmDay } from '../tasks/tasks.service';
+import { toHarvestMonths } from './harvest-months.logic';
 import type {
   CreateHarvestDto,
   HarvestExportQueryDto,
@@ -195,6 +196,16 @@ export class HarvestsService {
         .map((g) => ({ ...g, weightKg: round2(g.weightKg) }))
         .sort((x, y) => y.weightKg - x.weightKg || x.label.localeCompare(y.label)),
     };
+  }
+
+  /**
+   * Each crop's kilograms per calendar month, all time, with its best months
+   * (`toHarvestMonths`): which months are most productive for a crop. Logged
+   * harvests only: the pre-tracking baseline has no dates. A worker gets
+   * their own harvests, like the other reports.
+   */
+  async months(ctx: FarmContext) {
+    return toHarvestMonths(await this.repo.monthGroups(this.filter(ctx, {})));
   }
 
   /** Spreadsheet download: one row per harvest. */

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { HarvestQuality, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { MonthGroupRow } from './harvest-months.logic';
 import { versionedWhere } from '../../common/http/if-match';
 
 /** Everything a harvest is shown with. */
@@ -190,6 +191,22 @@ export class HarvestsRepository {
       LEFT JOIN profiles p ON p.id = h.created_by
       WHERE ${harvestSqlWhere(filter)}
       GROUP BY 1, 2`;
+  }
+
+  /**
+   * Kilograms and counts per crop, year and calendar month, added up by the
+   * database (`toHarvestMonths` turns them into each crop's best months).
+   */
+  monthGroups(filter: HarvestFilter) {
+    return this.prisma.$queryRaw<MonthGroupRow[]>`
+      SELECT c.id::text AS "cropId", c.name AS name, c.local_name AS "localName",
+             EXTRACT(YEAR FROM h.harvest_date)::int AS year,
+             EXTRACT(MONTH FROM h.harvest_date)::int AS month,
+             SUM(h.weight_kg)::float8 AS "weightKg", COUNT(*)::int AS count
+      FROM harvests h
+      JOIN crops c ON c.id = h.crop_id
+      WHERE ${harvestSqlWhere(filter)}
+      GROUP BY 1, 2, 3, 4, 5`;
   }
 
   private where(filter: HarvestFilter): Prisma.HarvestWhereInput {

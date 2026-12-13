@@ -19,6 +19,7 @@ import type {
   Device,
   FarmKey,
   HarvestGroup,
+  HarvestMonths,
   HarvestReport,
   FarmHarvestView,
   HarvestView,
@@ -352,6 +353,9 @@ export const api = {
 
   harvestReport: (token: string, farmId: string, groupBy: HarvestGroup, from?: string) =>
     request<HarvestReport>(`/reports/harvest?groupBy=${groupBy}${from ? `&from=${from}` : ''}`, { token, farmId }),
+
+  /** Each crop's kilograms per calendar month (all time) and its best months. */
+  harvestMonths: (token: string, farmId: string) => request<HarvestMonths>('/reports/harvest-months', { token, farmId }),
 
   /** People × hours, grouped (owners only). */
   labourReport: (token: string, farmId: string, groupBy: LabourGroup, from?: string) =>

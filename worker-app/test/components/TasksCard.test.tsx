@@ -2,7 +2,7 @@ import { render, screen, userEvent } from '@testing-library/react-native';
 import { Text } from 'react-native';
 import { TASKS_SHOWN, TasksCard, dueOptions, peopleLine, taskLine } from '../../src/components/TasksCard';
 import { todayISO } from '../../src/lib/draft';
-import { shiftDate } from '../../src/lib/records/format';
+import { formatDate, shiftDate } from '../../src/lib/records/format';
 import type { TaskItem } from '../../src/lib/useTasks';
 import type { TaskView } from '../../src/lib/types';
 
@@ -155,16 +155,18 @@ describe('TasksCard', () => {
   });
 
   test('an Owner opens a task, changes it, or deletes it', async () => {
-    mockTasks.tasks = [task({ assignees: [RAVI, SITA], dueOn: '2026-12-20T00:00:00.000Z', notes: 'pump side' })];
+    // Ten days ahead: never Today / Tomorrow / In a week, whatever day the test runs.
+    const due = shiftDate(todayISO(), 10);
+    mockTasks.tasks = [task({ assignees: [RAVI, SITA], dueOn: `${due}T00:00:00.000Z`, notes: 'pump side' })];
     await render(<TasksCard />);
-    expect(screen.getByText(/Ravi, Sita · by 20 Dec/)).toBeOnTheScreen();
+    expect(screen.getByText(`Ravi, Sita · by ${formatDate(due)}`)).toBeOnTheScreen();
     await userEvent.press(screen.getByTestId('task-5'));
     expect(screen.getByText('Ravi Kumar, Sita')).toBeOnTheScreen();
     expect(screen.getByText('pump side')).toBeOnTheScreen();
     expect(screen.queryByText('Mark done')).toBeNull();
     await userEvent.press(screen.getByTestId('sheet-edit'));
     expect(screen.getByText('Change task')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Do by 20 Dec')).toBeOnTheScreen();
+    expect(screen.getByLabelText(`Do by ${formatDate(due)}`)).toBeOnTheScreen();
     await userEvent.press(screen.getByText('Cancel'));
     expect(screen.getByTestId('record-details')).toBeOnTheScreen();
     await userEvent.press(screen.getByTestId('sheet-edit'));

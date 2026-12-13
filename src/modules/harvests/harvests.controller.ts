@@ -96,4 +96,10 @@ export class HarvestReportsController {
   harvest(@CurrentFarm() farm: FarmContext, @Query() q: HarvestReportQueryDto) {
     return this.harvests.report(farm, q);
   }
+
+  /** Each crop's kilograms per calendar month (all time) and its best months. */
+  @Get('harvest-months')
+  harvestMonths(@CurrentFarm() farm: FarmContext) {
+    return this.harvests.months(farm);
+  }
 }

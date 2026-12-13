@@ -17,8 +17,8 @@ function files(dir: string, ext: RegExp): string[] {
   });
 }
 
-/** Quoted words in the app that are data, not icon names (expense categories), though an icon has the same name. */
-const NOT_ICONS = new Set(['fuel', 'tools']);
+/** Quoted words in the app that are data, not icon names (expense categories; the Best months screen's `grid` layout), though an icon has the same name. */
+const NOT_ICONS = new Set(['fuel', 'tools', 'grid']);
 
 function iconNames(paths: string[]): string[] {
   const found = new Set<string>();

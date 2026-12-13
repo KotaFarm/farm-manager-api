@@ -154,6 +154,7 @@ export const SCREEN_LABELS: Record<string, string> = {
   'owner-add-harvest': 'Add harvest',
   'owner-photo-update': 'Photo update',
   harvests: 'Harvest',
+  'harvest-months': 'Best months',
   sales: 'Sales',
   customers: 'Customers',
   expenses: 'Expenses',
