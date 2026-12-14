@@ -610,8 +610,35 @@ export class PhotoMissingError extends Error {
   }
 }
 
-/** Send a local photo (file:// or blob: URI) to a signed storage URL. */
-export async function uploadPhoto(signed: SignedUpload, localUri: string): Promise<string> {
+/**
+ * PUT a file with XMLHttpRequest, the one browser and React Native API that
+ * reports how much has been sent (`upload.onprogress`; fetch can't). Gives
+ * up after `ms` like `fetchWithin`. Answers the HTTP status; throws on no
+ * answer.
+ */
+function putWithProgress(signed: SignedUpload, body: Blob, ms: number, onProgress: (sent: number) => void): Promise<{ ok: boolean; status: number }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(signed.method, signed.uploadUrl);
+    for (const [k, v] of Object.entries(signed.headers)) xhr.setRequestHeader(k, v);
+    xhr.timeout = ms;
+    xhr.upload.onprogress = (e: ProgressEvent) => {
+      if (e.lengthComputable && e.total > 0) onProgress(Math.min(1, e.loaded / e.total));
+    };
+    xhr.onload = () => resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status });
+    xhr.onerror = () => reject(new Error('no answer'));
+    xhr.ontimeout = () => reject(new TimedOut(ms));
+    xhr.onabort = () => reject(new Error('aborted'));
+    xhr.send(body);
+  });
+}
+
+/**
+ * Send a local photo (file:// or blob: URI) to a signed storage URL.
+ * `onProgress` (0–1) makes it go with XMLHttpRequest, so the phone can show
+ * how far it got (lib/uploadStatus.ts); without it, plain fetch.
+ */
+export async function uploadPhoto(signed: SignedUpload, localUri: string, onProgress?: (sent: number) => void): Promise<string> {
   let file: Blob;
   try {
     // Reading a local photo needs no signal: if it fails, the photo is gone.
@@ -620,7 +647,10 @@ export async function uploadPhoto(signed: SignedUpload, localUri: string): Promi
     throw new PhotoMissingError();
   }
   try {
-    const res = await fetchWithin(signed.uploadUrl, { method: signed.method, headers: signed.headers, body: file }, UPLOAD_TIMEOUT_MS);
+    const res =
+      onProgress && typeof XMLHttpRequest === 'function'
+        ? await putWithProgress(signed, file, UPLOAD_TIMEOUT_MS, onProgress)
+        : await fetchWithin(signed.uploadUrl, { method: signed.method, headers: signed.headers, body: file }, UPLOAD_TIMEOUT_MS);
     if (!res.ok) throw new ApiError('Photo upload failed', res.status);
   } catch (e) {
     if (e instanceof ApiError) throw e;

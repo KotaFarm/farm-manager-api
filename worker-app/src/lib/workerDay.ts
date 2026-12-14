@@ -1,7 +1,7 @@
 import { totalLabourHours, round2 } from './draft';
 import { GRADES, formatKg } from './harvest';
 import { getLang } from './lang';
-import { isChange, type PendingChange, type PendingCreate, type PendingEntry } from './outbox';
+import { isChange, type PendingChange, type PendingCreate, type PendingEntry, type PendingPhoto } from './outbox';
 import type { ActivityView, Grade, HarvestView } from './types';
 
 /** One entry on the worker's home screen, sent or still on the phone. */
@@ -29,6 +29,10 @@ export interface DayItem {
   harvest?: { weightKg: number; quality: Grade | null; notes: string | null };
   /** A fix or delete of this entry is waiting to be sent. */
   changing?: boolean;
+  /** Still on the phone: its photos, so the card can show each one's upload state (components/UploadStatus.tsx). */
+  uploads?: PendingPhoto[];
+  /** Still on the phone and its last send found no signal. */
+  offline?: boolean;
 }
 
 /** How long after saving a worker may fix their own entry (the API allows the same). */
@@ -54,6 +58,8 @@ function fromPending(p: PendingCreate): DayItem {
     clientId: p.payload.clientId,
     fixable: false,
     photos: p.photos.map((ph) => ph.uri),
+    uploads: p.photos,
+    offline: !!p.lastError && !p.stuck,
     state: p.stuck ? ('refused' as const) : ('waiting' as const),
     ...(p.stuck ? { error: p.lastError } : {}),
   };

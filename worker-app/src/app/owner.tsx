@@ -21,6 +21,7 @@ import { PhotoStrip } from '../components/Photos';
 import type { TodayWork } from '../lib/types';
 import { PlantingChecksCard } from '../components/PlantingChecksCard';
 import { TasksCard } from '../components/TasksCard';
+import { OwnerUploads } from '../components/UploadStatus';
 import { FarmReviewRow } from '../components/FarmReviewRow';
 import { FeatureTip } from '../components/FeatureTip';
 
@@ -112,6 +113,8 @@ export default function OwnerHomeScreen() {
         <Text testID="today-line" style={styles.line}>
           {formatDate(todayISO())} · {farm.name}
         </Text>
+
+        <OwnerUploads farmId={farm.id} token={owner.token} />
 
         <View style={styles.numbers} testID="today-tiles">
           {tiles.map((t) => (

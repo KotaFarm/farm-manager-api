@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { AddMenu, OwnerScroll } from '../components/ownerNav';
+import { OwnerUploads } from '../components/UploadStatus';
 import { CropPicker } from '../components/CropPicker';
 import { Chips, DateField, Details, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, EntryCard, Thumbs, pullToRefresh, recordStyles as rs, UNDO_MS, useSavedNotice } from '../components/records';
 import { PhotoAdd } from '../components/PhotoAdd';
@@ -70,6 +71,7 @@ export default function HarvestsScreen() {
       <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} testID="harvests-scroll">
         {data.error ? <Banner tone="error">{data.error}</Banner> : null}
         {data.offline ? <OfflineLine saved={!!data.recent} onPress={() => void refresh()} /> : null}
+        <OwnerUploads farmId={owner.farm.id} token={owner.token} onSent={refresh} />
 
         {farmCan(owner.farm, 'field:read') ? (
           <>
