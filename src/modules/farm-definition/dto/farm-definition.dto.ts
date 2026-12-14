@@ -135,6 +135,11 @@ export class CreateDocumentDto {
   @IsDateString()
   expiresOn?: string;
 
+  /** ISO date written on the document itself (report, bill, lab test); left out = the day it was added counts. */
+  @IsOptional()
+  @IsDateString()
+  datedOn?: string;
+
   @IsOptional()
   @IdString()
   @Matches(ID_PATTERN, { message: `zoneId ${ID_MESSAGE}` })
@@ -167,6 +172,12 @@ export class UpdateDocumentDto {
   @ValidateIf(notNull)
   @IsDateString()
   expiresOn?: string | null;
+
+  /** Date written on the document itself; null clears (the day it was added counts again). */
+  @IsOptional()
+  @ValidateIf(notNull)
+  @IsDateString()
+  datedOn?: string | null;
 
   @IsOptional()
   @ValidateIf(notNull)

@@ -1452,8 +1452,12 @@ staging copy of each on a staging Supabase project.
     which the app never offers in its kind picker), each a file in the private
     `farm-photos` bucket under `<farmId>/documents/` (`POST
     /v1/farm-documents/upload` signs the upload: PDF, JPEG, PNG, WebP,
-    HEIC), with `title`, `kind`, `expiresOn`, `zoneId`, `assetId`, `notes`,
-    `createdBy`. A create only takes a `url` in that farm's documents folder
+    HEIC), with `title`, `kind`, `expiresOn`, `datedOn` (the date written
+    on the paper itself; null = unknown), `zoneId`, `assetId`, `notes` (the
+    app shows it as the document's summary), `createdBy`. The list is
+    newest first by `datedOn`, else the day it was added, and each item
+    carries that as `date` (`byDocumentDate`, Gagan, Dec 2026: "sort
+    document by date, clearly show date"). A create only takes a `url` in that farm's documents folder
     (400 "Documents must be uploaded through the app"). Answers carry signed
     `/v1/photos` links like photos do (the onSend hook). DELETE (204)
     removes the record and then the file (`UploadsService.removeFile`; a
@@ -1467,7 +1471,8 @@ staging copy of each on a staging Supabase project.
     a URL to an AES-256-GCM encrypted copy plus its key (e.g. a throwaway
     branch, deleted afterwards; never commit a file in the clear, this repo
     is public), and the job uploads it under
-    `<farmId>/documents/`, adds the `farm_documents` row, sets
+    `<farmId>/documents/`, adds the `farm_documents` row (with the staged
+    `dated_on` and `zone_id`, a zone of that farm only, when given), sets
     `document_id` on the `soil_tests` / `farm_health_reports` rows named,
     deletes the staged row and drops the table once empty.
   - **What is planted in a zone** (table `zone_plants`, `GET /v1/zone-plants[?zoneId=]`,

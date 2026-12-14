@@ -27,6 +27,7 @@ export interface DocumentData {
   title?: string;
   kind?: string;
   expiresOn?: Date | null;
+  datedOn?: Date | null;
   zoneId?: bigint | null;
   assetId?: bigint | null;
   notes?: string | null;
@@ -64,7 +65,7 @@ export class FarmDefinitionRepository {
   listDocuments(farmId: string) {
     return this.prisma.farmDocument.findMany({
       where: { farmId },
-      orderBy: [{ kind: 'asc' }, { title: 'asc' }],
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: DOCUMENT_INCLUDE,
     });
   }
