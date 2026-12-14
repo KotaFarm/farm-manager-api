@@ -1,4 +1,5 @@
 import { PhotoStrip } from '../components/Photos';
+import { UploadLine, UploadThumbs } from '../components/UploadStatus';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -228,6 +229,8 @@ export default function HomeScreen() {
               showDate={item.date !== todayISO()}
               onRemove={() => remove(item.clientId)}
               onFix={canFix(item) ? () => setFixing(item) : undefined}
+              onRetry={() => void refresh()}
+              busy={syncing}
             />
           ))}
           {pending.length > 0 ? <Button label={bi('Send now', 'अभी भेजें')} variant="secondary" icon="sync" onPress={refresh} busy={syncing} /> : null}
@@ -303,7 +306,10 @@ function canFix(item: DayItem): boolean {
 }
 
 /** One entry: what, how much, and whether it has reached the farm yet. */
-function EntryCard({ item, showDate, onRemove, onFix }: { item: DayItem; showDate: boolean; onRemove?: () => void; onFix?: () => void }) {
+function EntryCard({ item, showDate, onRemove, onFix, onRetry, busy }: { item: DayItem; showDate: boolean; onRemove?: () => void; onFix?: () => void; onRetry?: () => void; busy?: boolean }) {
+  // Still on the phone with photos: each photo shows where it stands (Gagan, Dec 2026: "how to know if they uploaded").
+  const uploading = item.state === 'waiting' && !!item.uploads?.length;
+  const photoLabel = item.kind === 'harvest' ? 'Harvest photo' : 'Work photo';
   const card = (
     <>
       <View style={styles.cardTop}>
@@ -321,14 +327,16 @@ function EntryCard({ item, showDate, onRemove, onFix }: { item: DayItem; showDat
         </Text>
       ))}
       {item.note ? <Text style={styles.cardNote}>{item.note}</Text> : null}
-      {item.photos.length > 0 ? <PhotoStrip uris={item.photos} size={56} label={item.kind === 'harvest' ? 'Harvest photo' : 'Work photo'} /> : null}
+      {uploading ? <UploadThumbs photos={item.uploads as NonNullable<DayItem['uploads']>} size={56} label={photoLabel} /> : null}
+      {!uploading && item.photos.length > 0 ? <PhotoStrip uris={item.photos} size={56} label={photoLabel} /> : null}
       {item.state === 'sent' && !showDate ? (
         <View style={styles.mark}>
           <Icon source="check-circle" size={16} color={colors.primary} />
           <Text style={styles.markSent}>{bi('Sent ✓', 'भेज दिया ✓')}</Text>
         </View>
       ) : null}
-      {item.state === 'waiting' ? (
+      {uploading ? <UploadLine photos={item.uploads as NonNullable<DayItem['uploads']>} offline={item.offline} onRetry={onRetry} busy={busy} /> : null}
+      {item.state === 'waiting' && !uploading ? (
         <View style={styles.mark}>
           <Icon source="cloud-upload-outline" size={16} color={colors.warnText} />
           <Text style={styles.markWaiting}>{bi('Waiting for signal', 'सिग्नल का इंतज़ार')}</Text>

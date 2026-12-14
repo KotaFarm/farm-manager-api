@@ -5,6 +5,7 @@ import { forgetPhoto } from './photoFiles';
 import { PREVIEW_ONLY, previewing } from './preview';
 import { KEYS, load, save } from './storage';
 import type { CreateActivityPayload, CreateHarvestPayload, HarvestFix, TaskDonePayload } from './types';
+import { forgetUploads, noteSent, outboxChanged, setPhotoUpload } from './uploadStatus';
 import { trackAction } from './usage';
 
 /**
@@ -125,10 +126,26 @@ export async function listPending(by?: string): Promise<PendingEntry[]> {
   return all.filter((e) => mine(e, by));
 }
 
+/**
+ * Every change to the saved outbox goes through here, one at a time: a
+ * send now saves each photo's address as soon as it is uploaded, while a
+ * form may be adding an entry, and two read-then-write steps interleaved
+ * would lose one of them.
+ */
+let writing: Promise<unknown> = Promise.resolve();
+function changeOutbox(change: (all: PendingEntry[]) => PendingEntry[]): Promise<void> {
+  const run = writing.then(async () => {
+    await save(KEYS.outbox, change(await listPending()));
+    outboxChanged();
+  });
+  writing = run.catch(() => undefined);
+  return run;
+}
+
 export async function enqueue(entry: PendingEntry): Promise<void> {
   // "View as" preview: nothing is saved, not even on the phone.
   if (previewing()) throw new ApiError(PREVIEW_ONLY, 403);
-  await save(KEYS.outbox, [...(await listPending()), entry]);
+  await changeOutbox((all) => [...all, entry]);
   trackAction(entryAction(entry));
 }
 
@@ -161,9 +178,12 @@ const dropped = new Set<string>();
 export async function discard(clientId: string): Promise<void> {
   if (previewing()) return; // a preview never drops what waits on this phone
   if (running) dropped.add(clientId);
-  const all = await listPending();
-  await save(KEYS.outbox, all.filter((e) => e.payload.clientId !== clientId));
-  await forgetPhotos(all.find((e) => e.payload.clientId === clientId)?.photos ?? []);
+  let gone: PendingPhoto[] = [];
+  await changeOutbox((all) => {
+    gone = all.find((e) => e.payload.clientId === clientId)?.photos ?? [];
+    return all.filter((e) => e.payload.clientId !== clientId);
+  });
+  await forgetPhotos(gone);
 }
 
 /** Delete the phone's copies of photos that are no longer needed (originals too). */
@@ -218,13 +238,15 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
       if (isChange(entry)) await sendChange(token, entry);
       else if (entry.kind === 'task-done') await sendTaskDone(token, entry);
       else {
-        const photos = await uploadPhotos(token, entry.photos, entry.farmId);
+        const photos = await uploadPhotos(token, entry.photos, entry.farmId, entry.payload.clientId);
         const withPhotos = photos.length ? { photos } : {};
         if (entry.kind === 'harvest') await api.createHarvest(token, { ...entry.payload, ...withPhotos }, entry.farmId);
         else await api.createActivity(token, { ...entry.payload, ...withPhotos }, entry.farmId);
         await photosSaved(entry.photos, entry.farmId);
       }
       sent += 1;
+      forgetUploads(entry.photos.map((p) => p.uri));
+      if (entry.photos.length) noteSent({ clientId: entry.payload.clientId, by: entry.by, label: sentLabel(entry), photos: entry.photos.length });
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError(String(e), 0);
       if (err.status === 401) needsLogin = true;
@@ -239,10 +261,13 @@ async function runSync(token: string, by?: string): Promise<SyncResult> {
 
   // Entries added while we were sending must not be lost, and ones discarded meanwhile must not come back.
   const seen = new Set(queue.map((e) => e.payload.clientId));
-  const added = (await listPending()).filter((e) => !seen.has(e.payload.clientId) && !dropped.has(e.payload.clientId));
+  let added: PendingEntry[] = [];
   const kept = keep.filter((e) => !dropped.has(e.payload.clientId));
+  await changeOutbox((all) => {
+    added = all.filter((e) => !seen.has(e.payload.clientId) && !dropped.has(e.payload.clientId));
+    return [...kept, ...added];
+  });
   dropped.clear();
-  await save(KEYS.outbox, [...kept, ...added]);
   // Full-size originals go last, in the background, once the entries are in.
   if (!stop && !needsLogin) void sendOriginals(token);
 
@@ -255,7 +280,7 @@ async function sendChange(token: string, entry: PendingChange): Promise<void> {
     if (entry.kind === 'fix-harvest') {
       const { clientId: _clientId, ...fix } = entry.payload;
       // Uploaded once (each photo keeps its URL); the API adds a photo the harvest already has only once.
-      const photos = await uploadPhotos(token, entry.photos, entry.farmId);
+      const photos = await uploadPhotos(token, entry.photos, entry.farmId, entry.payload.clientId);
       await api.updateHarvest(token, entry.id, photos.length ? { ...fix, photos } : fix, entry.farmId);
       await photosSaved(entry.photos, entry.farmId);
     } else if (entry.kind === 'delete-harvest') await api.deleteHarvest(token, entry.farmId, entry.id);
@@ -268,7 +293,7 @@ async function sendChange(token: string, entry: PendingChange): Promise<void> {
 
 /** Send a task's "done" with its photos. A task deleted meanwhile counts as done. */
 async function sendTaskDone(token: string, entry: PendingTaskDone): Promise<void> {
-  const photos = await uploadPhotos(token, entry.photos, entry.farmId);
+  const photos = await uploadPhotos(token, entry.photos, entry.farmId, entry.payload.clientId);
   try {
     await api.completeTask(token, entry.farmId, entry.id, {
       doneOn: entry.payload.doneOn,
@@ -290,35 +315,81 @@ function videoRefused(status: number): boolean {
   return status >= 400 && status < 500 && ![401, 408, 426, 429].includes(status);
 }
 
+/** How many photos go up at once: one at a time took ~4 s a photo from California to Mumbai (Dec 2026). */
+export const UPLOAD_AT_ONCE = 3;
+
+type SentPhoto = { url: string; source: 'SUPABASE'; caption?: string; takenAt?: string; latitude?: number; longitude?: number };
+
+/** What the "Sent ✓" note calls an entry. */
+export function sentLabel(entry: PendingEntry): string {
+  if (entry.kind === 'harvest' || entry.kind === 'task-done') return entry.label;
+  if (isChange(entry)) return 'Harvest photos';
+  return entry.label ?? (entry.payload.lines.length ? 'Work' : 'Photo update');
+}
+
+/** Save a photo's uploaded address on the waiting entry at once, so a send cut short (app closed) never uploads it again. */
+function rememberUpload(clientId: string, uri: string, url: string): Promise<void> {
+  return changeOutbox((all) =>
+    all.map((e) => (e.payload.clientId === clientId ? { ...e, photos: e.photos.map((p) => (p.uri === uri ? { ...p, uploadedUrl: url } : p)) } : e)),
+  );
+}
+
 /**
- * Upload photos not sent yet (each remembers its URL, so a retry skips it).
- * Owners pass their farmId. A photo that is no longer on the phone is left
- * out, so the entry (and every entry waiting behind it) still gets sent.
+ * Upload one photo: answers what to send for it, or null to leave it out.
+ * Says how it goes (lib/uploadStatus.ts) so screens can show it.
  */
-export async function uploadPhotos(token: string, photos: PendingPhoto[], farmId?: string) {
-  const out: { url: string; source: 'SUPABASE'; caption?: string; takenAt?: string; latitude?: number; longitude?: number }[] = [];
-  for (const photo of photos) {
-    if (!photo.uploadedUrl) {
+async function uploadOne(token: string, photo: PendingPhoto, farmId: string | undefined, clientId: string | undefined): Promise<SentPhoto | null> {
+  if (!photo.uploadedUrl) {
+    try {
+      setPhotoUpload(photo.uri, { state: 'sending', progress: 0 });
+      const signed = await api.signPhotoUpload(token, photo.mimeType, farmId);
+      photo.uploadedUrl = await uploadPhoto(signed, photo.uri, (progress) => setPhotoUpload(photo.uri, { state: 'sending', progress }));
+      setPhotoUpload(photo.uri, { state: 'done' });
+      if (clientId) await rememberUpload(clientId, photo.uri, photo.uploadedUrl);
+    } catch (e) {
+      // No signal, a login to renew…: it waits (no mark). A refusal: marked failed until the next try.
+      setPhotoUpload(photo.uri, e instanceof ApiError && e.keepQueued ? null : { state: 'failed' });
+      // 503: the server has no photo storage set up — send the work without it.
+      if (e instanceof ApiError && e.status === 503) return null;
+      if (e instanceof PhotoMissingError) return null;
+      // A video or voice note the server or storage won't take (this month's space is used up: 403
+      // VIDEO_LIMIT; too big; an older server): the entry goes without it rather than waiting for ever.
+      if ((isVideo(photo) || isAudio(photo)) && e instanceof ApiError && videoRefused(e.status)) return null;
+      throw e;
+    }
+  }
+  return {
+    url: photo.uploadedUrl,
+    source: 'SUPABASE',
+    ...(photo.caption ? { caption: photo.caption } : {}),
+    ...(photo.takenAt ? { takenAt: photo.takenAt } : {}),
+    ...(photo.latitude !== undefined && photo.longitude !== undefined ? { latitude: photo.latitude, longitude: photo.longitude } : {}),
+  };
+}
+
+/**
+ * Upload photos not sent yet, `UPLOAD_AT_ONCE` at a time (each remembers its
+ * URL, so a retry skips it; with the entry's `clientId` it is also saved in
+ * the outbox right away). Owners pass their farmId. A photo that is no
+ * longer on the phone is left out, so the entry (and every entry waiting
+ * behind it) still gets sent. The answer keeps the photos' order; the
+ * first error is thrown once every started upload has finished.
+ */
+export async function uploadPhotos(token: string, photos: PendingPhoto[], farmId?: string, clientId?: string): Promise<SentPhoto[]> {
+  const out: (SentPhoto | null)[] = new Array<SentPhoto | null>(photos.length).fill(null);
+  let next = 0;
+  let failure: { error: unknown } | null = null;
+  async function worker(): Promise<void> {
+    while (next < photos.length && !failure) {
+      const i = next++;
       try {
-        const signed = await api.signPhotoUpload(token, photo.mimeType, farmId);
-        photo.uploadedUrl = await uploadPhoto(signed, photo.uri);
+        out[i] = await uploadOne(token, photos[i], farmId, clientId);
       } catch (e) {
-        // 503: the server has no photo storage set up — send the work without it.
-        if (e instanceof ApiError && e.status === 503) continue;
-        if (e instanceof PhotoMissingError) continue;
-        // A video or voice note the server or storage won't take (this month's space is used up: 403
-        // VIDEO_LIMIT; too big; an older server): the entry goes without it rather than waiting for ever.
-        if ((isVideo(photo) || isAudio(photo)) && e instanceof ApiError && videoRefused(e.status)) continue;
-        throw e;
+        failure ??= { error: e };
       }
     }
-    out.push({
-      url: photo.uploadedUrl,
-      source: 'SUPABASE',
-      ...(photo.caption ? { caption: photo.caption } : {}),
-      ...(photo.takenAt ? { takenAt: photo.takenAt } : {}),
-      ...(photo.latitude !== undefined && photo.longitude !== undefined ? { latitude: photo.latitude, longitude: photo.longitude } : {}),
-    });
   }
-  return out;
+  await Promise.all(Array.from({ length: Math.min(UPLOAD_AT_ONCE, photos.length) }, worker));
+  if (failure) throw (failure as { error: unknown }).error;
+  return out.filter((p): p is SentPhoto => p !== null);
 }

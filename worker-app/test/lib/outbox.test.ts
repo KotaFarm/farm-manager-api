@@ -392,3 +392,91 @@ test('a video refused for a login or rate limit waits like any photo', async () 
   expect((await syncOutbox('tok')).remaining).toBe(1);
   expect(mockApi.createActivity).not.toHaveBeenCalled();
 });
+
+describe('upload progress (Gagan, Dec 2026: "how to know if they uploaded")', () => {
+  const { photoUpload, recentlySent, resetUploads } = jest.requireActual<typeof import('../../src/lib/uploadStatus')>('../../src/lib/uploadStatus');
+  const photo = (n: number) => ({ uri: `file:///${n}.jpg`, mimeType: 'image/jpeg' });
+  beforeEach(() => resetUploads());
+
+  test('each uploaded address is saved on the waiting entry at once, so a send cut short never uploads it again', async () => {
+    await enqueue(entry('a', [photo(1), photo(2)]));
+    mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+    mockUpload.mockImplementation(async (_s: unknown, uri: string, onProgress: (n: number) => void) => {
+      onProgress(0.5);
+      expect(photoUpload(uri)).toEqual({ state: 'sending', progress: 0.5 });
+      if (uri.endsWith('2.jpg')) throw new ApiError('No internet connection', 0);
+      return 'https://s/1.jpg';
+    });
+    const result = await syncOutbox('tok');
+    expect(result.remaining).toBe(1);
+    const [waiting] = await listPending();
+    expect(waiting.photos.map((p) => p.uploadedUrl)).toEqual(['https://s/1.jpg', undefined]);
+    expect(photoUpload('file:///1.jpg')).toEqual({ state: 'done' });
+    // No signal is not a failure: it just waits.
+    expect(photoUpload('file:///2.jpg')).toBeUndefined();
+
+    mockUpload.mockReset().mockResolvedValue('https://s/2.jpg');
+    mockApi.createActivity.mockResolvedValue({});
+    expect((await syncOutbox('tok')).sent).toBe(1);
+    expect(mockUpload).toHaveBeenCalledTimes(1);
+    expect(mockApi.createActivity.mock.calls[0][1].photos.map((p: { url: string }) => p.url)).toEqual(['https://s/1.jpg', 'https://s/2.jpg']);
+    // Sent: its photos have nothing more to show, and "Sent ✓" says so for a while.
+    expect(photoUpload('file:///1.jpg')).toBeUndefined();
+    expect(recentlySent()).toEqual([expect.objectContaining({ clientId: 'a', label: 'Work', photos: 2 })]);
+  });
+
+  test('a refused upload is marked failed until the next try', async () => {
+    await enqueue(entry('a', [photo(1)]));
+    mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+    mockUpload.mockRejectedValue(new ApiError('Photo upload failed', 400));
+    const result = await syncOutbox('tok');
+    expect(result.remaining).toBe(1);
+    expect(photoUpload('file:///1.jpg')).toEqual({ state: 'failed' });
+  });
+
+  test('photos go up three at a time and keep their order', async () => {
+    const photos = [1, 2, 3, 4, 5].map(photo);
+    mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+    let running = 0;
+    let most = 0;
+    mockUpload.mockImplementation(async (_s: unknown, uri: string) => {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise((r) => setTimeout(r, uri.endsWith('1.jpg') ? 20 : 1));
+      running -= 1;
+      return uri.replace('file:///', 'https://s/');
+    });
+    expect((await uploadPhotos('tok', photos)).map((p) => p.url)).toEqual(photos.map((p) => p.uri.replace('file:///', 'https://s/')));
+    expect(most).toBe(3);
+  });
+
+  test('the first error is thrown once the uploads already going have finished', async () => {
+    mockApi.signPhotoUpload.mockResolvedValue({ uploadUrl: 'u' });
+    mockUpload.mockImplementation(async (_s: unknown, uri: string) => {
+      if (uri.endsWith('1.jpg')) throw new ApiError('No internet connection', 0);
+      await new Promise((r) => setTimeout(r, 5));
+      return 'https://s/x.jpg';
+    });
+    const photos = [1, 2, 3, 4].map(photo);
+    await expect(uploadPhotos('tok', photos)).rejects.toMatchObject({ status: 0 });
+    // 2 and 3 had started and finished; 4 never started.
+    expect(photos.map((p) => !!(p as { uploadedUrl?: string }).uploadedUrl)).toEqual([false, true, true, false]);
+  });
+
+  test('"Sent ✓" names each kind of entry', async () => {
+    const { sentLabel } = jest.requireActual<typeof import('../../src/lib/outbox')>('../../src/lib/outbox');
+    expect(sentLabel({ ...entry('a'), label: 'Weeding' } as PendingEntry)).toBe('Weeding');
+    expect(sentLabel(entry('a'))).toBe('Work');
+    expect(sentLabel({ ...entry('a'), payload: { ...(entry('a').payload as object), lines: [] } } as unknown as PendingEntry)).toBe('Photo update');
+    expect(sentLabel({ kind: 'harvest', label: 'Okra · 2 kg' } as PendingEntry)).toBe('Okra · 2 kg');
+    expect(sentLabel({ kind: 'task-done', label: 'Fix the fence' } as PendingEntry)).toBe('Fix the fence');
+    expect(sentLabel({ kind: 'fix-harvest' } as PendingEntry)).toBe('Harvest photos');
+  });
+});
+
+test('a failed save of the outbox does not block the next one', async () => {
+  (AsyncStorage.setItem as jest.Mock).mockRejectedValueOnce(new Error('disk full'));
+  await expect(enqueue(entry('a'))).rejects.toThrow('disk full');
+  await enqueue(entry('b'));
+  expect((await listPending()).map((e) => e.payload.clientId)).toEqual(['b']);
+});

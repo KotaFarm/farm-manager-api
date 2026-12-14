@@ -4,6 +4,7 @@ import { StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } f
 import { Text, TouchableRipple } from 'react-native-paper';
 import { AddMenu, OwnerScroll, SectionTabs } from '../components/ownerNav';
 import { PhotoImage, PhotoViewer, prefetchFull, useBrokenPhotos } from '../components/Photos';
+import { OwnerUploads } from '../components/UploadStatus';
 import { Chips, Muted, OfflineLine, pullToRefresh, recordStyles as rs } from '../components/records';
 import { radius } from '../components/theme';
 import { Banner, Button, Header, Screen } from '../components/ui';
@@ -71,6 +72,7 @@ export default function PhotosScreen() {
       <Header badge={modeBadge(owner.farm.role)} title="Photos" />
       <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} onScroll={nearEnd} testID="photos-scroll">
         <SectionTabs sections={fieldSections(owner.farm)} current="photos" />
+        <OwnerUploads farmId={owner.farm.id} token={owner.token} onSent={refresh} />
         {feed.error ? <Banner tone="error">{feed.error}</Banner> : null}
         {feed.offline ? <OfflineLine saved={!!feed.items} onPress={() => void refresh()} /> : null}
         <Chips row label="Show" options={KINDS} value={kind} onChange={(v) => v && setKind(v as PhotoFeedKind | 'all')} />

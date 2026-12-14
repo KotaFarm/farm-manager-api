@@ -87,6 +87,37 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the phone no longer has (e.g. the web app's tab was closed, which drops
   the browser's `blob:` copy) throws `PhotoMissingError`; `uploadPhotos`
   leaves it out and sends the entry, so it never blocks the entries behind it.
+- **Every waiting photo shows where it stands** (Gagan, Dec 2026: "when I
+  upload photos I don't even see progress, they disappear. How to know if
+  they successfully uploaded?"; Supabase showed 8 photos uploaded that day
+  whose photo update never reached the server, because a send cut short
+  forgot what it had uploaded). `uploadPhotos` (`outbox.ts`) uploads
+  `UPLOAD_AT_ONCE` (3) at a time (one at a time took ~4 s a photo from
+  California to Mumbai), keeps the photos' order, and with the entry's
+  `clientId` saves each `uploadedUrl` in the outbox **the moment it is
+  uploaded** (`rememberUpload`), so a send cut short (app closed, tab
+  reloaded) never uploads it again. Every outbox write goes through
+  `changeOutbox` (one at a time, so that save can't race `enqueue` or
+  `discard`) and announces itself (`outboxChanged`). `uploadPhoto`
+  (`api.ts`) takes `onProgress` and then PUTs with `XMLHttpRequest`
+  (`putWithProgress`: the only API that reports bytes sent; same time
+  limit, no answer = status 0). What each photo is doing lives in memory in
+  `src/lib/uploadStatus.ts` (`setPhotoUpload`: sending + progress, done,
+  failed; `noteSent` for an entry that reached the server, shown
+  `SENT_SHOW_MS` (12 s); `useUploadNews` re-renders). No signal / 401 / 426
+  is not a failure: the photo just waits. Drawn by
+  `src/components/UploadStatus.tsx`: `UploadThumbs` puts a mark on each
+  thumbnail (⏱ grey waiting, % on a dimmed photo with a bar while going up,
+  ✓ green uploaded, ! red refused), `UploadLine` says it in one line
+  ("Sending photos 2/5" with a bar, "Photos uploaded, saving…", "Waiting for
+  signal", "Photo not sent") with **Try again** when it stalled (English ·
+  Hindi on worker screens). The worker home's waiting cards use them
+  (`DayItem.uploads` / `offline` from `workerDay`). Owners get
+  `OwnerUploads` on Today, Field → Photos and Harvest: each owner entry with
+  photos still on the phone, then "✓ <entry> sent · N photos", after which
+  Photos and Harvest refresh (`onSent`). Refused entries stay with Needs
+  attention on Today. The records store (plantings, expenses) uploads
+  through the same `uploadPhotos` but has no per-photo card yet.
 - **A read that fails at once is tried once more** (`READ_RETRY_MS` 1 s,
   GET/HEAD only, in `request()` in `api.ts`) before it counts as
   unreachable or goes to Sentry. Dec 2026 (Sentry `KOVANA-APP-3`): Safari

@@ -120,6 +120,22 @@ test('offline: waiting entries count towards today and say so; Send now retries'
   expect(await screen.findByText(/2 entries sent/)).toBeOnTheScreen();
 });
 
+test('a waiting photo entry shows each photo\'s state; Try again sends', async () => {
+  mockSync.mockResolvedValue({ ...done, remaining: 1, error: 'No internet connection' });
+  mockPending.mockResolvedValue([
+    pendingEntry('p', { label: 'Pump check', lastError: 'No internet connection', photos: [{ uri: 'file:///1.jpg', mimeType: 'image/jpeg', uploadedUrl: 'https://s/1.jpg' }, { uri: 'file:///2.jpg', mimeType: 'image/jpeg' }] }),
+  ]);
+  mockApi.recentActivities.mockRejectedValue(new Error('offline'));
+  await render(<HomeScreen />);
+  expect(await screen.findByText('Pump check')).toBeOnTheScreen();
+  expect(screen.getByTestId('upload-done')).toBeOnTheScreen();
+  expect(screen.getByTestId('upload-waiting')).toBeOnTheScreen();
+  expect(screen.getByText(/Waiting for signal/)).toBeOnTheScreen();
+  const calls = mockSync.mock.calls.length;
+  await userEvent.setup().press(screen.getByTestId('upload-retry'));
+  expect(mockSync.mock.calls.length).toBeGreaterThan(calls);
+});
+
 test('nothing yet today', async () => {
   mockApi.recentActivities.mockResolvedValue([]);
   await render(<HomeScreen />);

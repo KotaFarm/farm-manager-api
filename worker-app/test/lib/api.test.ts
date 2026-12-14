@@ -623,6 +623,61 @@ describe('uploadPhoto', () => {
   });
 });
 
+describe('uploadPhoto with progress (XMLHttpRequest)', () => {
+  const signed = { uploadUrl: 'https://s/upload', method: 'PUT' as const, headers: { 'Content-Type': 'image/jpeg' }, publicUrl: 'https://s/public/p.jpg' };
+  type Fake = {
+    method?: string; url?: string; headers: Record<string, string>; timeout: number; body?: unknown; status: number;
+    upload: { onprogress?: (e: { lengthComputable: boolean; loaded: number; total: number }) => void };
+    onload?: () => void; onerror?: () => void; ontimeout?: () => void; onabort?: () => void;
+  };
+  let xhr: Fake;
+  let finish: (x: Fake) => void;
+  const real = (globalThis as { XMLHttpRequest?: unknown }).XMLHttpRequest;
+  beforeEach(() => {
+    (globalThis as { XMLHttpRequest?: unknown }).XMLHttpRequest = function FakeXhr(this: Fake) {
+      xhr = this;
+      this.headers = {};
+      this.upload = {};
+      this.status = 0;
+    } as unknown;
+    const proto = (globalThis as unknown as { XMLHttpRequest: { prototype: Record<string, unknown> } }).XMLHttpRequest.prototype;
+    proto.open = function (this: Fake, m: string, u: string) { this.method = m; this.url = u; };
+    proto.setRequestHeader = function (this: Fake, k: string, v: string) { this.headers[k] = v; };
+    proto.send = function (this: Fake, body: unknown) { this.body = body; finish(this); };
+    fetchMock.mockResolvedValueOnce({ blob: async () => ({ size: 9 }) });
+  });
+  afterEach(() => {
+    (globalThis as { XMLHttpRequest?: unknown }).XMLHttpRequest = real;
+  });
+
+  test('PUTs the file and reports how much has gone', async () => {
+    const seen: number[] = [];
+    finish = (x) => {
+      x.upload.onprogress?.({ lengthComputable: false, loaded: 1, total: 0 });
+      x.upload.onprogress?.({ lengthComputable: true, loaded: 3, total: 9 });
+      x.upload.onprogress?.({ lengthComputable: true, loaded: 12, total: 9 });
+      x.status = 200;
+      x.onload?.();
+    };
+    expect(await uploadPhoto(signed, 'file:///p.jpg', (n) => seen.push(n))).toBe('https://s/public/p.jpg');
+    expect(xhr).toMatchObject({ method: 'PUT', url: 'https://s/upload', headers: { 'Content-Type': 'image/jpeg' }, timeout: UPLOAD_TIMEOUT_MS, body: { size: 9 } });
+    expect(seen).toEqual([1 / 3, 1]);
+  });
+
+  test('storage refusing it keeps its status', async () => {
+    finish = (x) => {
+      x.status = 413;
+      x.onload?.();
+    };
+    await expect(uploadPhoto(signed, 'file:///p.jpg', () => undefined)).rejects.toMatchObject({ status: 413 });
+  });
+
+  test.each([['onerror'], ['ontimeout'], ['onabort']] as const)('%s counts as no signal', async (event) => {
+    finish = (x) => x[event]?.();
+    await expect(uploadPhoto(signed, 'file:///p.jpg', () => undefined)).rejects.toMatchObject({ status: 0 });
+  });
+});
+
 describe('time limit', () => {
   test('an API call that never answers gives up and counts as no signal', async () => {
     jest.useFakeTimers();
