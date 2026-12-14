@@ -19,6 +19,16 @@ function day(v: string | null | undefined): Date | null | undefined {
   return v === undefined ? undefined : v === null ? null : new Date(v);
 }
 
+/** A document's date: the date on the paper, else the day it was added. */
+export function documentDate(d: { datedOn: Date | null; createdAt: Date }): Date {
+  return d.datedOn ?? d.createdAt;
+}
+
+/** Newest first by `documentDate` (Gagan, Dec 2026: "sort document by date"); the latest added first on a tie. */
+export function byDocumentDate<T extends { id: bigint; datedOn: Date | null; createdAt: Date }>(docs: T[]): T[] {
+  return [...docs].sort((a, b) => documentDate(b).getTime() - documentDate(a).getTime() || Number(b.id - a.id));
+}
+
 /**
  * The farm's definition beyond its zones: infrastructure (tubewells,
  * tanks, irrigation systems, shade nets…) and documents (Owners only).
@@ -80,8 +90,9 @@ export class FarmDefinitionService {
     return this.repo.listPlants(farmId, zoneId ? BigInt(zoneId) : undefined);
   }
 
-  listDocuments(farmId: string) {
-    return this.repo.listDocuments(farmId);
+  /** Newest first by the date on the paper, else the day it was added; each carries that `date`. */
+  async listDocuments(farmId: string) {
+    return byDocumentDate(await this.repo.listDocuments(farmId)).map((d) => ({ ...d, date: documentDate(d) }));
   }
 
   async createDocument(farmId: string, userId: string | undefined, dto: CreateDocumentDto) {
@@ -97,6 +108,7 @@ export class FarmDefinitionService {
       url,
       contentType: dto.contentType,
       expiresOn: day(dto.expiresOn) ?? undefined,
+      datedOn: day(dto.datedOn) ?? undefined,
       zoneId: zoneId ?? undefined,
       assetId: assetId ?? undefined,
       notes: text(dto.notes) ?? undefined,
@@ -112,6 +124,7 @@ export class FarmDefinitionService {
       title: dto.title?.trim(),
       kind: dto.kind,
       expiresOn: day(dto.expiresOn),
+      datedOn: day(dto.datedOn),
       zoneId,
       assetId,
       notes: text(dto.notes),

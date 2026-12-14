@@ -850,6 +850,8 @@ model FarmDocument {
   url         String
   contentType String    @map("content_type")
   expiresOn   DateTime? @map("expires_on") @db.Date
+  // The date on the paper itself (report, gate pass, lab test); null = unknown, the app then shows when it was added.
+  datedOn     DateTime? @map("dated_on") @db.Date
   zoneId      BigInt?   @map("zone_id")
   assetId     BigInt?   @map("asset_id")
   notes       String?

@@ -755,6 +755,10 @@ export interface FarmDocument {
   url: string;
   contentType: string;
   expiresOn: string | null;
+  /** The date written on the document itself; null when unknown. */
+  datedOn?: string | null;
+  /** What the list is sorted by: `datedOn`, else when it was added (older APIs leave it out). */
+  date?: string;
   zoneId: string | null;
   assetId: string | null;
   zone: { id: string; name: string } | null;
@@ -769,6 +773,7 @@ export interface DocumentInput {
   url?: string;
   contentType?: string;
   expiresOn?: string | null;
+  datedOn?: string | null;
   zoneId?: string | null;
   assetId?: string | null;
   notes?: string | null;

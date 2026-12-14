@@ -959,8 +959,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     tubewells, tanks, drip, shade nets…, kind / name / zone, "Fed by" water
     source for irrigation kinds (`IRRIGATION`, `WATER_SOURCES`), working or
     not, details, hide / show again), Documents (`documents.tsx`, Owners
-    only: land records, leases, certificates…, a file plus kind, expiry
-    (flagged within 60 days), zone, item, notes; open / edit / delete;
+    only: land records, leases, certificates…, a file plus kind, date on
+    the document, expiry (flagged within 60 days), zone, item, notes. The
+    list keeps the API's order (newest first) and each row starts with
+    the date ("19 Oct 2026", or "Added 14 Dec 2026" when the paper's date
+    is unknown; always with the year). Tapping one shows only its date,
+    the notes as its summary and Open file (Gagan, Dec 2026: "when I click
+    I should just see summary of doc"); Edit opens the form and Delete;
     `useFarmDocuments`, never saved on the phone because it carries signed
     links; files picked with `documentFile.ts` (phones: a photo, camera or
     gallery) / `documentFile.web.ts` (web: PDF or photo; a phone document

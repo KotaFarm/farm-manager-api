@@ -11,6 +11,7 @@ import { DOCUMENT_SOURCES, pickDocumentFile } from '../lib/documentFile';
 import { DOCUMENT_KINDS, kindLabel } from '../lib/farmKinds';
 import { useOwner } from '../lib/owner';
 import { farmCan } from '../lib/permissions';
+import { todayISO } from '../lib/draft';
 import { daysSince, formatDate } from '../lib/records/format';
 import { modeBadge } from '../lib/records/access';
 import { useFarmDocuments, type PickedFile } from '../lib/useFarmDocuments';
@@ -24,14 +25,24 @@ const MADE_BY_APP = ['ai_review'];
 const SOON_DAYS = 60;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** "Land record · expires 31 Mar 2027 · Food forest". */
+/** A year that is never this one, so `formatDate` always writes the year: papers are kept for years. */
+const WITH_YEAR = new Date('1970-01-01T00:00:00Z');
+
+/** "19 Oct 2026" (the date on the paper) or "Added 14 Dec 2026" (the farm's day it was added). */
+function documentDate(d: FarmDocument): string {
+  return d.datedOn ? formatDate(d.datedOn.slice(0, 10), WITH_YEAR) : `Added ${formatDate(todayISO(new Date(d.createdAt)), WITH_YEAR)}`;
+}
+
+/** "Expires 31 Mar 2027 (soon)", or null. */
+function expiryLine(d: FarmDocument): string | null {
+  if (!d.expiresOn) return null;
+  const left = -daysSince(d.expiresOn);
+  return left < 0 ? `Expired ${formatDate(d.expiresOn)}` : `Expires ${formatDate(d.expiresOn)}${left <= SOON_DAYS ? ' (soon)' : ''}`;
+}
+
+/** The list row's line: its date first (Gagan, Dec 2026: "clearly show date"), then the kind and any expiry. */
 function documentLine(d: FarmDocument): string {
-  let expiry: string | null = null;
-  if (d.expiresOn) {
-    const left = -daysSince(d.expiresOn);
-    expiry = left < 0 ? `expired ${formatDate(d.expiresOn)}` : `expires ${formatDate(d.expiresOn)}${left <= SOON_DAYS ? ' (soon)' : ''}`;
-  }
-  return [kindLabel(DOCUMENT_KINDS, d.kind), expiry, d.zone?.name, d.asset?.name].filter(Boolean).join(' · ');
+  return [documentDate(d), kindLabel(DOCUMENT_KINDS, d.kind), expiryLine(d)].filter(Boolean).join(' · ');
 }
 
 /**
@@ -85,7 +96,7 @@ export default function DocumentsScreen() {
         ) : (
           <View style={styles.list}>
             <Heading en={`Documents (${all.length})`} />
-            <Text style={styles.muted}>Only Owners can see these.</Text>
+            <Text style={styles.muted}>Only Owners can see these. Newest first.</Text>
             {all.length ? null : <Text style={styles.muted}>No documents yet. Tap “+ Document” to add a land record, lease or certificate.</Text>}
             {all.map((d) => (
               <SetupRow key={d.id} id={`document-${d.id}`} name={d.title} sub={documentLine(d)} active onPress={() => setOpenId(d.id)} />
@@ -129,6 +140,12 @@ export default function DocumentsScreen() {
   );
 }
 
+/**
+ * Tapping a document shows only what it says (Gagan, Dec 2026: "when I
+ * click I should just see summary of doc"): its date, the summary in its
+ * notes, and Open file. Changing or deleting it is one tap further, behind
+ * Edit.
+ */
 function DocumentDetail(props: {
   doc: FarmDocument;
   zones: ManagedZone[];
@@ -136,9 +153,11 @@ function DocumentDetail(props: {
   onSave: (input: DocumentInput) => Promise<string | null>;
   onDelete: () => Promise<string | null>;
 }) {
+  const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const d = props.doc;
 
   async function remove() {
     setBusy(true);
@@ -146,14 +165,26 @@ function DocumentDetail(props: {
     setBusy(false);
   }
 
+  if (!editing) {
+    const expiry = expiryLine(d);
+    return (
+      <View style={styles.gap}>
+        <Text style={styles.date} testID="document-date">{documentDate(d)}</Text>
+        {expiry ? <Text style={styles.muted}>{expiry}</Text> : null}
+        {d.notes ? <Text style={styles.summary} testID="document-summary">{d.notes}</Text> : <Text style={styles.muted}>No summary yet.</Text>}
+        <Button label="Open file" icon="link" onPress={() => void Linking.openURL(d.url)} />
+        <Button label="Edit" icon="pencil" variant="secondary" onPress={() => setEditing(true)} />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.gap}>
-      <Button label="Open file" icon="link" variant="secondary" onPress={() => void Linking.openURL(props.doc.url)} />
-      <DocumentForm doc={props.doc} zones={props.zones} assets={props.assets} saveLabel="Save" onSave={(input) => props.onSave(input)} />
+      <DocumentForm doc={d} zones={props.zones} assets={props.assets} saveLabel="Save" onSave={(input) => props.onSave(input)} />
       {error ? <Banner tone="error">{error}</Banner> : null}
       {confirming ? (
         <View style={styles.gap}>
-          <Banner tone="warn">{`Delete ${props.doc.title} and its file? This can't be undone.`}</Banner>
+          <Banner tone="warn">{`Delete ${d.title} and its file? This can't be undone.`}</Banner>
           <Button label="Yes, delete it" busy={busy} onPress={() => void remove()} />
           <Button label="Cancel" variant="secondary" onPress={() => setConfirming(false)} />
         </View>
@@ -177,12 +208,13 @@ function DocumentForm(props: {
   const [title, setTitle] = useState(d?.title ?? '');
   const [kind, setKind] = useState<string | null>(d?.kind ?? null);
   const [expires, setExpires] = useState(d?.expiresOn?.slice(0, 10) ?? '');
+  const [dated, setDated] = useState(d?.datedOn?.slice(0, 10) ?? '');
   const [zoneId, setZoneId] = useState<string | null>(d?.zoneId ?? null);
   const [assetId, setAssetId] = useState<string | null>(d?.assetId ?? null);
   const [notes, setNotes] = useState(d?.notes ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const badDate = !!expires.trim() && !DATE.test(expires.trim());
+  const badDate = [expires, dated].some((v) => !!v.trim() && !DATE.test(v.trim()));
 
   async function pick(source: string) {
     const picked = await pickDocumentFile(source);
@@ -193,7 +225,7 @@ function DocumentForm(props: {
     setBusy(true);
     setError(
       await props.onSave(
-        { title: title.trim(), kind: kind as string, expiresOn: expires.trim() || null, zoneId, assetId, notes: notes.trim() || null },
+        { title: title.trim(), kind: kind as string, datedOn: dated.trim() || null, expiresOn: expires.trim() || null, zoneId, assetId, notes: notes.trim() || null },
         file,
       ),
     );
@@ -215,6 +247,7 @@ function DocumentForm(props: {
       <TextField label="Title" accessibilityLabel="Document title" placeholder="e.g. Khasra 2026" value={title} onChangeText={setTitle} maxLength={120} />
       <Text style={styles.label}>Kind</Text>
       <PickChips label="Document kind" options={KIND_OPTIONS.filter((o) => !MADE_BY_APP.includes(o.value) || o.value === d?.kind)} value={kind} onChange={setKind} search={false} />
+      <TextField label="Date on the document (optional, YYYY-MM-DD)" accessibilityLabel="Date on the document" placeholder="e.g. 2026-10-19" value={dated} onChangeText={setDated} maxLength={10} />
       <TextField label="Expires on (optional, YYYY-MM-DD)" accessibilityLabel="Expires on" placeholder="e.g. 2027-03-31" value={expires} onChangeText={setExpires} maxLength={10} />
       {badDate ? <Text style={styles.bad}>Type the date as YYYY-MM-DD, e.g. 2027-03-31</Text> : null}
       {props.zones.length ? (
@@ -248,5 +281,7 @@ const styles = StyleSheet.create({
   list: { gap: 8 },
   label: { fontSize: 15, fontWeight: '600', color: colors.text },
   muted: { fontSize: 14, color: colors.muted },
+  date: { fontSize: 15, fontWeight: '600', color: colors.text },
+  summary: { fontSize: 16, lineHeight: 24, color: colors.text },
   bad: { fontSize: 14, color: colors.errorText },
 });

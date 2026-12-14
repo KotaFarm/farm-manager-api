@@ -109,22 +109,33 @@ describe('FarmDefinitionService: documents', () => {
     svc = new FarmDefinitionService(repo as unknown as FarmDefinitionRepository, uploads as unknown as UploadsService);
   });
 
-  it('lists documents', async () => {
-    await svc.listDocuments('f1');
+  it('lists documents newest first by the date on the paper, else the day added', async () => {
+    const at = (s: string) => new Date(s);
+    repo.listDocuments.mockResolvedValueOnce([
+      { id: 1n, datedOn: null, createdAt: at('2026-12-06T05:00:00Z') },
+      { id: 5n, datedOn: at('2026-10-19'), createdAt: at('2026-12-09T14:00:00Z') },
+      { id: 7n, datedOn: null, createdAt: at('2026-12-14T20:46:00Z') },
+      { id: 6n, datedOn: at('2026-10-19'), createdAt: at('2026-12-09T14:00:00Z') },
+      { id: 4n, datedOn: at('2026-10-19'), createdAt: at('2026-12-09T14:00:00Z') },
+    ] as never);
+    const list = (await svc.listDocuments('f1')) as unknown as { id: bigint; date: Date }[];
     expect(repo.listDocuments).toHaveBeenCalledWith('f1');
+    expect(list.map((d) => d.id)).toEqual([7n, 1n, 6n, 5n, 4n]);
+    expect(list[2].date).toEqual(at('2026-10-19'));
+    expect(list[0].date).toEqual(at('2026-12-14T20:46:00Z'));
   });
 
   it('adds a document only from our storage, in this farm documents folder', async () => {
     await svc.createDocument('f1', 'u1', {
       title: ' Khasra ', kind: 'land_record', url: `${DOCS}a.pdf`, contentType: 'application/pdf',
-      expiresOn: '2027-03-31', zoneId: '3', assetId: '5', notes: ' copy ',
+      expiresOn: '2027-03-31', datedOn: '2026-10-19', zoneId: '3', assetId: '5', notes: ' copy ',
     });
     expect(repo.createDocument).toHaveBeenCalledWith('f1', {
       title: 'Khasra', kind: 'land_record', url: `${DOCS}a.pdf`, contentType: 'application/pdf',
-      expiresOn: new Date('2027-03-31'), zoneId: 3n, assetId: 5n, notes: 'copy', createdById: 'u1',
+      expiresOn: new Date('2027-03-31'), datedOn: new Date('2026-10-19'), zoneId: 3n, assetId: 5n, notes: 'copy', createdById: 'u1',
     });
     await svc.createDocument('f1', undefined, { title: 'T', kind: 'other', url: `${DOCS}b.jpg`, contentType: 'image/jpeg' });
-    expect(repo.createDocument).toHaveBeenLastCalledWith('f1', expect.objectContaining({ expiresOn: undefined, zoneId: undefined, assetId: undefined, notes: undefined }));
+    expect(repo.createDocument).toHaveBeenLastCalledWith('f1', expect.objectContaining({ expiresOn: undefined, datedOn: undefined, zoneId: undefined, assetId: undefined, notes: undefined }));
     const bad = [
       'https://evil.example/f1/documents/a.pdf',
       'https://proj.supabase.co/storage/v1/object/public/farm-photos/f1/activities/a.jpg',
@@ -147,9 +158,9 @@ describe('FarmDefinitionService: documents', () => {
   });
 
   it('edits a document; null clears', async () => {
-    await svc.updateDocument('f1', '9', { title: ' Lease 2026 ', expiresOn: null, zoneId: null, assetId: '5', notes: '' });
+    await svc.updateDocument('f1', '9', { title: ' Lease 2026 ', expiresOn: null, datedOn: '2026-12-01', zoneId: null, assetId: '5', notes: '' });
     expect(repo.updateDocument).toHaveBeenCalledWith(9n, {
-      title: 'Lease 2026', kind: undefined, expiresOn: null, zoneId: null, assetId: 5n, notes: null,
+      title: 'Lease 2026', kind: undefined, expiresOn: null, datedOn: new Date('2026-12-01'), zoneId: null, assetId: 5n, notes: null,
     });
     repo.findDocument.mockResolvedValueOnce(null);
     await expect(svc.updateDocument('f1', '9', {})).rejects.toBeInstanceOf(NotFoundException);
@@ -294,7 +305,7 @@ describe('DTOs', () => {
   it('documents', async () => {
     expect((await check(CreateDocumentDto, { title: 'Lease', kind: 'lease', url: 'u', contentType: 'application/pdf', expiresOn: '2027-01-01' })).errors).toEqual([]);
     expect((await check(CreateDocumentDto, { title: 'L', kind: 'lease', url: 'u', contentType: 'text/html' })).properties).toEqual(['contentType']);
-    expect((await check(UpdateDocumentDto, { expiresOn: null, zoneId: null, assetId: null, notes: null })).errors).toEqual([]);
+    expect((await check(UpdateDocumentDto, { expiresOn: null, datedOn: null, zoneId: null, assetId: null, notes: null })).errors).toEqual([]);
     expect((await check(DocumentUploadDto, { contentType: 'application/pdf' })).errors).toEqual([]);
     expect((await check(DocumentUploadDto, { contentType: 'application/zip' })).properties).toEqual(['contentType']);
   });

@@ -194,13 +194,14 @@ describe('Documents', () => {
     expect(screen.queryByTestId('new-document')).toBeNull();
   });
 
-  test('lists documents with kind, expiry, zone and item; empty', async () => {
+  test('lists documents with their date first, then kind and expiry; empty', async () => {
+    mockDocs.documents = [{ ...khasra, datedOn: '2026-10-19T00:00:00.000Z' }, cert, lease, permit];
     await render(<DocumentsScreen />);
     expect(screen.getByText('Documents (4)')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Khasra, Land record · Food forest · Tubewell 1' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: /^Organic cert, Certificate \(organic…\) · expires .* \(soon\)$/ })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Lease, Lease / agreement · expired 5 Jan 2020' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Permit, mystery · expires 5 Jan 2099' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Khasra, 19 Oct 2026 · Land record' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /^Organic cert, Added 1 Dec 2026 · Certificate \(organic…\) · Expires .* \(soon\)$/ })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Lease, Added 1 Dec 2026 · Lease / agreement · Expired 5 Jan 2020' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Permit, Added 1 Dec 2026 · mystery · Expires 5 Jan 2099' })).toBeOnTheScreen();
     mockDocs.documents = [];
     await render(<DocumentsScreen />);
     expect(screen.getByText(/No documents yet/)).toBeOnTheScreen();
@@ -233,6 +234,9 @@ describe('Documents', () => {
     expect(screen.getByRole('button', { name: 'Add document' })).toBeDisabled();
     await user.clear(screen.getByLabelText('Expires on'));
     await user.type(screen.getByLabelText('Expires on'), '2027-03-31');
+    await user.type(screen.getByLabelText('Date on the document'), '2026');
+    expect(screen.getByRole('button', { name: 'Add document' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Date on the document'), '-03-31');
     await user.type(screen.getByLabelText('Notes'), ' original with Gagan ');
     mockDocs.add.mockResolvedValueOnce('Photo upload failed');
     await user.press(screen.getByRole('button', { name: 'Add document' }));
@@ -240,7 +244,7 @@ describe('Documents', () => {
     await user.press(screen.getByRole('button', { name: 'Add document' }));
     expect(mockDocs.add).toHaveBeenLastCalledWith(
       { uri: 'file:///k.jpg', mimeType: 'image/jpeg' },
-      { title: 'Khasra 2026', kind: 'land_record', expiresOn: '2027-03-31', zoneId: null, assetId: null, notes: 'original with Gagan' },
+      { title: 'Khasra 2026', kind: 'land_record', datedOn: '2026-03-31', expiresOn: '2027-03-31', zoneId: null, assetId: null, notes: 'original with Gagan' },
     );
     expect(await screen.findByText('Khasra 2026 added.')).toBeOnTheScreen();
   });
@@ -260,28 +264,47 @@ describe('Documents', () => {
     await user.press(screen.getByRole('button', { name: 'Add document' }));
     expect(mockDocs.add).toHaveBeenLastCalledWith(
       { uri: 'blob:2', mimeType: 'application/pdf', name: 'lease.pdf' },
-      { title: 'Lease', kind: 'lease', expiresOn: null, zoneId: null, assetId: null, notes: null },
+      { title: 'Lease', kind: 'lease', datedOn: null, expiresOn: null, zoneId: null, assetId: null, notes: null },
     );
   });
 
-  test('opens, edits and deletes a document', async () => {
+  test('opening a document shows only its date, summary and file; Edit shows the form', async () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const user = userEvent.setup();
+    mockDocs.documents = [{ ...khasra, datedOn: '2026-10-19T00:00:00.000Z' }, cert, lease, permit];
     await render(<DocumentsScreen />);
-    await user.press(screen.getByRole('button', { name: 'Khasra, Land record · Food forest · Tubewell 1' }));
+    await user.press(screen.getByRole('button', { name: /^Khasra/ }));
+    expect(screen.getByTestId('document-date')).toHaveTextContent('19 Oct 2026');
+    expect(screen.getByTestId('document-summary')).toHaveTextContent('Copy');
+    expect(screen.queryByLabelText('Expires on')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete document' })).toBeNull();
     await user.press(screen.getByRole('button', { name: 'Open file' }));
     expect(open).toHaveBeenCalledWith(khasra.url);
+    for (const b of screen.getAllByRole('button', { name: 'Close form' })) await user.press(b);
+    await user.press(screen.getByRole('button', { name: /^Organic cert/ }));
+    expect(screen.getByTestId('document-date')).toHaveTextContent('Added 1 Dec 2026');
+    expect(screen.getByText(/^Expires .* \(soon\)$/)).toBeOnTheScreen();
+    expect(screen.getByText('No summary yet.')).toBeOnTheScreen();
+  });
+
+  test('edits and deletes a document', async () => {
+    const user = userEvent.setup();
+    await render(<DocumentsScreen />);
+    await user.press(screen.getByRole('button', { name: /^Khasra/ }));
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByLabelText('Expires on')).toHaveDisplayValue('');
+    expect(screen.getByLabelText('Date on the document')).toHaveDisplayValue('');
     await user.press(screen.getAllByLabelText('Food forest').at(-1)!);
     await user.press(screen.getAllByLabelText('Tubewell 1').at(-1)!);
     mockDocs.update.mockResolvedValueOnce('No signal');
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('No signal')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Save' }));
-    expect(mockDocs.update).toHaveBeenLastCalledWith('1', { title: 'Khasra', kind: 'land_record', expiresOn: null, zoneId: null, assetId: null, notes: 'Copy' });
+    expect(mockDocs.update).toHaveBeenLastCalledWith('1', { title: 'Khasra', kind: 'land_record', datedOn: null, expiresOn: null, zoneId: null, assetId: null, notes: 'Copy' });
     expect(await screen.findByText('Saved.')).toBeOnTheScreen();
 
     await user.press(screen.getByRole('button', { name: /^Organic cert/ }));
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByLabelText('Expires on')).toHaveDisplayValue(cert.expiresOn as string);
     await user.press(screen.getByRole('button', { name: 'Delete document' }));
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
@@ -297,7 +320,8 @@ describe('Documents', () => {
     for (const b of screen.getAllByRole('button', { name: 'Close form' })) await user.press(b);
     mockDocs.documents = [{ ...cert, id: '5', title: 'Farm review', kind: 'ai_review', expiresOn: null }];
     await render(<DocumentsScreen />);
-    await user.press(screen.getByRole('button', { name: 'Farm review, AI farm review' }));
+    await user.press(screen.getByRole('button', { name: 'Farm review, Added 1 Dec 2026 · AI farm review' }));
+    await user.press(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getAllByLabelText('AI farm review').length).toBeGreaterThan(0);
     for (const b of screen.getAllByRole('button', { name: 'Close form' })) await user.press(b);
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();

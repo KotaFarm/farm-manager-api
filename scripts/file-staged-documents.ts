@@ -15,8 +15,13 @@
  *     kind text NOT NULL, content_type text NOT NULL, notes text,
  *     data bytea, source_url text, aes_key text,
  *     soil_test_ids bigint[] NOT NULL DEFAULT '{}',
- *     report_ids bigint[] NOT NULL DEFAULT '{}');
+ *     report_ids bigint[] NOT NULL DEFAULT '{}', dated_on date,
+ *     zone_id bigint);
  *   ALTER TABLE staged_documents ENABLE ROW LEVEL SECURITY;
+ *
+ * `dated_on` is the date written on the document (the app sorts by it) and
+ * `zone_id` the zone it is about; both optional, and tables staged before
+ * they existed still work.
  *
  * Either `data` holds the file, or `source_url` is where to fetch it
  * (e.g. a temporary branch) encrypted with AES-256-GCM under `aes_key`
@@ -51,6 +56,8 @@ type Staged = {
   aes_key: string | null;
   soil_test_ids: bigint[];
   report_ids: bigint[];
+  dated_on?: Date | null;
+  zone_id?: bigint | null;
 };
 
 /** The staged file's bytes: as stored, or fetched and decrypted. Null when unreadable. */
@@ -109,6 +116,9 @@ async function main() {
           url: `${base}/storage/v1/object/public/${bucket}/${path}`,
           contentType: row.content_type,
           notes: row.notes,
+          datedOn: row.dated_on ?? null,
+          // Only a zone of this farm.
+          zoneId: row.zone_id && (await tx.zone.findFirst({ where: { id: row.zone_id, farmId: farm.id }, select: { id: true } })) ? row.zone_id : null,
         },
         select: { id: true },
       });
