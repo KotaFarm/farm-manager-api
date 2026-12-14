@@ -308,7 +308,7 @@ describe('Harvests: swipe to delete', () => {
 describe('Owner Add Harvest', () => {
   test('the farm\'s recent harvests come first under Recent; search finds the rest; the pick is remembered', async () => {
     const user = userEvent.setup();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayISO(); // the farm's day, as the app saves it (UTC's day differs late in the UTC evening)
     const names = ['Okra', 'Guava', 'Palak', 'Methi leaves', 'Tomato', 'Brinjal', 'Bottle Gourd', 'Ridge Gourd', 'Chilli', 'Peas'];
     mockData.crops = names.map((name, i) => ({ id: String(i + 1), name, localName: null }));
     mockData.recent = [{ ...okra, crop: { id: '2', name: 'Guava', localName: null }, harvestDate: `${today}T00:00:00.000Z` }];
