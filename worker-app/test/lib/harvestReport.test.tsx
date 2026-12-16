@@ -7,7 +7,7 @@ import { ownerFarm, ownerState } from '../mocks/owner';
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/api', () => {
   const actual = jest.requireActual('../../src/lib/api');
-  return { ...actual, api: { harvestShareStatus: jest.fn(), harvestShare: jest.fn() } };
+  return { ...actual, api: { harvestShareStatus: jest.fn(), harvestShare: jest.fn(), harvestShareSaved: jest.fn(), deleteHarvestShare: jest.fn() } };
 });
 const mockDownload = jest.fn();
 jest.mock('expo-file-system', () => {
@@ -41,6 +41,8 @@ beforeEach(() => {
   ownerState.farm = ownerFarm;
   (api.harvestShareStatus as jest.Mock).mockReset().mockResolvedValue(status);
   (api.harvestShare as jest.Mock).mockReset().mockResolvedValue(report);
+  (api.harvestShareSaved as jest.Mock).mockReset().mockResolvedValue([]);
+  (api.deleteHarvestShare as jest.Mock).mockReset().mockResolvedValue(undefined);
   mockDownload.mockReset();
 });
 afterEach(() => {
@@ -160,6 +162,53 @@ describe('useHarvestReport', () => {
     expect(result.current.error).toBeNull();
   });
 
+  test('lists saved reports, opens one again and deletes one', async () => {
+    const one = { id: '5', from: '2026-10-01', to: '2026-12-15', title: 'Autumn', headline: 'h', weightKg: 9, photos: 2, ai: true, url: 'https://api/a.png', madeOn: '2026-12-16' };
+    const two = { ...one, id: '6', url: 'https://api/b.png' };
+    (api.harvestShareSaved as jest.Mock).mockResolvedValue([one, two]);
+    const { result } = await renderHook(() => useHarvestReport());
+    await waitFor(() => expect(result.current.saved).toEqual([one, two]));
+    expect(api.harvestShareSaved).toHaveBeenCalledWith('gtok', 'f1');
+    await waitFor(() => expect(result.current.status).toEqual(status));
+    await act(async () => result.current.open(one));
+    expect(result.current.report).toEqual({ ...one, highlights: [], cached: true, left: 7, perWeek: 10 });
+    // Deleting another keeps the open one; deleting the open one closes it.
+    await act(async () => result.current.remove(two));
+    expect(api.deleteHarvestShare).toHaveBeenCalledWith('gtok', 'f1', '6');
+    expect(result.current.saved).toEqual([one]);
+    expect(result.current.report?.url).toBe(one.url);
+    await act(async () => result.current.remove(one));
+    expect(result.current.saved).toEqual([]);
+    expect(result.current.report).toBeNull();
+    (api.deleteHarvestShare as jest.Mock).mockRejectedValueOnce(new ApiError('No internet connection', 0));
+    await act(async () => result.current.remove(one));
+    expect(result.current.error).toBe('No internet connection');
+    // A new report refreshes the list; a saved one answered again doesn't.
+    (api.harvestShareSaved as jest.Mock).mockClear();
+    (api.harvestShare as jest.Mock).mockResolvedValueOnce({ ...report, cached: true });
+    await act(async () => {
+      await result.current.make('2026-10-01', '2026-12-15');
+    });
+    expect(api.harvestShareSaved).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.make('2026-10-01', '2026-12-15');
+    });
+    expect(api.harvestShareSaved).toHaveBeenCalledTimes(1);
+  });
+
+  test("a list it can't load stays unknown; opening before the count says 0 left", async () => {
+    (api.harvestShareSaved as jest.Mock).mockRejectedValue(new ApiError('No internet connection', 0));
+    (api.harvestShareStatus as jest.Mock).mockRejectedValue(new ApiError('No internet connection', 0));
+    const { result } = await renderHook(() => useHarvestReport());
+    await act(async () => undefined);
+    expect(result.current.saved).toBeNull();
+    const one = { id: '5', from: '2026-10-01', to: '2026-12-15', title: 'Autumn', headline: 'h', weightKg: 9, photos: 0, ai: true, url: 'u', madeOn: '2026-12-16' };
+    await act(async () => result.current.open(one));
+    expect(result.current.report).toMatchObject({ left: 0, perWeek: 0 });
+    await act(async () => result.current.remove(one));
+    expect(result.current.saved).toEqual([]);
+  });
+
   test('a Viewer may not; nothing is asked', async () => {
     ownerState.farm = { ...ownerFarm, role: 'viewer', permissions: undefined };
     const { result } = await renderHook(() => useHarvestReport());
@@ -169,10 +218,16 @@ describe('useHarvestReport', () => {
 
   test('an answer after leaving is dropped', async () => {
     let answer: (s: unknown) => void = () => undefined;
+    let list: (s: unknown) => void = () => undefined;
     (api.harvestShareStatus as jest.Mock).mockReturnValue(new Promise((r) => (answer = r)));
+    (api.harvestShareSaved as jest.Mock).mockReturnValue(new Promise((r) => (list = r)));
     const { result, unmount } = await renderHook(() => useHarvestReport());
     await unmount();
-    await act(async () => answer(status));
+    await act(async () => {
+      answer(status);
+      list([]);
+    });
     expect(result.current.status).toBeNull();
+    expect(result.current.saved).toBeNull();
   });
 });

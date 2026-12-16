@@ -280,8 +280,25 @@ export interface HarvestShare {
   ai: boolean;
   /** Harvest photos drawn on the card (0 when none was asked for or none was good enough; older APIs leave it out). */
   photos?: number;
+  /** A saved report for the same days and records: shown again, not counted. */
+  cached?: boolean;
   left: number;
   perWeek: number;
+}
+
+/** `GET /v1/reports/harvest-share/saved`: a report kept on the farm, its link fresh each time. */
+export interface HarvestShareSaved {
+  id: string;
+  from: string;
+  to: string;
+  title: string;
+  headline: string;
+  weightKg: number;
+  photos: number;
+  ai: boolean;
+  url: string;
+  /** The farm day it was made. */
+  madeOn: string;
 }
 
 export type LabourGroup = 'worker' | 'activityType' | 'zone' | 'crop' | 'month';

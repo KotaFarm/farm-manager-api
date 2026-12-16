@@ -22,6 +22,7 @@ import type {
   HarvestMonths,
   HarvestShare,
   HarvestShareStatus,
+  HarvestShareSaved,
   HarvestReport,
   FarmHarvestView,
   HarvestView,
@@ -365,6 +366,13 @@ export const api = {
   /** Make the shareable harvest report picture for `from`–`to` (counts against the farm's 10 a week); `photos`: add the best harvest photos. */
   harvestShare: (token: string, farmId: string, from: string, to: string, photos = false) =>
     request<HarvestShare>('/reports/harvest-share', { method: 'POST', body: { from, to, photos }, token, farmId }),
+
+  /** The farm's saved harvest reports, newest first (fresh links). */
+  harvestShareSaved: (token: string, farmId: string) => request<HarvestShareSaved[]>('/reports/harvest-share/saved', { token, farmId }),
+
+  /** Delete a saved harvest report and its picture. */
+  deleteHarvestShare: (token: string, farmId: string, id: string) =>
+    request<void>(`/reports/harvest-share/saved/${id}`, { method: 'DELETE', token, farmId }),
 
   /** People × hours, grouped (owners only). */
   labourReport: (token: string, farmId: string, groupBy: LabourGroup, from?: string) =>

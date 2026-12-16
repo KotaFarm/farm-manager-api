@@ -872,7 +872,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     pick up to 3 good photos, or none, and the screen then says "No photo
     from these days was good enough to add"), "N of 10 reports left this week"
     (`leftLine`), the API's refusal in a Banner, then the picture
-    (`Image`, sized from its own width and height) and **Share**
+    (`Image`, sized from its own width and height; "A saved report for
+    these days. Not counted…" when the API answered `cached`) and **Share**
     (`shareReport` in `src/lib/harvestReport.ts`): the web app shares the
     PNG file with `navigator.share` where the browser can (phones), else
     downloads it; the iPhone app downloads it (`File.downloadFileAsync`,
@@ -880,7 +881,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     Native's `Share` takes only text there; sharing the file would need
     `expo-sharing`, a native module and a new build). Data from
     `useHarvestReport` (straight to the API, not saved on the phone:
-    the link is signed and expires).
+    the link is signed and expires). Below, **Saved reports**
+    (`GET .../saved`, loaded with the count and again after a new report):
+    title, days, kg, photos and the day made; tap opens it again in the
+    card above (`open`, a fresh link, so Share works for old reports too),
+    "Delete" asks "Delete for good?" before `remove` (`DELETE .../saved/:id`).
     Tap a harvest to see it with its photos
     (read only; Owners and Managers also see a "Farm review" row: the
     crop's one line from the monthly farm review, via `useCropInsights`,
