@@ -93,6 +93,21 @@ describe('UploadsService documents', () => {
     expect(String((fetchMock.mock.calls[0] as unknown as [string])[0])).toContain('/upload/sign/farm-photos/f1/documents/');
   });
 
+  it('stores a file the API made and answers its canonical address', async () => {
+    configured();
+    const fetchMock = storageReplies({ ok: true, status: 200 });
+    const url = await new UploadsService().saveFile('f1/reports/harvest/2026-12/a.png', Buffer.from('png'), 'image/png');
+    expect(url).toBe('https://proj.supabase.co/storage/v1/object/public/farm-photos/f1/reports/harvest/2026-12/a.png');
+    const [to, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(to).toBe('https://proj.supabase.co/storage/v1/object/farm-photos/f1/reports/harvest/2026-12/a.png');
+    expect(init.method).toBe('POST');
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('image/png');
+    storageReplies({ ok: false, status: 400 });
+    await expect(new UploadsService().saveFile('p', Buffer.from(''), 'image/png')).rejects.toThrow('Photo storage refused the file');
+    storageReplies(new Error('down'));
+    await expect(new UploadsService().saveFile('p', Buffer.from(''), 'image/png')).rejects.toBeInstanceOf(BadGatewayException);
+  });
+
   it('deletes a stored file, best effort', async () => {
     configured('docs');
     const fetchMock = storageReplies({ ok: true, status: 200 });

@@ -256,6 +256,32 @@ export interface HarvestMonths {
   }[];
 }
 
+/** `GET /v1/reports/harvest-share`: shareable harvest reports this week. */
+export interface HarvestShareStatus {
+  perWeek: number;
+  used: number;
+  left: number;
+  /** When the count starts again (Monday, India time). */
+  resetsAt: string;
+  /** Claude writes the words (else plain words from the numbers). */
+  ai: boolean;
+}
+
+/** `POST /v1/reports/harvest-share`: the report picture and its words. */
+export interface HarvestShare {
+  /** The card (PNG), a signed link good for about a week. */
+  url: string;
+  from: string;
+  to: string;
+  title: string;
+  headline: string;
+  highlights: string[];
+  weightKg: number;
+  ai: boolean;
+  left: number;
+  perWeek: number;
+}
+
 export type LabourGroup = 'worker' | 'activityType' | 'zone' | 'crop' | 'month';
 
 export interface LabourReport {

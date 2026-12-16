@@ -139,3 +139,13 @@ test('Grid shows every crop × month with kilograms; tapping a row charts that c
 test('short kilograms for grid cells', () => {
   expect([shortKg(64.2), shortKg(6.34), shortKg(0.2), shortKg(10)]).toEqual(['64', '6.3', '0.2', '10']);
 });
+
+test('people who add harvests get "Share a harvest report"; a Viewer does not', async () => {
+  mockData.view = view;
+  const r = await render(<HarvestMonthsScreen />);
+  await userEvent.setup().press(screen.getByTestId('open-harvest-report'));
+  expect(router.push).toHaveBeenCalledWith('/harvest-report');
+  ownerState.farm = { ...ownerFarm, role: 'viewer' };
+  await r.rerender(<HarvestMonthsScreen />);
+  expect(screen.queryByTestId('open-harvest-report')).not.toBeOnTheScreen();
+});

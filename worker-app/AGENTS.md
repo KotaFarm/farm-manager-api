@@ -861,6 +861,23 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     year of records the months before the first harvest are dashed "no
     records yet" (`unrecorded`), never shown as zero. Crop names Hindi
     first (`cropName`). Tip `2026-12-best-months` under the total card.
+    **Share a harvest report** (Gagan, Dec 2026; API in root `AGENTS.md`
+    → Shareable harvest report): a button on Best months (`field:write`
+    only; tip `2026-12-harvest-report` under it) opens
+    `harvest-report.tsx`: quick picks (This month, Last month, Last 3
+    months (default), This year; `rangePresets` on the farm's calendar) or
+    From / To rows that open `CalendarSheet`, "Make report" (disabled once
+    the week's reports are used up), "N of 10 reports left this week"
+    (`leftLine`), the API's refusal in a Banner, then the picture
+    (`Image`, sized from its own width and height) and **Share**
+    (`shareReport` in `src/lib/harvestReport.ts`): the web app shares the
+    PNG file with `navigator.share` where the browser can (phones), else
+    downloads it; the iPhone app downloads it (`File.downloadFileAsync`,
+    cache) and shares the file; the Android app shares the link (React
+    Native's `Share` takes only text there; sharing the file would need
+    `expo-sharing`, a native module and a new build). Data from
+    `useHarvestReport` (straight to the API, not saved on the phone:
+    the link is signed and expires).
     Tap a harvest to see it with its photos
     (read only; Owners and Managers also see a "Farm review" row: the
     crop's one line from the monthly farm review, via `useCropInsights`,

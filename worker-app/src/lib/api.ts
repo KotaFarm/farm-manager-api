@@ -20,6 +20,8 @@ import type {
   FarmKey,
   HarvestGroup,
   HarvestMonths,
+  HarvestShare,
+  HarvestShareStatus,
   HarvestReport,
   FarmHarvestView,
   HarvestView,
@@ -356,6 +358,13 @@ export const api = {
 
   /** Each crop's kilograms per calendar month (all time) and its best months. */
   harvestMonths: (token: string, farmId: string) => request<HarvestMonths>('/reports/harvest-months', { token, farmId }),
+
+  /** Shareable harvest reports made and left this week (Owners and Managers). */
+  harvestShareStatus: (token: string, farmId: string) => request<HarvestShareStatus>('/reports/harvest-share', { token, farmId }),
+
+  /** Make the shareable harvest report picture for `from`–`to` (counts against the farm's 10 a week). */
+  harvestShare: (token: string, farmId: string, from: string, to: string) =>
+    request<HarvestShare>('/reports/harvest-share', { method: 'POST', body: { from, to }, token, farmId }),
 
   /** People × hours, grouped (owners only). */
   labourReport: (token: string, farmId: string, groupBy: LabourGroup, from?: string) =>

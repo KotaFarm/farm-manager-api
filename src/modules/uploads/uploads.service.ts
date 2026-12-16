@@ -129,6 +129,27 @@ export class UploadsService {
   }
 
   /**
+   * Store a file the API made itself (a harvest report card) at `path` in
+   * the private bucket and answer its canonical address, which answers
+   * sign on the way out like any photo.
+   */
+  async saveFile(path: string, body: Buffer, contentType: string): Promise<string> {
+    const { base, key, bucket } = storageConfig();
+    let res: Response;
+    try {
+      res = await fetch(`${base}/storage/v1/object/${bucket}/${path}`, {
+        method: 'POST',
+        headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': contentType, 'Cache-Control': 'max-age=31536000' },
+        body: new Uint8Array(body),
+      });
+    } catch {
+      throw new BadGatewayException('Could not reach photo storage');
+    }
+    if (!res.ok) throw new BadGatewayException('Photo storage refused the file');
+    return `${base}/storage/v1/object/public/${bucket}/${path}`;
+  }
+
+  /**
    * Delete one stored file (a removed farm document). Best effort: a file
    * left behind is private and harmless, so failures are only reported.
    */

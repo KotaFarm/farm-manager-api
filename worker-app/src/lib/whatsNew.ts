@@ -47,6 +47,16 @@ export interface FeatureNews {
  */
 export const WHATS_NEW: FeatureNews[] = [
   {
+    id: '2026-12-harvest-report',
+    announce: true,
+    applies: (farm) => farmCan(farm, 'field:write'),
+    icon: 'image',
+    title: 'New: share a harvest report',
+    titleHi: 'नया: फ़सल की रिपोर्ट भेजें',
+    bodyHi: 'दिन चुनें, ऐप उन दिनों की फ़सल की तस्वीर बनाता है, AI की लिखी कुछ बातों के साथ, WhatsApp पर भेजने के लिए।',
+    body: 'Pick the days and the app makes a picture of their harvests, with a few lines written by AI, to share on WhatsApp.',
+  },
+  {
     id: '2026-12-best-months',
     announce: true,
     applies: (farm) => farmCan(farm, 'field:read'),

@@ -23,6 +23,7 @@ import { FarmDefinitionModule } from './modules/farm-definition/farm-definition.
 import { FarmHealthModule } from './modules/farm-health/farm-health.module';
 import { UsageModule } from './modules/usage/usage.module';
 import { AssistModule } from './modules/assist/assist.module';
+import { HarvestShareModule } from './modules/harvest-share/harvest-share.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { TodayModule } from './modules/today/today.module';
 
@@ -51,6 +52,7 @@ import { TodayModule } from './modules/today/today.module';
     FarmHealthModule,
     UsageModule,
     AssistModule,
+    HarvestShareModule,
     TasksModule,
     TodayModule,
     HealthModule,

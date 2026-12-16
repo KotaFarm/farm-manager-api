@@ -69,6 +69,10 @@ export const ERROR_CODES = {
   CODE_EXPIRED: 'CODE_EXPIRED',
   /** 401: the phone sign-in token is invalid, too old, or for another number. */
   BAD_PHONE_TOKEN: 'BAD_PHONE_TOKEN',
+  /** 429: the farm made this week's shareable harvest reports (HARVEST_SHARE_PER_WEEK, default 10); more from Monday. */
+  REPORT_LIMIT: 'REPORT_LIMIT',
+  /** 400: no harvests between the report's days. */
+  NO_HARVESTS: 'NO_HARVESTS',
 } as const;
 export type ErrorCode = keyof typeof ERROR_CODES;
 
