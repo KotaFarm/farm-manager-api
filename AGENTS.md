@@ -1308,10 +1308,10 @@ staging copy of each on a staging Supabase project.
   use AI to generate report image… cap on 10 reports per week"). Gagan
   chose "Claude writes, the server draws the card" over an image model:
   image models garble digits and Hindi, need a new key and cost ~10× more.
-  `POST /v1/reports/harvest-share` `{ from, to }` (`field:write` +
+  `POST /v1/reports/harvest-share` `{ from, to, photos? }` (`field:write` +
   `@MembersOnly`: Owners and Managers; farm days, `to` not after today,
   at most `MAX_RANGE_DAYS` 366) answers `{ url, from, to, title, headline,
-  highlights, weightKg, ai, left, perWeek }`; `GET` the same path answers
+  highlights, weightKg, ai, photos, left, perWeek }`; `GET` the same path answers
   `{ perWeek, used, left, resetsAt, ai }`. Steps (`HarvestShareService`):
   - **Numbers from the database only:** three queries at once: the range's
     crop × month groups and the all-time ones (`HarvestsRepository.monthGroups`,
@@ -1340,9 +1340,32 @@ staging copy of each on a staging Supabase project.
     (always true to the facts) when missing or too long; Claude off, over
     budget or failing also gives `plainStory` (`ai: false`). About $0.003
     a report.
+  - **The best photos** (`photos: true`, `harvest-share.photos.ts`; Gagan,
+    Dec 2026: "pick some of the best pictures… I don't want bad
+    pictures… option to attach or not"): only when Claude's words are
+    allowed (same switch and budgets), run alongside them. The range's
+    harvest photos in our storage (`harvestPhotos`: never Drive links,
+    videos or voice notes, newest 300) → `pickCandidates`: at most 3 a
+    crop, one per harvest first, crops taken in turns by kilograms, at
+    most `MAX_CANDIDATES` (12) → their 400 px tiles (`PhotoSizesService`,
+    exported from `UploadsModule`; one that can't be shrunk is skipped) go
+    as base64 to **Claude Haiku** (`HARVEST_SHARE_PHOTO_MODEL`, default
+    `claude-haiku-5-5`, effort low, JSON `{ best: [numbers] }`), which
+    picks at most `MAX_PICKS` (3) good to share and leaves out blurry,
+    dark, scale-display, paper and face photos, or picks none (`toPicks`
+    keeps only real numbers). The picks are drawn from the 1280 px copy
+    (the tile when that fails). Claude failing or nothing usable: no
+    photos, the report still comes (`photos: 0`). Reserved with
+    `pickEstimateUsd`, settled with the real cost of both calls in the
+    same `assist_calls` row: about $0.0005 more a report (12 tiles ≈ 4,000
+    tokens at Haiku's $0.10 / M), plus ~1 MB of storage egress. The prompt
+    has only crop names and days, never people.
   - **The picture** (`harvest-share.card.ts`): an SVG 1080 px wide (green
     band with farm, title and dates; big total with a "+42% vs previous
-    76 days" chip; headline; top crops with Hindi names and bars, the
+    76 days" chip; headline; the picked photos side by side with "Okra ·
+    12 Dec" captions (`photoSlot`: one wide, or two or three; each read
+    with sharp after `photoFormat`, cut to its place and embedded as a JPEG
+    `data:` image); top crops with Hindi names and bars, the
     in-season ones dark; a bar per month when the range has two or more;
     highlights; footer "Summary written with AI" when it was), drawn to PNG
     by **sharp** (librsvg + Pango). Fonts travel inside the code
@@ -1357,8 +1380,8 @@ staging copy of each on a staging Supabase project.
     (about 100-200 KB each, at most 10 a farm a week); the answer's
     canonical address is signed on the way out like any photo, so the link
     works about a week. Nothing else keeps the report.
-  - Privacy policy and `docs/STORE.md` say harvest totals go to Anthropic
-    for this. App side: `worker-app/AGENTS.md` → Harvest.
+  - Privacy policy and `docs/STORE.md` say harvest totals, and with
+    photos on small copies of harvest photos, go to Anthropic for this. App side: `worker-app/AGENTS.md` → Harvest.
 - **Pre-tracking baseline:** `crops.baseline_kg` holds kilograms each crop
   gave before harvests were logged one by one (Kovana: 365.9 kg over 18
   crops, from `prisma/seed.ts`; the same numbers as `Harvest.BASELINE` in the

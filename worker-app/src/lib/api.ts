@@ -362,9 +362,9 @@ export const api = {
   /** Shareable harvest reports made and left this week (Owners and Managers). */
   harvestShareStatus: (token: string, farmId: string) => request<HarvestShareStatus>('/reports/harvest-share', { token, farmId }),
 
-  /** Make the shareable harvest report picture for `from`–`to` (counts against the farm's 10 a week). */
-  harvestShare: (token: string, farmId: string, from: string, to: string) =>
-    request<HarvestShare>('/reports/harvest-share', { method: 'POST', body: { from, to }, token, farmId }),
+  /** Make the shareable harvest report picture for `from`–`to` (counts against the farm's 10 a week); `photos`: add the best harvest photos. */
+  harvestShare: (token: string, farmId: string, from: string, to: string, photos = false) =>
+    request<HarvestShare>('/reports/harvest-share', { method: 'POST', body: { from, to, photos }, token, farmId }),
 
   /** People × hours, grouped (owners only). */
   labourReport: (token: string, farmId: string, groupBy: LabourGroup, from?: string) =>

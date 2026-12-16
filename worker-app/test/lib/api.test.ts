@@ -278,11 +278,14 @@ describe('api client', () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     await api.harvestShareStatus('gtok', 'f1');
     await api.harvestShare('gtok', 'f1', '2026-10-01', '2026-12-15');
+    await api.harvestShare('gtok', 'f1', '2026-10-01', '2026-12-15', true);
     expect(fetchMock.mock.calls.map((c) => `${c[1].method} ${c[0]}`)).toEqual([
       'GET http://localhost:3000/v1/reports/harvest-share',
       'POST http://localhost:3000/v1/reports/harvest-share',
+      'POST http://localhost:3000/v1/reports/harvest-share',
     ]);
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ from: '2026-10-01', to: '2026-12-15' });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ from: '2026-10-01', to: '2026-12-15', photos: false });
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ from: '2026-10-01', to: '2026-12-15', photos: true });
   });
 
   test('harvest endpoints', async () => {

@@ -867,7 +867,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     `harvest-report.tsx`: quick picks (This month, Last month, Last 3
     months (default), This year; `rangePresets` on the farm's calendar) or
     From / To rows that open `CalendarSheet`, "Make report" (disabled once
-    the week's reports are used up), "N of 10 reports left this week"
+    the week's reports are used up), a switch "Add the best harvest
+    photos" (on by default, shown only when `status.ai`: the API has AI
+    pick up to 3 good photos, or none, and the screen then says "No photo
+    from these days was good enough to add"), "N of 10 reports left this week"
     (`leftLine`), the API's refusal in a Banner, then the picture
     (`Image`, sized from its own width and height) and **Share**
     (`shareReport` in `src/lib/harvestReport.ts`): the web app shares the

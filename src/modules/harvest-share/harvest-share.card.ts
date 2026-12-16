@@ -1,3 +1,4 @@
+import { MAX_INPUT_PIXELS, photoFormat } from '../uploads/photo-sizes.service';
 import { DISPLAY, SANS, useCardFonts } from './fonts';
 import { MONTHS, changePct, kgLabel, rangeLabel, type ShareFacts, type Story } from './harvest-share.logic';
 
@@ -82,11 +83,26 @@ export interface CardInput {
   madeOn: string;
   /** Claude wrote the words (the footer says so). */
   ai: boolean;
+  /** Photos drawn under the headline (at most 3): an image address (a `data:` JPEG) and a caption. */
+  photos?: CardPhoto[];
+}
+
+export interface CardPhoto {
+  href: string;
+  caption: string;
+}
+
+const PHOTO_GAP = 24;
+/** Each photo's size on the card for `n` photos side by side: one wide, two or three narrower. */
+export function photoSlot(n: number): { width: number; height: number } {
+  const width = Math.floor((INNER - PHOTO_GAP * (n - 1)) / n);
+  return { width, height: n === 1 ? 560 : n === 2 ? 440 : 340 };
 }
 
 /** The card as SVG, and its height. */
-export function cardSvg({ facts: f, story, madeOn, ai }: CardInput): { svg: string; height: number } {
+export function cardSvg({ facts: f, story, madeOn, ai, photos = [] }: CardInput): { svg: string; height: number } {
   const out: string[] = [];
+  const clips: string[] = [];
   // ── Green band: farm, title, dates.
   const BAND = 300;
   out.push(`<rect width="${WIDTH}" height="${BAND}" fill="url(#band)"/>`);
@@ -116,6 +132,20 @@ export function cardSvg({ facts: f, story, madeOn, ai }: CardInput): { svg: stri
   for (const line of wrap(story.headline, fits(INNER, 42, 0.5), 2)) {
     out.push(text(PAD, y, line, { size: 42, weight: 700, fill: C.ink }));
     y += 54;
+  }
+
+  // ── Photos, side by side, each with its caption.
+  if (photos.length) {
+    y += 6;
+    const slot = photoSlot(photos.length);
+    photos.forEach((p, i) => {
+      const x = PAD + i * (slot.width + PHOTO_GAP);
+      clips.push(`<clipPath id="photo${i}"><rect x="${x}" y="${y}" width="${slot.width}" height="${slot.height}" rx="22"/></clipPath>`);
+      out.push(`<rect x="${x}" y="${y}" width="${slot.width}" height="${slot.height}" rx="22" fill="${C.track}"/>`);
+      out.push(`<image href="${esc(p.href)}" x="${x}" y="${y}" width="${slot.width}" height="${slot.height}" preserveAspectRatio="xMidYMid slice" clip-path="url(#photo${i})"/>`);
+      out.push(text(x + 4, y + slot.height + 38, clip(p.caption, fits(slot.width, 24, 0.5)), { size: 24, fill: C.mute }));
+    });
+    y += slot.height + 84;
   }
 
   // ── Top crops.
@@ -198,7 +228,7 @@ export function cardSvg({ facts: f, story, madeOn, ai }: CardInput): { svg: stri
 
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}">`,
-    `<defs><linearGradient id="band" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C.greenLight}"/><stop offset="0.55" stop-color="${C.green}"/><stop offset="1" stop-color="${C.greenDark}"/></linearGradient></defs>`,
+    `<defs><linearGradient id="band" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C.greenLight}"/><stop offset="0.55" stop-color="${C.green}"/><stop offset="1" stop-color="${C.greenDark}"/></linearGradient>${clips.join('')}</defs>`,
     `<rect width="${WIDTH}" height="${height}" fill="${C.cream}"/>`,
     ...out,
     '</svg>',
@@ -206,9 +236,29 @@ export function cardSvg({ facts: f, story, madeOn, ai }: CardInput): { svg: stri
   return { svg, height };
 }
 
-/** The card as a PNG. */
-export async function renderCard(input: CardInput): Promise<Buffer> {
+/**
+ * The card as a PNG. `images` are photo files (from our own storage); each
+ * is checked to be a photo and read first (one that can't be read is left
+ * out), then cut to its place on the card and drawn as a JPEG.
+ */
+export async function renderCard(input: CardInput, images: { image: Buffer; caption: string }[] = []): Promise<Buffer> {
   useCardFonts();
   const { default: sharp } = await import('sharp');
-  return sharp(Buffer.from(cardSvg(input).svg)).png({ compressionLevel: 9 }).toBuffer();
+  const read: { pixels: Buffer; caption: string }[] = [];
+  for (const p of images.filter((i) => photoFormat(i.image)).slice(0, 3)) {
+    try {
+      const pixels = await sharp(p.image, { failOn: 'none', limitInputPixels: MAX_INPUT_PIXELS }).rotate().resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+      read.push({ pixels, caption: p.caption });
+    } catch {
+      // Left out: the card is still worth sharing without it.
+    }
+  }
+  const slot = photoSlot(read.length);
+  const photos: CardPhoto[] = await Promise.all(
+    read.map(async (p) => {
+      const jpeg = await sharp(p.pixels).resize({ width: slot.width, height: slot.height, fit: 'cover' }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+      return { href: `data:image/jpeg;base64,${jpeg.toString('base64')}`, caption: p.caption };
+    }),
+  );
+  return sharp(Buffer.from(cardSvg({ ...input, photos }).svg)).png({ compressionLevel: 9 }).toBuffer();
 }

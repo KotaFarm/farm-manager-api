@@ -64,10 +64,13 @@ test('picks days by quick pick or calendar and makes the report', async () => {
   expect(screen.getByTestId('reports-left')).toHaveTextContent('7 of 10 reports left this week · words written with AI');
   // Last 3 months by default.
   await user.press(screen.getByTestId('make-report'));
-  expect(mockData.make).toHaveBeenCalledWith('2026-10-01', '2026-12-16');
+  // With the best photos by default; the switch turns them off.
+  expect(mockData.make).toHaveBeenCalledWith('2026-10-01', '2026-12-16', true);
+  await fireEvent(screen.getByTestId('photos-switch'), 'valueChange', false);
   await user.press(screen.getByText('Last month'));
   await user.press(screen.getByTestId('make-report'));
-  expect(mockData.make).toHaveBeenLastCalledWith('2026-11-01', '2026-11-30');
+  expect(mockData.make).toHaveBeenLastCalledWith('2026-11-01', '2026-11-30', false);
+  await fireEvent(screen.getByTestId('photos-switch'), 'valueChange', true);
   // From after To moves To; To before From moves From.
   await user.press(screen.getByText('This month'));
   await user.press(screen.getByTestId('day-to'));
@@ -75,24 +78,24 @@ test('picks days by quick pick or calendar and makes the report', async () => {
   await user.press(screen.getByTestId('day-from'));
   await user.press(screen.getByLabelText('2026-12-05'));
   await user.press(screen.getByTestId('make-report'));
-  expect(mockData.make).toHaveBeenLastCalledWith('2026-12-05', '2026-12-05');
+  expect(mockData.make).toHaveBeenLastCalledWith('2026-12-05', '2026-12-05', true);
   await user.press(screen.getByTestId('day-to'));
   await user.press(screen.getByLabelText('2026-12-02'));
   await user.press(screen.getByTestId('make-report'));
-  expect(mockData.make).toHaveBeenLastCalledWith('2026-12-02', '2026-12-02');
+  expect(mockData.make).toHaveBeenLastCalledWith('2026-12-02', '2026-12-02', true);
   await user.press(screen.getByTestId('day-to'));
   await user.press(screen.getByLabelText('2026-12-09'));
   await user.press(screen.getByTestId('day-from'));
   await user.press(screen.getByLabelText('2026-12-01'));
   await user.press(screen.getByTestId('make-report'));
-  expect(mockData.make).toHaveBeenLastCalledWith('2026-12-01', '2026-12-09');
+  expect(mockData.make).toHaveBeenLastCalledWith('2026-12-01', '2026-12-09', true);
   await user.press(screen.getByTestId('day-from'));
   await user.press(screen.getByLabelText('Close calendar'));
   // Tapping the picked quick pick again changes nothing.
   await user.press(screen.getByText('This year'));
   await user.press(screen.getByText('This year'));
   await user.press(screen.getByTestId('make-report'));
-  expect(mockData.make).toHaveBeenLastCalledWith('2026-01-01', '2026-12-16');
+  expect(mockData.make).toHaveBeenLastCalledWith('2026-01-01', '2026-12-16', true);
   await user.press(screen.getByLabelText('Back'));
   expect(router.back).toHaveBeenCalled();
   router.canGoBack.mockReturnValueOnce(false);
@@ -110,6 +113,21 @@ test('busy, refused and used up', async () => {
   await r.rerender(<HarvestReportScreen />);
   expect(screen.getByTestId('reports-left')).toHaveTextContent('All 10 reports used this week. More from Monday.');
   expect(screen.getByTestId('make-report')).toBeDisabled();
+  // No AI: no photos switch, and none asked for.
+  expect(screen.queryByTestId('photos-switch')).toBeNull();
+});
+
+test('says when no photo was good enough', async () => {
+  mockData.status = { perWeek: 10, used: 3, left: 7, resetsAt: '', ai: true };
+  mockData.report = { ...report, photos: 0 };
+  const r = await render(<HarvestReportScreen />);
+  // Not asked on this visit yet: nothing to say.
+  expect(screen.queryByTestId('no-photos')).toBeNull();
+  await userEvent.setup().press(screen.getByTestId('make-report'));
+  expect(screen.getByTestId('no-photos')).toHaveTextContent('No photo from these days was good enough to add.');
+  mockData.report = { ...report, photos: 2 };
+  await r.rerender(<HarvestReportScreen />);
+  expect(screen.queryByTestId('no-photos')).toBeNull();
 });
 
 test('shows the picture and shares it', async () => {
