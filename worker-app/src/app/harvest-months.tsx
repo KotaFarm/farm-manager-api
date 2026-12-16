@@ -2,12 +2,14 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
+import { FeatureTip } from '../components/FeatureTip';
 import { OfflineLine, Segmented } from '../components/records';
 import { Banner, Button, Header, Screen, Tap } from '../components/ui';
 import { ownerColors as colors, radius } from '../components/theme';
 import { formatKg } from '../lib/harvest';
 import { cropParts } from '../lib/lang';
 import { useOwner } from '../lib/owner';
+import { farmCan } from '../lib/permissions';
 import { modeBadge } from '../lib/records/access';
 import { useHarvestMonths } from '../lib/useHarvestMonths';
 import type { HarvestMonths } from '../lib/types';
@@ -112,6 +114,12 @@ export default function HarvestMonthsScreen() {
           <Text style={styles.muted}>No harvests yet. Best months show here once harvests are added.</Text>
         ) : (
           <>
+            {farmCan(owner.farm, 'field:write') ? (
+              <>
+                <Button label="Share a harvest report" icon="image" variant="secondary" onPress={() => router.push('/harvest-report')} testID="open-harvest-report" />
+                <FeatureTip id="2026-12-harvest-report" />
+              </>
+            ) : null}
             <Segmented options={LAYOUTS} value={layout} onChange={setLayout} />
             {layout === 'grid' ? (
               <Grid crops={crops} missing={missing} since={view.since} onPick={pick} />

@@ -1131,7 +1131,8 @@ staging copy of each on a staging Supabase project.
   (`aiMonthlyCapUsd`), so setting it back shrinks both. Last line of
   defence: a spend limit on the key itself in the Anthropic Console (the
   owner sets it). Any new Claude feature must record its cost in one of
-  those tables and check `AiSpend.leftSince` before calling.
+  those tables and check `AiSpend.leftSince` before calling (the
+  shareable harvest report does, in `assist_calls`).
 - **Tasks** (`src/modules/tasks`, Gagan, Dec 2026: "assign a task to a
   specific manager… minimal, no clutter"; he chose several people per task,
   any one of them finishing it for all). Tables `tasks` (title, notes,
@@ -1302,6 +1303,62 @@ staging copy of each on a staging Supabase project.
   draws them. Logged harvests only (the baseline has no dates). `since` is
   the first month with any harvest, so the app can show earlier months as
   "no records" rather than zero. App side: `worker-app/AGENTS.md` → Harvest.
+- **Shareable harvest report** (`src/modules/harvest-share`, Gagan,
+  Dec 2026: "share a report of selected duration for harvest… beautiful…
+  use AI to generate report image… cap on 10 reports per week"). Gagan
+  chose "Claude writes, the server draws the card" over an image model:
+  image models garble digits and Hindi, need a new key and cost ~10× more.
+  `POST /v1/reports/harvest-share` `{ from, to }` (`field:write` +
+  `@MembersOnly`: Owners and Managers; farm days, `to` not after today,
+  at most `MAX_RANGE_DAYS` 366) answers `{ url, from, to, title, headline,
+  highlights, weightKg, ai, left, perWeek }`; `GET` the same path answers
+  `{ perWeek, used, left, resetsAt, ai }`. Steps (`HarvestShareService`):
+  - **Numbers from the database only:** three queries at once: the range's
+    crop × month groups and the all-time ones (`HarvestsRepository.monthGroups`,
+    exported from `HarvestsModule`) and the kilograms of the same number of
+    days just before (`weightBetween`); `toShareFacts` makes totals, crop
+    shares, every month of the range, `inSeason` (the crop's all-time best
+    months fall in the range) and `previousKg` (null unless records reach
+    back to the previous period's month). No harvests: 400 `NO_HARVESTS`,
+    nothing counted.
+  - **Weekly cap per farm:** each report is an `assist_calls` row with
+    `kind` `harvest-report` (`REPORT_KIND`), reserved before the check
+    (with the estimated Claude cost) so reports asked for at once can't
+    pass together; more than `HARVEST_SHARE_PER_WEEK` (default 10, 0 = off)
+    since Monday 00:00 India time (`weekStart`) is 429 `REPORT_LIMIT` and
+    the row is deleted. If drawing or storing fails after Claude answered,
+    the row keeps its cost as `harvest-report-failed` (outside the count).
+  - **Claude's words** (`storyRequest` / `toStory` in
+    `harvest-share.logic.ts`): only when the farm has the form help on
+    (`ASSIST_FARMS` + `ANTHROPIC_API_KEY`, `assistConfig`), the overall cap
+    (`AiSpend.leftSince`) and `ASSIST_MONTHLY_USD` (shared with assist,
+    same table) allow. The prompt is the facts as short lines (farm name,
+    period, totals, crops with Hindi names, months; never people, buyers or
+    prices) and says to use only those numbers. Sonnet at low effort,
+    `max_tokens` 400, JSON schema `{ title, headline, highlights }`; each
+    field is checked for length (`LIMITS`) and replaced by `plainStory`
+    (always true to the facts) when missing or too long; Claude off, over
+    budget or failing also gives `plainStory` (`ai: false`). About $0.003
+    a report.
+  - **The picture** (`harvest-share.card.ts`): an SVG 1080 px wide (green
+    band with farm, title and dates; big total with a "+42% vs previous
+    76 days" chip; headline; top crops with Hindi names and bars, the
+    in-season ones dark; a bar per month when the range has two or more;
+    highlights; footer "Summary written with AI" when it was), drawn to PNG
+    by **sharp** (librsvg + Pango). Fonts travel inside the code
+    (`fonts.data.ts`: Mukta Regular / Bold with Devanagari and one static
+    Fraunces instance, subset, gzipped, base64; how they were made is in
+    `fonts.ts`, licence `FONTS-OFL.txt`): `useCardFonts` writes them and a
+    fontconfig file to the temp folder and sets `FONTCONFIG_FILE` before
+    the first draw, because Vercel's functions have no fonts. resvg was
+    tried first and misplaced Hindi vowel signs: check a card with Hindi
+    crop names after any change to the drawing. Stored with
+    `UploadsService.saveFile` under `<farmId>/reports/harvest/<YYYY-MM>/`
+    (about 100-200 KB each, at most 10 a farm a week); the answer's
+    canonical address is signed on the way out like any photo, so the link
+    works about a week. Nothing else keeps the report.
+  - Privacy policy and `docs/STORE.md` say harvest totals go to Anthropic
+    for this. App side: `worker-app/AGENTS.md` → Harvest.
 - **Pre-tracking baseline:** `crops.baseline_kg` holds kilograms each crop
   gave before harvests were logged one by one (Kovana: 365.9 kg over 18
   crops, from `prisma/seed.ts`; the same numbers as `Harvest.BASELINE` in the
