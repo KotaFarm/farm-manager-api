@@ -1,4 +1,4 @@
-import { setFarmZone, phoneZoneName } from '../../../src/lib/farmTime';
+import { awayFromFarm, farmZoneName, setFarmZone } from '../../../src/lib/farmTime';
 import { agoLabel, auditLine, daysSince, formatDate, formatDateTime, formatInr, formatMomentDay, formatKg, parseAmount, parseCount, shiftDate, sinceLabel } from '../../../src/lib/records/format';
 import {
   compact, customerBody, customerForm, customerProblem, diff, nextTag, plantingBody, plantingForm, plantingProblem,
@@ -197,22 +197,38 @@ describe('sales summary', () => {
   });
 });
 
-test('formatDateTime: day and 12-hour time on the phone', () => {
-  // A phone on the farm's own zone: no zone name.
-  setFarmZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const now = new Date(2026, 11, 3);
-  expect(formatDateTime(new Date(2026, 11, 1, 9, 5).toISOString(), now)).toBe('1 Dec, 9:05 AM');
-  expect(formatDateTime(new Date(2026, 11, 1, 0, 30).toISOString(), now)).toBe('1 Dec, 12:30 AM');
-  expect(formatDateTime(new Date(2025, 5, 1, 15, 45).toISOString(), now)).toBe('1 Jun 2025, 3:45 PM');
-  expect(formatDateTime(new Date(2026, 11, 1, 12, 0).toISOString())).toMatch(/^1 Dec( 2026)?, 12:00 PM$/);
-  setFarmZone(null);
+test("formatDateTime: the farm's clock (India), wherever the phone is", () => {
+  const now = new Date('2026-12-03T00:00:00Z');
+  const away = (iso: string) => (awayFromFarm(new Date(iso)) ? ' IST' : '');
+  // 03:35 UTC is 9:05 AM in India; 19:00 UTC on 30 Nov is 12:30 AM on 1 Dec there.
+  expect(formatDateTime('2026-12-01T03:35:00Z', now)).toBe(`1 Dec, 9:05 AM${away('2026-12-01T03:35:00Z')}`);
+  expect(formatDateTime('2026-11-30T19:00:00Z', now)).toBe(`1 Dec, 12:30 AM${away('2026-11-30T19:00:00Z')}`);
+  expect(formatDateTime('2025-06-01T10:15:00Z', now)).toBe(`1 Jun 2025, 3:45 PM${away('2025-06-01T10:15:00Z')}`);
+  expect(formatDateTime('2026-12-01T06:30:00Z')).toMatch(/^1 Dec( 2026)?, 12:00 PM( IST)?$/);
 });
 
-test("formatDateTime: names the phone's zone when it is not the farm's", () => {
+test('formatDateTime: an evening entry in California shows the India time, with IST named', () => {
   // A farm no test machine sits in (UTC+14), so the phone is always away from it.
   setFarmZone('Pacific/Kiritimati');
-  const t = new Date(2026, 11, 1, 21, 14);
-  expect(formatDateTime(t.toISOString(), new Date(2026, 11, 3))).toBe(`1 Dec, 9:14 PM ${phoneZoneName(t)}`);
+  const t = '2026-12-01T07:14:00Z'; // 9:14 PM on 1 Dec at UTC+14
+  expect(formatDateTime(t, new Date('2026-12-03T00:00:00Z'))).toBe(`1 Dec, 9:14 PM ${farmZoneName(new Date(t))}`);
+  setFarmZone(null);
+  // India from a phone on another zone: "IST".
+  const spy = jest.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(480); // California (PST)
+  expect(formatDateTime('2026-12-10T03:00:00Z', new Date('2026-12-10T03:00:00Z'))).toBe('10 Dec, 8:30 AM IST');
+  spy.mockRestore();
+});
+
+test('formatDateTime: no zone named on a phone on the farm\'s own zone, or when the zone has no name', () => {
+  setFarmZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  expect(formatDateTime('2026-12-01T12:00:00Z', new Date('2026-12-03T00:00:00Z'))).toMatch(/^1 Dec, \d{1,2}:00 (AM|PM)$/);
+  setFarmZone('Pacific/Kiritimati');
+  const real = Intl.DateTimeFormat.prototype.formatToParts;
+  const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts').mockImplementation(function (this: Intl.DateTimeFormat, d) {
+    return this.resolvedOptions().timeZoneName ? [] : real.call(this, d);
+  });
+  expect(formatDateTime('2026-12-01T07:14:00Z', new Date('2026-12-03T00:00:00Z'))).toBe('1 Dec, 9:14 PM');
+  spy.mockRestore();
   setFarmZone(null);
 });
 

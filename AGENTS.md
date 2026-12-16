@@ -370,26 +370,41 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
 
 ## Dates and time zones (Gagan, Dec 2026)
 
-The farm is in India; the owner often uses the app from California and
-workers from India ("honor timezone… entries made from India and USA both").
+**Every day and time is the farm's (India, IST), on the server and in the
+app, wherever the phone is.** Gagan: "Timezone has to be IST where the farm
+is. Everywhere. Even if I make an entry." The owner often uses the app from
+California and workers from India; the phone's own zone must never decide a
+day or a time shown.
 - **Entry days are the farm's day.** Work, harvest, sale, planting, tree
   check and task days are plain dates (`@db.Date`, no time), counted in the
   farm's time zone (`farms.timezone`, default `Asia/Kolkata`), never the
   phone's: an entry made at 7 PM in California is saved on the next India
-  day, so records group on one calendar and match Today. The app works
-  this out (`todayISO` → `farmDayOf`, `worker-app/src/lib/farmTime.ts`);
-  `GET /v1/farms` and the worker device setup / login answers send each
-  farm's `timezone` for it (missing = India).
-- **Moments are UTC** (`created_at`, `updated_at`, `done_at`, photos'
-  `taken_at`): shown as a clock time in the reader's own zone, with the
-  zone named when the phone isn't on the farm's ("1 Dec, 9:14 PM PST",
-  `formatDateTime`); shown as a day, the farm's day of that moment
-  (`formatMomentDay`, e.g. "Added by … · 10 Dec").
-- The API's own "today" (`farmDay` in `tasks.service.ts`, Today, overdue
-  tasks, planting checks, usage days, Drive file names, photo feed and
-  farm-health weeks) is still a fixed India offset (+5:30), not
-  `farms.timezone`: right for every farm so far; a farm outside India
-  would need those to read its zone.
+  day, so records group on one calendar and match Today. Default dates on
+  new entries, Today / Yesterday chips and "can't be after today" all use
+  that day. The app works this out (`todayISO` → `farmDayOf`,
+  `worker-app/src/lib/farmTime.ts`); `GET /v1/farms` and the worker device
+  setup / login answers send each farm's `timezone` for it (missing = India).
+- **Moments are stored in UTC** (`created_at`, `updated_at`, `done_at`,
+  photos' `taken_at`) and **shown on the farm's clock**: "1 Dec, 9:14 PM"
+  is India's time even on a phone in California, which also gets the zone
+  named ("1 Dec, 9:14 PM IST", `formatDateTime` / `farmClock` /
+  `farmZoneName`). Shown as a day, the farm's day of that moment
+  (`formatMomentDay`, e.g. "Added by … · 10 Dec"). Never format a moment
+  with `getHours()`, `getDate()`, `toLocale…String()` or `Intl` without the
+  farm's zone.
+- The API's own "today" (`farmDay` in `tasks.service.ts`, `istDay`, Today,
+  overdue tasks, planting checks, usage days, Drive file names, photo feed,
+  harvest-share weeks and farm-health weeks) is India's day (fixed +5:30;
+  the public availability reads `farms.timezone`). SQL that turns a
+  timestamp into a day converts it first:
+  `(col AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date`, never a bare
+  `col::date` (that is the UTC day: up to 5½ hours off). Vercel and the
+  database both run in UTC, so `new Date().toISOString().slice(0, 10)` is
+  the UTC day too: use `farmDay(now)`. A farm outside India would need these
+  to read `farms.timezone`.
+- Photo times from EXIF without a zone are the camera's local time
+  (`photoMeta.ts` on phones; `+05:30` for AppSheet imports); they are still
+  shown on the farm's clock.
 - Entries saved before Dec 2026 from the US may sit a day early: phones
   never sent their zone, so they can't be told apart and were left as
   they are (fix one by changing its date).

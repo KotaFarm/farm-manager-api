@@ -38,7 +38,7 @@ test("the version line says which copy of the app this is", () => {
   expect(versionLine({ isEmbeddedLaunch: true, channel: "production" })).toBe(
     "Installed version · production",
   );
-  const createdAt = new Date(2026, 11, 2, 9, 5);
+  const createdAt = new Date("2026-12-02T03:35:00Z") // 09:05 in India;
   expect(
     versionLine({
       isEmbeddedLaunch: false,
@@ -212,7 +212,7 @@ test("More shows the version and can check for updates", async () => {
   updates.running = {
     isEmbeddedLaunch: false,
     updateId: "01a238a6-xxxx",
-    createdAt: new Date(2026, 11, 2, 21, 26),
+    createdAt: new Date("2026-12-02T15:56:00Z"),
     channel: "production",
   };
   await render(<AppVersion />);

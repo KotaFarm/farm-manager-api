@@ -1,6 +1,7 @@
 import * as Updates from "expo-updates";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
+import { farmClock } from "./farmTime";
 
 /**
  * Over-the-air updates on phones (iOS / Android). Expo checks once when the
@@ -48,10 +49,11 @@ const MONTHS = [
   "Dec",
 ];
 
-/** "2 Dec 21:26" in the phone's time. */
+/** "2 Dec 21:26" on the farm's clock (India), like every time in the app. */
 function when(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const c = farmClock(d);
+  return `${c.day} ${MONTHS[c.month - 1]} ${pad(c.hour)}:${pad(c.minute)}`;
 }
 
 /** Which copy of the app this is, in one line for More, e.g. "Update 2 Dec 21:26 · 01a238a6 · production". */

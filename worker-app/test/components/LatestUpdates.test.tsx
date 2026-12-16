@@ -24,10 +24,11 @@ describe('LatestUpdates', () => {
   });
 
   test('today shows the time; an earlier day shows the day too; who when known', () => {
-    const now = new Date(2026, 11, 16, 18, 0);
-    const at = new Date(2026, 11, 16, 17, 40).toISOString();
-    expect(updateLine(u({ date: todayISO(now), at }), now)).toMatch(/^5:40 PM( \S+)? · Ramesh$/);
-    const earlier = new Date(2026, 11, 15, 9, 5).toISOString();
+    // India times, whatever the phone's zone: 12:10 UTC is 5:40 PM in India.
+    const now = new Date('2026-12-16T12:30:00Z');
+    const at = '2026-12-16T12:10:00Z';
+    expect(updateLine(u({ date: todayISO(now), at }), now)).toMatch(/^5:40 PM( IST)? · Ramesh$/);
+    const earlier = '2026-12-15T03:35:00Z';
     expect(updateLine(u({ date: '2026-12-15', at: earlier, by: null }), now)).toMatch(/^15 Dec, 9:05 AM/);
   });
 
