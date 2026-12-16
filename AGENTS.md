@@ -1202,10 +1202,26 @@ staging copy of each on a staging Supabase project.
   hours and kg today, most hours first, `todayPeople` in `today.logic.ts`;
   an email label shows the part before @), `tasks` (as `GET /v1/tasks`,
   null without `field:write`) and `photos` (the newest `TODAY_PHOTOS` (8)
-  of the photo feed: `PhotoFeedService.feed(ctx, {}, limit)`). It calls
-  the existing services (harvest and labour reports, tasks, photo feed)
-  in one `Promise.all`, so their rules stay in one place; it replaced six
-  separate requests on every Today open.
+  of the photo feed: `PhotoFeedService.feed(ctx, {}, limit)`) and
+  `updates` ("Latest updates", Gagan, Dec 2026: "I want latest updates to
+  show first. Tasks are long running"; `toUpdates` in `today.logic.ts`):
+  the newest `TODAY_UPDATES` (8) things of the last `UPDATE_DAYS` (7) farm
+  days, newest entry day first, then by when they happened. Each is
+  `{ id, kind, date, at, title, by, amountInr, photo, entryId, photoKind }`
+  with `kind` `sale` (needs `sales:read`; "Tomato to Hotel Shree" / "at
+  market" / "walk-in", rupees), `harvest` ("Okra · 12 kg", first photo),
+  `work` (today only, one line: the people with hours and the total, from
+  the labour report, timed by the newest work entry saved today),
+  `photo` (one line per work entry / planting / tree check in the photo
+  feed; harvest photos stay on their harvest), `task-done` and `task-new`
+  (from the tasks answer, so only with `field:write`: a task shows when it
+  is given or done, never just for being open, so long tasks take no room).
+  `photo` is never a video or voice note (`isVideoPath`). It reads 8 recent
+  sales, 8 harvests, the newest work entry and 20 feed photos besides the
+  rest. It calls the existing services (harvest and labour reports,
+  activities, sales, tasks, photo feed) in one `Promise.all`, so their
+  rules stay in one place; it replaced six separate requests on every
+  Today open.
 - **Planting checks** (`src/modules/plantings/planting-check.logic.ts`,
   Gagan, Dec 2026: managers forget to log what they planted, or to close a
   planting once it is fully harvested). `GET /v1/today` answers

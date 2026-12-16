@@ -6,7 +6,7 @@ import { useOwner } from './owner';
 import { farmCan } from './permissions';
 import { KEYS, load, save } from './storage';
 import { todayISO } from './draft';
-import type { PhotoFeedItem, PlantingChecks, TasksAnswer, TodayWork } from './types';
+import type { PhotoFeedItem, PlantingChecks, TasksAnswer, TodayUpdate, TodayWork } from './types';
 
 /** What the owner's Today tab shows besides the records copy (`GET /today`). */
 export interface TodayNumbers {
@@ -21,6 +21,8 @@ export interface TodayNumbers {
   photos?: PhotoFeedItem[];
   /** Planting checks (null: not for this person); missing in older saved copies. */
   plantings?: PlantingChecks | null;
+  /** "Latest updates", newest first; missing in older saved copies and from older APIs. */
+  updates?: TodayUpdate[];
 }
 
 /**
@@ -49,6 +51,7 @@ export function useToday(): TodayNumbers | null {
         tasks: a.tasks,
         photos: a.photos,
         plantings: a.plantings ?? null,
+        updates: a.updates ?? [],
       };
       await save(`${KEYS.today}.${id}`, fresh);
       setNumbers(fresh);

@@ -60,7 +60,9 @@ type Mode =
   | null;
 
 /**
- * Tasks on Today (Gagan, Dec 2026: "minimal, easy to handle, no clutter";
+ * Tasks, on their own screen (`/tasks`, opened from the tasks pill on Today;
+ * Gagan, Dec 2026: "tasks are long running… latest updates first"). Gagan
+ * earlier: "minimal, easy to handle, no clutter";
  * the API holds the rules, this only shows them).
  * An Owner sees every open task and gives tasks with "+ Task"; a Manager
  * sees only the tasks given to them, each with "Mark done" (the day and a
@@ -70,10 +72,10 @@ type Mode =
  * of the people on a task finishes it for all; done ones stay below, behind
  * "Done (N)", with who and when.
  */
-export function TasksCard({ seed }: { seed?: TasksAnswer | null }) {
+export function TasksCard({ seed, showAll = false }: { seed?: TasksAnswer | null; showAll?: boolean }) {
   const t = useTasks(seed);
   const [mode, setMode] = useState<Mode>(null);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(showAll);
   const [showDone, setShowDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -139,9 +141,14 @@ export function TasksCard({ seed }: { seed?: TasksAnswer | null }) {
   return (
     <View style={styles.section} testID="tasks-card">
       <View style={styles.head}>
-        <Text style={styles.sectionTitle}>
-          {t.assigns ? "Tasks" : "Your tasks"}
-        </Text>
+        {/* On the Tasks screen its header says it already. */}
+        {showAll ? (
+          <View />
+        ) : (
+          <Text style={styles.sectionTitle}>
+            {t.assigns ? "Tasks" : "Your tasks"}
+          </Text>
+        )}
         <TextLink
           label="+ Task"
           onPress={() => setMode({ kind: "edit", task: null })}

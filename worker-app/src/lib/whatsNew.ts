@@ -25,6 +25,9 @@ import type { MemberFarm } from './types';
  * ids are what each person has seen) and putting `<FeatureTip id>` next to
  * the control. Owner side for now (`useOwner`).
  */
+/** For anyone who sees the field (several tips share it). */
+const readsField = (farm: MemberFarm | null) => farmCan(farm, 'field:read');
+
 export interface FeatureNews {
   /** Stable and unique, e.g. `2026-12-harvest-photo`. */
   id: string;
@@ -59,7 +62,7 @@ export const WHATS_NEW: FeatureNews[] = [
   {
     id: '2026-12-best-months',
     announce: true,
-    applies: (farm) => farmCan(farm, 'field:read'),
+    applies: readsField,
     icon: 'calendar',
     title: 'New: best months per crop',
     titleHi: 'नया: हर फ़सल के अच्छे महीने',
@@ -69,7 +72,7 @@ export const WHATS_NEW: FeatureNews[] = [
   {
     id: '2026-12-work-log',
     announce: true,
-    applies: (farm) => farmCan(farm, 'field:read'),
+    applies: readsField,
     icon: 'clock-outline',
     title: 'New: see the work log',
     titleHi: 'नया: सारा काम एक जगह',
@@ -95,6 +98,16 @@ export const WHATS_NEW: FeatureNews[] = [
     titleHi: 'नया: काम सौंपें',
     bodyHi: 'मालिक यहाँ एक या ज़्यादा मैनेजर को काम देते हैं। कोई भी Done दबाए, तारीख और फ़ोटो डाले, तो काम सबके लिए पूरा। मैनेजर अपने लिए भी काम जोड़ सकते हैं।',
     body: 'Owners give a task to one or more Managers here. Any one of them taps Done, adds the day and a photo, and it is done for everyone. Managers can add their own too.',
+  },
+  {
+    id: '2026-12-latest-updates',
+    announce: true,
+    applies: readsField,
+    icon: 'clock-outline',
+    title: 'New: latest updates first',
+    titleHi: 'नया: सबसे नई ख़बर सबसे ऊपर',
+    bodyHi: 'बिक्री, तुड़ाई, काम, फ़ोटो और काम (टास्क) की ख़बर अब यहाँ दिखती है, सबसे नई पहले। टास्क अब तारीख के पास वाले बटन में हैं।',
+    body: 'Sales, harvests, work, photos and task news now show here, newest first. Tasks moved to the pill next to the date.',
   },
   {
     id: '2026-12-planting-checks',
