@@ -406,12 +406,19 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   prefilled with the search when nothing matches. Use it for any new crop
   field. `PickChips` (other long lists) shows a search box once "All N" is
   opened (`search={false}` turns that off).
-- **Tasks** (API in root `AGENTS.md` → Tasks): one card on Today,
-  `TasksCard` (`src/components/TasksCard.tsx`), data from `useTasks`
-  (`src/lib/useTasks.ts`; on Today the tasks come with `GET /today` as
-  `seed`, after a change it asks `GET /tasks`; saved copy under
-  `reads.tasks.<farmId>`, only for people with `field:write`). No new
-  screen or tab (Gagan: minimal, no clutter). Owners (`setup:write`) see
+- **Tasks** (API in root `AGENTS.md` → Tasks): their own screen,
+  `/tasks` (`src/app/tasks.tsx`, opened from the tasks pill on Today; Gagan,
+  Dec 2026: "task eating up space on main screen… tasks are long running,
+  can take days or weeks"), showing `TasksCard`
+  (`src/components/TasksCard.tsx`) with `showAll` (every open task, no
+  section title: the header says Tasks). Data from `useTasks`
+  (`src/lib/useTasks.ts`; the tasks come with `GET /today` as `seed`,
+  after a change it asks `GET /tasks`; saved copy under
+  `reads.tasks.<farmId>`, only for people with `field:write`). No tab.
+  On Today they are only the pill (`TasksPill` in
+  `src/components/LatestUpdates.tsx`: "6 tasks · 1 late", "Tasks" with
+  none open, hidden when `tasks` is null) and lines in Latest updates when
+  a task is given or done. Owners (`setup:write`) see
   "Tasks" with "+ Task": a sheet with what to do, "For" (one or more people,
   chips; one Manager is picked already), "Do by" chips (No date / Today /
   Tomorrow / In a week) and optional details; tapping a task shows it
@@ -430,7 +437,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   the task shows done "· waiting for signal" at once (`withPending`).
   The API sends tasks in display order and marks `mine` and `overdue`;
   the card keeps that order (open ones, a passed day in red, four before
-  "Show all", then done ones behind "Done (N)" with who and when) and only
+  "Show all" unless `showAll`, then done ones behind "Done (N)" with who and when) and only
   adds what waits on the phone (`withPending`). The photo hint is for the
   form; the API refuses a done with no photo too.
   Tip: `2026-12-tasks` (`field:write`).
@@ -797,37 +804,42 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   Five bottom tabs (`<Screen tab=…>`; the More tab's key is `'menu'`, its
   icon, so no new icon name lands in the font):
   - **Today** (`owner.tsx`), one phone screen (Gagan, Dec 2026: "make it
-    minimalist, fast"; it had grown to 1.6 screens with sales four times):
-    first **one row of three tiles with today's numbers** (Gagan: "you say
-    today but show data for the week"): Sales today (records copy), Harvest
-    today (`day.kg` from the API) and Growing (plantings not finished),
-    each with this month under it ("₹… this month", "… kg this month") and
-    opening Sales / Harvest / Plantings; no 7-day chart. Then
-    "Today on the farm" (each person's hours and kg today, from the API,
-    plus a "Sold …" line with the crops sold today (`SOLD_CROPS_SHOWN` (3),
-    then "+N more") and their rupees, also added to the card's total;
-    sales come from the records copy like the Sales today tile, so a sale
-    shows at once, offline too; Gagan, Dec 2026: "Today on farm does not
-    show sell?"; a day with sales but no work has no "No work recorded"
-    line; a tap opens the Work log;
-    no "No entry yet" row; a saved copy from another day is not shown),
-    Tasks (`TasksCard`, see Tasks above), Needs attention only when
-    something does (no "Nothing needs attention" row; "trees due" opens
+    minimalist, fast"; then "task eating up space on main screen. I want
+    latest updates to show first. Tasks are long running"; he picked the
+    "Latest updates feed" mockup, `home-tasks/options.png` in the project
+    files): the date line with the **tasks pill** at its right (see Tasks;
+    opens `/tasks`), then **one row of three tiles with today's numbers**
+    (Gagan: "you say today but show data for the week"): Sales today
+    (records copy), Harvest today (`day.kg` from the API) and Growing
+    (plantings not finished), each with this month under it ("₹… this
+    month", "… kg this month") and opening Sales / Harvest / Plantings; no
+    7-day chart, no hours tile (Gagan: "worker hours are not that important
+    yet"; More → Reports → Hours). Then Needs attention only when something
+    does (no "Nothing needs attention" row; "trees due" opens
     `/trees?due=1`; the X on its first row closes it:
     `useAttentionDismissal` in `src/lib/attention.ts` saves each item's
     count under `KEYS.attentionSeen.<farmId>` and keeps it closed on that
     phone until a new kind of item or a higher count shows up; a count that
-    drops while closed is remembered lower), then
-    "Latest sales" (`LATEST_SALES` (3) rows, each opens that sale; Gagan
-    wanted sales kept on Today; no hours tile: Gagan, "worker hours are not
-    that important yet", and they stay under More → Reports → Hours) and one row
-    of `PHOTOS_SHOWN` (5) latest photos with "See all". Numbers, who worked today, tasks and photos come from **one
-    request**, `useToday` → `GET /v1/today` (saved under
+    drops while closed is remembered lower), then **Latest updates**
+    (`LatestUpdates`, `src/components/LatestUpdates.tsx`): the API's
+    `updates` as sent (it picks and orders them: sales, harvests, today's
+    work as one line, photo updates, tasks given or done; root `AGENTS.md`
+    → Today in one request). Each line: a small photo or an icon, "Sale ·
+    Tomato to Hotel Shree", the time (with the day when not today) and who,
+    rupees for a sale; tapping opens the sale (`/sales?sale=<id>`),
+    Harvest, the Work log, Photos or Tasks (`updatePath`). A saved copy
+    from an older API has none: "Nothing new this week yet…". Tip
+    `2026-12-latest-updates` (`field:read`) under its title. Then the farm
+    review row and planting checks when there are any. The old "Today on
+    the farm" card, the Tasks card, "Latest sales" and the photo row are
+    gone (their news is in Latest updates). Numbers, tasks and updates
+    come from **one request**, `useToday` → `GET /v1/today` (saved under
     `KEYS.today.<farmId>`, shown first, retried every 20 s with no signal);
-    the card gets the tasks as `seed` (`TasksCard seed`, `useTasks(seed)`:
-    then it doesn't ask `GET /tasks` itself when it opens, only after a
-    change). Sales, plantings and trees come from the records copy.
-    **Plantings to check** (`PlantingChecksCard`, under Tasks, only when
+    the tasks screen gets the tasks as `seed` (`TasksCard seed`,
+    `useTasks(seed)`: then it doesn't ask `GET /tasks` itself when it
+    opens, only after a change). Sales today, plantings and trees come
+    from the records copy.
+    **Plantings to check** (`PlantingChecksCard`, under Latest updates, only when
     the API's `plantings` has something and the person may fix plantings;
     rules in root `AGENTS.md` → Planting checks). Drawn like Tasks (Gagan,
     Dec 2026: the first version, full sentences with big buttons, looked

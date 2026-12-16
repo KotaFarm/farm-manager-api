@@ -941,6 +941,28 @@ export interface TodayAnswer {
   photos: PhotoFeedItem[];
   /** Planting checks; null for people who can't fix plantings. Older APIs leave it out. */
   plantings?: PlantingChecks | null;
+  /** "Latest updates", newest first (the API picks and orders them). Older APIs leave it out. */
+  updates?: TodayUpdate[];
+}
+
+/**
+ * One line of Today's "Latest updates" (`GET /today` → `updates`): a sale,
+ * a harvest, today's work, a photo update, or a task given or done.
+ */
+export interface TodayUpdate {
+  id: string;
+  kind: 'sale' | 'harvest' | 'work' | 'photo' | 'task-done' | 'task-new';
+  /** The entry's farm day (YYYY-MM-DD). */
+  date: string;
+  /** When it happened (ISO moment). */
+  at: string;
+  title: string;
+  by: string | null;
+  amountInr: number | null;
+  /** A photo to show beside it, or null. */
+  photo: string | null;
+  entryId: string | null;
+  photoKind: 'work' | 'planting' | 'tree' | null;
 }
 
 /** A crop or planting the API asks about on Today (`GET /today` → `plantings`). */

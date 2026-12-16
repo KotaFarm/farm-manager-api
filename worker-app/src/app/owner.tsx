@@ -1,46 +1,48 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Icon, IconButton, Surface, Text } from 'react-native-paper';
+import { Icon, IconButton, Text } from 'react-native-paper';
 import { AddMenu, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { ownerColors as c, radius } from '../components/theme';
-import { Header, Screen, Tap, TextLink } from '../components/ui';
+import { Header, Screen, Tap } from '../components/ui';
 import { formatKg } from '../lib/harvest';
 import { firstName, useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
 import { todayISO } from '../lib/draft';
 import { formatDate, formatInr } from '../lib/records/format';
-import { buyerLabel, checkDue, salesInPeriod, salesTotals, type SalesTotals } from '../lib/records/summary';
+import { checkDue, salesInPeriod, salesTotals } from '../lib/records/summary';
 import { useRecords } from '../lib/records/useRecords';
-import { formatHours } from '../lib/useLabourReport';
 import { useToday } from '../lib/useToday';
 import { useAttentionDismissal } from '../lib/attention';
 import { ownerTabs } from '../lib/ownerNav';
 import { useOwnerWaiting } from '../lib/ownerOutbox';
-import { PhotoStrip } from '../components/Photos';
-import type { TodayWork } from '../lib/types';
 import { PlantingChecksCard } from '../components/PlantingChecksCard';
-import { TasksCard } from '../components/TasksCard';
+import { LatestUpdates, TasksPill } from '../components/LatestUpdates';
 import { OwnerUploads } from '../components/UploadStatus';
 import { FarmReviewRow } from '../components/FarmReviewRow';
-import { FeatureTip } from '../components/FeatureTip';
 
 /**
  * Owner / Manager home (the Today tab), one phone screen (Gagan, Dec 2026:
- * "make it minimalist"). It opens on one row of tiles with today's numbers
- * (Gagan: "you say today but show data for the week"): sales today, harvest
- * today and plantings growing, each with this month under it and opening
- * its screen. Then who worked today, tasks (`TasksCard`: Owners give them,
- * Managers mark them done), what needs attention (only when something does;
- * trees due go straight to checking them; its X hides it until something
- * new needs attention, `useAttentionDismissal`), the latest sales (Gagan:
- * sales matter most here) and a row of the latest
- * photos. One "+ Add" button offers the daily actions
- * (ownerNav `addActions`). Sales, plantings and trees come from the copy on
- * the phone, so it opens instantly offline; numbers, tasks and photos come
- * from one request (`useToday`, `GET /today`), its saved copy first.
+ * "make it minimalist"; then "task eating up space on main screen. I want
+ * latest updates to show first. Tasks are long running"). It opens on the
+ * date with a small tasks pill (`TasksPill`: open count and late ones,
+ * opens `/tasks`), one row of tiles with today's numbers (Gagan: "you say
+ * today but show data for the week"): sales today, harvest today and
+ * plantings growing, each with this month under it and opening its
+ * screen. Then what needs attention (only when something does; trees due
+ * go straight to checking them; its X hides it until something new needs
+ * attention, `useAttentionDismissal`), and **Latest updates**
+ * (`LatestUpdates`): sales, harvests, today's work, photo updates and task
+ * news in one list, newest first, as the API picks them (`GET /today` →
+ * `updates`). Tasks no longer have a card here: they live on their own
+ * screen and show in the updates only when given or done. One "+ Add"
+ * button offers the daily actions (ownerNav `addActions`). Sales today,
+ * plantings and trees come from the copy on the phone, so they show
+ * instantly offline; numbers, updates and tasks come from one request
+ * (`useToday`, `GET /today`), its saved copy first.
  * A new monthly farm review shows as one row (`FarmReviewRow`) until it is
- * opened on this phone.
+ * opened on this phone; planting checks (`PlantingChecksCard`) only when
+ * the API asks something.
  * Only Owners, Managers and Viewers have Today (they all see sales and the
  * field); an Admin is sent to their Workers tab.
  */
@@ -99,8 +101,6 @@ export default function OwnerHomeScreen() {
     },
     { key: 'growing', label: 'Growing', value: String(growing), note: `planting${growing === 1 ? '' : 's'}`, path: '/plantings' },
   ];
-  const photos = today?.photos ?? [];
-  const latest = sales.slice(0, LATEST_SALES);
 
   return (
     <Screen mode="owner" tab="today" fab={<AddMenu />}>
@@ -110,9 +110,12 @@ export default function OwnerHomeScreen() {
         right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={refused} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />}
       />
       <OwnerScroll testID="owner-scroll" contentContainerStyle={styles.body}>
-        <Text testID="today-line" style={styles.line}>
-          {formatDate(todayISO())} · {farm.name}
-        </Text>
+        <View style={styles.lineRow}>
+          <Text testID="today-line" style={styles.line} numberOfLines={1}>
+            {formatDate(todayISO())} · {farm.name}
+          </Text>
+          <TasksPill tasks={today?.tasks} />
+        </View>
 
         <OwnerUploads farmId={farm.id} token={owner.token} />
 
@@ -134,17 +137,6 @@ export default function OwnerHomeScreen() {
             </Tap>
           ))}
         </View>
-
-        {today?.day ? <TodayOnFarm day={today.day} sales={todaySales} onPress={() => router.push('/work' as never)} /> : null}
-
-        {/* A new monthly farm review, until it is opened (Owners and Managers). */}
-        <FarmReviewRow />
-
-        {/* Tasks come with Today's one request; until it is known, the card shows its own saved copy. */}
-        <TasksCard seed={today ? (today.tasks ?? null) : null} />
-
-        {/* Planting checks come with Today's one request; the API decides what to ask. */}
-        {today?.plantings ? <PlantingChecksCard checks={today.plantings} /> : null}
 
         {closed.hidden || !attention.length ? null : (
           <View style={styles.section} testID="needs-attention">
@@ -180,128 +172,25 @@ export default function OwnerHomeScreen() {
           </View>
         )}
 
-        {latest.length ? (
-          <View style={styles.section} testID="latest-sales">
-            <Text style={styles.sectionTitle}>Latest sales</Text>
-            {latest.map((s) => (
-              <Tap
-                key={s.id}
-                accessibilityRole="button"
-                accessibilityLabel={`Open sale ${s.crop?.name ?? 'Other goods'} ${formatInr(s.amountInr)}`}
-                testID={`latest-sale-${s.id}`}
-                onPress={() => router.push(`/sales?sale=${encodeURIComponent(s.id)}` as never)}
-                style={styles.row}
-              >
-                <View style={styles.rowMain}>
-                  <Text style={styles.rowTitle} numberOfLines={1}>
-                    {s.crop?.name ?? 'Other goods'} · {buyerLabel(s)}
-                  </Text>
-                  <Text style={styles.note}>{formatDate(s.saleDate)}</Text>
-                </View>
-                <Text style={styles.total}>{formatInr(s.amountInr)}</Text>
-                <Icon source="chevron-right" size={20} color={c.muted} />
-              </Tap>
-            ))}
-          </View>
-        ) : null}
+        {/* Latest updates come with Today's one request; nothing until it is known. */}
+        {today ? <LatestUpdates updates={today.updates ?? []} /> : null}
 
-        {photos.length ? (
-          <View style={styles.section} testID="latest-photos">
-            <View style={styles.head}>
-              <Text style={styles.sectionTitle}>Latest photos</Text>
-              <TextLink label="See all" onPress={() => router.push('/photos' as never)} />
-            </View>
-            <PhotoStrip uris={photos.slice(0, PHOTOS_SHOWN).map((p) => p.url)} size={60} label="Farm photo" />
-          </View>
-        ) : null}
+        {/* A new monthly farm review, until it is opened (Owners and Managers). */}
+        <FarmReviewRow />
+
+        {/* Planting checks come with Today's one request; the API decides what to ask. */}
+        {today?.plantings ? <PlantingChecksCard checks={today.plantings} /> : null}
       </OwnerScroll>
     </Screen>
   );
 }
 
-/** Sales listed under the tiles (Gagan: sales matter most on Today). */
-export const LATEST_SALES = 3;
-
-/** Photos in Today's one row (the API sends a few spare for ones that fail to load). */
-export const PHOTOS_SHOWN = 5;
-
-/** Crops named on Today's "Sold" line before "+N more". */
-export const SOLD_CROPS_SHOWN = 3;
-
-/**
- * Who worked today: totals, each person's hours and kg, and what was sold
- * today (Gagan, Dec 2026: "Today on farm does not show sell?"). Sales come
- * from the records copy (like the Sales today tile), so a sale saved on this
- * phone shows at once, even offline.
- */
-function TodayOnFarm({ day, sales, onPress }: { day: TodayWork; sales: SalesTotals; onPress: () => void }) {
-  const shown = day.people.slice(0, 5);
-  const more = day.people.length - shown.length;
-  const amount = (hours: number, kg: number) => [hours ? formatHours(hours) : null, kg ? formatKg(kg) : null].filter(Boolean).join(' · ');
-  const total = [amount(day.hours, day.kg), sales.count ? formatInr(sales.amountInr) : null].filter(Boolean).join(' · ');
-  const crops = sales.byCrop.slice(0, SOLD_CROPS_SHOWN).map((g) => g.label);
-  const moreCrops = sales.byCrop.length - crops.length;
-  const sold = sales.count ? `Sold ${crops.join(', ')}${moreCrops > 0 ? ` +${moreCrops} more` : ''}` : '';
-  return (
-    <Surface elevation={1} style={styles.card}>
-      <Tap
-        accessibilityRole="button"
-        accessibilityLabel={`Today on the farm: ${day.people.length} people, ${total || 'nothing yet'}`}
-        testID="today-work"
-        onPress={onPress}
-        style={styles.cardTap}
-      >
-        <View style={styles.statHead}>
-          <Icon source="account-group" size={18} color={c.muted} />
-          <Text style={styles.statLabel}>Today on the farm</Text>
-          <Text style={styles.total}>{total}</Text>
-        </View>
-        {shown.length ? (
-          shown.map((p) => (
-            <View key={p.key} style={styles.personRow}>
-              <Text style={styles.personName} numberOfLines={1}>
-                {p.name}
-              </Text>
-              <Text style={styles.personAmount}>{amount(p.hours, p.kg)}</Text>
-            </View>
-          ))
-        ) : sales.count ? null : (
-          <Text style={styles.note}>No work recorded yet today. Entries show here as soon as workers save them; tap to see earlier days.</Text>
-        )}
-        {more > 0 ? <Text style={styles.note}>+{more} more</Text> : null}
-        {sales.count ? (
-          <View style={styles.personRow} testID="today-sold">
-            <Icon source="cash-multiple" size={18} color={c.muted} />
-            <Text style={styles.personName} numberOfLines={1}>
-              {sold}
-            </Text>
-            <Text style={styles.personAmount}>{formatInr(sales.amountInr)}</Text>
-          </View>
-        ) : null}
-      </Tap>
-      <FeatureTip id="2026-12-work-log" />
-    </Surface>
-  );
-}
-
 const styles = StyleSheet.create({
   body: { padding: 16, gap: 14, paddingBottom: 110 },
-  line: { fontSize: 14, color: c.muted },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  line: { flexShrink: 1, fontSize: 14, color: c.muted },
+  lineRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   section: { gap: 8 },
-  sectionTitle: { fontSize: 13, fontWeight: '700', color: c.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
-  card: { borderRadius: radius.lg, backgroundColor: c.surface },
-  cardTap: { padding: 14, gap: 10, borderRadius: radius.lg },
-  statHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  statLabel: { flex: 1, fontSize: 13, color: c.muted, fontWeight: '600' },
-  total: { fontSize: 15, fontWeight: '800', color: c.primary },
   note: { fontSize: 12, color: c.muted },
-  personRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  personName: { flex: 1, fontSize: 15, fontWeight: '600', color: c.text },
-  personAmount: { fontSize: 15, fontWeight: '700', color: c.primary },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
-  rowMain: { flex: 1, gap: 2 },
-  rowTitle: { fontSize: 15, fontWeight: '700', color: c.text },
   numbers: { flexDirection: 'row', gap: 10 },
   number: { flex: 1, minWidth: 0, padding: 12, gap: 2, minHeight: 64, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
   numberLabel: { fontSize: 12, fontWeight: '600', color: c.muted },

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, userEvent, within } from '@testing-library/react-native';
-import OwnerHomeScreen, { LATEST_SALES, PHOTOS_SHOWN, SOLD_CROPS_SHOWN } from '../../src/app/owner';
+import OwnerHomeScreen from '../../src/app/owner';
+import TasksScreen from '../../src/app/tasks';
 import MoreScreen from '../../src/app/more';
 import TeamRedirect from '../../src/app/team';
 import { api, ApiError } from '../../src/lib/api';
@@ -9,12 +10,13 @@ import { router } from '../mocks/expo-router';
 import { managerFarm, ownerFarm, ownerState } from '../mocks/owner';
 import { recordsState } from '../mocks/records';
 import { base, planting, sale, tree } from '../lib/records/fixtures';
+import type { TodayUpdate } from '../../src/lib/types';
 
 jest.mock('../../src/lib/useWorkTeller', () => ({ useWorkTeller: () => null }));
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/records/useRecords', () => require('../mocks/records'));
-const mockToday: { value: { harvestKg: number; hours: number | null; day?: unknown; photos?: unknown[]; tasks?: unknown; plantings?: unknown } | null } = { value: null };
+const mockToday: { value: { harvestKg: number; hours: number | null; day?: unknown; photos?: unknown[]; tasks?: unknown; plantings?: unknown; updates?: unknown[] } | null } = { value: null };
 jest.mock('../../src/lib/useToday', () => ({ useToday: () => mockToday.value }));
 const mockOwnerWaiting = { value: 0, refused: 0, dropRefused: jest.fn(async () => undefined) };
 jest.mock('../../src/lib/ownerOutbox', () => ({
@@ -50,15 +52,62 @@ beforeEach(async () => {
 });
 
 describe('Today tab', () => {
-  test('latest photos: one row from Today\'s answer, with See all', async () => {
+  const update = (over: Partial<TodayUpdate> = {}): TodayUpdate => ({
+    id: 'sale:1', kind: 'sale', date: todayISO(), at: new Date().toISOString(), title: 'Tomato to Hotel Shree', by: 'Gagan',
+    amountInr: 300, photo: null, entryId: '1', photoKind: null, ...over,
+  });
+
+  test('latest updates first: one list from Today\'s answer; each line opens its place', async () => {
+    const user = userEvent.setup();
     const r = await render(<OwnerHomeScreen />);
-    expect(screen.queryByTestId('latest-photos')).toBeNull();
-    mockToday.value = { harvestKg: 0, hours: 0, photos: Array.from({ length: 8 }, (_, k) => ({ id: `work:${k}`, url: `https://p/${k}.jpg` })) };
+    // Nothing until Today's answer is known.
+    expect(screen.queryByTestId('latest-updates')).toBeNull();
+    mockToday.value = {
+      harvestKg: 0,
+      hours: 0,
+      updates: [
+        update(),
+        update({ id: 'photo:work:9', kind: 'photo', title: 'Photo update · Okra field', amountInr: null, photo: 'https://p/1.jpg', entryId: '9', photoKind: 'work' }),
+        update({ id: 'work:x', kind: 'work', title: 'Ramesh, Sita · 15 h', by: null, amountInr: null, entryId: null }),
+      ],
+    };
     await r.rerender(<OwnerHomeScreen />);
-    expect(screen.getByTestId('latest-photos')).toBeOnTheScreen();
-    expect(screen.getAllByLabelText(new RegExp(`^Farm photo \\d+ of ${PHOTOS_SHOWN}, open$`))).toHaveLength(PHOTOS_SHOWN);
-    await userEvent.press(screen.getByText('See all'));
+    expect(screen.getByTestId('latest-updates')).toBeOnTheScreen();
+    expect(screen.getByText('Sale · Tomato to Hotel Shree')).toBeOnTheScreen();
+    expect(screen.getByText('₹300')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Sale: Tomato to Hotel Shree, ₹300' }));
+    expect(router.push).toHaveBeenLastCalledWith('/sales?sale=1');
+    await user.press(screen.getByTestId('update-photo:work:9'));
     expect(router.push).toHaveBeenLastCalledWith('/photos');
+    await user.press(screen.getByRole('button', { name: 'Work today: Ramesh, Sita · 15 h' }));
+    expect(router.push).toHaveBeenLastCalledWith('/work');
+    // The old sections are gone: no tasks card, latest sales, photo row or Today on the farm card.
+    for (const id of ['tasks-card', 'latest-sales', 'latest-photos', 'today-work']) expect(screen.queryByTestId(id)).toBeNull();
+  });
+
+  test('latest updates: a saved copy from an older API (no updates) says nothing is new yet', async () => {
+    mockToday.value = { harvestKg: 0, hours: 0 };
+    await render(<OwnerHomeScreen />);
+    expect(screen.getByText(/^Nothing new this week yet/)).toBeOnTheScreen();
+  });
+
+  test('tasks pill: open tasks and late ones beside the date; opens Tasks', async () => {
+    const user = userEvent.setup();
+    const task = (id: string, over = {}) => ({ id, title: id, done: false, overdue: false, ...over });
+    const r = await render(<OwnerHomeScreen />);
+    // Not for this person (or not known yet): no pill.
+    expect(screen.queryByTestId('tasks-pill')).toBeNull();
+    mockToday.value = { harvestKg: 0, hours: 0, tasks: { data: [task('a', { overdue: true }), task('b'), task('c', { done: true })], assignees: [] } };
+    await r.rerender(<OwnerHomeScreen />);
+    expect(screen.getByRole('button', { name: 'Open tasks: 2 tasks, 1 late' })).toBeOnTheScreen();
+    await user.press(screen.getByTestId('tasks-pill'));
+    expect(router.push).toHaveBeenLastCalledWith('/tasks');
+    mockToday.value = { harvestKg: 0, hours: 0, tasks: { data: [task('b')], assignees: [] } };
+    await r.rerender(<OwnerHomeScreen />);
+    expect(screen.getByRole('button', { name: 'Open tasks: 1 task' })).toBeOnTheScreen();
+    mockToday.value = { harvestKg: 0, hours: 0, tasks: { data: [], assignees: [] } };
+    await r.rerender(<OwnerHomeScreen />);
+    expect(screen.getByRole('button', { name: 'Open tasks: Tasks' })).toBeOnTheScreen();
   });
 
   test('planting checks from Today\'s answer show as their own card', async () => {
@@ -97,49 +146,6 @@ describe('Today tab', () => {
       { key: 'by:w6', name: 'D', hours: 0, kg: 0 },
     ],
     ...over,
-  });
-
-  test('who worked today: totals, each person, who has no entry yet; tap for the work log', async () => {
-    mockToday.value = { harvestKg: 42, hours: 18.5, day: day() };
-    const user = userEvent.setup();
-    await render(<OwnerHomeScreen />);
-    expect(screen.getByText('Today on the farm')).toBeOnTheScreen();
-    expect(screen.getByText('14 h · 4.5 kg · ₹240')).toBeOnTheScreen();
-    expect(screen.getByText('6 h · 4.5 kg')).toBeOnTheScreen();
-    expect(screen.getByText('8 h')).toBeOnTheScreen();
-    expect(screen.getByText('+1 more')).toBeOnTheScreen();
-    expect(screen.queryByText(/No entry yet/)).not.toBeOnTheScreen();
-    await user.press(screen.getByTestId('today-work'));
-    expect(router.push).toHaveBeenLastCalledWith('/work');
-  });
-
-  test("what was sold today shows on Today on the farm, from the phone's copy", async () => {
-    recordsState.data = base({
-      sales: [
-        sale({ id: '1', saleDate: today, amountInr: 300 }),
-        sale({ id: '2', saleDate: today, amountInr: 200, crop: { id: '2', name: 'Brinjal', localName: null } }),
-        sale({ id: '3', saleDate: today, amountInr: 100, crop: { id: '3', name: 'Garlic', localName: null } }),
-        sale({ id: '4', saleDate: today, amountInr: 50, crop: { id: '4', name: 'Guava', localName: null } }),
-        sale({ id: '5', saleDate: '2026-11-30T00:00:00.000Z', amountInr: 999, crop: { id: '5', name: 'Old', localName: null } }),
-      ],
-    });
-    mockToday.value = { harvestKg: 0, hours: 0, day: day({ hours: 0, kg: 0, people: [] }) };
-    await render(<OwnerHomeScreen />);
-    const sold = within(screen.getByTestId('today-sold'));
-    expect(SOLD_CROPS_SHOWN).toBe(3);
-    expect(sold.getByText('Sold Okra, Brinjal, Garlic +1 more')).toBeOnTheScreen();
-    expect(sold.getByText('₹650')).toBeOnTheScreen();
-    // Sales count as something happening today: no "No work recorded yet".
-    expect(screen.queryByText(/^No work recorded yet today/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Today on the farm: 0 people, ₹650' })).toBeOnTheScreen();
-  });
-
-  test('who worked today: nothing yet', async () => {
-    recordsState.data = base({ sales: [] });
-    mockToday.value = { harvestKg: 0, hours: 0, day: day({ hours: 0, kg: 0, people: [] }) };
-    await render(<OwnerHomeScreen />);
-    expect(screen.getByText(/^No work recorded yet today/)).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Today on the farm: 0 people, nothing yet' })).toBeOnTheScreen();
   });
 
   test("harvest today comes from Today's answer, this month under it", async () => {
@@ -185,10 +191,6 @@ describe('Today tab', () => {
     expect(router.push).toHaveBeenLastCalledWith('/harvests');
     await user.press(screen.getByTestId('stat-growing'));
     expect(router.push).toHaveBeenLastCalledWith('/plantings');
-    // The latest sales: tapping one opens that sale.
-    expect(screen.getByTestId('latest-sales')).toBeOnTheScreen();
-    await user.press(screen.getAllByRole('button', { name: /^Open sale / })[0]);
-    expect(router.push).toHaveBeenLastCalledWith(expect.stringMatching(/^\/sales\?sale=/));
     // Nothing to say when nothing needs attention.
     expect(screen.queryByTestId('needs-attention')).toBeNull();
     await user.press(screen.getByTestId('sync-dot'));
@@ -197,18 +199,6 @@ describe('Today tab', () => {
     router.push.mockClear();
     await user.press(screen.getByTestId('stat-sales'));
     expect(router.push).toHaveBeenLastCalledWith('/sales');
-  });
-
-  test('latest sales: the newest few, a buyer-less one as Walk-in, none when there are no sales', async () => {
-    recordsState.data = base({
-      sales: [sale({ saleDate: today }), sale({ id: '6', saleDate: today, crop: null, customer: null }), sale({ id: '7' }), sale({ id: '8' })],
-    });
-    const r = await render(<OwnerHomeScreen />);
-    expect(screen.getAllByRole('button', { name: /^Open sale / })).toHaveLength(LATEST_SALES);
-    expect(screen.getByText('Other goods · Walk-in')).toBeOnTheScreen();
-    recordsState.data = base({ sales: [] });
-    await r.rerender(<OwnerHomeScreen />);
-    expect(screen.queryByTestId('latest-sales')).toBeNull();
   });
 
   test('a Manager sees the role chip', async () => {
@@ -351,6 +341,41 @@ describe('Today tab', () => {
     expect(router.replace).toHaveBeenLastCalledWith('/sales');
     await user.press(screen.getByTestId('tab-menu'));
     expect(router.replace).toHaveBeenLastCalledWith('/more');
+  });
+});
+
+describe('Tasks screen', () => {
+  test('shows the tasks card with every open task; back goes back, or to Today', async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 6 }, (_, k) => ({
+      id: String(k), title: `Task ${k}`, notes: null, dueOn: null, overdue: false, assignees: [], mine: true, canChange: true, canFinish: true,
+      done: false, doneOn: null, doneNote: null, doneAt: null, doneByLabel: null, photos: [], clientId: null, enteredByLabel: 'Gagan',
+      createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', version: 1,
+    }));
+    mockToday.value = { harvestKg: 0, hours: 0, tasks: { data: many, assignees: [] } };
+    await render(<TasksScreen />);
+    expect(screen.getByText('Tasks', { exact: true })).toBeOnTheScreen();
+    expect(await screen.findByText('Task 5')).toBeOnTheScreen();
+    expect(screen.queryByText(/^Show all/)).toBeNull();
+    router.canGoBack.mockReturnValueOnce(true);
+    await user.press(screen.getByLabelText('Back'));
+    expect(router.back).toHaveBeenCalled();
+    router.canGoBack.mockReturnValueOnce(false);
+    await user.press(screen.getByLabelText('Back'));
+    expect(router.replace).toHaveBeenLastCalledWith('/owner');
+  });
+
+  test('waits for the sign-in, and signed out goes to the start', async () => {
+    ownerState.ready = false;
+    const r = await render(<TasksScreen />);
+    expect(r.toJSON()).toBeNull();
+    ownerState.ready = true;
+    // Today not known yet: the card shows its own saved copy.
+    await render(<TasksScreen />);
+    expect(screen.getByLabelText('Back')).toBeOnTheScreen();
+    ownerState.farm = null;
+    await render(<TasksScreen />);
+    expect(screen.getByText('redirect:/')).toBeOnTheScreen();
   });
 });
 
