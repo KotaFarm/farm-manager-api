@@ -1,10 +1,11 @@
 /**
- * The farm's clock. Entry days ("today", yesterday, the day a harvest or
- * sale is saved for) are counted in the farm's time zone, wherever the
- * phone is: Gagan uses the app from California while the farm is in India,
- * and an entry made there in the evening must land on the farm's day, not
- * California's. Clock times (9:14 PM) are shown in the phone's own zone,
- * with the zone named when it isn't the farm's (`formatDateTime`).
+ * The farm's clock. Every day and time in the app is the farm's (India,
+ * IST), wherever the phone is (Gagan, Dec 2026: "Timezone has to be IST
+ * where the farm is. Everywhere. Even if I make an entry."). Entry days
+ * ("today", yesterday, the day a harvest or sale is saved for) and clock
+ * times (9:14 PM) are both read on the farm's clock; the phone's own zone
+ * never decides anything. When the phone isn't on the farm's zone, times
+ * name it ("9:14 PM IST", `formatDateTime`) so nobody takes them for local.
  */
 
 /** Every farm so far is in India; the API sends each farm's own zone (`timezone`). */
@@ -55,8 +56,8 @@ export function zoneOffsetMinutes(at: Date, tz: string = zone): number {
 
 /** The farm's calendar day at that moment, as YYYY-MM-DD. */
 export function farmDayOf(at: Date, tz: string = zone): string {
-  const d = new Date(at.getTime() + zoneOffsetMinutes(at, tz) * 60_000);
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  const c = farmClock(at, tz);
+  return `${c.year}-${pad(c.month)}-${pad(c.day)}`;
 }
 
 /** Whether the phone's clock is in a different zone from the farm's at that moment. */
@@ -64,9 +65,16 @@ export function awayFromFarm(at: Date, tz: string = zone): boolean {
   return -at.getTimezoneOffset() !== zoneOffsetMinutes(at, tz);
 }
 
-/** The phone's short zone name at that moment ("PST", "GMT-8"), or null if it can't tell. */
-export function phoneZoneName(at: Date): string | null {
-  const part = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' })
+/** The farm's clock at that moment: its calendar day and time of day. */
+export function farmClock(at: Date, tz: string = zone): { year: number; month: number; day: number; hour: number; minute: number } {
+  const d = new Date(at.getTime() + zoneOffsetMinutes(at, tz) * 60_000);
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), hour: d.getUTCHours(), minute: d.getUTCMinutes() };
+}
+
+/** The farm zone's short name at that moment ("IST", "PST"), or null if it can't tell. */
+export function farmZoneName(at: Date, tz: string = zone): string | null {
+  if (tz === DEFAULT_FARM_ZONE) return 'IST';
+  const part = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' })
     .formatToParts(at)
     .find((p) => p.type === 'timeZoneName');
   return part?.value ?? null;

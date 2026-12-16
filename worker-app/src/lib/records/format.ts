@@ -1,5 +1,5 @@
 import { todayISO } from '../draft';
-import { awayFromFarm, phoneZoneName } from '../farmTime';
+import { awayFromFarm, farmClock, farmZoneName } from '../farmTime';
 
 /** Formatting for the owner record screens. Pure functions. */
 
@@ -42,19 +42,17 @@ export function formatMomentDay(iso: string, now: Date = new Date()): string {
 }
 
 /**
- * "1 Dec, 9:14 AM" for a moment, in the phone's own time zone (where the
- * person reading is). When the phone isn't on the farm's zone the zone is
- * named ("1 Dec, 9:14 AM PST"), so a time read in California isn't taken
- * for India's.
+ * "1 Dec, 9:14 AM" for a moment, on the farm's clock (India), wherever the
+ * phone is: a time Gagan reads in California is the farm's time. When the
+ * phone isn't on the farm's zone the zone is named ("1 Dec, 9:14 AM IST"),
+ * so it isn't taken for local time.
  */
 export function formatDateTime(iso: string, now: Date = new Date()): string {
   const t = new Date(iso);
-  const day = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-  const h = t.getHours();
-  const [y, m, d] = day.split('-').map(Number);
-  const date = y === now.getFullYear() ? `${d} ${MONTHS[m - 1]}` : `${d} ${MONTHS[m - 1]} ${y}`;
-  const zone = awayFromFarm(t) ? phoneZoneName(t) : null;
-  return `${date}, ${h % 12 || 12}:${String(t.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}${zone ? ` ${zone}` : ''}`;
+  const { year, month, day, hour, minute } = farmClock(t);
+  const date = String(year) === todayISO(now).slice(0, 4) ? `${day} ${MONTHS[month - 1]}` : `${day} ${MONTHS[month - 1]} ${year}`;
+  const zone = awayFromFarm(t) ? farmZoneName(t) : null;
+  return `${date}, ${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}${zone ? ` ${zone}` : ''}`;
 }
 
 /** Whole days from an ISO date to today (0 = today). */

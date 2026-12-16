@@ -242,7 +242,7 @@ export class PlantingsRepository {
         SELECT c.id AS "cropId", c.name AS "cropName", c.local_name AS "cropLocalName",
                to_char(h.last, 'YYYY-MM-DD') AS "lastHarvest",
                EXISTS (SELECT 1 FROM plantings pl WHERE pl.farm_id = c.farm_id AND pl.crop_id = c.id AND pl.sow_date <= h.last
-                         AND (pl.status IS NULL OR pl.status <> 'FINISHED' OR pl.updated_at::date >= h.last)) AS covered,
+                         AND (pl.status IS NULL OR pl.status <> 'FINISHED' OR (pl.updated_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= h.last)) AS covered,
                ${treeCrop} AS "treeCrop"
         FROM (SELECT crop_id, MAX(harvest_date) AS last FROM harvests
                WHERE farm_id = ${farmId}::uuid AND harvest_date >= ${since}::date GROUP BY crop_id) h
