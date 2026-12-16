@@ -1,7 +1,7 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
-import { Text } from 'react-native-paper';
+import { Switch, Text } from 'react-native-paper';
 import { CalendarSheet } from '../components/Calendar';
 import { Chips } from '../components/records';
 import { Banner, Button, Header, Screen, Tap } from '../components/ui';
@@ -28,6 +28,8 @@ const SHARED_LINE: Record<Shared, string | null> = {
  * report", and the API answers a picture of that range's harvests: totals,
  * top crops, months, and a few lines Claude writes from the numbers. Share
  * hands the picture to the phone. The API counts 10 a farm a week.
+ * "Add the best harvest photos" (on by default, only when the farm has AI
+ * on): the API has AI pick up to 3 good photos from those days, or none.
  */
 export default function HarvestReportScreen() {
   const router = useRouter();
@@ -42,6 +44,8 @@ export default function HarvestReportScreen() {
   const [ratio, setRatio] = useState(0.6);
   const [sharing, setSharing] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
+  const [withPhotos, setWithPhotos] = useState(true);
+  const [askedPhotos, setAskedPhotos] = useState(false);
 
   if (!owner.ready) return null;
   if (!owner.farm) return <Redirect href="/" />;
@@ -49,6 +53,8 @@ export default function HarvestReportScreen() {
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/harvest-months'));
   const usedUp = !!data.status && data.status.left === 0;
   const report = data.report;
+  // Photos are picked by AI, so the switch shows only where the farm has it.
+  const photosOn = !!data.status?.ai && withPhotos;
 
   const pickPreset = (v: string | null) => {
     // Never null: the chips have no "clear".
@@ -90,13 +96,25 @@ export default function HarvestReportScreen() {
           <DayRow label="From" value={from} onPress={() => setPicking('from')} />
           <DayRow label="To" value={to} onPress={() => setPicking('to')} />
         </View>
+        {data.status?.ai ? (
+          <View style={styles.switchRow}>
+            <View style={styles.switchText}>
+              <Text style={styles.switchLabel}>Add the best harvest photos</Text>
+              <Text style={styles.muted}>AI picks up to 3 good photos from these days and leaves out poor ones.</Text>
+            </View>
+            <Switch testID="photos-switch" accessibilityLabel="Add the best harvest photos" value={withPhotos} color={colors.primary} onValueChange={setWithPhotos} />
+          </View>
+        ) : null}
         <Button
           label={report ? 'Make a new report' : 'Make report'}
           icon="image"
           variant={report ? 'secondary' : 'primary'}
           busy={data.busy}
           disabled={usedUp}
-          onPress={() => void data.make(from, to)}
+          onPress={() => {
+            setAskedPhotos(photosOn);
+            void data.make(from, to, photosOn);
+          }}
           testID="make-report"
         />
         {data.status ? (
@@ -120,6 +138,11 @@ export default function HarvestReportScreen() {
                 if (s?.width && s?.height) setRatio(s.width / s.height);
               }}
             />
+            {askedPhotos && report.photos === 0 ? (
+              <Text style={styles.muted} testID="no-photos">
+                No photo from these days was good enough to add.
+              </Text>
+            ) : null}
             <Button label="Share" busy={sharing} onPress={() => void share(report)} testID="share-report" />
             {shareNote ? <Text style={styles.muted}>{shareNote}</Text> : null}
           </View>
@@ -161,6 +184,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   dayLabel: { fontSize: 12, color: colors.muted },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  switchText: { flex: 1, gap: 2 },
+  switchLabel: { fontSize: 15, fontWeight: '600', color: colors.text },
   dayValue: { fontSize: 16, fontWeight: '700', color: colors.text },
   card: {
     backgroundColor: colors.surface,

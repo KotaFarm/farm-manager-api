@@ -278,6 +278,8 @@ export interface HarvestShare {
   highlights: string[];
   weightKg: number;
   ai: boolean;
+  /** Harvest photos drawn on the card (0 when none was asked for or none was good enough; older APIs leave it out). */
+  photos?: number;
   left: number;
   perWeek: number;
 }

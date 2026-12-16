@@ -114,11 +114,11 @@ export function useHarvestReport() {
   }, [farmId, token]);
 
   const make = useCallback(
-    async (from: string, to: string) => {
+    async (from: string, to: string, photos = false) => {
       setBusy(true);
       setError(null);
       try {
-        const r = await api.harvestShare(await token(), farmId as string, from, to);
+        const r = await api.harvestShare(await token(), farmId as string, from, to, photos);
         setReport(r);
         setStatus((s) => (s ? { ...s, left: r.left, used: r.perWeek - r.left } : s));
       } catch (e) {

@@ -1,4 +1,4 @@
-import { Matches } from 'class-validator';
+import { IsBoolean, IsOptional, Matches } from 'class-validator';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -10,6 +10,14 @@ export class HarvestShareDto {
   /** Last day of the report (`YYYY-MM-DD`), not after today; at most 366 days after `from`. */
   @Matches(DAY, { message: 'to must be a day like 2026-12-15' })
   to!: string;
+
+  /**
+   * Add up to 3 of the range's best harvest photos (Claude picks them and
+   * leaves out poor ones; none when none is good enough or AI is off).
+   */
+  @IsOptional()
+  @IsBoolean()
+  photos?: boolean;
 }
 
 export class HarvestShareStatusDto {
@@ -37,6 +45,8 @@ export class HarvestShareAnswerDto {
   weightKg!: number;
   /** Claude wrote the words. */
   ai!: boolean;
+  /** Photos drawn on the card (0 when none was asked for or none was good enough). */
+  photos!: number;
   /** Reports left this week after this one. */
   left!: number;
   perWeek!: number;

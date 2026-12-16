@@ -130,7 +130,11 @@ describe('useHarvestReport', () => {
     await act(async () => {
       await result.current.make('2026-10-01', '2026-12-15');
     });
-    expect(api.harvestShare).toHaveBeenCalledWith('gtok', 'f1', '2026-10-01', '2026-12-15');
+    expect(api.harvestShare).toHaveBeenCalledWith('gtok', 'f1', '2026-10-01', '2026-12-15', false);
+    await act(async () => {
+      await result.current.make('2026-10-01', '2026-12-15', true);
+    });
+    expect(api.harvestShare).toHaveBeenLastCalledWith('gtok', 'f1', '2026-10-01', '2026-12-15', true);
     expect(result.current.report).toEqual(report);
     expect(result.current.status).toMatchObject({ left: 6, used: 4 });
     expect(result.current.busy).toBe(false);

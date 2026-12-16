@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { PhotoSource } from '@prisma/client';
+import { NOT_VIDEO } from '../../common/utils/videos';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { PhotoRow } from './harvest-share.photos';
+
+/** Photos looked at for a report at most (newest first); the API then offers Claude a few per crop. */
+const PHOTO_ROWS = 300;
 
 /** Data access for shareable harvest reports. No rules here. */
 @Injectable()
@@ -14,6 +20,16 @@ export class HarvestShareRepository {
   async weightBetween(farmId: string, from: Date, to: Date): Promise<number> {
     const r = await this.prisma.harvest.aggregate({ where: { farmId, harvestDate: { gte: from, lte: to } }, _sum: { weightKg: true } });
     return Number(r._sum.weightKg ?? 0);
+  }
+
+  /** Harvest photos of the range in our own storage (never Drive links, videos or voice notes), newest first. */
+  harvestPhotos(farmId: string, from: Date, to: Date): Promise<PhotoRow[]> {
+    return this.prisma.harvestPhoto.findMany({
+      where: { source: PhotoSource.SUPABASE, ...NOT_VIDEO, harvest: { farmId, harvestDate: { gte: from, lte: to } } },
+      select: { id: true, url: true, harvest: { select: { id: true, harvestDate: true, crop: { select: { name: true } } } } },
+      orderBy: [{ harvest: { harvestDate: 'desc' } }, { id: 'desc' }],
+      take: PHOTO_ROWS,
+    });
   }
 
   /** The farm's reports since `from` (`kind` = a report; failed ones are filed under another kind). */
