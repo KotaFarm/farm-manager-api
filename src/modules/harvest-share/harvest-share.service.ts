@@ -1,5 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
 import type { FarmContext } from '../../common/auth/principal';
 import { AiSpend } from '../../common/ai/ai-spend';
 import { coded, codedStatus } from '../../common/http/api-error';
@@ -74,21 +74,35 @@ export class HarvestShareService {
     if (rangeDays(from, to) > MAX_RANGE_DAYS) throw new BadRequestException(`A report covers at most ${MAX_RANGE_DAYS} days.`);
 
     const prev = previousRange(from, to);
-    const [farmRow, rows, allRows, previousKg] = await Promise.all([
+    const photos = !!dto.photos;
+    const kind = cacheKind(to, photos);
+    const [farmRow, rows, allRows, previousKg, photoRows, saved] = await Promise.all([
       this.repo.farm(farm.farmId),
       this.harvests.monthGroups({ farmId: farm.farmId, from: new Date(from), to: new Date(to) }),
       this.harvests.monthGroups({ farmId: farm.farmId }),
       this.repo.weightBetween(farm.farmId, new Date(prev.from), new Date(prev.to)),
+      photos ? this.repo.harvestPhotos(farm.farmId, new Date(from), new Date(to)) : [],
+      this.repo.cachedReport(farm.farmId, kind, new Date(from)),
     ]);
     if (!rows.length) throw coded(BadRequestException, 'NO_HARVESTS', NO_HARVESTS_MESSAGE);
     const facts = toShareFacts({ farm: farmRow?.name ?? 'Our farm', from, to, rows, previousKg, allTime: toHarvestMonths(allRows) });
-
-    // Counted first, then checked, so reports asked for at once can't pass the limit together.
     const model = aiModel(farmRow?.slug);
     const limit = perWeek();
+    const offered = photos && model ? pickCandidates(photoRows, facts.crops.map((c) => c.name)) : [];
+    const key = cacheKey(facts, model, offered);
+
+    // The same days with the same records, AI setting and photos as a saved report: that one,
+    // with no AI call and not counted (Gagan, Dec 2026).
+    const hit = cachedAnswer(saved?.report, key);
+    if (hit) {
+      const used = await this.repo.reportsSince(farm.farmId, REPORT_KIND, weekStart(now));
+      return { ...hit, from, to, cached: true, left: Math.max(0, limit - used), perWeek: limit };
+    }
+
+    // Counted first, then checked, so reports asked for at once can't pass the limit together.
     // @MembersOnly() on the route: always a member here.
     const userId = (farm.principal as { userId: string }).userId;
-    const estimate = model ? storyEstimateUsd(model) + (dto.photos ? pickEstimateUsd(photoModel()) : 0) : 0;
+    const estimate = model ? storyEstimateUsd(model) + (photos ? pickEstimateUsd(photoModel()) : 0) : 0;
     const { id } = await this.repo.reserve({ farmId: farm.farmId, userId, kind: REPORT_KIND, costUsd: estimate });
     const used = await this.repo.reportsSince(farm.farmId, REPORT_KIND, weekStart(now));
     if (used > limit) {
@@ -99,7 +113,7 @@ export class HarvestShareService {
     const aiOk = model ? await this.withinBudget(now) : false;
     const [{ story, ai, cost: wordsCost }, pics] = await Promise.all([
       this.words(facts, aiOk ? model : null),
-      dto.photos && aiOk ? this.pictures(farm.farmId, facts, from, to) : { images: [], cost: 0 },
+      photos && aiOk ? this.pictures(farm.farmId, offered) : { images: [], cost: 0, complete: true },
     ]);
     const cost = wordsCost + pics.cost;
     let url: string;
@@ -112,7 +126,46 @@ export class HarvestShareService {
       throw e;
     }
     await this.repo.settle(id, { costUsd: cost });
-    return { url, from, to, ...story, weightKg: facts.weightKg, ai, photos: pics.images.length, left: Math.max(0, limit - used), perWeek: limit };
+    const answer: CachedAnswer = { url, ...story, weightKg: facts.weightKg, ai, photos: pics.images.length };
+    // Kept only when it is what the farm would get every time: Claude's words when AI is on
+    // (not plain words because Claude failed or the budget ran out) and no photo step that failed.
+    if (ai === (model !== null) && pics.complete) {
+      await this.repo.saveCached(farm.farmId, kind, new Date(from), { v: CACHE_VERSION, key, from, to, madeOn: today, ...answer });
+      // The report it replaces (older records for the same days) is no longer listed: drop its picture.
+      const old = (saved?.report as { url?: unknown } | null | undefined)?.url;
+      if (typeof old === 'string' && old !== url) await this.removePicture(farm.farmId, old);
+    }
+    return { ...answer, from, to, cached: false, left: Math.max(0, limit - used), perWeek: limit };
+  }
+
+  /**
+   * The farm's saved reports, newest first (Gagan, Dec 2026: "store them in
+   * the app so I can access it to download again"). One per range and
+   * photo choice: the latest made. Links are signed on the way out, so
+   * they are fresh each time the list is read; the pictures stay in storage.
+   */
+  async saved(farm: FarmContext) {
+    const rows = await this.repo.savedReports(farm.farmId);
+    return rows.flatMap((r) => {
+      const a = r.report as (CachedAnswer & { from?: string; to?: string; madeOn?: string }) | null;
+      if (!a?.url || !a.from || !a.to) return [];
+      return [{ id: r.id.toString(), from: a.from, to: a.to, title: a.title, headline: a.headline, weightKg: a.weightKg, photos: a.photos, ai: a.ai, url: a.url, madeOn: a.madeOn ?? a.to }];
+    });
+  }
+
+  /** Delete a saved report and its picture. */
+  async remove(farm: FarmContext, id: string): Promise<void> {
+    const row = await this.repo.savedReport(farm.farmId, BigInt(id));
+    if (!row) throw new NotFoundException('Report not found');
+    await this.repo.deleteSaved(row.id);
+    const url = (row.report as { url?: unknown } | null)?.url;
+    if (typeof url === 'string') await this.removePicture(farm.farmId, url);
+  }
+
+  /** A report picture in this farm's reports folder, removed from storage; anything else is left alone. */
+  private async removePicture(farmId: string, url: string): Promise<void> {
+    const path = storagePath(farmId, url);
+    if (path?.startsWith(`${farmId}/reports/harvest/`)) await this.uploads.removeFile(path);
   }
 
   /** Claude may be called: the overall cap and the form help's monthly budget both have room. */
@@ -143,15 +196,20 @@ export class HarvestShareService {
    * or none. The picked ones are drawn from the 1280 px copy (the tile when
    * that can't be had). Nothing when there are no photos or Claude fails.
    */
-  private async pictures(farmId: string, facts: ShareFacts, from: string, to: string): Promise<{ images: { image: Buffer; caption: string }[]; cost: number }> {
-    const none = { images: [], cost: 0 };
-    const rows = await this.repo.harvestPhotos(farmId, new Date(from), new Date(to));
-    const offered = pickCandidates(rows, facts.crops.map((c) => c.name))
-      .map((c) => ({ ...c, path: storagePath(farmId, c.url) }))
-      .filter((c): c is Candidate & { path: string } => c.path !== null);
-    const tiles = await Promise.all(offered.map((c) => this.sizes.sized(c.path, '400').catch(() => null)));
+  private async pictures(farmId: string, candidates: Candidate[]): Promise<{ images: { image: Buffer; caption: string }[]; cost: number; complete: boolean }> {
+    const offered = candidates.map((c) => ({ ...c, path: storagePath(farmId, c.url) })).filter((c): c is Candidate & { path: string } => c.path !== null);
+    // A tile that couldn't be read (storage down) makes the result not worth keeping; one sharp can't shrink is just skipped.
+    let complete = true;
+    const tiles = await Promise.all(
+      offered.map((c) =>
+        this.sizes.sized(c.path, '400').catch(() => {
+          complete = false;
+          return null;
+        }),
+      ),
+    );
     const shown = offered.map((c, i) => ({ ...c, tile: tiles[i] })).filter((c): c is typeof c & { tile: Buffer } => c.tile !== null);
-    if (!shown.length) return none;
+    if (!shown.length) return { images: [], cost: 0, complete };
     let picks: number[];
     let cost: number;
     try {
@@ -159,7 +217,7 @@ export class HarvestShareService {
       picks = toPicks(answerJson(msg), shown.length);
       cost = costUsd(msg.model, msg.usage, false);
     } catch {
-      return none;
+      return { images: [], cost: 0, complete: false };
     }
     const images = await Promise.all(
       picks.map(async (i) => {
@@ -167,8 +225,47 @@ export class HarvestShareService {
         return { image: big ?? shown[i].tile, caption: shown[i].caption };
       }),
     );
-    return { images, cost };
+    return { images, cost, complete };
   }
+}
+
+/** Bump when the card or its answer changes, so reports saved before are made again. */
+export const CACHE_VERSION = 1;
+
+interface CachedAnswer {
+  url: string;
+  title: string;
+  headline: string;
+  highlights: string[];
+  weightKg: number;
+  ai: boolean;
+  photos: number;
+}
+
+/**
+ * The saved report's `farm_health_reports.kind` (the one table for Claude
+ * reports): `harvest-share:<to>:photos|plain`, with `from` as its
+ * `period_start`, so each range and photo choice keeps its latest report.
+ */
+export function cacheKind(to: string, photos: boolean): string {
+  return `harvest-share:${to}:${photos ? 'photos' : 'plain'}`;
+}
+
+/**
+ * What the report is made from: every number on the card (the facts), the
+ * AI model (none = plain words) and, with photos, the photos offered to
+ * Claude. A new or changed harvest or photo in the range changes it.
+ */
+export function cacheKey(facts: ShareFacts, model: string | null, offered: Candidate[]): string {
+  const input = { v: CACHE_VERSION, facts, model, photoModel: offered.length ? photoModel() : null, photos: offered.map((c) => c.url) };
+  return createHash('sha256').update(JSON.stringify(input)).digest('hex');
+}
+
+/** The saved answer when it was made from exactly `key`, else null. */
+export function cachedAnswer(report: unknown, key: string): CachedAnswer | null {
+  const r = report as (CachedAnswer & { v?: number; key?: string }) | null | undefined;
+  if (!r || r.v !== CACHE_VERSION || r.key !== key) return null;
+  return { url: r.url, title: r.title, headline: r.headline, highlights: r.highlights, weightKg: r.weightKg, ai: r.ai, photos: r.photos };
 }
 
 /** The storage path of one of this farm's canonical photo addresses, or null for anything else. */

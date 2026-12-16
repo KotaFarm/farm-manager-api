@@ -5,7 +5,7 @@ import { ApiError, api } from './api';
 import { useOwner } from './owner';
 import { farmCan } from './permissions';
 import { shiftDate } from './records/format';
-import type { HarvestShare, HarvestShareStatus } from './types';
+import type { HarvestShare, HarvestShareSaved, HarvestShareStatus } from './types';
 
 /*
  * Shareable harvest report (Gagan, Dec 2026: "share a report of selected
@@ -87,7 +87,8 @@ export async function shareReport(report: Pick<HarvestShare, 'url' | 'title' | '
 /**
  * The report screen's data: this week's count and making a report. Only
  * people who may add harvests (`field:write`; the API also needs a Google
- * sign-in). null `status` while loading or offline.
+ * sign-in). null `status` while loading or offline. `saved`: the farm's
+ * kept reports (null while loading or offline), opened again with `open`.
  */
 export function useHarvestReport() {
   const { farm, token } = useOwner();
@@ -96,6 +97,15 @@ export function useHarvestReport() {
   const [report, setReport] = useState<HarvestShare | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState<HarvestShareSaved[] | null>(null);
+
+  const loadSaved = useCallback(async () => {
+    try {
+      setSaved(await api.harvestShareSaved(await token(), farmId as string));
+    } catch {
+      // The list is shown again on the next visit.
+    }
+  }, [farmId, token]);
 
   useEffect(() => {
     if (!farmId) return;
@@ -106,6 +116,14 @@ export function useHarvestReport() {
         if (live) setStatus(s);
       } catch {
         // The count is a hint; making a report still says if the week is used up.
+      }
+    })();
+    void (async () => {
+      try {
+        const list = await api.harvestShareSaved(await token(), farmId);
+        if (live) setSaved(list);
+      } catch {
+        // The list is shown again on the next visit.
       }
     })();
     return () => {
@@ -121,14 +139,39 @@ export function useHarvestReport() {
         const r = await api.harvestShare(await token(), farmId as string, from, to, photos);
         setReport(r);
         setStatus((s) => (s ? { ...s, left: r.left, used: r.perWeek - r.left } : s));
+        if (!r.cached) void loadSaved();
       } catch (e) {
         setError((e as ApiError).message);
       } finally {
         setBusy(false);
       }
     },
+    [farmId, token, loadSaved],
+  );
+
+  /** Show a saved report again (its picture and Share). */
+  const open = useCallback(
+    (r: HarvestShareSaved) => {
+      setError(null);
+      setReport({ ...r, highlights: [], cached: true, left: status?.left ?? 0, perWeek: status?.perWeek ?? 0 });
+    },
+    [status],
+  );
+
+  /** Delete a saved report (and its picture on the server). */
+  const remove = useCallback(
+    async (r: HarvestShareSaved) => {
+      setError(null);
+      try {
+        await api.deleteHarvestShare(await token(), farmId as string, r.id);
+        setSaved((list) => (list ?? []).filter((x) => x.id !== r.id));
+        setReport((cur) => (cur?.url === r.url ? null : cur));
+      } catch (e) {
+        setError((e as ApiError).message);
+      }
+    },
     [farmId, token],
   );
 
-  return { allowed: !!farmId, status, report, error, busy, make };
+  return { allowed: !!farmId, status, report, error, busy, make, saved, open, remove };
 }

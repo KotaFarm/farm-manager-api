@@ -4,14 +4,15 @@ import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { Switch, Text } from 'react-native-paper';
 import { CalendarSheet } from '../components/Calendar';
 import { Chips } from '../components/records';
-import { Banner, Button, Header, Screen, Tap } from '../components/ui';
+import { Banner, Button, Header, Screen, Tap, TextLink } from '../components/ui';
 import { ownerColors as colors, radius } from '../components/theme';
 import { todayISO } from '../lib/draft';
 import { leftLine, rangePresets, shareReport, useHarvestReport, type RangePreset, type Shared } from '../lib/harvestReport';
 import { useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
 import { formatDate } from '../lib/records/format';
-import type { HarvestShare } from '../lib/types';
+import type { HarvestShare, HarvestShareSaved } from '../lib/types';
+import { formatKg } from '../lib/harvest';
 
 /** What the person sees after "Share". */
 const SHARED_LINE: Record<Shared, string | null> = {
@@ -30,6 +31,9 @@ const SHARED_LINE: Record<Shared, string | null> = {
  * hands the picture to the phone. The API counts 10 a farm a week.
  * "Add the best harvest photos" (on by default, only when the farm has AI
  * on): the API has AI pick up to 3 good photos from those days, or none.
+ * The same days with the same records answer the saved report (no AI, not
+ * counted). "Saved reports" lists every kept report to open and share
+ * again, or delete.
  */
 export default function HarvestReportScreen() {
   const router = useRouter();
@@ -46,6 +50,7 @@ export default function HarvestReportScreen() {
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [withPhotos, setWithPhotos] = useState(true);
   const [askedPhotos, setAskedPhotos] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   if (!owner.ready) return null;
   if (!owner.farm) return <Redirect href="/" />;
@@ -138,6 +143,11 @@ export default function HarvestReportScreen() {
                 if (s?.width && s?.height) setRatio(s.width / s.height);
               }}
             />
+            {report.cached ? (
+              <Text style={styles.muted} testID="report-cached">
+                A saved report for these days. Not counted in this week’s reports.
+              </Text>
+            ) : null}
             {askedPhotos && report.photos === 0 ? (
               <Text style={styles.muted} testID="no-photos">
                 No photo from these days was good enough to add.
@@ -145,6 +155,29 @@ export default function HarvestReportScreen() {
             ) : null}
             <Button label="Share" busy={sharing} onPress={() => void share(report)} testID="share-report" />
             {shareNote ? <Text style={styles.muted}>{shareNote}</Text> : null}
+          </View>
+        ) : null}
+
+        {data.saved?.length ? (
+          <View style={styles.saved} testID="saved-reports">
+            <Text style={styles.savedTitle}>Saved reports</Text>
+            {data.saved.map((r) => (
+              <SavedRow
+                key={r.id}
+                report={r}
+                confirming={confirming === r.id}
+                onOpen={() => {
+                  setAskedPhotos(false);
+                  setShareNote(null);
+                  data.open(r);
+                }}
+                onDelete={() => {
+                  if (confirming !== r.id) return setConfirming(r.id);
+                  setConfirming(null);
+                  void data.remove(r);
+                }}
+              />
+            ))}
           </View>
         ) : null}
       </ScrollView>
@@ -156,6 +189,25 @@ export default function HarvestReportScreen() {
         onClose={() => setPicking(null)}
       />
     </Screen>
+  );
+}
+
+function SavedRow(props: { report: HarvestShareSaved; confirming: boolean; onOpen: () => void; onDelete: () => void }) {
+  const r = props.report;
+  const extra = [formatKg(r.weightKg), r.photos ? `${r.photos} photo${r.photos === 1 ? '' : 's'}` : null, `made ${formatDate(r.madeOn)}`].filter(Boolean).join(' · ');
+  return (
+    <View style={styles.savedRow}>
+      <Tap onPress={props.onOpen} accessibilityRole="button" accessibilityLabel={`Open ${r.title}, ${formatDate(r.from)} to ${formatDate(r.to)}`} style={styles.savedOpen} testID={`saved-${r.id}`}>
+        <View>
+          <Text style={styles.dayValue}>{r.title}</Text>
+          <Text style={styles.muted}>
+            {formatDate(r.from)} – {formatDate(r.to)}
+          </Text>
+          <Text style={styles.muted}>{extra}</Text>
+        </View>
+      </Tap>
+      <TextLink label={props.confirming ? 'Delete for good?' : 'Delete'} danger={props.confirming} onPress={props.onDelete} />
+    </View>
   );
 }
 
@@ -196,5 +248,17 @@ const styles = StyleSheet.create({
     padding: 10,
     gap: 10,
   },
+  saved: { gap: 8, marginTop: 8 },
+  savedTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
+  savedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingLeft: 12,
+  },
+  savedOpen: { flex: 1, paddingVertical: 10 },
   picture: { width: '100%', borderRadius: radius.md, backgroundColor: colors.border },
 });

@@ -1327,8 +1327,10 @@ staging copy of each on a staging Supabase project.
   `POST /v1/reports/harvest-share` `{ from, to, photos? }` (`field:write` +
   `@MembersOnly`: Owners and Managers; farm days, `to` not after today,
   at most `MAX_RANGE_DAYS` 366) answers `{ url, from, to, title, headline,
-  highlights, weightKg, ai, photos, left, perWeek }`; `GET` the same path answers
-  `{ perWeek, used, left, resetsAt, ai }`. Steps (`HarvestShareService`):
+  highlights, weightKg, ai, photos, cached, left, perWeek }`; `GET` the same path answers
+  `{ perWeek, used, left, resetsAt, ai }`. `GET .../saved` lists kept
+  reports and `DELETE .../saved/:id` (204) removes one with its picture
+  (below). Steps (`HarvestShareService`):
   - **Numbers from the database only:** three queries at once: the range's
     crop × month groups and the all-time ones (`HarvestsRepository.monthGroups`,
     exported from `HarvestsModule`) and the kilograms of the same number of
@@ -1337,6 +1339,35 @@ staging copy of each on a staging Supabase project.
     months fall in the range) and `previousKg` (null unless records reach
     back to the previous period's month). No harvests: 400 `NO_HARVESTS`,
     nothing counted.
+  - **Saved reports, reused** (Gagan, Dec 2026: "if someone is requesting
+    the same date range it should return the same report and not query
+    AI… store them in the app so I can access it to download again"):
+    each report is kept as a `farm_health_reports` row (the one table for
+    Claude reports) with `kind` `harvest-share:<to>:photos|plain`
+    (`cacheKind`) and `period_start` = `from`, so each range and photo
+    choice keeps its latest report; `report` JSON holds `v`
+    (`CACHE_VERSION`: bump it when the card changes), `key`, `from`, `to`,
+    `madeOn` and the answer. `cost_usd` there is 0: the cost stays on the
+    report's `assist_calls` row (the overall AI cap adds both tables).
+    `key` (`cacheKey`) is a sha256 of everything on the card: the facts
+    (every number, crop and month, the farm name), the AI model (none =
+    plain words) and, with photos, the photos offered to Claude. The
+    queries a report needs anyway run first (the cached row and, with
+    photos, the photo rows join their `Promise.all`); when the saved `key`
+    matches, that answer comes back with `cached: true`: no AI call, no
+    new picture and **not counted** in the week's 10. A new or changed
+    harvest or photo in the range, or the AI switch, changes the key, so
+    the report is made again (counted), replaces the row and its old
+    picture is removed from storage. A report is kept only when it is what
+    the farm would get every time: not plain words because Claude failed
+    or the budget ran out while AI is on, and not after a photo step that
+    failed (Claude or storage errors); "no photo good enough" is kept.
+    `GET /v1/reports/harvest-share/saved` (same permission) lists them,
+    latest first, at most 100 (`{ id, from, to, title, headline, weightKg,
+    photos, ai, url, madeOn }`); the pictures stay in storage and their
+    links are signed fresh with every list, so an old report can always be
+    opened and shared again. `DELETE .../saved/:id` removes the row and
+    the picture (only a path in `<farm>/reports/harvest/`).
   - **Weekly cap per farm:** each report is an `assist_calls` row with
     `kind` `harvest-report` (`REPORT_KIND`), reserved before the check
     (with the estimated Claude cost) so reports asked for at once can't

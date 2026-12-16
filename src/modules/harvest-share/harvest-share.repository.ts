@@ -1,9 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { PhotoSource } from '@prisma/client';
+import { PhotoSource, Prisma } from '@prisma/client';
 import { NOT_VIDEO } from '../../common/utils/videos';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { PhotoRow } from './harvest-share.photos';
 
+/** `farm_health_reports.kind` of saved harvest reports starts with this (`cacheKind`). */
+const SAVED_PREFIX = 'harvest-share:';
+/** Saved reports listed at most. */
+const SAVED_LIST = 100;
 /** Photos looked at for a report at most (newest first); the API then offers Claude a few per crop. */
 const PHOTO_ROWS = 300;
 
@@ -30,6 +34,45 @@ export class HarvestShareRepository {
       orderBy: [{ harvest: { harvestDate: 'desc' } }, { id: 'desc' }],
       take: PHOTO_ROWS,
     });
+  }
+
+  /** The saved report for this range and photo choice (`kind` names both; see `cacheKind`). */
+  cachedReport(farmId: string, kind: string, from: Date) {
+    return this.prisma.farmHealthReport.findUnique({ where: { farmId_kind_periodStart: { farmId, kind, periodStart: from } }, select: { report: true } });
+  }
+
+  /**
+   * Keep the latest report for this range and photo choice. Its cost stays
+   * 0 here: the report's `assist_calls` row already counts it (the overall
+   * AI cap adds both tables).
+   */
+  saveCached(farmId: string, kind: string, from: Date, report: Prisma.InputJsonValue) {
+    const data = { report, status: 'done', photos: 0, model: 'harvest-share', costUsd: 0 };
+    return this.prisma.farmHealthReport.upsert({
+      where: { farmId_kind_periodStart: { farmId, kind, periodStart: from } },
+      create: { farmId, kind, periodStart: from, ...data },
+      update: data,
+      select: { id: true },
+    });
+  }
+
+  /** The farm's saved reports, latest first (at most `SAVED_LIST`). */
+  savedReports(farmId: string) {
+    return this.prisma.farmHealthReport.findMany({
+      where: { farmId, kind: { startsWith: SAVED_PREFIX } },
+      orderBy: { updatedAt: 'desc' },
+      take: SAVED_LIST,
+      select: { id: true, report: true },
+    });
+  }
+
+  /** One of the farm's saved reports. */
+  savedReport(farmId: string, id: bigint) {
+    return this.prisma.farmHealthReport.findFirst({ where: { id, farmId, kind: { startsWith: SAVED_PREFIX } }, select: { id: true, report: true } });
+  }
+
+  deleteSaved(id: bigint) {
+    return this.prisma.farmHealthReport.delete({ where: { id }, select: { id: true } });
   }
 
   /** The farm's reports since `from` (`kind` = a report; failed ones are filed under another kind). */

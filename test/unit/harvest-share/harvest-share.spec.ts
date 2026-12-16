@@ -36,7 +36,7 @@ import {
 import { HarvestShareRepository } from '../../../src/modules/harvest-share/harvest-share.repository';
 import { MAX_CANDIDATES, photoModel, pickCandidates, pickEstimateUsd, pickRequest, toPicks, type PhotoRow } from '../../../src/modules/harvest-share/harvest-share.photos';
 import { photoSlot } from '../../../src/modules/harvest-share/harvest-share.card';
-import { HarvestShareService, NO_HARVESTS_MESSAGE, limitMessage, storagePath, validDay, weekStart } from '../../../src/modules/harvest-share/harvest-share.service';
+import { CACHE_VERSION, HarvestShareService, NO_HARVESTS_MESSAGE, cacheKey, cacheKind, cachedAnswer, limitMessage, storagePath, validDay, weekStart } from '../../../src/modules/harvest-share/harvest-share.service';
 import { useCardFonts } from '../../../src/modules/harvest-share/fonts';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
 import { mockPrisma } from '../../helpers/mocks';
@@ -524,9 +524,117 @@ describe('HarvestShareService with photos', () => {
     expect(s.claude.ask).toHaveBeenCalledTimes(1);
 
     s.prisma.farm.findUnique.mockResolvedValueOnce({ name: 'Other', slug: 'other' });
-    s.prisma.harvestPhoto.findMany.mockClear();
+    s.claude.ask.mockClear();
+    s.sizes.sized.mockClear();
     expect((await s.svc.create(member, { from: '2026-10-01', to: '2026-12-15', photos: true }, NOW)).photos).toBe(0);
-    expect(s.prisma.harvestPhoto.findMany).not.toHaveBeenCalled();
+    expect(s.claude.ask).not.toHaveBeenCalled();
+    expect(s.sizes.sized).not.toHaveBeenCalled();
+  });
+});
+
+describe('HarvestShareService saved reports', () => {
+  let s: ReturnType<typeof make>;
+  const savedUrl = `${PREFIX}reports/harvest/2026-12/old.png`;
+  beforeEach(() => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'k');
+    vi.stubEnv('ASSIST_FARMS', 'kovana');
+    vi.stubEnv('SUPABASE_URL', 'https://s.supabase.co');
+    s = make();
+    s.uploads.saveFile.mockImplementation(async (path: string) => `https://s.supabase.co/storage/v1/object/public/farm-photos/${path}`);
+    (s.uploads as unknown as { removeFile: ReturnType<typeof vi.fn> }).removeFile = vi.fn(async () => true);
+    s.prisma.farmHealthReport.upsert.mockResolvedValue({ id: 5n });
+    s.prisma.farmHealthReport.delete.mockResolvedValue({ id: 5n });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+  const removeFile = () => (s.uploads as unknown as { removeFile: ReturnType<typeof vi.fn> }).removeFile;
+
+  it('keys a report by everything on it', () => {
+    const facts = toShareFacts({ farm: 'Kovana', from: '2026-12-01', to: '2026-12-15', rows: ROWS.slice(3), previousKg: 0, allTime: ALL });
+    const k = cacheKey(facts, 'claude-sonnet-5-5', []);
+    expect(cacheKey(facts, 'claude-sonnet-5-5', [])).toBe(k);
+    expect(cacheKey(facts, null, [])).not.toBe(k);
+    expect(cacheKey({ ...facts, weightKg: facts.weightKg + 1 }, 'claude-sonnet-5-5', [])).not.toBe(k);
+    expect(cacheKey(facts, 'claude-sonnet-5-5', [{ url: 'u', caption: 'c', crop: 'Okra' }])).not.toBe(k);
+    expect(cacheKind('2026-12-15', true)).toBe('harvest-share:2026-12-15:photos');
+    expect(cacheKind('2026-12-15', false)).toBe('harvest-share:2026-12-15:plain');
+    const saved = { v: CACHE_VERSION, key: k, url: 'u', title: 't', headline: 'h', highlights: ['a'], weightKg: 1, ai: true, photos: 0, from: 'x' };
+    expect(cachedAnswer(saved, k)).toEqual({ url: 'u', title: 't', headline: 'h', highlights: ['a'], weightKg: 1, ai: true, photos: 0 });
+    expect(cachedAnswer(saved, 'other')).toBeNull();
+    expect(cachedAnswer({ ...saved, v: 0 }, k)).toBeNull();
+    expect(cachedAnswer(null, k)).toBeNull();
+  });
+
+  it('saves a new report, then answers the same days from it: no AI, not counted', async () => {
+    const first = await s.svc.create(member, { from: '2026-10-01', to: '2026-12-15' }, NOW);
+    expect(first.cached).toBe(false);
+    const [args] = s.prisma.farmHealthReport.upsert.mock.calls[0] as [{ where: unknown; create: { report: Record<string, unknown>; costUsd: number; kind: string } }];
+    expect(args.where).toEqual({ farmId_kind_periodStart: { farmId: FARM, kind: 'harvest-share:2026-12-15:plain', periodStart: new Date('2026-10-01') } });
+    expect(args.create).toMatchObject({ kind: 'harvest-share:2026-12-15:plain', costUsd: 0, report: { v: CACHE_VERSION, from: '2026-10-01', to: '2026-12-15', madeOn: '2026-12-16', url: first.url, title: 'Autumn harvest' } });
+    // Nothing saved before: nothing to remove.
+    expect(removeFile()).not.toHaveBeenCalled();
+
+    s.prisma.farmHealthReport.findUnique.mockResolvedValue({ report: args.create.report });
+    s.claude.ask.mockClear();
+    s.prisma.assistCall.create.mockClear();
+    s.uploads.saveFile.mockClear();
+    const again = await s.svc.create(member, { from: '2026-10-01', to: '2026-12-15' }, NOW);
+    expect(again).toEqual({ ...first, cached: true, left: 7 });
+    expect(s.claude.ask).not.toHaveBeenCalled();
+    expect(s.prisma.assistCall.create).not.toHaveBeenCalled();
+    expect(s.uploads.saveFile).not.toHaveBeenCalled();
+  });
+
+  it('makes it again when the records changed, and drops the old picture', async () => {
+    s.prisma.farmHealthReport.findUnique.mockResolvedValue({ report: { v: CACHE_VERSION, key: 'older-records', url: savedUrl } });
+    const out = await s.svc.create(member, { from: '2026-10-01', to: '2026-12-15' }, NOW);
+    expect(out.cached).toBe(false);
+    expect(s.claude.ask).toHaveBeenCalled();
+    expect(removeFile()).toHaveBeenCalledWith(`${FARM}/reports/harvest/2026-12/old.png`);
+    // An address outside the farm's reports folder is never removed.
+    removeFile().mockClear();
+    s.prisma.farmHealthReport.findUnique.mockResolvedValue({ report: { v: CACHE_VERSION, key: 'older', url: `${PREFIX}activities/x.jpg` } });
+    await s.svc.create(member, { from: '2026-10-01', to: '2026-12-15' }, NOW);
+    s.prisma.farmHealthReport.findUnique.mockResolvedValue({ report: { v: CACHE_VERSION, key: 'older', url: 5 } });
+    await s.svc.create(member, { from: '2026-10-01', to: '2026-12-15' }, NOW);
+    expect(removeFile()).not.toHaveBeenCalled();
+  });
+
+  it("doesn't keep a report made with plain words because Claude failed, or with a failed photo step", async () => {
+    s.claude.ask.mockRejectedValueOnce(new Error('overloaded'));
+    expect((await s.svc.create(member, { from: '2026-10-01', to: '2026-12-15' }, NOW)).ai).toBe(false);
+    s.prisma.harvestPhoto.findMany.mockResolvedValue([photoRow(1, 10, 'Okra', '2026-12-05')]);
+    s.sizes.sized.mockRejectedValue(new Error('storage down'));
+    await s.svc.create(member, { from: '2026-10-01', to: '2026-12-15', photos: true }, NOW);
+    expect(s.prisma.farmHealthReport.upsert).not.toHaveBeenCalled();
+    // AI off for the farm: plain words are what it always gets, so they are kept.
+    s.prisma.farm.findUnique.mockResolvedValueOnce({ name: 'Other', slug: 'other' });
+    await s.svc.create(member, { from: '2026-10-01', to: '2026-12-15' }, NOW);
+    expect(s.prisma.farmHealthReport.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists saved reports and deletes one with its picture', async () => {
+    s.prisma.farmHealthReport.findMany.mockResolvedValue([
+      { id: 5n, report: { url: savedUrl, from: '2026-10-01', to: '2026-12-15', madeOn: '2026-12-16', title: 't', headline: 'h', weightKg: 9, photos: 2, ai: true } },
+      { id: 6n, report: { url: savedUrl, from: '2026-11-01', to: '2026-11-30', title: 't2', headline: 'h2', weightKg: 3, photos: 0, ai: false } },
+      { id: 7n, report: null },
+      { id: 8n, report: { url: savedUrl } },
+    ]);
+    expect(await s.svc.saved(member)).toEqual([
+      { id: '5', from: '2026-10-01', to: '2026-12-15', madeOn: '2026-12-16', title: 't', headline: 'h', weightKg: 9, photos: 2, ai: true, url: savedUrl },
+      { id: '6', from: '2026-11-01', to: '2026-11-30', madeOn: '2026-11-30', title: 't2', headline: 'h2', weightKg: 3, photos: 0, ai: false, url: savedUrl },
+    ]);
+    expect(s.prisma.farmHealthReport.findMany).toHaveBeenCalledWith({ where: { farmId: FARM, kind: { startsWith: 'harvest-share:' } }, orderBy: { updatedAt: 'desc' }, take: 100, select: { id: true, report: true } });
+
+    s.prisma.farmHealthReport.findFirst.mockResolvedValueOnce({ id: 5n, report: { url: savedUrl } });
+    await s.svc.remove(member, '5');
+    expect(s.prisma.farmHealthReport.findFirst).toHaveBeenCalledWith({ where: { id: 5n, farmId: FARM, kind: { startsWith: 'harvest-share:' } }, select: { id: true, report: true } });
+    expect(s.prisma.farmHealthReport.delete).toHaveBeenCalledWith({ where: { id: 5n }, select: { id: true } });
+    expect(removeFile()).toHaveBeenCalledWith(`${FARM}/reports/harvest/2026-12/old.png`);
+    s.prisma.farmHealthReport.findFirst.mockResolvedValueOnce({ id: 6n, report: null });
+    await s.svc.remove(member, '6');
+    expect(removeFile()).toHaveBeenCalledTimes(1);
+    s.prisma.farmHealthReport.findFirst.mockResolvedValueOnce(null);
+    await expect(s.svc.remove(member, '9')).rejects.toThrow('Report not found');
   });
 });
 
@@ -538,9 +646,12 @@ describe('HarvestShareController', () => {
   });
 
   it('passes calls on', async () => {
-    const svc = { status: vi.fn(async () => 's'), create: vi.fn(async () => 'c') };
+    const svc = { status: vi.fn(async () => 's'), create: vi.fn(async () => 'c'), saved: vi.fn(async () => 'l'), remove: vi.fn(async () => undefined) };
     const c = new HarvestShareController(svc as never);
     expect(await c.status(member)).toBe('s');
+    expect(await c.saved(member)).toBe('l');
+    await c.remove(member, '5');
+    expect(svc.remove).toHaveBeenCalledWith(member, '5');
     expect(await c.create(member, { from: '2026-12-01', to: '2026-12-15' })).toBe('c');
     expect(svc.create).toHaveBeenCalledWith(member, { from: '2026-12-01', to: '2026-12-15' });
   });

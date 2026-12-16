@@ -2,19 +2,32 @@ import { fireEvent, render, screen, userEvent } from '@testing-library/react-nat
 import HarvestReportScreen from '../../src/app/harvest-report';
 import { router } from '../mocks/expo-router';
 import { ownerFarm, ownerState } from '../mocks/owner';
-import type { HarvestShare, HarvestShareStatus } from '../../src/lib/types';
+import type { HarvestShare, HarvestShareSaved, HarvestShareStatus } from '../../src/lib/types';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
 jest.mock('../../src/lib/draft', () => ({ ...jest.requireActual('../../src/lib/draft'), todayISO: () => '2026-12-16' }));
 
-const mockData: { allowed: boolean; status: HarvestShareStatus | null; report: HarvestShare | null; error: string | null; busy: boolean; make: jest.Mock } = {
+const mockData: {
+  allowed: boolean;
+  status: HarvestShareStatus | null;
+  report: HarvestShare | null;
+  error: string | null;
+  busy: boolean;
+  make: jest.Mock;
+  saved: HarvestShareSaved[] | null;
+  open: jest.Mock;
+  remove: jest.Mock;
+} = {
   allowed: true,
   status: null,
   report: null,
   error: null,
   busy: false,
   make: jest.fn(),
+  saved: null,
+  open: jest.fn(),
+  remove: jest.fn(),
 };
 const mockShare = jest.fn();
 jest.mock('../../src/lib/harvestReport', () => ({
@@ -40,7 +53,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   ownerState.ready = true;
   ownerState.farm = ownerFarm;
-  Object.assign(mockData, { allowed: true, status: null, report: null, error: null, busy: false });
+  Object.assign(mockData, { allowed: true, status: null, report: null, error: null, busy: false, saved: null });
 });
 
 test('waits for the sign-in; signed out goes to the start, a Viewer back to Best months', async () => {
@@ -154,4 +167,32 @@ test('shows the picture and shares it', async () => {
   mockShare.mockRejectedValueOnce(new Error('offline'));
   await user.press(screen.getByTestId('share-report'));
   expect(screen.getByText('Couldn’t share the picture. Check the signal and try again.')).toBeOnTheScreen();
+});
+
+test('lists saved reports to open again or delete, and says when a report was a saved one', async () => {
+  const saved: HarvestShareSaved[] = [
+    { id: '5', from: '2026-10-01', to: '2026-12-15', title: 'Autumn harvest', headline: 'h', weightKg: 160.5, photos: 2, ai: true, url: 'https://api/a.png', madeOn: '2026-12-16' },
+    { id: '6', from: '2026-11-01', to: '2026-11-30', title: 'November', headline: 'h', weightKg: 40, photos: 1, ai: true, url: 'https://api/b.png', madeOn: '2026-12-01' },
+    { id: '7', from: '2026-09-01', to: '2026-09-30', title: 'September', headline: 'h', weightKg: 12, photos: 0, ai: false, url: 'https://api/c.png', madeOn: '2026-10-01' },
+  ];
+  mockData.saved = saved;
+  const r = await render(<HarvestReportScreen />);
+  const user = userEvent.setup();
+  expect(screen.getByText('Saved reports')).toBeOnTheScreen();
+  expect(screen.getByText(/160.5 kg · 2 photos · made/)).toBeOnTheScreen();
+  expect(screen.getByText(/40 kg · 1 photo · made/)).toBeOnTheScreen();
+  expect(screen.getByText(/^12 kg · made/)).toBeOnTheScreen();
+  await user.press(screen.getByTestId('saved-5'));
+  expect(mockData.open).toHaveBeenCalledWith(saved[0]);
+  // Delete asks once more before it happens.
+  await user.press(screen.getAllByLabelText('Delete')[1]);
+  expect(mockData.remove).not.toHaveBeenCalled();
+  await user.press(screen.getByLabelText('Delete for good?'));
+  expect(mockData.remove).toHaveBeenCalledWith(saved[1]);
+  mockData.report = { ...report, cached: true };
+  await r.rerender(<HarvestReportScreen />);
+  expect(screen.getByTestId('report-cached')).toHaveTextContent('A saved report for these days. Not counted in this week’s reports.');
+  mockData.saved = [];
+  await r.rerender(<HarvestReportScreen />);
+  expect(screen.queryByTestId('saved-reports')).toBeNull();
 });

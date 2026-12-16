@@ -47,7 +47,25 @@ export class HarvestShareAnswerDto {
   ai!: boolean;
   /** Photos drawn on the card (0 when none was asked for or none was good enough). */
   photos!: number;
+  /** The same days, records and choices as a saved report: that one, not made again and not counted. */
+  cached!: boolean;
   /** Reports left this week after this one. */
   left!: number;
   perWeek!: number;
+}
+
+export class HarvestShareSavedDto {
+  id!: string;
+  from!: string;
+  to!: string;
+  title!: string;
+  headline!: string;
+  weightKg!: number;
+  /** Harvest photos on the card. */
+  photos!: number;
+  ai!: boolean;
+  /** The card (PNG), a signed link made fresh with each list. */
+  url!: string;
+  /** The farm day it was made (`YYYY-MM-DD`). */
+  madeOn!: string;
 }
