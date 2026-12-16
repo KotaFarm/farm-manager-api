@@ -879,7 +879,10 @@ staging copy of each on a staging Supabase project.
   ("app has the right API address built in") refuses a build without them.
   `preview.yml` does the same for previews (production API and Supabase).
 - `scripts/ci/check-migrations.mjs` fails CI on non-additive SQL or edits to
-  old migrations. Keep `/v1/health/ready` and the smoke checks passing.
+  old migrations. CI's Postgres service (`ci.yml`, `e2e.yml`) pulls the
+  official image from `public.ecr.aws/docker/library/postgres`, not Docker
+  Hub, whose anonymous pull limit refused GitHub's runners (429) on
+  Dec 16 2026. Keep `/v1/health/ready` and the smoke checks passing.
 - **No ES-module-only packages at runtime.** Vercel's function loader can't
   `require()` an ES module (local Node 22+ can, so it works on your machine
   and crashes every request on Vercel). `overrides` in `package.json` pin
