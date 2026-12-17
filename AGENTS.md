@@ -414,7 +414,8 @@ day or a time shown.
 Only **key** features are announced, and only inside the app, the way the
 best apps do it: a small tip next to the new control the first time the
 person reaches that screen (`<FeatureTip id>`, items in
-`worker-app/src/lib/whatsNew.ts`), never a pop-up on launch. At most one
+`worker-app/src/lib/whatsNew.ts`): one line, its title, with the rest a
+tap away (keep titles short and complete). Never a pop-up on launch. At most one
 tip per app session, dismissible, never shown again, only to the roles it
 applies to (by permission), never during "View as". A truly big launch may
 use `big: true` (a short bottom sheet on that screen). Routine changes,

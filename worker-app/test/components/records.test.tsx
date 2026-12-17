@@ -1,5 +1,5 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
-import { AddButton, Chips, DateField, EditorActions, Field, Hint, Input, PickChips, RecordCard, EntryCard, entryLine, SearchBox, Segmented, SyncBar, Thumbs } from '../../src/components/records';
+import { AddButton, Chips, DateField, EditorActions, Field, GroupCard, Hint, Input, PickChips, RecordCard, EntryCard, entryLine, SearchBox, Segmented, SyncBar, Thumbs } from '../../src/components/records';
 import { todayISO } from '../../src/lib/draft';
 import { shiftDate } from '../../src/lib/records/format';
 
@@ -223,6 +223,24 @@ describe('EntryCard / entryLine', () => {
     expect(entryLine({ by: 'Asha', photos: 1 })).toBe('By Asha · 1 photo');
     expect(entryLine({ by: null, photos: 0, note: null })).toBeNull();
     expect(entryLine({})).toBeNull();
+    // Old imported rows: the API says "Unknown" for nobody recorded.
+    expect(entryLine({ details: ['2 kg'], by: 'Unknown' })).toBe('2 kg');
+  });
+
+  test('a day or crop is one card of flat rows, with its total beside the heading', async () => {
+    const onPress = jest.fn();
+    await render(
+      <GroupCard title="12 Dec" note="9 kg · 3 harvests" testID="g">
+        <EntryCard flat title="Palak" value="2.4 kg" onPress={onPress} />
+        <EntryCard flat title="Guava" value="5.1 kg" />
+      </GroupCard>,
+    );
+    expect(screen.getByText('12 Dec')).toBeOnTheScreen();
+    expect(screen.getByText('9 kg · 3 harvests')).toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Palak' }));
+    expect(onPress).toHaveBeenCalled();
+    await render(<GroupCard title="Chilli">{null}</GroupCard>);
+    expect(screen.getByText('Chilli')).toBeOnTheScreen();
   });
 
   test('renders the line under the title and opens on tap', async () => {

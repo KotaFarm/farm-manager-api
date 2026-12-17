@@ -83,6 +83,21 @@ describe('Harvests screen', () => {
     await userEvent.setup().press(screen.getByRole('link', { name: 'Best months by crop' }));
     expect(router.push).toHaveBeenLastCalledWith('/harvest-months');
     expect(screen.getByText('Grade: High · By Ramesh · 1 photo · Tender')).toBeOnTheScreen();
+    // Three crops in the card; the rest are one tap away.
+    Object.assign(mockData, {
+      report: {
+        groupBy: 'crop',
+        totals: { weightKg: 91.74, count: 9 },
+        groups: ['A', 'B', 'C', 'D', 'E'].map((l, i) => ({ key: `crop:${i}`, label: l, weightKg: 10 - i, count: 1 })),
+      },
+    });
+    await rerender(<HarvestsScreen />);
+    expect(screen.getByTestId('harvest-total')).toHaveTextContent('91.7 kg');
+    expect(screen.queryByText('D')).toBeNull();
+    expect(screen.getByRole('link', { name: '2 more crops · Best months by crop' })).toBeOnTheScreen();
+    Object.assign(mockData, { report: { ...mockData.report!, groups: mockData.report!.groups.slice(0, 4) } });
+    await rerender(<HarvestsScreen />);
+    expect(screen.getByRole('link', { name: '1 more crop · Best months by crop' })).toBeOnTheScreen();
     // A Viewer taps one for its details in the sheet (no editing); pull to refresh.
     ownerState.farm = { ...ownerFarm, role: 'viewer' };
     await rerender(<HarvestsScreen />);

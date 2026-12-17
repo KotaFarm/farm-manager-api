@@ -69,7 +69,7 @@ export default function PhotosScreen() {
 
   return (
     <Screen mode="owner" tab="field" fab={<AddMenu />}>
-      <Header badge={modeBadge(owner.farm.role)} title="Photos" />
+      <Header badge={modeBadge(owner.farm.role)} title="Field" />
       <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} onScroll={nearEnd} testID="photos-scroll">
         <SectionTabs sections={fieldSections(owner.farm)} current="photos" />
         <OwnerUploads farmId={owner.farm.id} token={owner.token} onSent={refresh} />

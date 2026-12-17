@@ -402,12 +402,15 @@ export function RecordCard(props: {
   accessibilityLabel?: string;
   children?: ReactNode;
   testID?: string;
+  /** A row inside a `GroupCard` (one card per day or crop): no card of its own, a line between rows. */
+  flat?: boolean;
 }) {
+  const Box = props.flat ? View : Surface;
   return (
-    <Surface
+    <Box
       testID={props.testID}
-      elevation={props.open ? 2 : 1}
-      style={[styles.card, props.pending && styles.cardPending, props.error ? styles.cardError : null, props.open && styles.cardOpen]}
+      {...(props.flat ? {} : { elevation: props.open ? 2 : 1 })}
+      style={[props.flat ? styles.row : styles.card, props.pending && styles.cardPending, props.error ? styles.cardError : null, props.open && styles.cardOpen]}
     >
       <View style={styles.cardHead}>
         <TouchableRipple
@@ -442,18 +445,44 @@ export function RecordCard(props: {
       </View>
       {props.error ? <Text style={styles.cardErrorText}>Not accepted: {props.error}</Text> : null}
       {props.children}
-    </Surface>
+    </Box>
   );
 }
 
 /**
  * "4 kg · By Ramesh · 1 photo · Tender": the one line under every entry card
  * (harvests, sales, expenses), so they all read the same way. `by` is the
- * view's `enteredByLabel` (null = nobody was recorded, left out).
+ * view's `enteredByLabel` (null, or the API's "Unknown" for old imported
+ * rows, = nobody was recorded, left out).
  */
 export function entryLine(e: { details?: (string | null | undefined | false)[]; by?: string | null; photos?: number; note?: string | null }): string | null {
-  const parts = [...(e.details ?? []), e.by ? `By ${e.by}` : null, e.photos ? `${e.photos} photo${e.photos === 1 ? '' : 's'}` : null, e.note];
+  const parts = [...(e.details ?? []), e.by && e.by !== UNKNOWN_PERSON ? `By ${e.by}` : null, e.photos ? `${e.photos} photo${e.photos === 1 ? '' : 's'}` : null, e.note];
   return parts.filter(Boolean).join(' · ') || null;
+}
+
+/** What the API calls an entry nobody was recorded for (AppSheet imports, demo rows). */
+export const UNKNOWN_PERSON = 'Unknown';
+
+/**
+ * One card holding a group of rows (`flat` `RecordCard` / `EntryCard`): a
+ * day's harvests or sales, one crop's plantings (Gagan, Dec 2026: a card per
+ * entry made long lists). The heading says what the group is, the note its
+ * total ("9 kg · 3 harvests").
+ */
+export function GroupCard(props: { title: string; note?: string | null; children: ReactNode; testID?: string }) {
+  return (
+    <View style={styles.group} testID={props.testID}>
+      <View style={styles.groupHead}>
+        <Text style={[recordStyles.dayHeader, styles.groupTitle]} numberOfLines={1}>
+          {props.title}
+        </Text>
+        {props.note ? <Text style={[recordStyles.dayHeader, styles.groupNote]}>{props.note}</Text> : null}
+      </View>
+      <Surface elevation={1} style={styles.groupCard}>
+        {props.children}
+      </Surface>
+    </View>
+  );
 }
 
 /**
@@ -473,10 +502,12 @@ export function EntryCard(props: {
   error?: string | null;
   onPress?: () => void;
   testID?: string;
+  flat?: boolean;
 }) {
   const line = entryLine(props);
   return (
     <RecordCard
+      flat={props.flat}
       testID={props.testID}
       title={props.title}
       subtitle={line}
@@ -846,6 +877,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 4,
   },
+  row: { backgroundColor: c.surface, paddingHorizontal: 14, paddingVertical: 2, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border, marginTop: -StyleSheet.hairlineWidth },
+  group: { gap: 6 },
+  groupHead: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  groupTitle: { flex: 1 },
+  groupNote: { textTransform: 'none', letterSpacing: 0 },
+  groupCard: { backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, overflow: 'hidden' },
   cardPending: { borderLeftWidth: 4, borderLeftColor: c.badgeBg },
   cardError: { borderColor: c.errorText },
   cardOpen: { borderColor: c.primary, borderWidth: 2, paddingBottom: 14 },

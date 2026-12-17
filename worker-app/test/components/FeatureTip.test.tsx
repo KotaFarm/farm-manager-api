@@ -42,6 +42,17 @@ test('a key feature shows once next to its control, is seen at once, and closes'
   expect(screen.queryByTestId('tip-2026-12-tell-work')).toBeNull();
 });
 
+test('one line: the title; a tap shows the rest and hides it again', async () => {
+  const user = userEvent.setup();
+  await render(<FeatureTip id="x" items={[item()]} />);
+  expect(await screen.findByText('New: X')).toBeOnTheScreen();
+  expect(screen.queryByText('X does things.')).toBeNull();
+  await user.press(screen.getByRole('button', { name: 'New: X. Tap to read more' }));
+  expect(screen.getByText('X does things.')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'New: X' }));
+  expect(screen.queryByText('X does things.')).toBeNull();
+});
+
 test('at most one tip per app session', async () => {
   await render(
     <>

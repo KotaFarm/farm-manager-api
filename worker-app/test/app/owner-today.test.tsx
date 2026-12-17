@@ -449,6 +449,22 @@ describe('More tab', () => {
     del.mockRestore();
   });
 
+  test('Farm review is left out while it is off and has never written one', async () => {
+    const review = jest.spyOn(api, 'farmReview').mockResolvedValue({ on: false, review: null } as never);
+    const first = await render(<MoreScreen />);
+    expect(await screen.findByTestId('open-crops')).toBeOnTheScreen();
+    await act(async () => {});
+    expect(screen.queryByTestId('open-farm-review')).toBeNull();
+    await first.unmount();
+    // Turned off later, with an old review still there: kept.
+    review.mockResolvedValue({ on: false, review: { id: '1' } } as never);
+    await AsyncStorage.clear();
+    await render(<MoreScreen />);
+    await act(async () => {});
+    expect(screen.getByTestId('open-farm-review')).toBeOnTheScreen();
+    review.mockRestore();
+  });
+
   test('an Admin: just the person and Sign out (Workers and Hours are bottom tabs)', async () => {
     ownerState.farm = { ...managerFarm, role: 'office' };
     ownerState.name = null;
