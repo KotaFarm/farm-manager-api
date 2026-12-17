@@ -88,6 +88,15 @@ export function formatKg(kg: number): string {
   return `${round2(kg)} kg`;
 }
 
+/**
+ * "91.7 kg": one decimal, for totals and list rows on owner screens (Gagan,
+ * Dec 2026: "91.74 kg" was more than anyone reads). An opened harvest and
+ * the forms keep `formatKg`'s two decimals, so nothing typed is hidden.
+ */
+export function formatKgShort(kg: number): string {
+  return `${Math.round(kg * 10) / 10} kg`;
+}
+
 /** Yesterday on the farm (the day before `todayISO`), as YYYY-MM-DD. */
 export function yesterdayISO(now: Date = new Date()): string {
   const d = new Date(`${todayISO(now)}T12:00:00Z`);

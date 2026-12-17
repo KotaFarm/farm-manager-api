@@ -85,7 +85,7 @@ export default function TreesScreen() {
 
   return (
     <Screen mode="owner" tab="field" fab={adding ? null : <AddMenu here={{ 'tag-tree': () => setAdding(true) }} />}>
-      <Header badge={modeBadge(owner.farm.role)} title="Trees" subtitle={`${trees.length} tagged`} right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
+      <Header badge={modeBadge(owner.farm.role)} title="Field" subtitle={`${trees.length} tagged`} right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
       <OwnerScroll testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => {
           void r.refresh();
           void refreshPlants();

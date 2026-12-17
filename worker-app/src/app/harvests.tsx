@@ -5,7 +5,7 @@ import { Text } from 'react-native-paper';
 import { AddMenu, OwnerScroll } from '../components/ownerNav';
 import { OwnerUploads } from '../components/UploadStatus';
 import { CropPicker } from '../components/CropPicker';
-import { Chips, DateField, Details, EditSheet, EditorActions, Field, Hint, Input, Muted, OfflineLine, EntryCard, Thumbs, pullToRefresh, recordStyles as rs, UNDO_MS, useSavedNotice } from '../components/records';
+import { Chips, DateField, Details, EditSheet, EditorActions, Field, GroupCard, Hint, Input, Muted, OfflineLine, EntryCard, Thumbs, pullToRefresh, recordStyles as rs, UNDO_MS, useSavedNotice } from '../components/records';
 import { PhotoAdd } from '../components/PhotoAdd';
 import { SwipeToDelete } from '../components/SwipeToDelete';
 import { whileOpen } from '../lib/liveRefresh';
@@ -14,7 +14,7 @@ import { Banner, Header, Screen, Tap, TextLink } from '../components/ui';
 import { FeatureTip } from '../components/FeatureTip';
 import { modeBadge } from '../lib/records/access';
 import { ownerColors as colors } from '../components/theme';
-import { GRADES, PERIODS, formatKg, gradeLabel, parseKg, type Period } from '../lib/harvest';
+import { GRADES, PERIODS, formatKg, formatKgShort, gradeLabel, parseKg, type Period } from '../lib/harvest';
 import { formatDate } from '../lib/records/format';
 import { byDay } from '../lib/records/summary';
 import { useOwner } from '../lib/owner';
@@ -67,7 +67,7 @@ export default function HarvestsScreen() {
       tab="harvest"
       fab={<AddMenu />}
     >
-      <Header badge={modeBadge(owner.farm.role)} title="Harvests" />
+      <Header badge={modeBadge(owner.farm.role)} title="Harvest" />
       <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} testID="harvests-scroll">
         {data.error ? <Banner tone="error">{data.error}</Banner> : null}
         {data.offline ? <OfflineLine saved={!!data.recent} onPress={() => void refresh()} /> : null}
@@ -81,12 +81,12 @@ export default function HarvestsScreen() {
               {report ? (
                 <>
                   <Text testID="harvest-total" style={rs.summaryValue}>
-                    {formatKg(report.totals.weightKg)}
+                    {formatKgShort(report.totals.weightKg)}
                   </Text>
                   <Text style={rs.summaryMeta}>
                     {report.totals.count} harvest{report.totals.count === 1 ? '' : 's'}
                   </Text>
-                  {report.groups.slice(0, 5).map((g) => (
+                  {report.groups.slice(0, TOP_CROPS).map((g) => (
                     <Tap
                       key={g.key}
                       onPress={() => router.push(`/harvest-months?crop=${g.key.replace('crop:', '')}`)}
@@ -99,14 +99,18 @@ export default function HarvestsScreen() {
                           <Text style={rs.summaryRowLabel}>
                             {g.label} <Text style={styles.count}>×{g.count}</Text>
                           </Text>
-                          <Text style={rs.summaryRowValue}>{formatKg(g.weightKg)} ›</Text>
+                          <Text style={rs.summaryRowValue}>{formatKgShort(g.weightKg)} ›</Text>
                         </View>
                         <View style={[rs.bar, { width: `${Math.max(4, Math.round((g.weightKg / Math.max(report.totals.weightKg, 0.001)) * 100))}%` }]} />
                       </View>
                     </Tap>
                   ))}
                   {report.groups.length === 0 ? <Muted>No harvests in this period.</Muted> : null}
-                  <TextLink label="Best months by crop" icon="calendar" onPress={() => router.push('/harvest-months')} />
+                  <TextLink
+                    label={report.groups.length > TOP_CROPS ? `${report.groups.length - TOP_CROPS} more crop${report.groups.length - TOP_CROPS === 1 ? '' : 's'} · Best months by crop` : 'Best months by crop'}
+                    icon="calendar"
+                    onPress={() => router.push('/harvest-months')}
+                  />
                 </>
               ) : (
                 <Muted>{data.offline ? 'Shows when there is signal.' : 'Loading…'}</Muted>
@@ -124,14 +128,13 @@ export default function HarvestsScreen() {
           </Muted>
         ) : null}
         {byDay((data.recent ?? []).filter((h) => !swiped.hidden.has(h.id)), (h) => h.harvestDate).map((g) => (
-          <View key={g.day} style={styles.group}>
-            <Text style={rs.dayHeader}>{formatDate(g.day)}</Text>
+          <GroupCard key={g.day} title={formatDate(g.day)} note={dayTotal(g.rows)}>
             {g.rows.map((h) => (
               <SwipeToDelete key={h.id} label={`${h.crop.name} ${formatKg(h.weightKg)}`} onDelete={canEdit ? () => swiped.remove(h.id) : undefined} testID={`harvest-${h.id}`}>
-                <EntryCard title={h.crop.name} value={formatKg(h.weightKg)} {...harvestEntry(h)} onPress={() => setOpen(h)} />
+                <EntryCard flat title={h.crop.name} value={formatKgShort(h.weightKg)} {...harvestEntry(h)} onPress={() => setOpen(h)} />
               </SwipeToDelete>
             ))}
-          </View>
+          </GroupCard>
         ))}
       </OwnerScroll>
       <EditSheet visible={!!open} title={open ? `${open.crop.name} · ${formatKg(open.weightKg)}` : ''} onClose={() => setOpen(null)} onEdit={open && canEdit && !editing ? () => setEditing(true) : undefined}>
@@ -226,7 +229,16 @@ export function useSwipeDeletes(remove: (id: string) => Promise<string | null>, 
   return { hidden, remove: removeLater };
 }
 
-/** A harvest's card line, "Grade: High · By Ramesh · 1 photo · Tender" (`EntryCard`). */
+/** Crops listed in the summary; the rest are one tap away on Best months (Gagan, Dec 2026: shorter). */
+export const TOP_CROPS = 3;
+
+/** A day's heading note: "4 kg", or "9 kg · 3 harvests". */
+export function dayTotal(rows: HarvestView[]): string {
+  const kg = formatKgShort(rows.reduce((sum, h) => sum + h.weightKg, 0));
+  return rows.length > 1 ? `${kg} · ${rows.length} harvests` : kg;
+}
+
+/** A harvest's row line, "Grade: High · By Ramesh · 1 photo · Tender" (`EntryCard`). */
 export function harvestEntry(h: HarvestView) {
   const grade = gradeLabel(h.quality);
   return { details: [grade && `Grade: ${grade}`], by: h.enteredByLabel, photos: h.photos.length, note: h.notes };

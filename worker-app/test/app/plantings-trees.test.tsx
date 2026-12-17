@@ -1,5 +1,5 @@
 import { render, screen, userEvent, within } from '@testing-library/react-native';
-import PlantingsScreen, { plantingLine } from '../../src/app/plantings';
+import PlantingsScreen, { byCrop, plantingLine, plantingRowLine, plantingTitle } from '../../src/app/plantings';
 import TreeScreen from '../../src/app/tree/[id]';
 import TreesScreen, { CHECK_DUE_DAYS, checkDue } from '../../src/app/trees';
 import { TreeEditor } from '../../src/components/TreeEditors';
@@ -64,6 +64,18 @@ describe('Plantings', () => {
     recordsState.ops = [];
   });
 
+  test('one card per crop, plants added up; each row names its field and day', () => {
+    const groups = byCrop([planting({ saplings: 57 }), planting({ id: '5', crop: { id: '2', name: 'Garlic', localName: null } }), planting({ id: '6', saplings: 18 })]);
+    expect(groups.map((g) => [g.title, g.note, g.rows.length])).toEqual([
+      ['Okra · 2 plantings', '75 plants', 2],
+      ['Garlic', null, 1],
+    ]);
+    expect(plantingTitle(planting())).toBe('Vegetable Beds · 20 Nov');
+    expect(plantingTitle(planting({ zone: null }))).toBe('No field · 20 Nov');
+    expect(plantingRowLine(planting({ saplings: 35 }))).toBe('35 plants · 120 g seed · Own seed');
+    expect(plantingRowLine(planting({ seedKg: null, method: null }))).toBeNull();
+  });
+
   test('line under each planting', () => {
     expect(plantingLine(planting())).toBe('Vegetable Beds · 120 g seed · Own seed');
     expect(plantingLine(planting({ zone: null, seedKg: 8, saplings: 35, method: null }))).toBe('35 plants · 8 kg seed');
@@ -72,7 +84,7 @@ describe('Plantings', () => {
 
   test('growing / finished / all, search, one-tap finish, back and refresh', async () => {
     const user = userEvent.setup();
-    const many = Array.from({ length: 6 }, (_, i) => planting({ id: `g${i}`, crop: { id: '1', name: `Crop${i}`, localName: null } }));
+    const many = Array.from({ length: 6 }, (_, i) => planting({ id: `g${i}`, crop: { id: `c${i}`, name: `Crop${i}`, localName: null } }));
     recordsState.data = base({ plantings: [planting(), planting({ id: '4', status: 'FINISHED', crop: { id: '2', name: 'Garlic', localName: null }, zone: null, seedKg: null, method: null }), ...many] });
     recordsState.pending = new Set(['3']);
     recordsState.errors = new Map([['3', 'Unknown zone']]);
@@ -80,13 +92,16 @@ describe('Plantings', () => {
     expect(screen.getByText('Okra')).toBeOnTheScreen();
     expect(screen.queryByText('Garlic')).toBeNull();
     expect(screen.getByText('Not accepted: Unknown zone')).toBeOnTheScreen();
-    // The status chip asks first, with an optional photo of the bed.
+    // Rows show Growing / Finished as a plain label; the open planting's button asks first, with an optional photo of the bed.
+    await user.press(screen.getAllByRole('button', { name: /^Okra, / })[0]);
     await user.press(screen.getByRole('button', { name: 'Mark Okra finished' }));
     expect(screen.getByText('Okra: finished?')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Cancel' }));
+    await user.press(screen.getAllByRole('button', { name: /^Okra, / })[0]);
     await user.press(screen.getByRole('button', { name: 'Mark Okra finished' }));
     await user.press(screen.getByRole('button', { name: 'Close form' }));
     expect(recordsState.change).not.toHaveBeenCalled();
+    await user.press(screen.getAllByRole('button', { name: /^Okra, / })[0]);
     await user.press(screen.getByRole('button', { name: 'Mark Okra finished' }));
     mockPick.mockResolvedValueOnce({ uri: 'file://bed.jpg', mimeType: 'image/jpeg' });
     await user.press(screen.getByRole('button', { name: 'Add photo' }));
@@ -97,6 +112,7 @@ describe('Plantings', () => {
     });
     await user.press(screen.getByRole('button', { name: 'Finished' }));
     expect(screen.getByText('Garlic')).toBeOnTheScreen();
+    await user.press(screen.getAllByRole('button', { name: /^Garlic, / })[0]);
     await user.press(screen.getByRole('button', { name: 'Mark Garlic growing' }));
     expect(screen.getByText('Garlic: growing again?')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Mark growing' }));
@@ -146,7 +162,7 @@ describe('Plantings', () => {
     await user.press(screen.getByTestId('take-photo'));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(recordsState.change).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'create', photos: [{ uri: 'file://new.jpg', mimeType: 'image/jpeg' }] }));
-    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getAllByRole('button', { name: /^Okra, / })[0]);
     await user.press(screen.getByRole('button', { name: 'Edit' }));
     mockPick.mockResolvedValueOnce({ uri: 'file://edit.jpg', mimeType: 'image/jpeg' });
     await user.press(screen.getByRole('button', { name: 'Add photo' }));
@@ -198,7 +214,7 @@ describe('Plantings', () => {
     const user = userEvent.setup();
     recordsState.data = base({ plantings: [planting({ photos: [{ url: 'https://p/1.jpg' }] })] });
     await render(<PlantingsScreen />);
-    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getAllByRole('button', { name: /^Okra, / })[0]);
     // Read only first, photos on top; the pencil opens the form.
     expect(within(screen.getByTestId('record-details')).getByLabelText('Photo')).toBeOnTheScreen();
     expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();
@@ -206,13 +222,13 @@ describe('Plantings', () => {
     await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(recordsState.change).not.toHaveBeenCalled();
-    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getAllByRole('button', { name: /^Okra, / })[0]);
     await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getAllByRole('button', { name: 'Finished' }).at(-1)!);
     await user.press(screen.getByRole('button', { name: 'Own seed' }));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '3', body: { method: null, status: 'FINISHED' } });
-    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getAllByRole('button', { name: /^Okra, / })[0]);
     await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getAllByRole('button', { name: 'Growing' }).at(-1)!);
     // Cancel goes back to the read-only view.
@@ -246,20 +262,21 @@ describe('Plantings', () => {
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'delete', kind: 'planting', id: '77' });
     recordsState.data = base({ plantings: [planting()] });
     // Edit, then Undo puts the old value back.
-    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getAllByRole('button', { name: /^Okra, / })[0]);
     await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getByRole('button', { name: 'Own seed' }));
     await user.press(screen.getByRole('button', { name: 'Save' }));
     await user.press(screen.getByRole('button', { name: 'Undo' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '3', body: { method: planting().method } });
     // Finish, then Undo.
+    await user.press(screen.getAllByRole('button', { name: /^Okra, / })[0]);
     await user.press(screen.getByRole('button', { name: 'Mark Okra finished' }));
     await user.press(screen.getByRole('button', { name: 'Mark finished' }));
     expect(screen.getByText('Okra marked finished')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Undo' }));
     expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'planting', id: '3', body: { status: planting().status } });
     // Delete, then Undo adds it back.
-    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getAllByRole('button', { name: /^Okra, / })[0]);
     await user.press(screen.getByRole('button', { name: 'Edit' }));
     await user.press(screen.getByRole('button', { name: 'Delete' }));
     await user.press(screen.getByRole('button', { name: 'Yes, delete' }));
@@ -271,7 +288,7 @@ describe('Plantings', () => {
     const user = userEvent.setup();
     recordsState.data = base({ plantings: [planting({ status: null, saplings: 35 })] });
     await render(<PlantingsScreen />);
-    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getAllByRole('button', { name: /^Okra, / })[0]);
     const details = within(screen.getByTestId('record-details'));
     expect(details.getByText('Growing')).toBeOnTheScreen();
     expect(details.getByText('35')).toBeOnTheScreen();
@@ -289,7 +306,7 @@ describe('Plantings', () => {
     expect(screen.getByText('Finished')).toBeOnTheScreen();
     expect(screen.getByText(/Adding plantings needs Write on Field/)).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: /Mark Okra/ })).toBeNull();
-    await user.press(screen.getAllByRole('button', { name: 'Okra' })[0]);
+    await user.press(screen.getAllByRole('button', { name: /^Okra, / })[0]);
     expect(screen.getByText(/Added by Gagan/)).toBeOnTheScreen();
   });
 });

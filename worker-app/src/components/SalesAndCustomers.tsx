@@ -2,12 +2,12 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Text } from 'react-native-paper';
-import { pullToRefresh, AddButton, Chips, Details, EditSheet, EntryCard, Muted, RecordCard, SyncBar, recordStyles as rs, useSavedNotice } from './records';
+import { pullToRefresh, AddButton, Chips, Details, EditSheet, EntryCard, GroupCard, Muted, RecordCard, SyncBar, recordStyles as rs, useSavedNotice } from './records';
 import { CustomerEditor, SaleEditor } from './SalesEditors';
 import { FeatureTip } from './FeatureTip';
 import { AddFab, AddMenu, SectionTabs, SyncDot, OwnerScroll } from './ownerNav';
 import { Header, Screen } from './ui';
-import { PERIODS, type Period } from '../lib/harvest';
+import { PERIODS, formatKgShort, type Period } from '../lib/harvest';
 import { useOwner } from '../lib/owner';
 import { formatDate, formatInr, formatKg } from '../lib/records/format';
 import { compact, diff, saleBody, saleForm, customerBody, customerForm } from '../lib/records/forms';
@@ -27,6 +27,12 @@ export const PAGE = 40;
  * copy on the phone and editors. A tapped sale or customer opens read only;
  * the sheet's pencil opens the form. Every change says Saved, with Undo; works offline.
  */
+/** A day's heading note on Sales: "₹60", or "₹110 · 2 sales". */
+export function salesDayTotal(rows: SaleView[]): string {
+  const amount = formatInr(rows.reduce((sum, s) => sum + s.amountInr, 0));
+  return rows.length > 1 ? `${amount} · ${rows.length} sales` : amount;
+}
+
 export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }) {
   const router = useRouter();
   const owner = useOwner();
@@ -196,7 +202,7 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
               </Text>
               <Text style={rs.summaryMeta}>
                 {totals.count} sale{totals.count === 1 ? '' : 's'}
-                {totals.quantityKg ? ` · ${formatKg(totals.quantityKg)}` : ''}
+                {totals.quantityKg ? ` · ${formatKgShort(totals.quantityKg)}` : ''}
               </Text>
               {totals.byCrop.slice(0, 4).map((g) => (
                 <View key={g.key} style={{ gap: 4 }}>
@@ -223,13 +229,13 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
               </Muted>
             ) : null}
             {byDay(inPeriod.slice(0, limit), (s) => s.saleDate).map((g) => (
-              <View key={g.day} style={{ gap: 8 }}>
-                <Text style={rs.dayHeader}>{formatDate(g.day)}</Text>
+              <GroupCard key={g.day} title={formatDate(g.day)} note={salesDayTotal(g.rows)}>
                 {g.rows.map((s) => (
                   <EntryCard
+                    flat
                     key={s.id}
                     title={`${s.crop?.name ?? 'Other goods'} · ${buyerLabel(s)}`}
-                    details={[s.quantityKg ? formatKg(s.quantityKg) : null]}
+                    details={[s.quantityKg ? formatKgShort(s.quantityKg) : null]}
                     by={s.enteredByLabel}
                     note={s.notes}
                     value={formatInr(s.amountInr)}
@@ -238,7 +244,7 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
                     onPress={() => setOpen(`sale:${s.id}`)}
                   />
                 ))}
-              </View>
+              </GroupCard>
             ))}
             {inPeriod.length > limit ? <AddButton label={`Show more (${inPeriod.length - limit})`} onPress={() => setLimit(limit + PAGE)} /> : null}
           </>

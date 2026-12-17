@@ -5,7 +5,7 @@ import { Icon, IconButton, Text } from 'react-native-paper';
 import { AddMenu, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { ownerColors as c, radius } from '../components/theme';
 import { Header, Screen, Tap } from '../components/ui';
-import { formatKg } from '../lib/harvest';
+import { formatKgShort } from '../lib/harvest';
 import { firstName, useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
 import { todayISO } from '../lib/draft';
@@ -95,8 +95,8 @@ export default function OwnerHomeScreen() {
     {
       key: 'harvest',
       label: 'Harvest today',
-      value: today?.day ? formatKg(today.day.kg) : '—',
-      note: today ? `${formatKg(today.harvestKg)} this month` : '— this month',
+      value: today?.day ? formatKgShort(today.day.kg) : '—',
+      note: today ? `${formatKgShort(today.harvestKg)} this month` : '— this month',
       path: '/harvests',
     },
     { key: 'growing', label: 'Growing', value: String(growing), note: `planting${growing === 1 ? '' : 's'}`, path: '/plantings' },
