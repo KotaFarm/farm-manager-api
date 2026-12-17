@@ -706,7 +706,18 @@ never reused or renamed.
   night (03:00 India time) and copies every photo on Sundays
   (`scripts/ci/backup-photos.mjs`), encrypted with `BACKUP_PASSPHRASE`, kept
   30 days as workflow artifacts. Restore steps are at the top of the
-  workflow. Deploys still back up first too. The photo copy skips the
+  workflow. **Once a month the database dump is also kept for good in the
+  farm's Google Drive** (Gagan, Dec 2026: "its important data"): after the
+  nightly dump, `npm run backup:to-drive` (`scripts/db-to-drive.ts`, helpers
+  in `scripts/backup/drive-backup.ts`) asks the Drive copy script for the
+  `Database_Backups` folder (next to the AppSheet photo folders) and, when
+  this month has no copy yet, uploads the same encrypted file as
+  `Kovana db <day>.dump.gpg`, so a missed night is made up the next. It
+  goes through `Code.gs` with `DRIVE_COPY_SECRET` only (never a phone
+  ticket; `BACKUP_FOLDER` / `BACKUP_NAME` there; a test checks the names
+  match), files are only added, and nothing is ever deleted from Drive.
+  Restore one like an artifact (`gpg --decrypt`, `pg_restore`): it's a
+  standard Postgres dump, so it restores into any Postgres. Deploys still back up first too. The photo copy skips the
   AppSheet imports (`…/appsheet/…`, copies of the farm's AppSheet Google
   Drive folder) unless a manual run ticks `with_appsheet`, and videos
   (`<farm>/videos/…`, in Drive too) unless run with `--with-videos`.
