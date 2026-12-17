@@ -20,6 +20,12 @@ export class CreateZoneDto {
   @MaxLength(80)
   name!: string;
 
+  /** Hindi name workers see, e.g. "भिंडी खेत". Left out (or empty): Claude writes one when the form help is on. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  localName?: string;
+
   /** The main crop grown in this zone (optional). */
   @IsOptional()
   @IdString()
@@ -52,6 +58,12 @@ export class UpdateZoneDto {
   @IsNotEmpty()
   @MaxLength(80)
   name?: string;
+
+  /** Hindi name workers see, e.g. "भिंडी खेत". Left out (or empty): Claude writes one when the form help is on. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  localName?: string;
 
   /** null removes the crop link. */
   @IsOptional()

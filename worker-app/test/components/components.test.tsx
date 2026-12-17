@@ -55,6 +55,35 @@ test('ZoneChips select, and tapping the selected zone clears it', async () => {
   expect(onSelect).toHaveBeenLastCalledWith(null);
 });
 
+test('worker ZoneChips are tiles: picture, Hindi big, English small; owner screens keep plain chips', async () => {
+  const { setCurrentLang } = jest.requireActual('../../src/lib/lang');
+  const hindi = [
+    { id: '7', name: 'Okra Field', localName: 'भिंडी खेत', crop: null },
+    { id: '8', name: 'Native Forest', localName: null, crop: null },
+  ];
+  await render(<ZoneChips zones={hindi} selectedId="7" onSelect={jest.fn()} />);
+  expect(screen.getByRole('button', { name: 'भिंडी खेत, Okra Field' })).toBeSelected();
+  expect(screen.getByText('भिंडी खेत')).toBeOnTheScreen();
+  expect(screen.getByText('🌲')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Native Forest' })).not.toBeSelected();
+  setCurrentLang('en');
+  await render(<ZoneChips zones={hindi} selectedId={null} onSelect={jest.fn()} />);
+  expect(screen.getByRole('button', { name: 'Okra Field' })).toBeOnTheScreen();
+  expect(screen.queryByText('भिंडी खेत')).not.toBeOnTheScreen();
+  setCurrentLang('both');
+  const onSelect = jest.fn();
+  await render(
+    <Screen mode="owner">
+      <ZoneChips zones={hindi} selectedId="8" onSelect={onSelect} />
+    </Screen>,
+  );
+  expect(screen.queryByText('🌲')).not.toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole('button', { name: 'Okra Field' }));
+  expect(onSelect).toHaveBeenLastCalledWith('7');
+  await userEvent.setup().press(screen.getByRole('button', { name: 'Native Forest' }));
+  expect(onSelect).toHaveBeenLastCalledWith(null);
+});
+
 test('Stepper buttons', async () => {
   const onMinus = jest.fn();
   const onPlus = jest.fn();
@@ -228,7 +257,7 @@ test('CheckBox: English · Hindi for workers, English only for owners; TextField
       <TextField label="Farm code" value="" onChangeText={onChange} />
     </>,
   );
-  expect(screen.getByText('Harvests · तुड़ाई', { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(screen.getByText('तुड़ाई · Harvests', { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getByRole('checkbox', { name: 'Harvests' })).toBeChecked();
   await userEvent.setup().press(screen.getByRole('checkbox', { name: 'Harvests' }));
   expect(onPress).toHaveBeenCalled();

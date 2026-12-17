@@ -1182,6 +1182,20 @@ staging copy of each on a staging Supabase project.
   description. Crops a member types on a harvest (`resolveOrCreate`) get
   the built-in list's name only. Add new crops to the list rather than
   relying on Claude.
+- **Hindi zone names** (Gagan, Dec 2026: workers couldn't read the
+  English field names under "Where?"): `zones.local_name`. `POST /v1/zones`
+  and `PATCH /v1/zones/:id` (`setup:write` + `@MembersOnly`) take
+  `localName`; left out or empty, `CatalogService` asks Claude
+  (`AssistService.zoneHindi`, `zone-hindi.logic.ts`: only the zones'
+  English names are sent, an answer must be Devanagari; `assist_calls.kind`
+  `zone-hindi`, the form help's switch, caps and limits), waiting at most
+  `HINDI_WAIT_MS`; refused or slow saves the zone without. Like crops,
+  Hindi is redone on a rename (unless new Hindi is sent), when cleared,
+  and for a zone that has none at its next change; typed Hindi is kept.
+  `POST /v1/zones/hindi` fills every active zone without Hindi in one call
+  (the help's 403 / 429 when off or over a limit) and answers the zone
+  list. Work entries' lines carry the zone's `localName`. The app draws
+  the worker "Where?" tiles from it (`worker-app/AGENTS.md`).
 - **Photos added to a harvest later** (Gagan, Dec 2026: "when I edit a
   harvest why is upload photo not present?"): `PATCH /v1/harvests/:id`
   takes `photos` (same input as create, `ownFarmPhotos`), added after the

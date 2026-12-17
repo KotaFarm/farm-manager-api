@@ -64,6 +64,8 @@ export interface MemberPreview {
 export interface Zone {
   id: string;
   name: string;
+  /** Hindi name workers see, e.g. "भिंडी खेत" (older API answers have none). */
+  localName?: string | null;
   crop: { id: string; name: string } | null;
 }
 
@@ -150,7 +152,7 @@ export interface CreateActivityPayload {
 export interface ActivityLineView {
   id: string;
   activityType: { id: string; name: string; localName: string | null };
-  zone: { id: string; name: string } | null;
+  zone: { id: string; name: string; localName?: string | null } | null;
   workerCount: number;
   hoursEach: number;
   labourHours: number;
@@ -738,6 +740,8 @@ export interface ManagedZone extends Zone {
 
 export interface ZoneInput {
   name?: string;
+  /** Hindi name; empty asks the API to write it again. */
+  localName?: string;
   area?: number | null;
   description?: string;
   active?: boolean;

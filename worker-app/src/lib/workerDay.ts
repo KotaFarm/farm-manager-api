@@ -1,6 +1,6 @@
 import { totalLabourHours, round2 } from './draft';
 import { GRADES, formatKg } from './harvest';
-import { getLang } from './lang';
+import { cropParts, getLang } from './lang';
 import { isChange, type PendingChange, type PendingCreate, type PendingEntry, type PendingPhoto } from './outbox';
 import type { ActivityView, Grade, HarvestView } from './types';
 
@@ -11,6 +11,10 @@ export interface DayItem {
   /** YYYY-MM-DD. */
   date: string;
   title: string;
+  /** One-line row (Earlier on Home): the work or crop, Hindi first unless the phone is set to English. */
+  short?: string;
+  /** Under it, small: the English words in Both, and where ("Weeding · Okra Field", "3 kinds of work · 3 fields"). */
+  shortSub?: string;
   /** "Weeding · Okra Field · 2 × 3 h", "Grade: High". */
   details: string[];
   /** "6 h", "2.5 kg". */
@@ -89,9 +93,28 @@ function fromPending(p: PendingCreate): DayItem {
 /** Hindi when the phone is set to Hindi only and there is a Hindi name; English otherwise (titles stay short in "Both"). */
 const say = (en: string, hi?: string | null): string => (getLang() === 'hi' && hi ? hi : en);
 
+/** Hindi first in Both and Hindi; English only when the phone is set to English. */
+const hindiFirst = (en: string, hi?: string | null): string => (getLang() === 'en' || !hi ? en : hi);
+
+/** "निराई, सिंचाई +1": at most two names, then how many more. */
+const firstTwo = (names: string[]): string => (names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', '));
+
+/** The one-line row of a sent work entry: what (Hindi first) and, small, the English and where. */
+function workShort(a: ActivityView, title: string): { short: string; shortSub: string } {
+  const types = new Map(a.lines.map((l) => [l.activityType.id, l.activityType]));
+  const zones = new Map(a.lines.filter((l) => l.zone).map((l) => [l.zone!.id, l.zone!]));
+  const lang = getLang();
+  const short = types.size ? firstTwo([...types.values()].map((t) => hindiFirst(t.name, t.localName))) : title;
+  const what =
+    lang !== 'both' || !types.size ? null : types.size > 2 ? `${types.size} kinds of work` : [...types.values()].map((t) => t.name).join(', ');
+  const where = zones.size > 2 ? (lang === 'hi' ? `${zones.size} खेत` : `${zones.size} fields`) : [...zones.values()].map((z) => say(z.name, z.localName)).join(', ');
+  return { short, shortSub: [what, where].filter(Boolean).join(' · ') };
+}
+
 const recent = (createdAt: string | undefined, now: number) => !!createdAt && now - new Date(createdAt).getTime() <= FIX_WINDOW_MS;
 
 function fromWork(a: ActivityView, now: number): DayItem {
+  const title = unique(a.lines.map((l) => say(l.activityType.name, l.activityType.localName))).join(', ') || (a.photos.length ? say('Photo update', 'फोटो भेजें') : say('Note', 'टिप्पणी'));
   return {
     key: `work:${a.id}`,
     id: a.id,
@@ -99,8 +122,9 @@ function fromWork(a: ActivityView, now: number): DayItem {
     clientId: a.clientId ?? '',
     kind: 'work',
     date: a.activityDate.slice(0, 10),
-    title: unique(a.lines.map((l) => say(l.activityType.name, l.activityType.localName))).join(', ') || (a.photos.length ? say('Photo update', 'फोटो भेजें') : say('Note', 'टिप्पणी')),
-    details: a.lines.map((l) => `${say(l.activityType.name, l.activityType.localName)}${l.zone ? ` · ${l.zone.name}` : ''} · ${l.workerCount} × ${l.hoursEach} h`),
+    title,
+    ...workShort(a, title),
+    details: a.lines.map((l) => `${say(l.activityType.name, l.activityType.localName)}${l.zone ? ` · ${say(l.zone.name, l.zone.localName)}` : ''} · ${l.workerCount} × ${l.hoursEach} h`),
     amount: `${a.labourHours} h`,
     note: a.description,
     photos: a.photos.map((p) => p.url),
@@ -110,6 +134,8 @@ function fromWork(a: ActivityView, now: number): DayItem {
 
 function fromHarvest(h: HarvestView, now: number): DayItem {
   const grade = GRADES.find((g) => g.value === h.quality);
+  const crop = cropParts(h.crop.name, h.crop.localName);
+  const gradeWord = grade ? say(grade.en, grade.hi) : null;
   return {
     key: `harvest:${h.id}`,
     id: h.id,
@@ -118,7 +144,9 @@ function fromHarvest(h: HarvestView, now: number): DayItem {
     clientId: h.clientId ?? '',
     kind: 'harvest',
     date: h.harvestDate.slice(0, 10),
-    title: `${h.crop.name}${h.crop.localName ? ` · ${h.crop.localName}` : ''}`,
+    title: crop.second ? `${crop.main} · ${crop.second}` : crop.main,
+    short: crop.main,
+    shortSub: [crop.second, gradeWord].filter(Boolean).join(' · '),
     details: grade ? [say(`Grade: ${grade.en}`, `गुणवत्ता: ${grade.hi}`)] : [],
     amount: formatKg(h.weightKg),
     note: h.notes,

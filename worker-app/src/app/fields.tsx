@@ -17,7 +17,9 @@ import type { ManagedZone, ZoneInput } from '../lib/types';
  * (Native forest, Food forest, Okra Field…) that work, plantings, trees and
  * infrastructure belong to, each with a description and an optional size in
  * the farm's unit. Stored as zones (API /zones); older screens called them
- * fields. Hidden, never deleted, so old entries keep them.
+ * fields. Hidden, never deleted, so old entries keep them. Each has a Hindi
+ * name for workers' "Where?" tiles: typed here, or written by the API when
+ * left empty; "Fill in Hindi names" asks for every zone that has none.
  */
 export default function ZonesScreen() {
   const router = useRouter();
@@ -26,6 +28,7 @@ export default function ZonesScreen() {
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [filling, setFilling] = useState(false);
 
   if (!owner.ready) return null;
   if (!owner.farm) return <Redirect href="/" />;
@@ -41,8 +44,15 @@ export default function ZonesScreen() {
     setNotice(message);
   };
   const row = (z: ManagedZone) => (
-    <SetupRow key={z.id} id={`zone-${z.id}`} name={z.name} sub={zoneLine(z, unit)} active={z.active} onPress={() => setOpenId(z.id)} />
+    <SetupRow key={z.id} id={`zone-${z.id}`} name={z.localName ? `${z.name} · ${z.localName}` : z.name} sub={zoneLine(z, unit)} active={z.active} onPress={() => setOpenId(z.id)} />
   );
+  const noHindi = active.filter((z) => !z.localName).length;
+  async function fillHindi() {
+    setFilling(true);
+    const error = await data.fillZoneHindi();
+    setFilling(false);
+    setNotice(error ?? 'Hindi names added. Tap a zone to change its Hindi name.');
+  }
 
   return (
     <Screen mode="owner" tab="menu" fab={adding ? null : <AddFab label="Zone" onPress={() => setAdding(true)} testID="new-zone" />}>
@@ -59,6 +69,16 @@ export default function ZonesScreen() {
               <Heading en={`Zones (${active.length})`} />
               {active.length ? null : <Text style={styles.muted}>No zones yet. Tap “+ Zone”, e.g. Native forest or Food forest.</Text>}
               {active.map(row)}
+              {noHindi ? (
+                <Button
+                  label={`Fill in Hindi names (${noHindi})`}
+                  icon="pencil"
+                  variant="secondary"
+                  busy={filling}
+                  onPress={() => void fillHindi()}
+                  testID="fill-hindi"
+                />
+              ) : null}
             </View>
             {hidden.length ? (
               <View style={styles.list}>
@@ -119,6 +139,7 @@ function zoneLine(z: ManagedZone, unit: string): string {
 /** Name, description and size. Resolves to an error message, or null when saved. */
 function FieldForm(props: { field?: ManagedZone; unit: string; saveLabel: string; onSave: (input: ZoneInput & { name: string }) => Promise<string | null> }) {
   const [name, setName] = useState(props.field?.name ?? '');
+  const [localName, setLocalName] = useState(props.field?.localName ?? '');
   const [description, setDescription] = useState(props.field?.description ?? '');
   const [area, setArea] = useState(props.field?.area == null ? '' : String(props.field.area));
   const [busy, setBusy] = useState(false);
@@ -127,13 +148,21 @@ function FieldForm(props: { field?: ManagedZone; unit: string; saveLabel: string
 
   async function save() {
     setBusy(true);
-    setError(await props.onSave({ name: name.trim(), description: description.trim(), area: parsed as number | null }));
+    setError(await props.onSave({ name: name.trim(), localName: localName.trim(), description: description.trim(), area: parsed as number | null }));
     setBusy(false);
   }
 
   return (
     <View style={styles.gap}>
       <TextField label="Zone name" accessibilityLabel="Zone name" placeholder="e.g. Food forest" value={name} onChangeText={setName} maxLength={80} />
+      <TextField
+        label="Hindi name, for workers (optional)"
+        accessibilityLabel="Zone Hindi name"
+        placeholder="Left empty: filled in for you"
+        value={localName}
+        onChangeText={setLocalName}
+        maxLength={80}
+      />
       <TextField
         label="Description (optional)"
         accessibilityLabel="Zone description"

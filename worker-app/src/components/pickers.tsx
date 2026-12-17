@@ -1,5 +1,6 @@
 import { biParts } from '../lib/lang';
-import { StyleSheet, View } from 'react-native';
+import { zoneColor, zonePicture } from '../lib/zonePicture';
+import { Image, StyleSheet, View } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
 import type { ActivityType, Zone } from '../lib/types';
 import { TOUCH, colors as base, radius, useMode, usePalette, type Palette } from './theme';
@@ -68,22 +69,71 @@ export function ActivityGrid(props: {
   );
 }
 
-/** Wrapping row of zone chips. Tap again to clear (zone is optional). */
+/**
+ * Zones (fields) to pick, tap again to clear (a zone is optional). Worker
+ * screens get a grid of tiles a worker can find without reading: the
+ * zone's picture (`zonePicture`) on its own colour, the Hindi name big and
+ * English small (`biParts`). Owner screens (English only) keep plain chips.
+ */
 export function ZoneChips(props: { zones: Zone[]; selectedId: string | null; onSelect: (id: string | null) => void }) {
   const colors = usePalette();
+  const owner = useMode() === 'owner';
+  if (owner) {
+    return (
+      <View style={styles.chips}>
+        {props.zones.map((z) => {
+          const on = z.id === props.selectedId;
+          return (
+            <Tap
+              key={z.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              onPress={() => props.onSelect(on ? null : z.id)}
+              style={[styles.chip, selectedStyle(colors, on)]}
+            >
+              <Text style={[styles.chipText, { color: on ? colors.primary : colors.text }]}>{z.name}</Text>
+            </Tap>
+          );
+        })}
+      </View>
+    );
+  }
   return (
-    <View style={styles.chips}>
+    <View style={styles.grid}>
       {props.zones.map((z) => {
         const on = z.id === props.selectedId;
+        const { main, second } = biParts(z.name, z.localName ?? undefined);
+        const pic = zonePicture(z);
         return (
           <Tap
             key={z.id}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
+            accessibilityLabel={second ? `${main}, ${second}` : main}
             onPress={() => props.onSelect(on ? null : z.id)}
-            style={[styles.chip, selectedStyle(colors, on)]}
+            style={[styles.zoneTile, { backgroundColor: on ? colors.primaryTint : zoneColor(z.id), borderColor: on ? colors.primary : 'transparent' }]}
+            testID={`zone-${z.id}`}
           >
-            <Text style={[styles.chipText, { color: on ? colors.primary : colors.text }]}>{z.name}</Text>
+            {pic.image !== undefined ? (
+              <Image source={pic.image} style={styles.zoneImage} accessible={false} importantForAccessibility="no" />
+            ) : (
+              <Text style={styles.zoneIcon} accessible={false} importantForAccessibility="no">
+                {pic.text}
+              </Text>
+            )}
+            <Text numberOfLines={2} style={[styles.zoneMain, { color: on ? colors.primary : colors.text }]}>
+              {main}
+            </Text>
+            {second ? (
+              <Text numberOfLines={1} style={styles.tileHi}>
+                {second}
+              </Text>
+            ) : null}
+            {on ? (
+              <View style={[styles.zoneCheck, { backgroundColor: colors.primary }]}>
+                <Icon source="check" size={12} color={colors.onPrimary} />
+              </View>
+            ) : null}
           </Tap>
         );
       })}
@@ -140,6 +190,20 @@ const styles = StyleSheet.create({
   },
   tileEn: { fontSize: 11.5, fontWeight: '600' },
   tileHi: { fontSize: 11, color: base.muted },
+  zoneTile: {
+    width: '31.8%',
+    minHeight: 92,
+    borderRadius: radius.md,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 1,
+    padding: 4,
+  },
+  zoneIcon: { fontSize: 28, lineHeight: 34 },
+  zoneImage: { width: 34, height: 34 },
+  zoneMain: { fontSize: 13.5, fontWeight: '700', textAlign: 'center' },
+  zoneCheck: { position: 'absolute', top: 4, right: 4, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: TOUCH, paddingHorizontal: 16, borderRadius: 22, borderWidth: 2, justifyContent: 'center' },
   chipText: { fontSize: 14, fontWeight: '600' },

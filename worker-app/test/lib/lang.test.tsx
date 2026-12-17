@@ -18,8 +18,8 @@ afterAll(() => setCurrentLang('both'));
 
 test('bi and biParts follow the language', () => {
   expect(getLang()).toBe('both');
-  expect(bi('Save', 'सेव करें')).toBe('Save · सेव करें');
-  expect(biParts('Save', 'सेव करें')).toEqual({ main: 'Save', second: 'सेव करें' });
+  expect(bi('Save', 'सेव करें')).toBe('सेव करें · Save');
+  expect(biParts('Save', 'सेव करें')).toEqual({ main: 'सेव करें', second: 'Save' });
   expect(biParts('Save')).toEqual({ main: 'Save' });
   setCurrentLang('en');
   expect(bi('Save', 'सेव करें')).toBe('Save');
@@ -55,8 +55,8 @@ test('the chooser switches labels at once and the phone remembers it', async () 
       <LangChooser />
     </LangProvider>,
   );
-  expect(screen.getByText(/^Your PIN/)).toBeOnTheScreen();
-  expect(screen.getByRole('button', { name: 'Both · दोनों' })).toBeSelected();
+  expect(screen.getByText(/^अपना पिन · Your PIN/)).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'दोनों · Both' })).toBeSelected();
   await user.press(screen.getByRole('button', { name: 'हिन्दी' }));
   expect(screen.getByText('अपना पिन')).toBeOnTheScreen();
   expect(screen.queryByText(/Your PIN/)).not.toBeOnTheScreen();

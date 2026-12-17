@@ -17,7 +17,7 @@ export const ACTIVITY_INCLUDE = {
     orderBy: { sortOrder: 'asc' },
     include: {
       activityType: { select: { id: true, name: true, localName: true, icon: true } },
-      zone: { select: { id: true, name: true, crop: { select: { id: true, name: true } } } },
+      zone: { select: { id: true, name: true, localName: true, crop: { select: { id: true, name: true } } } },
     },
   },
 } satisfies Prisma.ActivityInclude;

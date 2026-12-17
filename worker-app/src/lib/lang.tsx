@@ -7,7 +7,7 @@ export type Lang = 'both' | 'en' | 'hi';
 export const LANG_OPTIONS: { value: Lang; label: string }[] = [
   { value: 'hi', label: 'हिन्दी' },
   { value: 'en', label: 'English' },
-  { value: 'both', label: 'Both · दोनों' },
+  { value: 'both', label: 'दोनों · Both' },
 ];
 
 let current: Lang = 'both';
@@ -22,18 +22,22 @@ export function setCurrentLang(lang: Lang): void {
   current = lang;
 }
 
-/** One worker label in the phone's language: "Save", "सेव करें" or "Save · सेव करें". */
+/**
+ * One worker label in the phone's language: "Save", "सेव करें" or, set to
+ * Both, Hindi first: "सेव करें · Save" (Gagan, Dec 2026: workers read
+ * Hindi, so Hindi is the big line; English stays for whoever helps them).
+ */
 export function bi(en: string, hi: string): string {
   if (current === 'en') return en;
   if (current === 'hi') return hi;
-  return `${en} · ${hi}`;
+  return `${hi} · ${en}`;
 }
 
-/** The main and the second line of a two-part label (big tiles, headings). */
+/** The main and the second line of a two-part label (big tiles, headings): Hindi big, English small under it. */
 export function biParts(en: string, hi?: string): { main: string; second?: string } {
   if (!hi || current === 'en') return { main: en };
   if (current === 'hi') return { main: hi };
-  return { main: en, second: hi };
+  return { main: hi, second: en };
 }
 
 /**

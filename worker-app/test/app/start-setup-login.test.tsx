@@ -344,7 +344,7 @@ describe('login screen', () => {
     expect(screen.getByText('ML')).toBeOnTheScreen(); // "(demo)" is not an initial
     expect(screen.queryByTestId('pin-dots')).not.toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Ramesh' }));
-    expect(screen.getByText('Hello, Ramesh · नमस्ते, Ramesh')).toBeOnTheScreen();
+    expect(screen.getByText('नमस्ते, Ramesh · Hello, Ramesh')).toBeOnTheScreen();
     // ✓ stays off until 4 digits
     expect(screen.getByRole('button', { name: 'Log in' })).toBeDisabled();
     await tapPin(user, '569');
@@ -369,7 +369,7 @@ describe('login screen', () => {
     await tapPin(user, '1234');
     expect(mockApi.login).toHaveBeenCalledWith({ farm: 'kovana' }, 'w1', '1234');
     // Sita has no saved length: 6 dots (new PINs are 6 digits), and the 6th logs in
-    await user.press(screen.getByRole('link', { name: 'Not you? · आप नहीं?' }));
+    await user.press(screen.getByRole('link', { name: 'आप नहीं? · Not you?' }));
     await user.press(screen.getByRole('button', { name: 'Sita' }));
     expect(screen.getByTestId('pin-dots').children).toHaveLength(6);
     mockApi.login.mockReturnValueOnce(new Promise(() => undefined));
@@ -426,7 +426,7 @@ describe('login screen', () => {
     expect(await screen.findByText('Wrong PIN — 4 tries left')).toBeOnTheScreen();
     expect(screen.getByLabelText('PIN, 0 digits entered')).toBeOnTheScreen();
     // going back to the names clears the message
-    await user.press(screen.getByRole('link', { name: 'Not you? · आप नहीं?' }));
+    await user.press(screen.getByRole('link', { name: 'आप नहीं? · Not you?' }));
     expect(screen.queryByText('Wrong PIN — 4 tries left')).not.toBeOnTheScreen();
   });
 

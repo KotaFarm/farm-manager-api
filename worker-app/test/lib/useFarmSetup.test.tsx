@@ -13,6 +13,7 @@ jest.mock('../../src/lib/api', () => ({
     allZones: jest.fn(),
     addZone: jest.fn(),
     updateZone: jest.fn(),
+    fillZoneHindi: jest.fn(),
     allActivityTypes: jest.fn(),
     addActivityType: jest.fn(),
     updateActivityType: jest.fn(),
@@ -22,7 +23,7 @@ jest.mock('../../src/lib/api', () => ({
   },
 }));
 type Fn =
-  | 'farmProfile' | 'updateFarmProfile' | 'allZones' | 'addZone' | 'updateZone' | 'allActivityTypes' | 'addActivityType' | 'updateActivityType'
+  | 'farmProfile' | 'updateFarmProfile' | 'allZones' | 'addZone' | 'updateZone' | 'fillZoneHindi' | 'allActivityTypes' | 'addActivityType' | 'updateActivityType'
   | 'allAssets' | 'addAsset' | 'updateAsset';
 const mockApi = api as unknown as Record<Fn, jest.Mock>;
 
@@ -98,6 +99,16 @@ test('every change goes to the API, then reloads; a refusal comes back as a mess
     message = await result.current.addZone({ name: 'Orchard' });
   });
   expect(message).toBe('A zone with this name already exists');
+});
+
+test('fills in Hindi zone names through the API, then reloads', async () => {
+  const { result } = await renderHook(() => useFarmSetup());
+  await waitFor(() => expect(result.current.profile).toEqual(profile));
+  mockApi.fillZoneHindi.mockResolvedValue([]);
+  await act(async () => {
+    expect(await result.current.fillZoneHindi()).toBeNull();
+  });
+  expect(mockApi.fillZoneHindi).toHaveBeenCalledWith('gtok', 'f1');
 });
 
 test('a change that saved is not shown as failed when the reload fails', async () => {
