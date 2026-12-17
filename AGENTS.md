@@ -1798,9 +1798,10 @@ staging copy of each on a staging Supabase project.
     Museum Trust, Jodhpur; gate passes 961 and 962 of 19 Oct 2026, filed in
     Documents with that zone), added Dec 2026.
   Not done yet: picking a tubewell or irrigation system on Add work; PDFs
-  for farm documents on phones (the app has `expo-document-picker` since
-  the expense invoices build, so `documentFile.ts` could use it), so phones
-  add documents as photos and PDFs go through the web app.
+  for farm documents and expense bills on phones (needs
+  `expo-document-picker` and a new store build; it was taken out on Dec 17
+  2026 because no build had it and updates stopped reaching phones), so
+  phones add them as photos and PDFs go through the web app.
 - Invites are per farm (`user_invites.farm_id`), but an email can only be
   invited to one farm at a time (`email` is unique). An invite is deleted
   once it becomes a membership (`POST /v1/auth/login-event`), so another

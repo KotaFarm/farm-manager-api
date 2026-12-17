@@ -9,7 +9,13 @@ import { modalDismiss } from '../mocks/modal';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/outbox', () => ({ forgetPhotos: jest.fn() }));
-jest.mock('../../src/lib/billFile', () => ({ pickBillFile: jest.fn() }));
+const mockFiles = { can: true };
+jest.mock('../../src/lib/billFile', () => ({
+  get CAN_PICK_BILL_FILE() {
+    return mockFiles.can;
+  },
+  pickBillFile: jest.fn(),
+}));
 jest.mock('../../src/lib/device', () => ({ pickPhoto: jest.fn(), pickFromGallery: jest.fn() }));
 
 const photo = { uri: 'file:///p1.jpg', mimeType: 'image/jpeg' };
@@ -110,4 +116,14 @@ test('Android and web open pickers straight away; a cancelled pick adds nothing;
   await user.press(screen.getByTestId('add-bill'));
   await user.press(screen.getByTestId('bill-file'));
   await waitFor(() => expect(onChange).toHaveBeenCalledWith([pdf]));
+});
+
+test('phones without a file picker say PDFs go through the web app', async () => {
+  mockFiles.can = false;
+  const user = userEvent.setup();
+  await render(<BillAdd bills={[]} onChange={jest.fn()} />);
+  await user.press(screen.getByTestId('add-bill'));
+  expect(screen.queryByTestId('bill-file')).toBeNull();
+  expect(screen.getByTestId('bill-pdf-note')).toHaveTextContent(/web app/);
+  mockFiles.can = true;
 });

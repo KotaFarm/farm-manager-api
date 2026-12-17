@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Linking, Modal, Platform, StyleSheet, View } from 'react-native';
 import { Icon, Surface, Text, TouchableRipple } from 'react-native-paper';
-import { pickBillFile } from '../lib/billFile';
+import { CAN_PICK_BILL_FILE, pickBillFile } from '../lib/billFile';
 import { pickFromGallery, pickPhoto } from '../lib/device';
 import { isPdf, isPdfUri } from '../lib/media';
 import { forgetPhotos, type PendingPhoto } from '../lib/outbox';
@@ -189,7 +189,13 @@ export function BillAdd(props: { bills: PendingPhoto[]; onChange: (bills: Pendin
             <Text style={s.title}>Add a bill or invoice</Text>
             <SheetOption icon="camera" en="Take a photo" sub="Paper bill or receipt" onPress={() => void add('camera')} testID="bill-camera" />
             <SheetOption icon="image" en="Choose from photos" sub="A picture already on the phone" onPress={() => void add('gallery')} testID="bill-gallery" />
-            <SheetOption icon="file" pdf en="Upload PDF or file" sub="Invoice from email or WhatsApp, up to 15 MB" onPress={() => void add('file')} testID="bill-file" />
+            {CAN_PICK_BILL_FILE ? (
+              <SheetOption icon="file" pdf en="Upload PDF or file" sub="Invoice from email or WhatsApp, up to 15 MB" onPress={() => void add('file')} testID="bill-file" />
+            ) : (
+              <Text style={s.note} testID="bill-pdf-note">
+                PDF invoices: add them from the web app (kovana-farm-app.vercel.app) for now.
+              </Text>
+            )}
             <Tap accessibilityRole="button" accessibilityLabel="Cancel" onPress={close} style={s.cancel}>
               <Text style={s.cancelText}>Cancel</Text>
             </Tap>
@@ -238,6 +244,7 @@ const s = StyleSheet.create({
   sheet: { backgroundColor: c.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, paddingTop: 10, gap: 4, paddingBottom: 24, width: '100%', maxWidth: 640, alignSelf: 'center' },
   grabber: { width: 40, height: 4, borderRadius: 2, backgroundColor: c.border, alignSelf: 'center', marginBottom: 10 },
   title: { fontSize: 17, fontWeight: '800', color: c.text, paddingHorizontal: 4, paddingBottom: 8 },
+  note: { fontSize: 13, color: c.muted, paddingHorizontal: 4, paddingVertical: 10 },
   option: { minHeight: 60, borderRadius: radius.md, justifyContent: 'center', paddingHorizontal: 4 },
   optionInner: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   optionIcon: { width: 40, height: 40, borderRadius: 10, backgroundColor: c.primaryTint, alignItems: 'center', justifyContent: 'center' },

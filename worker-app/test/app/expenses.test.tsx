@@ -18,7 +18,7 @@ jest.mock('../../src/lib/device', () => {
 });
 const mockPick = pickPhoto as jest.Mock;
 const mockPickBill = jest.fn();
-jest.mock('../../src/lib/billFile', () => ({ pickBillFile: (...a: unknown[]) => mockPickBill(...a) }));
+jest.mock('../../src/lib/billFile', () => ({ CAN_PICK_BILL_FILE: true, pickBillFile: (...a: unknown[]) => mockPickBill(...a) }));
 jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
 const mockSaveCsv = jest.fn();
 jest.mock('../../src/lib/download', () => ({ saveCsv: (...a: unknown[]) => mockSaveCsv(...a) }));
