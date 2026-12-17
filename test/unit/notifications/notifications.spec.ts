@@ -7,6 +7,8 @@ vi.mock('../../../src/common/monitoring/errors', () => reported);
 
 import {
   NotificationsService,
+  NOTE_CHARS,
+  expenseMessage,
   harvestMessage,
   rupees,
   saleMessage,
@@ -76,6 +78,27 @@ describe('messages', () => {
   it('leaves out what a walk-in sale does not have', () => {
     expect(saleMessage({ ...sale, crop: null, quantityKg: null, customer: null }).body).toBe('₹1,250 · by Gagan');
     expect(saleMessage({ ...sale, crop: null }).body).toBe('₹1,250 · 10 kg · Sharma · by Gagan');
+  });
+
+  it('says what an expense was, what changed and who did it, and opens that expense', () => {
+    const e = { id: 9n, amountInr: 1500, category: 'fuel', notes: '  Diesel for the pump ', paid: true, enteredByLabel: 'Ajay', editedByLabel: null };
+    const label = (k: string) => k.toUpperCase();
+    expect(expenseMessage(e, 'added', label)).toEqual({
+      title: 'New expense',
+      body: '₹1,500 · FUEL · Diesel for the pump · by Ajay',
+      data: { url: '/expenses?expense=9', kind: 'expense', id: '9' },
+      sound: 'default',
+    });
+    expect(expenseMessage(e, 'changed', label).body).toBe('₹1,500 · FUEL · Diesel for the pump · by Ajay');
+    expect(expenseMessage({ ...e, editedByLabel: 'Gagan', paid: false, notes: null }, 'changed', label)).toMatchObject({
+      title: 'Expense changed', body: '₹1,500 · FUEL · to pay · by Gagan',
+    });
+    expect(expenseMessage({ ...e, notes: '   ' }, 'deleted', label)).toMatchObject({
+      title: 'Expense deleted', body: '₹1,500 · FUEL', data: { url: '/expenses', id: '9' },
+    });
+    const long = expenseMessage({ ...e, notes: 'x'.repeat(100) }, 'added', label).body.split(' · ')[2];
+    expect(long).toHaveLength(NOTE_CHARS);
+    expect(long.endsWith('…')).toBe(true);
   });
 
   it('writes rupees the Indian way', () => {
@@ -176,6 +199,15 @@ describe('NotificationsService', () => {
     expect(repo.deleteTokens).not.toHaveBeenCalled();
   });
 
+  it('sends expense changes to the expenses topic of people who may add expenses', async () => {
+    const { repo, svc } = make();
+    vi.stubGlobal('fetch', okFetch([{ status: 'ok' }]));
+    const e = { id: 9n, amountInr: 1500, category: 'fuel', notes: null, paid: true, enteredByLabel: 'Ajay', editedByLabel: null };
+    svc.expenseChanged(memberCtx, e, 'deleted', (k) => k);
+    await settle();
+    expect(repo.tokensFor).toHaveBeenCalledWith('f1', rolesWith('sales:write'), 'expenses', 'u1');
+  });
+
   it('tells named people about a task, never the one doing it, and skips the call when nobody is left', async () => {
     const { repo, svc } = make();
     const fetchMock = okFetch([{ status: 'error', details: { error: 'DeviceNotRegistered' } }]);
@@ -223,13 +255,13 @@ describe('NotificationsRepository', () => {
     await repo.upsertDevice({ userId: 'u1', token: TOKEN, platform: 'ios' });
     expect(prisma.pushDevice.upsert).toHaveBeenCalledWith({
       where: { token: TOKEN },
-      create: { userId: 'u1', token: TOKEN, platform: 'ios', harvests: true, sales: true },
-      update: { userId: 'u1', platform: 'ios', harvests: undefined, sales: undefined },
-      select: { token: true, harvests: true, sales: true },
+      create: { userId: 'u1', token: TOKEN, platform: 'ios', harvests: true, sales: true, expenses: true },
+      update: { userId: 'u1', platform: 'ios', harvests: undefined, sales: undefined, expenses: undefined },
+      select: { token: true, harvests: true, sales: true, expenses: true },
     });
-    await repo.upsertDevice({ userId: 'u1', token: TOKEN, platform: 'ios', harvests: false, sales: false });
+    await repo.upsertDevice({ userId: 'u1', token: TOKEN, platform: 'ios', harvests: false, sales: false, expenses: false });
     expect(prisma.pushDevice.upsert).toHaveBeenLastCalledWith(
-      expect.objectContaining({ create: expect.objectContaining({ harvests: false, sales: false }) }),
+      expect.objectContaining({ create: expect.objectContaining({ harvests: false, sales: false, expenses: false }) }),
     );
   });
 
@@ -280,7 +312,7 @@ describe('NotificationsController', () => {
 
 describe('PushDeviceDto', () => {
   it('takes an Expo token, a phone platform and optional switches', async () => {
-    expect((await check(PushDeviceDto, { token: TOKEN, platform: 'ios', harvests: false })).properties).toEqual([]);
+    expect((await check(PushDeviceDto, { token: TOKEN, platform: 'ios', harvests: false, expenses: true })).properties).toEqual([]);
     expect((await check(PushDeviceDto, { token: 'ExpoPushToken[x]', platform: 'android' })).properties).toEqual([]);
   });
 
@@ -288,5 +320,6 @@ describe('PushDeviceDto', () => {
     expect((await check(PushDeviceDto, { token: 'https://evil.example', platform: 'ios' })).properties).toEqual(['token']);
     expect((await check(PushDeviceDto, { token: TOKEN, platform: 'web' })).properties).toEqual(['platform']);
     expect((await check(PushDeviceDto, { token: TOKEN, platform: 'ios', sales: 'yes' })).properties).toEqual(['sales']);
+    expect((await check(PushDeviceDto, { token: TOKEN, platform: 'ios', expenses: 1 })).properties).toEqual(['expenses']);
   });
 });

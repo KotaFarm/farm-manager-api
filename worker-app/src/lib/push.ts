@@ -8,7 +8,8 @@ import type { MemberFarm, PushPrefs } from './types';
 
 /**
  * Push notifications for Owners and Managers: "New harvest" / "New sale"
- * when someone else's entry reaches the server (`src/modules/notifications`
+ * when someone else's entry reaches the server, and "New expense" /
+ * "Expense changed" / "Expense deleted" when someone else changes one (`src/modules/notifications`
  * in the API). The phone registers its Expo push address with
  * `PUT /push-devices` after sign-in, keeps it and its switches under
  * `KEYS.push`, and removes it on sign-out. Tapping a notification opens
@@ -16,7 +17,7 @@ import type { MemberFarm, PushPrefs } from './types';
  * this off in the web app.
  */
 
-export type PushTopic = 'harvests' | 'sales';
+export type PushTopic = 'harvests' | 'sales' | 'expenses';
 
 /** 'on': allowed; 'ask': not asked yet; 'blocked': refused (only phone Settings can change it). */
 export type PushPermission = 'on' | 'ask' | 'blocked';
@@ -56,7 +57,7 @@ async function allowed(ask: boolean): Promise<boolean> {
 async function phoneAddress(): Promise<string> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
-      name: 'New harvests and sales',
+      name: 'Farm news',
       // The lint rule can't see enums re-exported through the package's `export *`.
       // eslint-disable-next-line import/namespace
       importance: Notifications.AndroidImportance.HIGH,

@@ -22,10 +22,11 @@ const viewerFarm: MemberFarm = { id: 'f1', name: 'Kovana Natural Farm', slug: 'k
 beforeEach(async () => {
   await AsyncStorage.clear();
   jest.clearAllMocks();
-  savePushDevice.mockImplementation(async (_t: string, d: { token: string; harvests?: boolean; sales?: boolean }) => ({
+  savePushDevice.mockImplementation(async (_t: string, d: { token: string; harvests?: boolean; sales?: boolean; expenses?: boolean }) => ({
     token: d.token,
     harvests: d.harvests ?? true,
     sales: d.sales ?? true,
+    expenses: d.expenses ?? true,
   }));
   notifications.permission = { granted: false, canAskAgain: true };
   notifications.requestPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
@@ -76,6 +77,17 @@ describe('NotificationSwitches', () => {
     expect(await screen.findByText('New harvests')).toBeOnTheScreen();
     expect(screen.getByText('New sales')).toBeOnTheScreen();
     expect(screen.getByTestId('notify-sales')).toHaveProp('value', true);
+    expect(screen.getByText('Expenses')).toBeOnTheScreen();
+  });
+
+  test('a phone registered before expense news shows that switch on, as the server has it', async () => {
+    notifications.permission = { granted: true, canAskAgain: true };
+    await AsyncStorage.setItem(KEYS.push, JSON.stringify({ token: TOKEN, harvests: true, sales: true }));
+    await render(<NotificationSwitches farm={ownerFarm} token={token} />);
+    expect(await screen.findByTestId('notify-expenses')).toHaveProp('value', true);
+    await act(async () => fireEvent(screen.getByTestId('notify-expenses'), 'valueChange', false));
+    await waitFor(() => expect(screen.getByTestId('notify-expenses')).toHaveProp('value', false));
+    expect(savePushDevice).toHaveBeenLastCalledWith('gtok', { token: TOKEN, platform: 'ios', expenses: false });
   });
 
   test('a switch turns one kind off for this phone', async () => {

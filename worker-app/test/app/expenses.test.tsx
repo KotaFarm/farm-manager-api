@@ -157,6 +157,13 @@ test('"?add=1" opens the form; cancel closes it', async () => {
   expect(screen.queryByTestId('record-details')).toBeNull();
 });
 
+test('"?expense=<id>" from a notification opens that expense', async () => {
+  params.expense = '22';
+  await render(<ExpensesScreen />);
+  const sheet = within(screen.getByTestId('edit-sheet'));
+  expect(sheet.getByText('Still to pay')).toBeOnTheScreen();
+});
+
 test('a reload of "?add=1" opens the form once the saved sign-in is read', async () => {
   params.add = '1';
   ownerState.farm = null;

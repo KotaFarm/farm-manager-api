@@ -50,9 +50,10 @@ export function PushSetup() {
 const TOPICS: { topic: PushTopic; label: string; note: string; needs: 'field:write' | 'sales:write' }[] = [
   { topic: 'harvests', label: 'New harvests', note: 'When someone else adds a harvest', needs: 'field:write' },
   { topic: 'sales', label: 'New sales', note: 'When someone else adds a sale', needs: 'sales:write' },
+  { topic: 'expenses', label: 'Expenses', note: 'When someone else adds, changes or deletes an expense', needs: 'sales:write' },
 ];
 
-/** More → Notifications: this phone's switches for new harvests and sales (Owners and Managers, phones only). */
+/** More → Notifications: this phone's switches for harvests, sales and expenses (Owners and Managers, phones only). */
 export function NotificationSwitches(props: { farm: MemberFarm; token: () => Promise<string> }) {
   const [permission, setPermission] = useState<PushPermission | null>(null);
   const [prefs, setPrefs] = useState<PushPrefs | null>(null);
@@ -106,7 +107,7 @@ export function NotificationSwitches(props: { farm: MemberFarm; token: () => Pro
                 <Switch
                   testID={`notify-${t.topic}`}
                   accessibilityLabel={t.label}
-                  value={prefs[t.topic]}
+                  value={prefs[t.topic] !== false}
                   disabled={busy}
                   color={c.primary}
                   onValueChange={(on) => void run(async () => setPushTopic(await props.token(), t.topic, on))}

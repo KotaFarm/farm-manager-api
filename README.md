@@ -98,7 +98,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/auth/login-event` | member | record the current user's login |
 | GET | `/auth/me` | member | current profile + recent logins |
 | DELETE | `/auth/me` | member | delete my account: Google sign-in, profile, invite and farm access (409 if I'm a farm's only Owner); records stay with the farm |
-| PUT | `/push-devices` | member | register this phone for notifications (`{ token, platform, harvests?, sales? }`, Expo push token) or change its switches; returns `{ token, harvests, sales }` |
+| PUT | `/push-devices` | member | register this phone for notifications (`{ token, platform, harvests?, sales?, expenses? }`, Expo push token) or change its switches; returns `{ token, harvests, sales, expenses }` |
 | DELETE | `/push-devices/:token` | member | stop notifications to this phone (sign-out) |
 | GET | `/farms` | member | my farms with my role and permissions (for the farm switcher and hiding screens) |
 | GET | `/farms/signup` | any Google sign-in | `{ open }`: whether new farms can be set up (`FARM_SIGNUP=off` closes it; off in production while the iOS app is invite-only) |

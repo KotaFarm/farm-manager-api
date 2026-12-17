@@ -20,3 +20,19 @@ export const EXPENSE_CATEGORIES = [
 ] as const;
 
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+/** English names, as the app shows them (`worker-app/src/lib/records/expenses.ts`); used in notifications. */
+export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
+  labour: 'Labour',
+  seeds: 'Seeds/plants',
+  fuel: 'Fuel',
+  repair: 'Repair',
+  tools: 'Tools',
+  salary: 'Salary',
+  building: 'Building',
+  other: 'Other',
+  setup: 'Setup',
+  advice: 'Advice',
+  land: 'Land',
+  farming: 'Farming',
+};

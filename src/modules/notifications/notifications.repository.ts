@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
-export type PushTopic = 'harvests' | 'sales';
+export type PushTopic = 'harvests' | 'sales' | 'expenses';
 
 export interface PushDeviceInput {
   userId: string;
@@ -9,9 +9,10 @@ export interface PushDeviceInput {
   platform: string;
   harvests?: boolean;
   sales?: boolean;
+  expenses?: boolean;
 }
 
-const DEVICE_SELECT = { token: true, harvests: true, sales: true } as const;
+const DEVICE_SELECT = { token: true, harvests: true, sales: true, expenses: true } as const;
 
 /** Prisma calls for push_devices. No rules here. */
 @Injectable()
@@ -28,8 +29,9 @@ export class NotificationsRepository {
         platform: d.platform,
         harvests: d.harvests ?? true,
         sales: d.sales ?? true,
+        expenses: d.expenses ?? true,
       },
-      update: { userId: d.userId, platform: d.platform, harvests: d.harvests, sales: d.sales },
+      update: { userId: d.userId, platform: d.platform, harvests: d.harvests, sales: d.sales, expenses: d.expenses },
       select: DEVICE_SELECT,
     });
   }

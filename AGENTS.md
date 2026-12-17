@@ -1474,11 +1474,21 @@ staging copy of each on a staging Supabase project.
   the answer (`runLater` in `background.ts`: `waitUntil` from
   `@vercel/functions`) and never fails or slows a save; errors go to Sentry.
   Phones register with `PUT /v1/push-devices` (table `push_devices`: one
-  row per Expo token, per-phone `harvests` / `sales` switches, moves to
+  row per Expo token, per-phone `harvests` / `sales` / `expenses` switches, moves to
   whoever signs in on that phone, deleted with the profile) and
   `DELETE /v1/push-devices/:token` on sign-out. Not farm-scoped: a person
   in two farms hears about both. Phones need push credentials on Expo:
   an APNs key (iOS) and FCM V1 (Android), see `worker-app/AGENTS.md`.
+  **Expense news** (Gagan, Dec 2026: "notification as soon as an update
+  made in expense"): `ExpensesService` calls
+  `NotificationsService.expenseChanged` after every add (not a retry),
+  fix and delete in the app: "New expense" / "Expense changed" / "Expense
+  deleted", body `₹1,500 · Fuel · <note, 60 characters> · to pay · by Ajay`
+  (`expenseMessage`; category names in `EXPENSE_CATEGORY_LABELS`), opening
+  `/expenses?expense=<id>` (`/expenses` for a delete). Topic `expenses`
+  (`push_devices.expenses`, default on), to roles with `sales:write`
+  (Owners and Managers, who are the only ones who see expenses). The daily
+  copy of the expense sheet writes with Prisma and never notifies.
 - **Market sales** (Gagan, Dec 2026: "whether worker goes out to sell
   stuff; otherwise all entries coming as walk-in"): `sales.market`
   (boolean, default false). A sale is to a buyer on the list

@@ -6,6 +6,8 @@ import { ownFarmPhotos } from '../../common/utils/photos';
 import { updateOrConflict } from '../../common/http/if-match';
 import { replayed } from '../../common/http/replay';
 import { decodeCursor, pageOf } from '../../common/utils/query.dto';
+import { NotificationsService } from '../notifications/notifications.service';
+import { EXPENSE_CATEGORY_LABELS, type ExpenseCategory } from './expense-categories';
 import { ExpensesRepository, type ExpenseFilter, type ExpenseRecord } from './expenses.repository';
 import type { CreateExpenseDto, ExpenseQueryDto, ExpenseReportQueryDto, UpdateExpenseDto } from './dto/expense.dto';
 
@@ -13,6 +15,11 @@ const DEFAULT_LIST_LIMIT = 50;
 
 /** clientId prefix of rows copied from the farm's expense Google Sheet. */
 export const SHEET_PREFIX = 'sheet:expense:';
+
+/** A category's English name for notifications (an unknown key shows as itself). */
+export function categoryLabel(key: string): string {
+  return EXPENSE_CATEGORY_LABELS[key as ExpenseCategory] ?? key;
+}
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -42,10 +49,14 @@ export function toExpenseView(e: ExpenseRecord) {
  * Rules for farm expenses: Owners and Managers record what the farm spends
  * (with a photo of the bill), fix mistakes, and see totals. Nobody else
  * sees them (the controller asks for `sales:write` and members only).
+ * Every add, fix and delete is pushed to the other Owners and Managers.
  */
 @Injectable()
 export class ExpensesService {
-  constructor(private readonly repo: ExpensesRepository) {}
+  constructor(
+    private readonly repo: ExpensesRepository,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /** Record an expense. Safe to retry: a known clientId returns the saved one. */
   async create(ctx: FarmContext, dto: CreateExpenseDto) {
@@ -66,7 +77,10 @@ export class ExpensesService {
         createdBy: editor(ctx.principal),
         photos,
       });
-      return toExpenseView(created);
+      const view = toExpenseView(created);
+      // Only a newly saved row is news (a retry above returned before this).
+      this.notifications.expenseChanged(ctx, view, 'added', categoryLabel);
+      return view;
     } catch (e) {
       // Two copies of the same offline entry arrived at once: keep the first.
       if (dto.clientId && isUniqueViolation(e)) {
@@ -112,13 +126,21 @@ export class ExpensesService {
         expected,
       ),
     );
-    return toExpenseView(updated);
+    const view = toExpenseView(updated);
+    this.notifications.expenseChanged(ctx, view, 'changed', categoryLabel);
+    return view;
   }
 
   async remove(ctx: FarmContext, id: string) {
     const row = await this.repo.findById(ctx.farmId, BigInt(id));
     if (!row) throw new NotFoundException('Expense not found');
     await this.repo.delete(ctx.farmId, row.id);
+    this.notifications.expenseChanged(
+      ctx,
+      { id: row.id, amountInr: Number(row.amountInr), category: row.category, notes: row.notes, paid: row.paid, enteredByLabel: '', editedByLabel: null },
+      'deleted',
+      categoryLabel,
+    );
   }
 
   /** Rupees spent (and still to pay) by category or month. */

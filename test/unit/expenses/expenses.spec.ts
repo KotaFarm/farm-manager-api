@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, PhotoSource } from '@prisma/client';
-import { ExpensesService, SHEET_PREFIX, toExpenseView } from '../../../src/modules/expenses/expenses.service';
+import { ExpensesService, SHEET_PREFIX, categoryLabel, toExpenseView } from '../../../src/modules/expenses/expenses.service';
+import type { NotificationsService } from '../../../src/modules/notifications/notifications.service';
 import { ExpensesRepository, type ExpenseRecord } from '../../../src/modules/expenses/expenses.repository';
 import { ExpenseReportsController, ExpensesController } from '../../../src/modules/expenses/expenses.controller';
 import {
@@ -48,13 +49,16 @@ function setup() {
   const repo = {
     create: vi.fn(async () => expense()),
     findByClientId: vi.fn(async (): Promise<ExpenseRecord | null> => null),
-    findById: vi.fn(async (): Promise<{ id: bigint; _count: { photos: number } } | null> => ({ id: 3n, _count: { photos: 1 } })),
+    findById: vi.fn(async (): Promise<{ id: bigint; amountInr: unknown; category: string; notes: string | null; paid: boolean; _count: { photos: number } } | null> => (
+      { id: 3n, amountInr: '2371' as never, category: 'tools', notes: 'crates', paid: true, _count: { photos: 1 } }
+    )),
     update: vi.fn(async () => expense({ version: 2 })),
     delete: vi.fn(async () => []),
     list: vi.fn(async (): Promise<ExpenseRecord[]> => [expense()]),
     reportGroups: vi.fn(async (): Promise<{ key: string; label: string; amountInr: number; unpaidInr: number; count: number }[]> => []),
   };
-  return { repo, svc: new ExpensesService(repo as unknown as ExpensesRepository) };
+  const notifications = { expenseChanged: vi.fn() };
+  return { repo, notifications, svc: new ExpensesService(repo as unknown as ExpensesRepository, notifications as unknown as NotificationsService) };
 }
 
 const body = { spentOn: '2026-12-04', amountInr: 2371, category: 'tools' as const, notes: '  crates  ', photos: [{ url: PHOTO }], clientId: 'client-12345' };
@@ -159,6 +163,35 @@ describe('ExpensesService reads, fixes and totals', () => {
     expect(repo.delete).toHaveBeenCalledWith('f1', 3n);
   });
 
+  it('tells the other Owners and Managers about every add, fix and delete, never a retry', async () => {
+    const added = setup();
+    await added.svc.create(ctx, body);
+    expect(added.notifications.expenseChanged).toHaveBeenCalledWith(ctx, expect.objectContaining({ id: 3n, amountInr: 2371 }), 'added', categoryLabel);
+
+    const retry = setup();
+    retry.repo.findByClientId.mockResolvedValueOnce(expense());
+    await retry.svc.create(ctx, body);
+    expect(retry.notifications.expenseChanged).not.toHaveBeenCalled();
+
+    const fixed = setup();
+    await fixed.svc.update(ctx, '3', { amountInr: 2400 });
+    expect(fixed.notifications.expenseChanged).toHaveBeenCalledWith(ctx, expect.objectContaining({ version: 2 }), 'changed', categoryLabel);
+
+    const gone = setup();
+    await gone.svc.remove(ctx, '3');
+    expect(gone.notifications.expenseChanged).toHaveBeenCalledWith(
+      ctx,
+      { id: 3n, amountInr: 2371, category: 'tools', notes: 'crates', paid: true, enteredByLabel: '', editedByLabel: null },
+      'deleted',
+      categoryLabel,
+    );
+  });
+
+  it('names categories in English, unknown keys as they are', () => {
+    expect(categoryLabel('seeds')).toBe('Seeds/plants');
+    expect(categoryLabel('mystery')).toBe('mystery');
+  });
+
   it('totals rupees and what is still to pay, biggest first (ties by name)', async () => {
     const { svc, repo } = setup();
     repo.reportGroups.mockResolvedValueOnce([
@@ -202,7 +235,7 @@ describe('ExpensesRepository', () => {
     await repo.findByClientId('f1', 'c1');
     expect(prisma.expense.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { farmId_clientId: { farmId: 'f1', clientId: 'c1' } } }));
     await repo.findById('f1', 3n);
-    expect(prisma.expense.findFirst).toHaveBeenCalledWith({ where: { id: 3n, farmId: 'f1' }, select: { id: true, _count: { select: { photos: true } } } });
+    expect(prisma.expense.findFirst).toHaveBeenCalledWith({ where: { id: 3n, farmId: 'f1' }, select: { id: true, amountInr: true, category: true, notes: true, paid: true, _count: { select: { photos: true } } } });
 
     await repo.update('f1', 3n, { amountInr: 5, photos: [photo] }, 2, 7);
     expect(prisma.expense.update).toHaveBeenCalledWith(expect.objectContaining({

@@ -736,8 +736,8 @@ model Photo {
 }
 
 // ── Phones that get push notifications (Owners and Managers) ──
-// One row per phone (Expo push token). harvests / sales: this phone's
-// switches in More → Notifications. Deleted on sign-out, when Expo says the
+// One row per phone (Expo push token). harvests / sales / expenses: this
+// phone's switches in More → Notifications. Deleted on sign-out, when Expo says the
 // app was removed, and with the profile.
 model PushDevice {
   id        BigInt   @id @default(autoincrement())
@@ -746,6 +746,7 @@ model PushDevice {
   platform  String
   harvests  Boolean
   sales     Boolean
+  expenses  Boolean  @default(true)
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 

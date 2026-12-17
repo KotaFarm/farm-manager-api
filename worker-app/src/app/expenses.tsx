@@ -30,10 +30,11 @@ export const PAGE = 40;
 export default function ExpensesScreen() {
   const owner = useOwner();
   const r = useRecords();
-  const { add } = useLocalSearchParams<{ add?: string }>();
+  // From "+ Add" → Expense: the new-expense form. From a notification (?expense=<id>): that expense.
+  const { add, expense } = useLocalSearchParams<{ add?: string; expense?: string }>();
   const allowed = canSeeExpenses(owner.farm);
   const [period, setPeriod] = useState<Period>('month');
-  const [open, setOpenKey] = useState<string | null>(add && allowed ? 'new' : null);
+  const [open, setOpenKey] = useState<string | null>(add && allowed ? 'new' : (expense ?? null));
   // A reload or link lands here before the saved sign-in is read: open the form once the role allows it.
   const [addSeen, setAddSeen] = useState(!!add && allowed);
   if (add && allowed && !addSeen) {
