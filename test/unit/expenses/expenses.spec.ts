@@ -7,6 +7,7 @@ import { ExpensesRepository, type ExpenseRecord } from '../../../src/modules/exp
 import { ExpenseReportsController, ExpensesController } from '../../../src/modules/expenses/expenses.controller';
 import {
   CreateExpenseDto,
+  ExpenseExportQueryDto,
   ExpenseQueryDto,
   ExpenseReportQueryDto,
   UpdateExpenseDto,
@@ -16,6 +17,7 @@ import { MEMBERS_ONLY_KEY, PERMISSIONS_KEY } from '../../../src/common/decorator
 import type { FarmContext } from '../../../src/common/auth/principal';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
 import { decodeCursor } from '../../../src/common/utils/query.dto';
+import { EXPORT_PAGE } from '../../../src/common/utils/report-sql';
 import { mockPrisma } from '../../helpers/mocks';
 import { check } from '../../helpers/validate';
 
@@ -56,6 +58,7 @@ function setup() {
     delete: vi.fn(async () => []),
     list: vi.fn(async (): Promise<ExpenseRecord[]> => [expense()]),
     reportGroups: vi.fn(async (): Promise<{ key: string; label: string; amountInr: number; unpaidInr: number; count: number }[]> => []),
+    exportPage: vi.fn(async (): Promise<ExpenseRecord[]> => []),
   };
   const notifications = { expenseChanged: vi.fn() };
   return { repo, notifications, svc: new ExpensesService(repo as unknown as ExpensesRepository, notifications as unknown as NotificationsService) };
@@ -187,6 +190,22 @@ describe('ExpensesService reads, fixes and totals', () => {
     );
   });
 
+  it('downloads every expense as CSV, a page at a time, oldest first', async () => {
+    const { svc, repo } = setup();
+    const full = Array.from({ length: EXPORT_PAGE }, (_, i) => expense({ id: BigInt(i + 1) }));
+    repo.exportPage.mockResolvedValueOnce(full).mockResolvedValueOnce([
+      expense({ id: 9000n, category: 'labour', paid: false, notes: '=SUM(A1)', clientId: `${SHEET_PREFIX}4`, enteredBy: null, editedBy: { fullName: 'Gagan', email: 'g@x.y' }, photos: [] }),
+    ]);
+    const csv = await svc.exportCsv(ctx, { from: '2026-12-01', category: 'labour' });
+    const lines = csv.trim().split('\r\n');
+    expect(lines[0]).toBe('Date,Category,Amount (INR),Paid,Notes,Entered by,Edited by,From expense sheet,Bills,Id');
+    expect(lines[1]).toBe(`2026-12-04,Tools,2371,yes,crates for fruits,Ajay,,no,${PHOTO},1`);
+    expect(lines.at(-1)).toBe("2026-12-04,Labour,2371,no,'=SUM(A1),Expense sheet,Gagan,yes,,9000");
+    expect(lines).toHaveLength(EXPORT_PAGE + 2);
+    expect(repo.exportPage).toHaveBeenNthCalledWith(1, { farmId: 'f1', from: new Date('2026-12-01'), to: undefined, category: 'labour' }, EXPORT_PAGE, undefined);
+    expect(repo.exportPage).toHaveBeenNthCalledWith(2, expect.anything(), EXPORT_PAGE, BigInt(EXPORT_PAGE));
+  });
+
   it('names categories in English, unknown keys as they are', () => {
     expect(categoryLabel('seeds')).toBe('Seeds/plants');
     expect(categoryLabel('mystery')).toBe('mystery');
@@ -263,6 +282,23 @@ describe('ExpensesRepository', () => {
     }));
   });
 
+  it('walks an export oldest first, after the last id', async () => {
+    const prisma = mockPrisma();
+    const repo = new ExpensesRepository(prisma as unknown as PrismaService);
+    const from = new Date('2026-12-01');
+    await repo.exportPage({ farmId: 'f1', from, category: 'fuel' }, 2000, 7n);
+    expect(prisma.expense.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { farmId: 'f1', category: 'fuel', spentOn: { gte: from, lte: undefined } },
+      orderBy: [{ spentOn: 'asc' }, { id: 'asc' }],
+      take: 2000,
+      cursor: { id: 7n },
+      skip: 1,
+    }));
+    await repo.exportPage({ farmId: 'f1' }, 2000);
+    expect(prisma.expense.findMany).toHaveBeenLastCalledWith(expect.not.objectContaining({ cursor: expect.anything() }));
+    expect(prisma.expense.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { farmId: 'f1', category: undefined, spentOn: undefined } }));
+  });
+
   it('adds up in the database with fixed SQL per grouping', async () => {
     const prisma = mockPrisma();
     const repo = new ExpensesRepository(prisma as unknown as PrismaService);
@@ -289,7 +325,7 @@ describe('expenses controllers', () => {
   });
 
   it('delegate to the service', async () => {
-    const svc = { create: vi.fn(), list: vi.fn(), update: vi.fn(), remove: vi.fn(), report: vi.fn() };
+    const svc = { create: vi.fn(), list: vi.fn(), update: vi.fn(), remove: vi.fn(), report: vi.fn(), exportCsv: vi.fn() };
     const c = new ExpensesController(svc as unknown as ExpensesService);
     await c.create(ctx, body);
     expect(svc.create).toHaveBeenCalledWith(ctx, body);
@@ -299,6 +335,8 @@ describe('expenses controllers', () => {
     expect(svc.update).toHaveBeenCalledWith(ctx, '3', { amountInr: 1 }, 4);
     await c.remove(ctx, '3');
     expect(svc.remove).toHaveBeenCalledWith(ctx, '3');
+    await c.export(ctx, { to: '2026-12-31' });
+    expect(svc.exportCsv).toHaveBeenCalledWith(ctx, { to: '2026-12-31' });
     await new ExpenseReportsController(svc as unknown as ExpensesService).report(ctx, { groupBy: 'month' });
     expect(svc.report).toHaveBeenCalledWith(ctx, { groupBy: 'month' });
   });
@@ -319,5 +357,7 @@ describe('expense validation', () => {
     expect((await check(UpdateExpenseDto, { paid: 'yes' })).errors).toHaveLength(1);
     expect((await check(ExpenseQueryDto, { category: 'fuel', paged: 'true' })).errors).toHaveLength(0);
     expect((await check(ExpenseReportQueryDto, { groupBy: 'crop' })).errors).toHaveLength(1);
+    expect((await check(ExpenseExportQueryDto, { from: '2026-12-01', category: 'fuel' })).errors).toHaveLength(0);
+    expect((await check(ExpenseExportQueryDto, { category: 'party' })).errors).toHaveLength(1);
   });
 });

@@ -113,6 +113,21 @@ export class ExpensesRepository {
     });
   }
 
+  /** One page of an export, oldest first (`forEachPage` walks them all). */
+  exportPage(filter: ExpenseFilter, take: number, afterId?: bigint) {
+    return this.prisma.expense.findMany({
+      where: {
+        farmId: filter.farmId,
+        category: filter.category,
+        spentOn: filter.from || filter.to ? { gte: filter.from, lte: filter.to } : undefined,
+      },
+      orderBy: [{ spentOn: 'asc' }, { id: 'asc' }],
+      take,
+      ...(afterId === undefined ? {} : { cursor: { id: afterId }, skip: 1 }),
+      include: EXPENSE_INCLUDE,
+    });
+  }
+
   /**
    * Rupees (all, and still to pay) and counts per group, added up by the
    * database. Keys: `category:<key>`, `month:YYYY-MM`.

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Headers, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { Can, MembersOnly } from '../../common/decorators/can.decorator';
 import { CurrentFarm } from '../../common/decorators/farm-context.decorator';
@@ -8,7 +8,7 @@ import { FARM_HEADER } from '../../common/http/farm-header';
 import { IF_MATCH_HEADER, parseIfMatch } from '../../common/http/if-match';
 import { FarmAccessGuard } from '../access/farm-access.guard';
 import { ExpensesService } from './expenses.service';
-import { CreateExpenseDto, ExpenseQueryDto, ExpenseReportQueryDto, UpdateExpenseDto } from './dto/expense.dto';
+import { CreateExpenseDto, ExpenseExportQueryDto, ExpenseQueryDto, ExpenseReportQueryDto, UpdateExpenseDto } from './dto/expense.dto';
 
 /**
  * Farm expenses. Owners and Managers only, for reading too (Gagan, Dec
@@ -34,6 +34,14 @@ export class ExpensesController {
   @Get()
   list(@CurrentFarm() farm: FarmContext, @Query() q: ExpenseQueryDto) {
     return this.expenses.list(farm, q);
+  }
+
+  /** Spreadsheet download: one row per expense, oldest first. */
+  @Get('export.csv')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="expenses.csv"')
+  export(@CurrentFarm() farm: FarmContext, @Query() q: ExpenseExportQueryDto) {
+    return this.expenses.exportCsv(farm, q);
   }
 
   @Patch(':id')

@@ -41,6 +41,13 @@ beforeEach(() => {
 });
 
 describe('api client', () => {
+  test('the expense spreadsheet comes back as text', async () => {
+    fetchMock.mockResolvedValue(reply(200, undefined, 'Date,Category\r\n'));
+    expect(await api.expensesCsv('gtok', 'f1')).toBe('Date,Category\r\n');
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3000/v1/expenses/export.csv');
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
+  });
+
   test('owner calls send the Google token and the farm id', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     await api.recordLogin('gtok');

@@ -102,6 +102,13 @@ export class ExpenseQueryDto extends PagedListDto {
   category?: ExpenseCategory;
 }
 
+/** Spreadsheet download: every expense in the days asked for (all time without them). */
+export class ExpenseExportQueryDto extends DateRangeDto {
+  @IsOptional()
+  @IsIn(EXPENSE_CATEGORIES)
+  category?: ExpenseCategory;
+}
+
 export const EXPENSE_GROUPS = ['category', 'month'] as const;
 export type ExpenseGroup = (typeof EXPENSE_GROUPS)[number];
 

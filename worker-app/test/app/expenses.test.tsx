@@ -16,6 +16,10 @@ jest.mock('../../src/lib/device', () => {
   return { newClientId: () => 'c', pickPhoto: jest.fn(), pickFromGallery: g, pickMedia: jest.fn(async () => ({ picked: (await g()) ?? [], skipped: 0 })), recordVideo: jest.fn(async () => ({ picked: [], skipped: 0 })) };
 });
 const mockPick = pickPhoto as jest.Mock;
+const mockSaveCsv = jest.fn();
+jest.mock('../../src/lib/download', () => ({ saveCsv: (...a: unknown[]) => mockSaveCsv(...a) }));
+jest.mock('../../src/lib/api', () => ({ ...jest.requireActual('../../src/lib/api'), api: { expensesCsv: jest.fn(async () => 'Date\r\n') } }));
+import { api } from '../../src/lib/api';
 
 const today = todayISO();
 
@@ -157,6 +161,20 @@ test('"?add=1" opens the form; cancel closes it', async () => {
   expect(screen.queryByTestId('record-details')).toBeNull();
 });
 
+test('downloads every expense as a spreadsheet, and says why when it cannot', async () => {
+  const user = userEvent.setup();
+  await render(<ExpensesScreen />);
+  await user.press(screen.getByText('Download all (spreadsheet)'));
+  expect(api.expensesCsv).toHaveBeenCalledWith('gtok', ownerFarm.id);
+  expect(mockSaveCsv).toHaveBeenCalledWith(`expenses-${today}.csv`, 'Date\r\n');
+  mockSaveCsv.mockRejectedValueOnce(new Error('No internet connection'));
+  await user.press(screen.getByText('Download all (spreadsheet)'));
+  expect(await screen.findByText('No internet connection')).toBeOnTheScreen();
+  mockSaveCsv.mockRejectedValueOnce('nope');
+  await user.press(screen.getByText('Download all (spreadsheet)'));
+  expect(await screen.findByText('Something went wrong')).toBeOnTheScreen();
+});
+
 test('"?expense=<id>" from a notification opens that expense', async () => {
   params.expense = '22';
   await render(<ExpensesScreen />);
@@ -184,7 +202,7 @@ test('open read only (bill, sheet row), edit only what changed, add a bill, dele
   await user.press(screen.getByText('📜 Land · to pay'));
   const sheet = within(screen.getByTestId('edit-sheet'));
   expect(sheet.getByText('Still to pay')).toBeOnTheScreen();
-  expect(sheet.getByText('Expense sheet (copied daily)')).toBeOnTheScreen();
+  expect(sheet.getByText('Expense sheet (before Dec 17 2026)')).toBeOnTheScreen();
   expect(sheet.getByRole('button', { name: 'Open photo 1 in Google Drive' })).toBeOnTheScreen();
   // Nothing changed: nothing sent.
   await user.press(sheet.getByRole('button', { name: 'Edit' }));

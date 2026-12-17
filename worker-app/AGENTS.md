@@ -925,11 +925,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     **Sales | Expenses** at the top (`SectionTabs`, `salesSections` in
     `src/lib/records/expenses.ts`), only for Owners and Managers
     (`canSeeExpenses`: `sales:write`; a Viewer sees Sales alone). Expenses
-    (`expenses.tsx`, Gagan, Dec 2026; API and the daily copy of the expense
-    sheet in root `AGENTS.md` → Farm expenses) has the period chips, "Spent"
+    (`expenses.tsx`, Gagan, Dec 2026; API and the one-time copy of the expense
+    sheet in root `AGENTS.md` → Farm expenses; since Dec 17 2026 expenses are
+    entered only in the app) has the period chips, "Spent"
     with what is still to pay and the biggest categories, then rows by day;
     a tapped row opens read only (bill first: a Drive-only bill is a "Photo
-    in Google Drive" button; "Expense sheet (copied daily)" for sheet rows),
+    in Google Drive" button; "Expense sheet (before Dec 17 2026)" for sheet rows),
     the pencil edits. "+ Expense" (and `/expenses?add=1`) opens
     `ExpenseEditor` (`src/components/ExpenseEditor.tsx`), one screen: bill
     photo (`PhotoAdd`), big ₹ amount, eight category tiles (a sheet-only
@@ -937,7 +938,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     Saved through the records queue (`kind: 'expense'`, bills ride on the
     create / update like planting photos), so it works offline. Added from
     "+ Add" → Money → Expense (`/expenses?add=1`; on the Expenses screen
-    it opens the form in place). Tip:
+    it opens the form in place). "Download all (spreadsheet)" under the
+    list fetches `GET /expenses/export.csv` (`api.expensesCsv`, `raw` text)
+    and hands it on with `saveCsv` (`src/lib/download.ts`: a download on
+    the web, the share sheet with the file on iPhone, the text on Android).
+    `/expenses?expense=<id>` (a notification) opens that expense. Tip:
     `2026-12-expenses` under the switch on Sales. The category keys `fuel`
     and `tools` are also icon names, so `test/iconGlyphs.test.ts` lists them
     in `NOT_ICONS` (with Best months' layout key `grid`).

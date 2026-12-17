@@ -127,6 +127,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | **Expenses** (Owners and Managers only) | | | |
 | POST, GET | `/expenses` | `sales:write` (members only) | add an expense (`spentOn`, `amountInr`, `category`, `notes`, `paid`, bill `photos`; offline-safe `clientId`) / list (`?category=`, `paged=true`) |
 | PATCH, DELETE | `/expenses/:id` | `sales:write` (members only) | fix (`If-Match`) or delete an expense |
+| GET | `/expenses/export.csv` | `sales:write` (members only) | spreadsheet download: every expense, oldest first (`?from=&to=&category=`) |
 | GET | `/reports/expenses?groupBy=category\|month` | `sales:write` (members only) | rupees spent and still to pay by group |
 | **Plantings and trees** | | | |
 | POST, GET | `/plantings` | add: `field:write`; list: `field:read` | add a planting (crop, zone, method, seed/saplings, photos; offline-safe) / list (workers see their own) |

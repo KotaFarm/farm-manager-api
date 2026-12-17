@@ -219,6 +219,8 @@ async function request<T>(
      * or a laptop sleeps. Calls a person waits on still report.
      */
     background?: boolean;
+    /** Answer the body as text (a CSV download), not JSON. */
+    raw?: boolean;
   },
 ): Promise<T> {
   // "View as" preview: look only, never save (the API refuses a preview login's changes too).
@@ -260,7 +262,7 @@ async function request<T>(
   if (!res.ok) {
     throw new ApiError(errorMessage(body) ?? `Something went wrong (${res.status})`, res.status);
   }
-  return body as T;
+  return (options.raw ? text : body) as T;
 }
 
 /**
@@ -589,6 +591,8 @@ export const api = {
     request<ExpenseView>(`/expenses/${id}`, { method: 'PATCH', body, token, farmId, version }),
   deleteExpense: (token: string, farmId: string, id: string) =>
     request<void>(`/expenses/${id}`, { method: 'DELETE', token, farmId }),
+  /** Every expense as a spreadsheet (CSV text), oldest first. */
+  expensesCsv: (token: string, farmId: string) => request<string>('/expenses/export.csv', { token, farmId, raw: true }),
 
   createCustomer: (token: string, farmId: string, body: Body) =>
     request<CustomerView>('/customers', { method: 'POST', body, token, farmId }),
