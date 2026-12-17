@@ -442,6 +442,34 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   adds what waits on the phone (`withPending`). The photo hint is for the
   form; the API refuses a done with no photo too.
   Tip: `2026-12-tasks` (`field:write`).
+- **Weekly trophy** (Gagan, Dec 2026; API in root `AGENTS.md` → Weekly top
+  updater; he picked `top-updater/mockups.png` in the project files and
+  said "no competition"). `useTopUpdaters` (`src/lib/topUpdaters.ts`,
+  `api.topUpdaters`, saved copy under `reads.topUpdaters.<me or farmId>`)
+  on the worker home (top of the list) and the owner's Today (above Latest
+  updates) feeds `TopUpdatersCard` (`src/components/Trophy.tsx`):
+  - The winner (`me`): a full-screen celebration once per week per person
+    on that phone (`KEYS.trophySeen.<who>.<Monday>`; never during "View
+    as"): light rays turning, a gold medal with 🏆 that pops in and floats
+    with a band of light sweeping across, sparkles and falling confetti,
+    "शाबाश Raju! 🎉" (worker, Hindi first, English only on an English
+    phone) or "Congratulations, Suresh! 🎉" (owner screens, English with
+    one Hindi line), a picture and count per kind of entry (`starItems`,
+    emoji, counts only, never rupees), 🔊 on worker screens
+    (`trophySpeech`) and one big gold button. Then a small shiny strip
+    ("Top updater last week ⭐ · 20 entries", `TrophyBadge`) until the
+    week's answer changes; tapping it shows the celebration again.
+  - An Owner (the API sends winners only to Owners): one line, "Last
+    week's top updaters: Raju (worker, 20) · Suresh (manager, 31)".
+    Everyone else sees nothing: no "this week's star" for others, no
+    ranking or leaderboard wording (Gagan: "no competition").
+  - Built only from React Native's `Animated` (native driver off on the
+    web) and emoji, so no native module: it ships over the air.
+- **Task done cheer** (Gagan, Dec 2026: "when someone marks a task done,
+  show little animation of success"): once "Mark done" succeeds,
+  `TasksCard` shows `SuccessBurst` (`Trophy.tsx`): a green circle pops with
+  a ✓ and a ring of gold and green dots, "Done! 👏", for `BURST_MS`
+  (1.2 s), in a see-through `Modal` that lets touches pass.
 - **Owner records (Sales, Plantings, Trees) work from a copy on the phone**
   (`src/lib/records/`): `store.ts` keeps the server copy from `GET /records`
   plus a queue of changes applied on top, so edits show at once and are sent

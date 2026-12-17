@@ -1,3 +1,4 @@
+import type { TopUpdaters } from './topUpdaters';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { API_URL, DEFAULT_FARM } from './config';
@@ -353,6 +354,9 @@ export const api = {
   /** Everyone's harvests of the last `days` farm days (workers too), so nobody enters a picking twice. */
   farmHarvests: (token: string, days = 2, farmId?: string) =>
     request<FarmHarvestView[]>(`/harvests/farm?days=${days}`, { token, farmId }),
+
+  /** Last week's top updaters: the Monday trophy (`lib/topUpdaters.ts`). */
+  topUpdaters: (token: string, farmId?: string) => request<TopUpdaters>('/top-updaters', { token, farmId }),
 
   createHarvest: (token: string, payload: CreateHarvestPayload, farmId?: string) =>
     request<HarvestView>('/harvests', { method: 'POST', body: payload, token, farmId }),
