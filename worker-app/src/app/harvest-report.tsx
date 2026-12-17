@@ -56,7 +56,6 @@ export default function HarvestReportScreen() {
   if (!owner.farm) return <Redirect href="/" />;
   if (!data.allowed) return <Redirect href="/harvest-months" />;
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/harvest-months'));
-  const usedUp = !!data.status && data.status.left === 0;
   const report = data.report;
   // Photos are picked by AI, so the switch shows only where the farm has it.
   const photosOn = !!data.status?.ai && withPhotos;
@@ -115,7 +114,8 @@ export default function HarvestReportScreen() {
           icon="image"
           variant={report ? 'secondary' : 'primary'}
           busy={data.busy}
-          disabled={usedUp}
+          // Never disabled when the week's reports are used up: the same days with the same records
+          // answer the saved report, which isn't counted; anything new gets the API's "more from Monday".
           onPress={() => {
             setAskedPhotos(photosOn);
             void data.make(from, to, photosOn);

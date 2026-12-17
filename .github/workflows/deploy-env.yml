@@ -75,7 +75,7 @@ jobs:
             echo "::warning::No BACKUP_PASSPHRASE secret: skipping the database backup (it would be public)."
             exit 0
           fi
-          docker run --rm -e DATABASE_URL postgres:${{ vars.PG_MAJOR || '17' }} \
+          docker run --rm -e DATABASE_URL public.ecr.aws/docker/library/postgres:${{ vars.PG_MAJOR || '17' }} \
             sh -c 'pg_dump "$DATABASE_URL" --schema=public --no-owner --format=custom' \
             | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o db-backup.dump.gpg 3<<<"$BACKUP_PASSPHRASE"
           ls -lh db-backup.dump.gpg
