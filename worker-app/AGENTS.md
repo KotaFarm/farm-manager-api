@@ -382,8 +382,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   new features. `src/lib/whatsNew.ts` (`WHATS_NEW`, `useFeatureTip`: seen
   ids per person under `KEYS.whatsNew`, one tip per app session via a
   module flag, marked seen as soon as it shows) and
-  `src/components/FeatureTip.tsx` (inline card with ✕, or a bottom sheet
-  for `big`). Owner side only for now (`useOwner`); a worker-side tip
+  `src/components/FeatureTip.tsx` (one line with ✕: icon and title, a tap
+  shows the body and hides it again; Gagan, Dec 2026: the 4-5 line cards
+  took too much room. Or a bottom sheet for `big`). Owner side only for now (`useOwner`); a worker-side tip
   needs the worker id. Placed in `WorkForm` (Tell the app, when `tell` is on) and
   `TasksCard` (tasks).
 - **"Tell the app" on Add work** (owners; API in root `AGENTS.md`):
@@ -441,6 +442,34 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   adds what waits on the phone (`withPending`). The photo hint is for the
   form; the API refuses a done with no photo too.
   Tip: `2026-12-tasks` (`field:write`).
+- **Weekly trophy** (Gagan, Dec 2026; API in root `AGENTS.md` → Weekly top
+  updater; he picked `top-updater/mockups.png` in the project files and
+  said "no competition"). `useTopUpdaters` (`src/lib/topUpdaters.ts`,
+  `api.topUpdaters`, saved copy under `reads.topUpdaters.<me or farmId>`)
+  on the worker home (top of the list) and the owner's Today (above Latest
+  updates) feeds `TopUpdatersCard` (`src/components/Trophy.tsx`):
+  - The winner (`me`): a full-screen celebration once per week per person
+    on that phone (`KEYS.trophySeen.<who>.<Monday>`; never during "View
+    as"): light rays turning, a gold medal with 🏆 that pops in and floats
+    with a band of light sweeping across, sparkles and falling confetti,
+    "शाबाश Raju! 🎉" (worker, Hindi first, English only on an English
+    phone) or "Congratulations, Suresh! 🎉" (owner screens, English with
+    one Hindi line), a picture and count per kind of entry (`starItems`,
+    emoji, counts only, never rupees), 🔊 on worker screens
+    (`trophySpeech`) and one big gold button. Then a small shiny strip
+    ("Top updater last week ⭐ · 20 entries", `TrophyBadge`) until the
+    week's answer changes; tapping it shows the celebration again.
+  - An Owner (the API sends winners only to Owners): one line, "Last
+    week's top updaters: Raju (worker, 20) · Suresh (manager, 31)".
+    Everyone else sees nothing: no "this week's star" for others, no
+    ranking or leaderboard wording (Gagan: "no competition").
+  - Built only from React Native's `Animated` (native driver off on the
+    web) and emoji, so no native module: it ships over the air.
+- **Task done cheer** (Gagan, Dec 2026: "when someone marks a task done,
+  show little animation of success"): once "Mark done" succeeds,
+  `TasksCard` shows `SuccessBurst` (`Trophy.tsx`): a green circle pops with
+  a ✓ and a ring of gold and green dots, "Done! 👏", for `BURST_MS`
+  (1.2 s), in a see-through `Modal` that lets touches pass.
 - **Owner records (Sales, Plantings, Trees) work from a copy on the phone**
   (`src/lib/records/`): `store.ts` keeps the server copy from `GET /records`
   plus a queue of changes applied on top, so edits show at once and are sent
@@ -786,8 +815,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   are indigo (`ownerColors`) with an amber role chip (`modeBadge`): Manager,
   Admin or Viewer, and the viewed role during "View as". An Owner gets no
   chip (Gagan, Dec 2026: clutter on every screen); their role shows on
-  More under their name. The header's Home button is a house icon only (the
-  logo beside it was dropped as one icon too many). Wrap owner
+  More under their name. On worker screens the header's Home button is a
+  house icon only (the logo beside it was dropped as one icon too many);
+  owner screens have no house (Gagan, Dec 2026): the Today tab is always
+  at the bottom and screens opened on top have Back. Wrap owner
   screens in `<Screen mode="owner">` and pass `badge` to `Header`; shared
   components read the colours with `usePalette()`.
 - **Owner app layout** (`src/lib/ownerNav.ts`). The rule, agreed with the
@@ -824,9 +855,15 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     (`LatestUpdates`, `src/components/LatestUpdates.tsx`): the API's
     `updates` as sent (it picks and orders them: sales, harvests, today's
     work as one line, photo updates, tasks given or done; root `AGENTS.md`
-    → Today in one request). Each line: a small photo or an icon, "Sale ·
-    Tomato to Hotel Shree", the time (with the day when not today) and who,
-    rupees for a sale; tapping opens the sale (`/sales?sale=<id>`),
+    → Today in one request), under one heading per entry day (`byDay`,
+    `dayHeading`: Today, Yesterday, then "15 Dec"; Gagan, Dec 2026: every
+    line said "17 Dec, 10:53 AM IST"). Each line: a small photo or an icon,
+    "Sale · Tomato to Hotel Shree", the time and who (`updateLine`; the
+    API's "Unknown" is left out), rupees for a sale. An entry added on a
+    later day than it is for (yesterday's harvest saved this morning) says
+    "added today 10:53 AM" / "added 17 Dec, 10:53 AM" instead of the time,
+    so it never reads as today's next to "Harvest today 0 kg"; no expenses
+    on Today (Gagan: the farm is new, managers shouldn't watch spending); tapping opens the sale (`/sales?sale=<id>`),
     Harvest, the Work log, Photos or Tasks (`updatePath`). A saved copy
     from an older API has none: "Nothing new this week yet…". Tip
     `2026-12-latest-updates` (`field:read`) under its title. Then the farm
@@ -856,7 +893,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     planting for are hidden until the next Today answer (`checkRows`).
     Keep it this compact: no sentences or big buttons on Today.
     Tip: `2026-12-planting-checks`.
-  - **Harvest** (`harvests.tsx`): each crop row in the total card opens
+  - **Harvest** (`harvests.tsx`, header "Harvest"): kilograms on the list,
+    the totals and Today's tiles have one decimal (`formatKgShort` in
+    `src/lib/harvest.ts`, "91.7 kg"); an opened harvest and the forms keep
+    two (`formatKg`). The total card lists the top `TOP_CROPS` (3) crops;
+    the link under it says how many more ("2 more crops · Best months by
+    crop"). The list is one card per day (`GroupCard` in `records.tsx`,
+    flat `EntryCard` rows, swipe to delete still works per row) with the
+    day's total beside the heading (`dayTotal`: "9 kg · 3 harvests"). Sales
+    use the same (`salesDayTotal`: "₹110 · 2 sales"); `entryLine` leaves
+    out "By Unknown". Each crop row in the total card opens
     its **Best months** (`/harvest-months?crop=<id>`), and "Best months by
     crop" under it opens the screen on the biggest crop (also More →
     Reports → Best months; `field:read`). `harvest-months.tsx` (Gagan,
@@ -976,7 +1022,12 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   - **Field**: Work · Photos · Trees · Plantings (`SectionTabs`), where tree
     checks happen and plantings are kept. **Plantings** (`plantings.tsx`)
     is a Field section (no back arrow); "+ Add" → Planting opens the new-planting form in place.
-    The status chip on a row opens a small sheet ("Okra: finished?",
+    Rows are grouped one card per crop (`byCrop`: "Brinjal · 3 plantings",
+    plants added up beside it), each row "Vatika · 7 Dec"
+    (`plantingTitle`) with plants · seed · method under it and Growing /
+    Finished as a plain label (Gagan, Dec 2026: the chip looked like a
+    button). "Mark finished" / "Mark growing again" sits in the opened
+    planting's sheet and opens a small sheet ("Okra: finished?",
     `StatusChange` in `PlantingEditor.tsx`) with an optional photo and
     Mark finished / Mark growing; the planting form has an optional photo
     too, for a new planting and for any edit (Gagan, Dec 2026: a photo
@@ -1017,7 +1068,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     line, "Full report (PDF)" opens the filed copy; `useFarmReview`, saved
     copy. While a review is new, Today shows one row for it
     (`FarmReviewRow`: headline + dots) until it is opened on that phone
-    (`useReviewSeen`); never tasks or tips (Gagan, Dec 2026). Farm health: `farm-health.tsx`, the weekly AI report from
+    (`useReviewSeen`); never tasks or tips (Gagan, Dec 2026). More leaves
+    Farm review out while the API answers `on: false` and no review was
+    ever written. Farm health: `farm-health.tsx`, the weekly AI report from
     the photos via `useFarmHealth`, week chips, read only; when the API
     answers `on: false` it says the weekly report is off instead of
     promising one on Monday; Hours), Farm setup (Owners only (`setup:write`): Farm profile
@@ -1174,9 +1227,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `node ../scripts/perf/measure.mjs` (or GitHub Actions → "Tools (run by hand)" → performance)
   measures open time on weak 3G.
 - **Mobile web:** `Screen` caps the app at `MAX_WIDTH` (640px) and centres it
-  on wide screens; `Header` pads for the notch. The house at the top left of every `Header` is
-  the Home button (owner → `/owner`, worker → `/`, which routes on); a back
-  arrow sits before it on screens below a tab or home. `public/index.html` is the web
+  on wide screens; `Header` pads for the notch. The house at the top left of every worker
+  `Header` is the Home button (`/`, which routes on); owner headers have
+  none (the tab bar). A back arrow sits first on screens below a tab or
+  home. The Field sections (Work, Photos, Trees, Plantings) all say
+  "Field" in the header: the section tabs under it say which. `public/index.html` is the web
   page template (viewport-fit=cover, 100dvh). Text inputs use font size 16+
   so phone browsers don't zoom in.
 

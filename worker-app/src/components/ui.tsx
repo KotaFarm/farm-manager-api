@@ -61,7 +61,7 @@ export function Header(props: {
   const mode = useMode();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const goHome = () => router.replace(mode === 'owner' ? '/owner' : '/');
+  const goHome = () => router.replace('/');
   const back = props.onBack ? (
     <IconButton accessibilityLabel="Back" icon="chevron-left" size={28} iconColor={p.onPrimary} onPress={props.onBack} style={styles.back} />
   ) : null;
@@ -69,13 +69,16 @@ export function Header(props: {
   // Worker screens show the farm's name under the title when there's no subtitle.
   const sub = props.subtitle ?? (owner ? undefined : (props.farm ?? FARM_NAME));
   // One slim row on every screen: back, Home (a house; the logo beside it was one icon too many), title, badge, right.
+  // Owner screens have no house (Gagan, Dec 2026): the Today tab is always at the bottom, and forms have Back.
   return (
-    <Surface elevation={2} style={[styles.headerSlim, { backgroundColor: p.primary, paddingTop: 6 + insets.top }]}>
+    <Surface elevation={2} style={[styles.headerSlim, { backgroundColor: p.primary, paddingTop: 6 + insets.top }, owner && !back && styles.headerOwner]}>
       {back}
-      <TouchableRipple accessibilityRole="button" accessibilityLabel="Home" testID="home" onPress={goHome} borderless rippleColor={p.primaryTint} style={styles.homeSlim}>
-        <Icon source="home" size={24} color={p.onPrimary} />
-      </TouchableRipple>
-      <View style={styles.headerText}>
+      {owner ? null : (
+        <TouchableRipple accessibilityRole="button" accessibilityLabel="Home" testID="home" onPress={goHome} borderless rippleColor={p.primaryTint} style={styles.homeSlim}>
+          <Icon source="home" size={24} color={p.onPrimary} />
+        </TouchableRipple>
+      )}
+      <View style={[styles.headerText, owner && styles.headerTextOwner]}>
         <Text variant="titleLarge" style={[styles.title, { color: p.onPrimary }]} numberOfLines={owner ? 1 : 2}>
           {props.title}
         </Text>
@@ -363,6 +366,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   screenWide: { borderLeftWidth: 1, borderRightWidth: 1 },
   headerSlim: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 8, paddingRight: 12, paddingBottom: 8 },
+  headerOwner: { paddingLeft: 16 },
+  headerTextOwner: { minHeight: TOUCH, justifyContent: 'center' },
   homeSlim: { minWidth: TOUCH, minHeight: TOUCH, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
   badgeSlim: { alignSelf: 'center', marginBottom: 0 },
   back: { width: TOUCH, height: TOUCH, margin: 0 },

@@ -414,7 +414,8 @@ day or a time shown.
 Only **key** features are announced, and only inside the app, the way the
 best apps do it: a small tip next to the new control the first time the
 person reaches that screen (`<FeatureTip id>`, items in
-`worker-app/src/lib/whatsNew.ts`), never a pop-up on launch. At most one
+`worker-app/src/lib/whatsNew.ts`): one line, its title, with the rest a
+tap away (keep titles short and complete). Never a pop-up on launch. At most one
 tip per app session, dismissible, never shown again, only to the roles it
 applies to (by permission), never during "View as". A truly big launch may
 use `big: true` (a short bottom sheet on that screen). Routine changes,
@@ -1241,6 +1242,35 @@ staging copy of each on a staging Supabase project.
   "New task" to its people (on create, and to people added later), "Task
   done" to the Owner who wrote it and the other people on it; both open
   `/owner`. App side: `worker-app/AGENTS.md` → Tasks.
+- **Weekly top updater** (`src/modules/top-updaters`, Gagan, Dec 2026: "to
+  encourage managers or workers to keep making updates… congratulations,
+  you made the most updates last week… make it shiny with a golden
+  trophy… animation"; then "no competition"). `GET /v1/top-updaters`
+  (`field:read`, members and workers) answers last week (India time,
+  Monday `from` to Sunday `to`, `lastWeek` in `top-updaters.logic.ts`),
+  `me` (the caller's own trophy: `{ id, name, kind, total, counts: { work,
+  harvest, sale, photo, tree, planting, task } }`, or null) and the
+  winners `workers` / `managers`, **sent only to people who run the farm
+  (`setup:write`)**, empty for everyone else: only the winner hears about
+  it, nobody is ranked, and there is no list of everyone's counts. Rules:
+  - One `$queryRaw` (`TopUpdatersRepository.counts`): entries with a day
+    in the week saved before Monday 00:00 IST + `LATE_SYNC_HOURS` (6, for
+    phones that sync on Monday morning; after that the week's winners stay
+    put), credited to the member who saved it (`created_by`), else the
+    worker who saved it. Work entries (a work entry with photos and no
+    lines is a photo update), harvests, sales, tree checks, plantings and
+    tasks marked done (`done_by`). Edits make no row; deleted entries are
+    gone; AppSheet / sheet copies and demo rows (`client_id` `appsheet:`,
+    `sheet:`, `demo:`) don't count.
+  - **No rewarding spam:** at most one entry per kind, place and day
+    counts (`COUNT(DISTINCT (day, place))`; place = work: first line's
+    field, photo update: its caption, harvest: crop, sale: crop + buyer,
+    tree check: tree, planting: crop + field, task: the task).
+  - Two trophies: workers (active ones of the farm) and members whose role
+    has `field:write` but not `setup:write` (`racingRoles()`: Managers).
+    Owners are never in it. Fewer than `MIN_ENTRIES` (5): no trophy; a tie
+    shares it. Computed on each request (one query, ETag), nothing stored.
+  - App side: `worker-app/AGENTS.md` → Weekly trophy.
 - **App use (Owner-only insights)** (`src/modules/usage`, agreed with the
   owner Dec 2026, to learn how people use the app and make it simpler):
   phones send what people do in batches (`POST /v1/usage`, any signed-in

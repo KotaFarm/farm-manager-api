@@ -13,6 +13,7 @@ import { useOwner } from '../lib/owner';
 import { moreGroups, type NavLink } from '../lib/ownerNav';
 import { ROLE_LABELS, roleOf } from '../lib/permissions';
 import { modeBadge } from '../lib/records/access';
+import { useFarmReview } from '../lib/useFarmReview';
 
 /**
  * More tab: for looking things up, never for adding (adding is "+ Add").
@@ -21,18 +22,23 @@ import { modeBadge } from '../lib/records/access';
  * documents, work types, people & roles), View as, Notifications, Sign out,
  * Delete my account and the app version. Each group shows only what this
  * person may open, and leaves out what is already a bottom tab (Workers and
- * Hours for an Admin).
+ * Hours for an Admin). Farm review is left out while it is turned off for
+ * this farm and has never written one (the API's `on`; Gagan, Dec 2026).
  */
 export default function MoreScreen() {
   const router = useRouter();
   const owner = useOwner();
+  const review = useFarmReview();
+  const reviewOff = !!review.view && !review.view.on && !review.view.review;
 
   // Wait for the saved sign-in before deciding (a reload lands here directly).
 
   if (!owner.ready) return null;
 
   if (!owner.farm) return <Redirect href="/" />;
-  const groups = moreGroups(owner.farm);
+  const groups = moreGroups(owner.farm)
+    .map((g) => ({ ...g, links: reviewOff ? g.links.filter((l) => l.key !== 'farm-review') : g.links }))
+    .filter((g) => g.links.length);
   const name = owner.name ?? 'Signed in';
 
   async function signOut() {

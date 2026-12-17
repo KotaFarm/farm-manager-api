@@ -182,7 +182,7 @@ test('Tile and TextLink work with just a label', async () => {
   expect(onLink).toHaveBeenCalled();
 });
 
-test('Header: the logo at the top left is Home on every screen, next to the back arrow', async () => {
+test('Header: the house at the top left is Home on worker screens, next to the back arrow; owner screens have none', async () => {
   const { router } = jest.requireMock('expo-router') as {
     router: { replace: jest.Mock };
   };
@@ -196,7 +196,7 @@ test('Header: the logo at the top left is Home on every screen, next to the back
   await user.press(screen.getByRole('button', { name: 'Back' }));
   expect(onBack).toHaveBeenCalledTimes(1);
 
-  // Owner screens: one slim row; the logo goes to the owner's Today screen.
+  // Owner screens: one slim row, no house (the Today tab is always at the bottom).
   await r.rerender(
     <Screen mode="owner">
       <Header title="Reports" subtitle="This month" badge="Owner" onBack={onBack} right={<Text>R</Text>} />
@@ -207,8 +207,7 @@ test('Header: the logo at the top left is Home on every screen, next to the back
   expect(screen.getByText('R')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Back' }));
   expect(onBack).toHaveBeenCalledTimes(2);
-  await user.press(screen.getByRole('button', { name: 'Home' }));
-  expect(router.replace).toHaveBeenLastCalledWith('/owner');
+  expect(screen.queryByRole('button', { name: 'Home' })).toBeNull();
   await r.rerender(
     <Screen mode="owner">
       <Header title="Today" />
@@ -216,7 +215,7 @@ test('Header: the logo at the top left is Home on every screen, next to the back
     </Screen>,
   );
   expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Home' })).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Home' })).toBeNull();
   expect(screen.queryByText(/हिंदी/)).toBeNull(); // owner screens are English only
 });
 

@@ -5,7 +5,7 @@ import { Icon, IconButton, Text } from 'react-native-paper';
 import { AddMenu, SyncDot, OwnerScroll } from '../components/ownerNav';
 import { ownerColors as c, radius } from '../components/theme';
 import { Header, Screen, Tap } from '../components/ui';
-import { formatKg } from '../lib/harvest';
+import { formatKgShort } from '../lib/harvest';
 import { firstName, useOwner } from '../lib/owner';
 import { modeBadge } from '../lib/records/access';
 import { todayISO } from '../lib/draft';
@@ -20,6 +20,11 @@ import { PlantingChecksCard } from '../components/PlantingChecksCard';
 import { LatestUpdates, TasksPill } from '../components/LatestUpdates';
 import { OwnerUploads } from '../components/UploadStatus';
 import { FarmReviewRow } from '../components/FarmReviewRow';
+import { TopUpdatersCard } from '../components/Trophy';
+import { api } from '../lib/api';
+import { KEYS } from '../lib/storage';
+import { farmCan } from '../lib/permissions';
+import { useTopUpdaters } from '../lib/topUpdaters';
 
 /**
  * Owner / Manager home (the Today tab), one phone screen (Gagan, Dec 2026:
@@ -76,6 +81,9 @@ export default function OwnerHomeScreen() {
   if (due) attention.push({ key: 'due', count: due, text: `${due} tree${due === 1 ? '' : 's'} due for a check`, path: '/trees?due=1' });
 
   const closed = useAttentionDismissal(owner.farm?.id, attention);
+  // Last week's trophy: a Manager who won sees it, an Owner sees who won.
+  const farmId = owner.farm?.id;
+  const stars = useTopUpdaters(async () => api.topUpdaters(await owner.token(), farmId), farmId && farmCan(owner.farm, 'field:read') ? `${KEYS.reads}.topUpdaters.${farmId}` : null);
 
   // Wait for the saved sign-in before deciding (a reload lands here directly).
 
@@ -95,8 +103,8 @@ export default function OwnerHomeScreen() {
     {
       key: 'harvest',
       label: 'Harvest today',
-      value: today?.day ? formatKg(today.day.kg) : '—',
-      note: today ? `${formatKg(today.harvestKg)} this month` : '— this month',
+      value: today?.day ? formatKgShort(today.day.kg) : '—',
+      note: today ? `${formatKgShort(today.harvestKg)} this month` : '— this month',
       path: '/harvests',
     },
     { key: 'growing', label: 'Growing', value: String(growing), note: `planting${growing === 1 ? '' : 's'}`, path: '/plantings' },
@@ -171,6 +179,9 @@ export default function OwnerHomeScreen() {
             ))}
           </View>
         )}
+
+        {/* Last week's top updaters (winner: badge and the Monday celebration; Owner: who won). */}
+        <TopUpdatersCard data={stars} mode="owner" who={`owner.${farm.id}`} />
 
         {/* Latest updates come with Today's one request; nothing until it is known. */}
         {today ? <LatestUpdates updates={today.updates ?? []} /> : null}

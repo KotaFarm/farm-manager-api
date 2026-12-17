@@ -1,5 +1,5 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
-import { LatestUpdates, tasksPillText, updateLine, updatePath } from '../../src/components/LatestUpdates';
+import { LatestUpdates, byDay, dayHeading, tasksPillText, updateLine, updatePath } from '../../src/components/LatestUpdates';
 import { todayISO } from '../../src/lib/draft';
 import type { TasksAnswer, TodayUpdate } from '../../src/lib/types';
 import { router } from '../mocks/expo-router';
@@ -23,13 +23,34 @@ describe('LatestUpdates', () => {
     expect(updatePath(u({ kind: 'task-new' }))).toBe('/tasks');
   });
 
-  test('today shows the time; an earlier day shows the day too; who when known', () => {
+  test('the time when added on its own day; "added …" when added later; who when known', () => {
     // India times, whatever the phone's zone: 12:10 UTC is 5:40 PM in India.
     const now = new Date('2026-12-16T12:30:00Z');
     const at = '2026-12-16T12:10:00Z';
     expect(updateLine(u({ date: todayISO(now), at }), now)).toMatch(/^5:40 PM( IST)? · Ramesh$/);
     const earlier = '2026-12-15T03:35:00Z';
-    expect(updateLine(u({ date: '2026-12-15', at: earlier, by: null }), now)).toMatch(/^15 Dec, 9:05 AM/);
+    expect(updateLine(u({ date: '2026-12-15', at: earlier, by: null }), now)).toMatch(/^9:05 AM( IST)?$/);
+    // Yesterday's harvest saved today, and one saved a day later.
+    expect(updateLine(u({ date: '2026-12-15', at }), now)).toMatch(/^added today 5:40 PM( IST)? · Ramesh$/);
+    expect(updateLine(u({ date: '2026-12-14', at: earlier }), now)).toMatch(/^added 15 Dec, 9:05 AM( IST)? · Ramesh$/);
+    // Old imported rows have nobody recorded: the API says "Unknown", left out.
+    expect(updateLine(u({ date: todayISO(now), at, by: 'Unknown' }), now)).toMatch(/^5:40 PM( IST)?$/);
+  });
+
+  test('updates sit under their entry day: Today, Yesterday, then the date', async () => {
+    const now = new Date('2026-12-16T12:30:00Z');
+    expect(dayHeading('2026-12-16', now)).toBe('Today');
+    expect(dayHeading('2026-12-15', now)).toBe('Yesterday');
+    expect(dayHeading('2026-12-12', now)).toBe('12 Dec');
+    const list = [u({ id: 'a', date: '2026-12-16' }), u({ id: 'b', date: '2026-12-16' }), u({ id: 'c', date: '2026-12-12' })];
+    expect(byDay(list).map((d) => [d.date, d.updates.map((x) => x.id)])).toEqual([
+      ['2026-12-16', ['a', 'b']],
+      ['2026-12-12', ['c']],
+    ]);
+    await render(<LatestUpdates updates={[u({ id: 'harvest:1' }), u({ id: 'harvest:2', date: '2026-01-02' })]} />);
+    expect(screen.getByText('Today')).toBeOnTheScreen();
+    expect(screen.getByTestId(`updates-${todayISO()}`)).toBeOnTheScreen();
+    expect(screen.getByTestId('updates-2026-01-02')).toBeOnTheScreen();
   });
 
   test('a photo line shows its picture; task lines say what happened; tapping opens it', async () => {

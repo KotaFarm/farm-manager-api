@@ -1,4 +1,4 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { Text } from 'react-native';
 import { TASKS_SHOWN, TasksCard, dueOptions, peopleLine, taskLine } from '../../src/components/TasksCard';
 import { todayISO } from '../../src/lib/draft';
@@ -219,6 +219,10 @@ describe('TasksCard', () => {
     await userEvent.press(screen.getByText('Add test photo'));
     await userEvent.press(screen.getByLabelText('Mark done'));
     expect(mockTasks.complete).toHaveBeenCalledWith(mockTasks.tasks[0], expect.objectContaining({ doneOn: todayISO() }));
+    // A little success moment, gone by itself (Gagan: "show little animation of success").
+    expect(screen.getByTestId('task-done-burst')).toBeOnTheScreen();
+    expect(screen.getByText('Done! 👏')).toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByTestId('task-done-burst')).toBeNull(), { timeout: 3000 });
   });
 
   test('long lists: the first few, then Show all', async () => {

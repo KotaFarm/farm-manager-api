@@ -1,12 +1,12 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { PlantingEditor, StatusChange } from '../components/PlantingEditor';
-import { pullToRefresh, Chips, Details, EditSheet, Muted, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
-import { TOUCH, ownerColors as c, radius } from '../components/theme';
+import { pullToRefresh, Chips, Details, EditSheet, GroupCard, Muted, RecordCard, SearchBox, SyncBar, recordStyles as rs, useSavedNotice } from '../components/records';
+import { ownerColors as c, radius } from '../components/theme';
 import { AddMenu, SectionTabs, SyncDot, OwnerScroll } from '../components/ownerNav';
-import { Header, Screen, Tap } from '../components/ui';
+import { Button, Header, Screen } from '../components/ui';
 import { useOwner } from '../lib/owner';
 import { fieldSections } from '../lib/ownerNav';
 import { formatDate, formatKg } from '../lib/records/format';
@@ -22,6 +22,36 @@ import type { PlantingView } from '../lib/types';
 type Filter = 'GROWING' | 'FINISHED' | 'ALL';
 const isGrowing = (p: PlantingView) => p.status !== 'FINISHED';
 
+/**
+ * Plantings by crop, in list order (Gagan, Dec 2026: three Brinjal cards in a
+ * row read as one list): the heading names the crop and how many plantings,
+ * the note adds up the plants.
+ */
+export function byCrop(rows: PlantingView[]): { key: string; title: string; note: string | null; rows: PlantingView[] }[] {
+  const groups = new Map<string, PlantingView[]>();
+  for (const p of rows) groups.set(p.crop.id, [...(groups.get(p.crop.id) ?? []), p]);
+  return [...groups.entries()].map(([key, ps]) => {
+    const plants = ps.reduce((sum, p) => sum + (p.saplings ?? 0), 0);
+    return {
+      key,
+      title: ps.length > 1 ? `${ps[0].crop.name} · ${ps.length} plantings` : ps[0].crop.name,
+      note: plants ? `${plants} plants` : null,
+      rows: ps,
+    };
+  });
+}
+
+/** A row under its crop: "Vatika · 7 Dec" (the field, else "No field"). */
+export function plantingTitle(p: PlantingView): string {
+  return `${p.zone?.name ?? 'No field'} · ${formatDate(p.sowDate)}`;
+}
+
+/** "35 plants · 20 g seed · Transplant": the row's second line (the field is in its title). */
+export function plantingRowLine(p: PlantingView): string | null {
+  const seed = seedAmount(p.seedKg);
+  return [p.saplings ? `${p.saplings} plants` : null, seed && `${seed} seed`, label(METHODS, p.method)].filter(Boolean).join(' · ') || null;
+}
+
 /** "Vegetable Beds · 35 plants · 20 g seed · Transplant". */
 export function plantingLine(p: PlantingView): string {
   const seed = seedAmount(p.seedKg);
@@ -35,9 +65,11 @@ function seedAmount(kg: number | null): string | null {
 }
 
 /**
- * Field → Plantings: what was sown where; tap one to see it (photos first),
- * edit with the sheet's pencil, the status chip marks it finished (a photo
- * can go with it), Undo after each change. `?add=1` opens the new-planting form, `&crop=<id>` with that crop
+ * Field → Plantings: what was sown where, one card per crop; tap one to see
+ * it (photos first), edit with the sheet's pencil, "Mark finished" there
+ * marks it finished (a photo can go with it), Undo after each change. The
+ * row's Growing / Finished is a plain label (Gagan, Dec 2026: it looked like
+ * a button). `?add=1` opens the new-planting form, `&crop=<id>` with that crop
  * picked (Today's "harvested, no planting logged" check).
  */
 export default function PlantingsScreen() {
@@ -128,7 +160,7 @@ export default function PlantingsScreen() {
       tab="field"
       fab={open === 'new' ? null : <AddMenu here={{ planting: () => setOpen('new') }} />}
     >
-      <Header badge={modeBadge(owner.farm.role)} title="Plantings" right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
+      <Header badge={modeBadge(owner.farm.role)} title="Field" right={<SyncDot syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />} />
       <OwnerScroll testID="records-scroll" contentContainerStyle={rs.body} keyboardShouldPersistTaps="handled" refreshControl={pullToRefresh(() => void r.refresh())}>
         <SectionTabs sections={fieldSections(owner.farm)} current="plantings" />
         <SyncBar syncing={r.syncing} waiting={r.waiting} refused={r.ops.filter((o) => o.stuck).length} online={r.online} syncedAt={r.syncedAt} onPress={() => void r.refresh()} />
@@ -148,29 +180,25 @@ export default function PlantingsScreen() {
         />
         {plantings.length > 6 ? <SearchBox value={find} onChangeText={setFind} placeholder="Find a crop or field" /> : null}
         {r.ready && shown.length === 0 ? <Muted>Nothing here.</Muted> : null}
-        {shown.map((p) => (
-          <RecordCard
-            key={p.id}
-            title={p.crop.name}
-            subtitle={`${formatDate(p.sowDate)}${plantingLine(p) ? ` · ${plantingLine(p)}` : ''}`}
-            pending={r.pending.has(p.id)}
-            error={r.errors.get(p.id)}
-            onPress={() => setOpen(p.id)}
-            badge={
-              r.can.fixEntries ? (
-                <Tap
-                  accessibilityRole="button"
-                  accessibilityLabel={isGrowing(p) ? `Mark ${p.crop.name} finished` : `Mark ${p.crop.name} growing`}
-                  onPress={() => setStatusOf(p.id)}
-                  style={[styles.status, isGrowing(p) ? styles.growing : styles.finished]}
-                >
-                  <Text style={[styles.statusText, { color: isGrowing(p) ? c.primary : c.muted }]}>{isGrowing(p) ? 'Growing' : 'Finished'}</Text>
-                </Tap>
-              ) : (
-                <Text style={[styles.statusText, { color: c.muted }]}>{isGrowing(p) ? 'Growing' : 'Finished'}</Text>
-              )
-            }
-          />
+        {byCrop(shown).map((g) => (
+          <GroupCard key={g.key} title={g.title} note={g.note} testID={`crop-${g.key}`}>
+            {g.rows.map((p) => (
+              <RecordCard
+                flat
+                key={p.id}
+                testID={`planting-${p.id}`}
+                title={plantingTitle(p)}
+                accessibilityLabel={`${p.crop.name}, ${plantingTitle(p)}`}
+                subtitle={plantingRowLine(p)}
+                pending={r.pending.has(p.id)}
+                error={r.errors.get(p.id)}
+                onPress={() => setOpen(p.id)}
+                badge={
+                  <Text style={[styles.status, isGrowing(p) ? styles.growing : styles.finished]}>{isGrowing(p) ? 'Growing' : 'Finished'}</Text>
+                }
+              />
+            ))}
+          </GroupCard>
         ))}
       </OwnerScroll>
       <EditSheet visible={open === 'new' || !!openPlanting} title={openPlanting ? openPlanting.crop.name : 'New planting'} onClose={() => setOpen(null)}
@@ -188,7 +216,22 @@ export default function PlantingsScreen() {
               onDelete={() => remove(openPlanting)}
             />
           ) : (
-            <PlantingDetails planting={openPlanting} />
+            <View style={styles.details}>
+              <PlantingDetails planting={openPlanting} />
+              {r.can.fixEntries ? (
+                <Button
+                  label={isGrowing(openPlanting) ? 'Mark finished' : 'Mark growing again'}
+                  accessibilityLabel={isGrowing(openPlanting) ? `Mark ${openPlanting.crop.name} finished` : `Mark ${openPlanting.crop.name} growing`}
+                  icon={isGrowing(openPlanting) ? 'check-circle-outline' : 'sprout'}
+                  variant="secondary"
+                  testID="planting-status"
+                  onPress={() => {
+                    setOpen(null);
+                    setStatusOf(openPlanting.id);
+                  }}
+                />
+              ) : null}
+            </View>
           )
         ) : (
           <PlantingEditor crops={crops} zones={zones} topCrops={topCrops} cropId={crop} onSave={(b, photos) => save(undefined, b, photos)} onCancel={() => setOpen(null)} />
@@ -233,8 +276,8 @@ function PlantingDetails({ planting: p }: { planting: PlantingView }) {
 }
 
 const styles = StyleSheet.create({
-  status: { minHeight: TOUCH, paddingHorizontal: 12, borderRadius: radius.pill, justifyContent: 'center', borderWidth: 2 },
-  growing: { borderColor: c.primary, backgroundColor: c.primaryTint },
-  finished: { borderColor: c.border, backgroundColor: c.ground },
-  statusText: { fontSize: 13, fontWeight: '800' },
+  status: { fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.sm, overflow: 'hidden' },
+  growing: { color: c.primary, backgroundColor: c.primaryTint },
+  finished: { color: c.muted, backgroundColor: c.ground },
+  details: { gap: 14 },
 });

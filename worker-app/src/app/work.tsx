@@ -56,7 +56,7 @@ export default function WorkLogScreen() {
 
   return (
     <Screen mode="owner" tab="field" fab={<AddMenu />}>
-      <Header badge={modeBadge(owner.farm.role)} title="Work" />
+      <Header badge={modeBadge(owner.farm.role)} title="Field" />
       <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} testID="work-scroll">
         <SectionTabs sections={fieldSections(owner.farm)} current="work" />
         {log.error ? <Banner tone="error">{log.error}</Banner> : null}

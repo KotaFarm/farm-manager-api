@@ -7,6 +7,7 @@ import {
   pressKg,
   usualKg,
   formatKg,
+  formatKgShort,
   gradeLabel,
   harvestProblem,
   parseKg,
@@ -75,6 +76,8 @@ test('reads typed weights, including a comma decimal', () => {
 test('labels', () => {
   expect(formatKg(2.5)).toBe('2.5 kg');
   expect(formatKg(0.1 + 0.2)).toBe('0.3 kg');
+  expect(formatKgShort(91.74)).toBe('91.7 kg');
+  expect(formatKgShort(17)).toBe('17 kg');
   expect(gradeLabel('MEDIUM')).toBe('Medium');
   expect(gradeLabel(null)).toBeNull();
 });
