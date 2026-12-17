@@ -3,12 +3,14 @@ import { Linking, Platform } from 'react-native';
 import { api } from '../../src/lib/api';
 import {
   forgetPush,
+  forgetWorkerPush,
   getsNotifications,
   onNotificationOpen,
   openPhoneSettings,
   pushPermission,
   pushSupported,
   registerPush,
+  registerWorkerPush,
   savedPush,
   setPushTopic,
 } from '../../src/lib/push';
@@ -17,7 +19,7 @@ import { notifications } from '../mocks/expo-notifications';
 
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { savePushDevice: jest.fn(), removePushDevice: jest.fn() },
+  api: { savePushDevice: jest.fn(), removePushDevice: jest.fn(), saveWorkerPush: jest.fn(), removeWorkerPush: jest.fn() },
 }));
 const mockConstants: { expoConfig: unknown; easConfig: unknown } = { expoConfig: { extra: { eas: { projectId: 'p1' } } }, easConfig: null };
 jest.mock('expo-constants', () => ({
@@ -136,6 +138,25 @@ test('sign-out forgets the phone here and on the server, even with no signal', a
   await registerPush('gtok', true);
   await forgetPush(null);
   expect(await savedPush()).toBeNull();
+});
+
+test('a worker\'s phone registers for the Monday message and is forgotten at sign-out, even with no signal', async () => {
+  const saveWorker = api.saveWorkerPush as jest.Mock;
+  const removeWorker = api.removeWorkerPush as jest.Mock;
+  saveWorker.mockReset().mockResolvedValue({ token: TOKEN });
+  removeWorker.mockReset().mockResolvedValue(undefined);
+  notifications.requestPermissionsAsync.mockResolvedValueOnce({ granted: false, canAskAgain: false });
+  expect(await registerWorkerPush('wtok')).toBe(false);
+  expect(saveWorker).not.toHaveBeenCalled();
+  await forgetWorkerPush('wtok');
+  expect(removeWorker).not.toHaveBeenCalled();
+  expect(await registerWorkerPush('wtok')).toBe(true);
+  expect(saveWorker).toHaveBeenCalledWith('wtok', { token: TOKEN, platform: 'ios' });
+  expect(await AsyncStorage.getItem(KEYS.workerPush)).toBe(JSON.stringify(TOKEN));
+  removeWorker.mockRejectedValueOnce(new Error('offline'));
+  await forgetWorkerPush('wtok');
+  expect(removeWorker).toHaveBeenCalledWith('wtok', TOKEN);
+  expect(await AsyncStorage.getItem(KEYS.workerPush)).toBeNull();
 });
 
 test('opens phone settings', async () => {

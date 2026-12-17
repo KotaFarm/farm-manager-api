@@ -463,6 +463,19 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     week's top updaters: Raju (worker, 20) · Suresh (manager, 31)".
     Everyone else sees nothing: no "this week's star" for others, no
     ranking or leaderboard wording (Gagan: "no competition").
+  - A worker with entries last week and no trophy (`mine`, worker home
+    only): a green "your week" card, "शाबाश! पिछले हफ़्ते 3 एंट्री 🙏"
+    with a picture and count per kind, 🔊 (`weekSpeech`) and ✕, which
+    hides it for that week on that phone (`KEYS.weekSeen.<who>.<Monday>`).
+    It is what the Monday message opens.
+  - **Monday message** (API: root `AGENTS.md` → Weekly top updater): the
+    worker home registers the phone once per sign-in with
+    `registerWorkerPush` (`src/lib/push.ts`, `PUT /worker-push`, asks the
+    phone's permission the first time; never during "View as"; off on the
+    web, `push.web.ts`), keeping the address under `KEYS.workerPush`. Sign
+    out calls `forgetWorkerPush` (`DELETE /worker-push/:token`). The
+    message opens `/home` through the usual `onNotificationOpen`.
+    `expo-notifications` was already in the app, so this ships over the air.
   - Built only from React Native's `Animated` (native driver off on the
     web) and emoji, so no native module: it ships over the air.
 - **Task done cheer** (Gagan, Dec 2026: "when someone marks a task done,

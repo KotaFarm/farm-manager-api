@@ -448,6 +448,14 @@ export const api = {
   removePushDevice: (token: string, pushToken: string) =>
     request<{ deleted: boolean }>(`/push-devices/${encodeURIComponent(pushToken)}`, { method: 'DELETE', token }),
 
+  /** Registers this phone for the signed-in worker's Monday "your week" message. */
+  saveWorkerPush: (token: string, device: { token: string; platform: 'ios' | 'android' }) =>
+    request<{ token: string }>('/worker-push', { method: 'PUT', body: device, token }),
+
+  /** Stops the worker's Monday message to this phone (sign-out). */
+  removeWorkerPush: (token: string, pushToken: string) =>
+    request<void>(`/worker-push/${encodeURIComponent(pushToken)}`, { method: 'DELETE', token }),
+
   /** Farms the signed-in owner belongs to, with their role on each. */
   myFarms: (token: string) => request<MemberFarm[]>('/farms', { token }),
 

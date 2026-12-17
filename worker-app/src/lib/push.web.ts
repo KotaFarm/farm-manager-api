@@ -28,6 +28,12 @@ export async function setPushTopic(_authToken: string, _topic: PushTopic, _on: b
 
 export async function forgetPush(_authToken: string | null): Promise<void> {}
 
+export async function registerWorkerPush(_authToken: string): Promise<boolean> {
+  return false;
+}
+
+export async function forgetWorkerPush(_authToken: string): Promise<void> {}
+
 export async function openPhoneSettings(): Promise<void> {}
 
 export function onNotificationOpen(_open: (path: string) => void): () => void {

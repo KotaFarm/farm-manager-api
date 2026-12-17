@@ -8,6 +8,7 @@ import HomeScreen from '../../src/app/home';
 import { ownerState } from '../mocks/owner';
 import { markJustSaved } from '../../src/lib/justSaved';
 import { PREVIEW_ONLY, setPreviewing } from '../../src/lib/preview';
+import { forgetWorkerPush, registerWorkerPush } from '../../src/lib/push';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/session', () => require('../mocks/session'));
@@ -17,6 +18,7 @@ jest.mock('../../src/lib/api', () => ({
   api: { recentActivities: jest.fn(), recentHarvests: jest.fn(), farmHarvests: jest.fn() },
 }));
 jest.mock('../../src/lib/device', () => ({ newClientId: () => 'fix-1' }));
+jest.mock('../../src/lib/push', () => ({ registerWorkerPush: jest.fn(), forgetWorkerPush: jest.fn() }));
 jest.mock('../../src/lib/outbox', () => ({
   syncOutbox: jest.fn(),
   listPending: jest.fn(),
@@ -24,6 +26,12 @@ jest.mock('../../src/lib/outbox', () => ({
   enqueue: jest.fn(),
   isChange: jest.requireActual('../../src/lib/outbox').isChange,
 }));
+const mockRegisterPush = registerWorkerPush as jest.Mock;
+const mockForgetPush = forgetWorkerPush as jest.Mock;
+beforeEach(() => {
+  mockRegisterPush.mockReset().mockResolvedValue(true);
+  mockForgetPush.mockReset().mockResolvedValue(undefined);
+});
 const mockApi = api as unknown as { recentActivities: jest.Mock; recentHarvests: jest.Mock; farmHarvests: jest.Mock };
 const mockSync = syncOutbox as jest.Mock;
 const mockPending = listPending as jest.Mock;
@@ -485,12 +493,31 @@ test('Sign out asks first, then forgets the login and the farm (no name list for
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'));
   expect(state.setSession).toHaveBeenCalledWith(null);
   expect(state.setDevice).toHaveBeenCalledWith(null);
+  // The Monday message stops on this phone too.
+  expect(mockForgetPush).toHaveBeenCalledWith(session.token);
+});
+
+test('the phone registers for the Monday "your week" message once signed in; no signal is quiet', async () => {
+  mockRegisterPush.mockRejectedValue(new Error('offline'));
+  await render(<HomeScreen />);
+  await waitFor(() => expect(mockRegisterPush).toHaveBeenCalledWith(session.token));
+  expect(mockRegisterPush).toHaveBeenCalledTimes(1);
 });
 
 describe('an Owner viewing as this worker ("View as")', () => {
   const okra = { id: '1', harvestDate: '2026-11-29T00:00:00.000Z', crop: { id: '17', name: 'Okra', localName: null }, weightKg: 3, quality: 'HIGH', notes: null, clientId: 'h1', enteredByLabel: 'Ramesh', photos: [], createdAt: new Date('2026-11-29T09:30:00').toISOString() };
   beforeEach(() => setPreviewing(true));
   afterEach(() => setPreviewing(false));
+
+  test('the phone is never registered for the worker\'s Monday message', async () => {
+    mockApi.recentActivities.mockResolvedValue([]);
+    mockApi.recentHarvests.mockResolvedValue([]);
+    mockSync.mockResolvedValue(done);
+    mockPending.mockResolvedValue([]);
+    await render(<HomeScreen />);
+    expect(await screen.findByTestId('today-hours')).toBeOnTheScreen();
+    expect(mockRegisterPush).not.toHaveBeenCalled();
+  });
 
   test('fixing, deleting or removing says nothing is saved and changes nothing', async () => {
     mockApi.recentActivities.mockResolvedValue([]);

@@ -1270,6 +1270,23 @@ staging copy of each on a staging Supabase project.
     has `field:write` but not `setup:write` (`racingRoles()`: Managers).
     Owners are never in it. Fewer than `MIN_ENTRIES` (5): no trophy; a tie
     shares it. Computed on each request (one query, ETag), nothing stored.
+  - `mine` in the same answer is the caller's own week (`{ total, counts }`,
+    null with no entries), for the worker home's "your week" card.
+  - **Monday "your week" message to every worker** (Gagan, Dec 2026, "no
+    competition": about their own week only, never a comparison). Workers
+    sign in with a PIN, so their phones are in their own table,
+    `worker_push_devices` (worker, farm, unique token, `cheered_on`): `PUT
+    /v1/worker-push` `{ token, platform }` and `DELETE
+    /v1/worker-push/:token` (workers only, else 403 `WORKERS_ONLY`; a
+    token moves between this table and `push_devices` when another kind of
+    sign-in registers it). Vercel Cron calls `GET /v1/cron/weekly-cheer`
+    (`CRON_SECRET`) Monday and Tuesday at 09:00 India time
+    (`TopUpdatersService.cheer`): one counting query per farm, then each
+    active worker's phone not yet sent that week gets "शाबाश Raju! 🙏 /
+    पिछले हफ़्ते आपने 20 एंट्री दर्ज कीं (काम 14, फ़ोटो 6)। धन्यवाद 🙏"
+    (`cheerMessage`), opening `/home`; a week with no entries sends nothing
+    (no nagging). Every phone looked at gets `cheered_on` = the Monday, so
+    the Tuesday run (or a retry) only catches phones that missed it.
   - App side: `worker-app/AGENTS.md` → Weekly trophy.
 - **App use (Owner-only insights)** (`src/modules/usage`, agreed with the
   owner Dec 2026, to learn how people use the app and make it simpler):

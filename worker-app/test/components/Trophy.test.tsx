@@ -87,6 +87,36 @@ test('an Owner sees who won; everyone else sees nothing', async () => {
   expect(r.toJSON()).toBeNull();
 });
 
+test('a worker with no trophy sees their own week, with 🔊, until they close it for that week', async () => {
+  setCurrentLang('hi');
+  const kamla = { total: 3, counts: { work: 2, harvest: 1, sale: 0, photo: 0, tree: 0, planting: 0, task: 0 } };
+  const data = { ...won(null), mine: kamla };
+  const r = await render(<TopUpdatersCard data={data} mode="worker" who="f.w2" name="Kamla" />);
+  expect(await screen.findByTestId('your-week')).toBeOnTheScreen();
+  expect(screen.getByText('शाबाश! पिछले हफ़्ते 3 एंट्री 🙏')).toBeOnTheScreen();
+  expect(screen.getByText('तुड़ाई')).toBeOnTheScreen();
+  expect(screen.queryByText('फ़ोटो')).toBeNull();
+  // Nobody else is named (no competition).
+  expect(screen.queryByTestId('trophy-winners')).toBeNull();
+  await userEvent.press(screen.getByTestId('your-week-close'));
+  expect(screen.queryByTestId('your-week')).toBeNull();
+  expect(await AsyncStorage.getItem(`${KEYS.weekSeen}.f.w2.2026-12-07`)).toBe('1');
+  await r.unmount();
+  const again = await render(<TopUpdatersCard data={data} mode="worker" who="f.w2" />);
+  await act(async () => new Promise((d) => setTimeout(d, 10)));
+  expect(screen.queryByTestId('your-week')).toBeNull();
+  // Owners never get the card; without a person it isn't shown; unmounting before the check is quiet.
+  await again.rerender(<TopUpdatersCard data={data} mode="owner" who="owner.f" />);
+  expect(again.toJSON()).toBeNull();
+  await again.rerender(<TopUpdatersCard data={data} mode="worker" who={null} />);
+  expect(again.toJSON()).toBeNull();
+  let answer: (v: string | null) => void = () => undefined;
+  jest.spyOn(AsyncStorage, 'getItem').mockImplementationOnce(() => new Promise((r) => (answer = r)));
+  const quick = await render(<TopUpdatersCard data={data} mode="worker" who="f.w3" />);
+  await quick.unmount();
+  await act(async () => answer(null));
+});
+
 test('closing before the saved check answers keeps it closed', async () => {
   const r = await render(<TopUpdatersCard data={won(raju)} mode="worker" who="f.w1" />);
   await r.unmount();

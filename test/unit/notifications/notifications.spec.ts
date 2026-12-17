@@ -253,6 +253,8 @@ describe('NotificationsRepository', () => {
   it('adds a phone with both switches on, or updates it (moving it to whoever signed in)', async () => {
     const { prisma, repo } = make();
     await repo.upsertDevice({ userId: 'u1', token: TOKEN, platform: 'ios' });
+    // A worker who had this phone stops getting their weekly message.
+    expect(prisma.workerPushDevice.deleteMany).toHaveBeenCalledWith({ where: { token: TOKEN } });
     expect(prisma.pushDevice.upsert).toHaveBeenCalledWith({
       where: { token: TOKEN },
       create: { userId: 'u1', token: TOKEN, platform: 'ios', harvests: true, sales: true, expenses: true },
