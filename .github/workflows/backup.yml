@@ -1,7 +1,9 @@
 name: Backup
 
 # Nightly copy of the live database, and a weekly copy of every photo taken
-# in the app, kept as encrypted workflow artifacts for 30 days. AppSheet
+# in the app, kept as encrypted workflow artifacts for 30 days. Once a month
+# the database copy also goes to the farm's Google Drive (Database_Backups)
+# and is kept for good. AppSheet
 # imports are left out (they are copies of the farm's AppSheet Google Drive
 # folder, and ~1.7 GB a week would exceed Supabase's free egress) unless a
 # manual run ticks "with_appsheet". Deploys also back up first
@@ -70,6 +72,24 @@ jobs:
           path: db-*.dump.gpg
           retention-days: 30
           if-no-files-found: error
+      # Artifacts go after 30 days: once a month the same encrypted dump also goes to the
+      # farm's Google Drive (Database_Backups) and stays there (scripts/db-to-drive.ts).
+      # A month that already has a copy is skipped, so a missed night is made up the next.
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: repo/package-lock.json
+      - name: Keep this month's copy in Google Drive
+        env:
+          DRIVE_COPY_URL: ${{ secrets.DRIVE_COPY_URL }}
+          DRIVE_COPY_SECRET: ${{ secrets.DRIVE_COPY_SECRET }}
+        run: |
+          npm ci --prefix repo --no-audit --no-fund > /dev/null
+          npm run --prefix repo --silent backup:to-drive -- "$PWD/$(ls db-*.dump.gpg)"
 
   photos:
     # Scheduled runs copy photos on Sundays only (see the first step); a

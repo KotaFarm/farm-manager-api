@@ -9,7 +9,9 @@
  *     from the API (POST /v1/uploads/drive-original), signed with SECRET, so
  *     the secret itself never reaches a phone;
  *   - the nightly "Backup" workflow (scripts/copy-photos-to-drive.ts) sends
- *     the app-size copy of any photo still missing, with SECRET.
+ *     the app-size copy of any photo still missing, with SECRET, and once a
+ *     month the encrypted database dump into Database_Backups
+ *     (scripts/db-to-drive.ts), kept for good.
  * A Google service account can't do this: it has no Drive storage of its
  * own, so it can't own files in a Gmail Drive.
  *
@@ -29,6 +31,10 @@ var FOLDERS = ['Daily Work_Images', 'Harvest_Images', 'Progress_Images', 'Planti
 // src/common/utils/videos.ts). Before that only images matched, so every video was refused with "bad name".
 var NAME = /^Kovana app [\w .-]+\.(jpg|jpeg|png|webp|heic|mp4|mov|m4v|webm|3gp|m4a|aac|weba|ogg)$/;
 var MAX_BYTES = 25 * 1024 * 1024;
+// Monthly encrypted database copy (scripts/db-to-drive.ts, nightly "Backup" workflow). Only with
+// SECRET, never a phone's ticket; files are only added, never replaced or deleted.
+var BACKUP_FOLDER = 'Database_Backups';
+var BACKUP_NAME = /^Kovana db \d{4}-\d{2}-\d{2}\.dump\.gpg$/;
 
 function doPost(e) {
   var props = PropertiesService.getScriptProperties();
@@ -36,7 +42,9 @@ function doPost(e) {
   var body = JSON.parse(e.postData.contents);
   var bySecret = !!body.secret && body.secret === secret;
   if (!bySecret && !validTicket_(body, secret)) return json_({ ok: false, error: 'forbidden' });
-  if (FOLDERS.indexOf(body.folder) < 0) return json_({ ok: false, error: 'unknown folder' });
+  var backup = body.folder === BACKUP_FOLDER;
+  if (backup && !bySecret) return json_({ ok: false, error: 'forbidden' });
+  if (!backup && FOLDERS.indexOf(body.folder) < 0) return json_({ ok: false, error: 'unknown folder' });
   var root = DriveApp.getFolderById(props.getProperty('ROOT_FOLDER_ID'));
   var found = root.getFoldersByName(body.folder);
   var folder = found.hasNext() ? found.next() : root.createFolder(body.folder);
@@ -44,11 +52,11 @@ function doPost(e) {
   if (body.action === 'list') {
     if (!bySecret) return json_({ ok: false, error: 'forbidden' });
     var names = [];
-    var files = folder.searchFiles('title contains "Kovana app" and trashed = false');
+    var files = folder.searchFiles('title contains "' + (backup ? 'Kovana db' : 'Kovana app') + '" and trashed = false');
     while (files.hasNext()) names.push(files.next().getName());
     return json_({ ok: true, names: names });
   }
-  if (!NAME.test(body.name || '')) return json_({ ok: false, error: 'bad name' });
+  if (!(backup ? BACKUP_NAME : NAME).test(body.name || '')) return json_({ ok: false, error: 'bad name' });
   if (folder.getFilesByName(body.name).hasNext()) return json_({ ok: true, existed: true });
   var bytes = Utilities.base64Decode(body.data);
   if (bytes.length > MAX_BYTES) return json_({ ok: false, error: 'too big' });
