@@ -6,6 +6,7 @@ import { PERSON } from '../../common/utils/audit';
 import { afterCursor, type PageCursor } from '../../common/utils/query.dto';
 import { sqlDay } from '../../common/utils/report-sql';
 import type { SaleGroup } from './dto/sale.dto';
+import type { PriceGroupRow } from './sale-prices.logic';
 import { noteDeletion } from '../../common/utils/deletions';
 
 /** Everything a sale is shown with. */
@@ -155,6 +156,29 @@ export class SalesRepository {
       LEFT JOIN customers cu ON cu.id = s.customer_id
       WHERE ${Prisma.join(where, ' AND ')}
       GROUP BY 1, 2`;
+  }
+
+  /**
+   * Rupees, kilograms and counts per crop, year and calendar month, with the
+   * lowest and highest price per kg of one sale, added up by the database
+   * (`toSalePrices` turns them into each crop's price by month). Only sales
+   * of a crop with both kilograms and rupees: one without kilograms has no
+   * price per kg.
+   */
+  priceGroups(farmId: string) {
+    return this.prisma.$queryRaw<PriceGroupRow[]>`
+      SELECT c.id::text AS "cropId", c.name AS name, c.local_name AS "localName",
+             EXTRACT(YEAR FROM s.sale_date)::int AS year,
+             EXTRACT(MONTH FROM s.sale_date)::int AS month,
+             SUM(s.amount_inr)::float8 AS "amountInr",
+             SUM(s.quantity_kg)::float8 AS kg,
+             COUNT(*)::int AS count,
+             MIN(s.amount_inr / s.quantity_kg)::float8 AS low,
+             MAX(s.amount_inr / s.quantity_kg)::float8 AS high
+      FROM sales s
+      JOIN crops c ON c.id = s.crop_id
+      WHERE s.farm_id = ${farmId}::uuid AND s.quantity_kg > 0 AND s.amount_inr > 0
+      GROUP BY 1, 2, 3, 4, 5`;
   }
 
   // ── Customers ──

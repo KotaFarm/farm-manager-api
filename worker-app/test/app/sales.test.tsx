@@ -39,6 +39,18 @@ test('without Sales access (an Admin): back to the owner home', async () => {
   expect(screen.getByText('redirect:/owner')).toBeOnTheScreen();
 });
 
+test('each crop in the total card shows its ₹/kg and opens its price by month', async () => {
+  const user = userEvent.setup();
+  await render(<SalesScreen />);
+  // Okra: ₹240 over 4 kg. "Other goods" has no kilograms, so no price and no link.
+  expect(within(screen.getByTestId('sales-summary')).getByText('₹60/kg')).toBeOnTheScreen();
+  expect(screen.queryByTestId('sales-crop-other')).toBeNull();
+  await user.press(screen.getByTestId('sales-crop-1'));
+  expect(router.push).toHaveBeenLastCalledWith('/sale-prices?crop=1');
+  await user.press(screen.getByText('Prices by month'));
+  expect(router.push).toHaveBeenLastCalledWith('/sale-prices');
+});
+
 test('refused changes are counted in the bar', async () => {
   recordsState.ops = [{ stuck: true }, {}] as never;
   await render(<SalesScreen />);

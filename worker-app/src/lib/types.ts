@@ -256,6 +256,36 @@ export interface HarvestMonths {
   }[];
 }
 
+/** `GET /v1/reports/sale-prices`: each crop's price per kg per calendar month, all time, with the months that paid best. */
+export interface SalePrices {
+  /** First month with a sale that has kilograms (`YYYY-MM`); months before it weren't recorded. */
+  since: string | null;
+  years: number[];
+  /** Most kilograms sold first. */
+  crops: {
+    cropId: string;
+    name: string;
+    localName: string | null;
+    /** All time: rupees ÷ kilograms. */
+    perKg: number;
+    kg: number;
+    count: number;
+    /** Twelve, January first. `thin`: under 1 kg sold, drawn faint, never best. */
+    months: {
+      month: number;
+      perKg: number | null;
+      kg: number;
+      count: number;
+      low: number | null;
+      high: number | null;
+      thin: boolean;
+      years: { year: number; perKg: number }[];
+    }[];
+    /** Months (1-12) that paid best, highest first; picked by the API. */
+    best: number[];
+  }[];
+}
+
 /** `GET /v1/reports/harvest-share`: shareable harvest reports this week. */
 export interface HarvestShareStatus {
   perWeek: number;

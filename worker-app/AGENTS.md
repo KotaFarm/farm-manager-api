@@ -922,6 +922,19 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   - **Money** (`sales.tsx`, sales only; the tab and header say "Sales" for
     someone who can't see expenses, e.g. a Viewer; key and route stay `sales`). `/sales?sale=<id>` opens that sale;
     each "Latest sales" row on Today and notifications link there.
+    **Crop prices** (Gagan, Dec 2026; API in root `AGENTS.md` → Crop
+    prices by month): each crop row in the Sales total card shows its ₹/kg
+    for the period (`perKg` in `salesTotals`, from sales with kilograms
+    only; `perKgLabel`) and opens `/sale-prices?crop=<id>` ("Other goods"
+    doesn't); "Prices by month" under the card opens the screen on the
+    biggest crop (also More → Reports → Crop prices; `sales:read`).
+    `sale-prices.tsx` reuses Best months' layout: twelve ₹/kg bars, the
+    API's best months dark with their price ("Best price: Nov"), months
+    with under 1 kg sold faint, tap a bar for its line ("Nov: ₹116/kg · 3
+    sales · ₹108–120"), then "All crops" with a strip each. One answer for
+    every crop (`useSalePrices`, saved under `reads.salePrices.<farmId>`).
+    Plain Views, no `react-native-svg` (that would need a new store
+    build). Tip `2026-12-crop-prices` under the total card.
     **Sales | Expenses** at the top (`SectionTabs`, `salesSections` in
     `src/lib/records/expenses.ts`), only for Owners and Managers
     (`canSeeExpenses`: `sales:write`; a Viewer sees Sales alone). Expenses

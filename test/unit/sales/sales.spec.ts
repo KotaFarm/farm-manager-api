@@ -22,6 +22,7 @@ import { mockPrisma } from '../../helpers/mocks';
 import { check } from '../../helpers/validate';
 import { Prisma } from '@prisma/client';
 import { decodeCursor } from '../../../src/common/utils/query.dto';
+import type { PriceGroupRow } from '../../../src/modules/sales/sale-prices.logic';
 
 const ownerCtx: FarmContext = { farmId: 'f1', role: 'admin', permissions: [], principal: { kind: 'member', userId: 'u1', email: 'o@x.y' } };
 const workerCtx: FarmContext = { farmId: 'f1', role: 'worker', permissions: ['field:write', 'field:read'], principal: { kind: 'worker', workerId: 'w1', name: 'R' } };
@@ -72,6 +73,7 @@ function makeService() {
     delete: vi.fn(async () => ({})),
     list: vi.fn(async (): Promise<SaleRecord[]> => [sale()]),
     reportGroups: vi.fn(async (): Promise<{ key: string; label: string; amountInr: number; quantityKg: number; count: number }[]> => []),
+    priceGroups: vi.fn(async (): Promise<PriceGroupRow[]> => []),
     findCustomerByClientId: vi.fn(async (): Promise<typeof customer | null> => null),
     listCustomers: vi.fn(async () => [customer]),
     createCustomer: vi.fn(async () => customer),
@@ -247,6 +249,16 @@ describe('SalesService reads, fixes and totals', () => {
     expect((await svc.report(ownerCtx, { groupBy: 'customer' })).groups.map((g) => g.label)).toEqual(['Asha', 'Ravi']);
   });
 
+  it('answers each crop\'s price by month from the farm\'s priced sales', async () => {
+    const { svc, repo } = makeService();
+    repo.priceGroups.mockResolvedValueOnce([
+      { cropId: '9', name: 'Cowpea', localName: 'लोबिया', year: 2026, month: 8, amountInr: 1040, kg: 18.78, count: 7, low: 40, high: 60 },
+    ]);
+    const out = await svc.prices(ownerCtx);
+    expect(repo.priceGroups).toHaveBeenCalledWith('f1');
+    expect(out.crops[0]).toMatchObject({ cropId: '9', perKg: 55.38, best: [8] });
+  });
+
   it('shows a sale without kilograms as null', () => {
     expect(toSaleView(sale({ quantityKg: null })).quantityKg).toBeNull();
   });
@@ -354,6 +366,10 @@ describe('SalesRepository', () => {
     }
     await repo.reportGroups({ farmId: 'f1', cropId: 9n, customerId: 5n, from, to: new Date('2026-08-31') }, 'crop');
     expect(sqlOf().values).toEqual(['f1', 9n, 5n, '2026-08-01', '2026-08-31']);
+    await repo.priceGroups('f1');
+    expect(sqlOf().sql).toContain('s.quantity_kg > 0 AND s.amount_inr > 0');
+    expect(sqlOf().sql).toContain('MIN(s.amount_inr / s.quantity_kg)');
+    expect(sqlOf().values).toEqual(['f1']);
 
     await repo.findCustomer('f1', 5n);
     expect(prisma.customer.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 5n, farmId: 'f1' } }));
@@ -381,7 +397,7 @@ describe('sales controllers', () => {
   it('delegate to the service', async () => {
     const s = {
       create: vi.fn(async () => 'c'), list: vi.fn(async () => 'l'), update: vi.fn(async () => 'u'),
-      remove: vi.fn(async () => 'd'), report: vi.fn(async () => 'r'), listCustomers: vi.fn(async () => 'lc'),
+      remove: vi.fn(async () => 'd'), report: vi.fn(async () => 'r'), prices: vi.fn(async () => 'p'), listCustomers: vi.fn(async () => 'lc'),
       createCustomer: vi.fn(async () => 'cc'), updateCustomer: vi.fn(async () => 'uc'),
     };
     const svc = s as unknown as SalesService;
@@ -400,6 +416,7 @@ describe('sales controllers', () => {
     await customers.update(ownerCtx, '5', {}, '"6"');
     expect(s.updateCustomer).toHaveBeenLastCalledWith(ownerCtx, '5', {}, 6);
     expect(await new SalesReportsController(svc).report(ownerCtx, { groupBy: 'month' })).toBe('r');
+    expect(await new SalesReportsController(svc).prices(ownerCtx)).toBe('p');
   });
 });
 

@@ -7,6 +7,7 @@ import { replayed } from '../../common/http/replay';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SalesRepository, type CustomerRecord, type SaleFilter, type SaleRecord } from './sales.repository';
 import { decodeCursor, pageOf } from '../../common/utils/query.dto';
+import { toSalePrices } from './sale-prices.logic';
 import type {
   CreateCustomerDto,
   CreateSaleDto,
@@ -219,6 +220,15 @@ export class SalesService {
       updatedBy: editor(ctx.principal),
     }, expected));
     return toCustomerView(updated);
+  }
+
+  /**
+   * Each crop's price per kg by calendar month, all time, with the months
+   * that paid best (`toSalePrices`). Prices only, from sales that have
+   * kilograms.
+   */
+  async prices(ctx: FarmContext) {
+    return toSalePrices(await this.repo.priceGroups(ctx.farmId));
   }
 
   private filter(ctx: FarmContext, q: { from?: string; to?: string; cropId?: string; customerId?: string }): SaleFilter {

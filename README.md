@@ -122,6 +122,7 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST, GET | `/sales` | add: `sales:write`; list: `sales:read` | add a sale (crop, kg, ₹, customer or `market: true`; offline-safe `clientId`) / list |
 | PATCH, DELETE | `/sales/:id` | `sales:write` (members only) | fix or delete a sale |
 | GET | `/reports/sales?groupBy=crop\|month\|customer` | `sales:read` | rupees and kilograms by group (by customer: `customer:market` "Market", `customer:none` "Walk-in") |
+| GET | `/reports/sale-prices` | `sales:read` | each crop's price per kg (rupees ÷ kilograms of sales that have both) per calendar month, all time (split by year, lowest and highest sale), months under 1 kg `thin`, and its `best` months (≥ 90% of the top non-thin month, at most 3); prices only |
 | GET, POST | `/customers` | list: `sales:read`; add: `sales:write` | buyers A–Z (`?all=true` includes turned-off) / add one |
 | PATCH | `/customers/:id` | `sales:write` | rename, change contact (phone) or location, turn off |
 | **Expenses** (Owners and Managers only) | | | |

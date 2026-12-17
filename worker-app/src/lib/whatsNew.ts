@@ -70,6 +70,16 @@ export const WHATS_NEW: FeatureNews[] = [
     body: 'Tap a crop above, or “Best months by crop”, to see which months it gives the most.',
   },
   {
+    id: '2026-12-crop-prices',
+    announce: true,
+    applies: (farm) => farmCan(farm, 'sales:read'),
+    icon: 'calendar',
+    title: 'New: crop prices by month',
+    titleHi: 'नया: हर महीने फ़सल का भाव',
+    bodyHi: 'ऊपर किसी फ़सल को दबाएँ, या “Prices by month”, और देखें कि हर महीने प्रति किलो कितने में बिकी और किन महीनों में भाव सबसे अच्छा मिला।',
+    body: 'Tap a crop above, or “Prices by month”, to see the price per kg it sold for each month and which months paid best.',
+  },
+  {
     id: '2026-12-work-log',
     announce: true,
     applies: readsField,

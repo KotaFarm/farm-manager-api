@@ -18,25 +18,34 @@ export interface SalesTotals {
   amountInr: number;
   quantityKg: number;
   count: number;
-  /** Biggest earners first. */
-  byCrop: { key: string; label: string; amountInr: number; share: number }[];
+  /** Biggest earners first. `perKg`: rupees ÷ kilograms of the sales that have kilograms; null when none do. */
+  byCrop: { key: string; label: string; amountInr: number; share: number; perKg: number | null }[];
 }
 
 export function salesTotals(sales: SaleView[]): SalesTotals {
-  const groups = new Map<string, { key: string; label: string; amountInr: number }>();
+  const groups = new Map<string, { key: string; label: string; amountInr: number; pricedInr: number; kg: number }>();
   let amount = 0;
   let kg = 0;
   for (const s of sales) {
     amount += s.amountInr;
     kg += s.quantityKg ?? 0;
     const key = s.crop?.id ?? 'other';
-    const g = groups.get(key) ?? { key, label: s.crop?.name ?? 'Other goods', amountInr: 0 };
+    const g = groups.get(key) ?? { key, label: s.crop?.name ?? 'Other goods', amountInr: 0, pricedInr: 0, kg: 0 };
     g.amountInr += s.amountInr;
+    if (s.quantityKg) {
+      g.pricedInr += s.amountInr;
+      g.kg += s.quantityKg;
+    }
     groups.set(key, g);
   }
   const byCrop = [...groups.values()]
     .sort((a, b) => b.amountInr - a.amountInr || a.label.localeCompare(b.label))
-    .map((g) => ({ ...g, amountInr: round2(g.amountInr), share: amount ? g.amountInr / amount : 0 }));
+    .map(({ pricedInr, kg: cropKg, ...g }) => ({
+      ...g,
+      amountInr: round2(g.amountInr),
+      share: amount ? g.amountInr / amount : 0,
+      perKg: cropKg > 0 ? round2(pricedInr / cropKg) : null,
+    }));
   return { amountInr: round2(amount), quantityKg: round2(kg), count: sales.length, byCrop };
 }
 

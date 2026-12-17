@@ -1388,6 +1388,23 @@ staging copy of each on a staging Supabase project.
   draws them. Logged harvests only (the baseline has no dates). `since` is
   the first month with any harvest, so the app can show earlier months as
   "no records" rather than zero. App side: `worker-app/AGENTS.md` → Harvest.
+- **Crop prices by month** (Gagan, Dec 2026: "track market price per kg
+  for each crop to keep track which season gives good price… minimalistic,
+  less is more"; he chose the Best-months layout over curves):
+  `GET /v1/reports/sale-prices` (`sales:read`, on `SalesReportsController`)
+  is one `GROUP BY` crop × year × calendar month over the farm's own sales
+  with both kilograms and rupees (`SalesRepository.priceGroups`: sum of
+  amount, sum of kg, count, lowest and highest ₹/kg of one sale), turned by
+  `toSalePrices` (`sale-prices.logic.ts`) into `{ since, years, crops }`:
+  each crop's all-time `perKg` (total ₹ ÷ total kg) and `kg`, most kg
+  first, twelve `months` (`perKg` null with no sale, `kg`, `count`, `low` /
+  `high`, `years` split) and `best`: months whose price is at least
+  `BEST_SHARE` (90%) of the crop's top month, at most `BEST_MAX` (3).
+  Months with under `THIN_KG` (1 kg) sold are `thin`: shown faint and never
+  best (one 0.2 kg sale shouldn't name a season). Sales without kilograms
+  are left out. **Prices only**: never expenses, costs or profit beside
+  them (Gagan doesn't want managers to see expenses next to sales).
+  App side: `worker-app/AGENTS.md` → Money.
 - **Shareable harvest report** (`src/modules/harvest-share`, Gagan,
   Dec 2026: "share a report of selected duration for harvest… beautiful…
   use AI to generate report image… cap on 10 reports per week"). Gagan

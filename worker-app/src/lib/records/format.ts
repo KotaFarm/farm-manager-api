@@ -10,6 +10,11 @@ function round2(n: number): number {
 }
 
 /** ₹1,20,500 (Indian grouping), paise only when there are any. */
+/** "₹116/kg": a price per kilogram, whole rupees. */
+export function perKgLabel(perKg: number): string {
+  return `₹${Math.round(perKg)}/kg`;
+}
+
 export function formatInr(n: number): string {
   const sign = n < 0 ? '-' : '';
   const [whole, paise] = round2(Math.abs(n)).toFixed(2).split('.');
