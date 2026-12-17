@@ -5,7 +5,10 @@ import { Text } from 'react-native-paper';
 import { ExpenseEditor } from '../components/ExpenseEditor';
 import { AddButton, Chips, Details, EditSheet, EntryCard, Muted, SyncBar, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
 import { AddMenu, OwnerScroll, SectionTabs, SyncDot } from '../components/ownerNav';
-import { Header, Screen } from '../components/ui';
+import { Banner, Button, Header, Screen } from '../components/ui';
+import { api } from '../lib/api';
+import { saveCsv } from '../lib/download';
+import { todayISO } from '../lib/draft';
 import { PERIODS, type Period } from '../lib/harvest';
 import type { PendingPhoto } from '../lib/outbox';
 import { useOwner } from '../lib/owner';
@@ -24,7 +27,7 @@ export const PAGE = 40;
 /**
  * Sales tab → Expenses (Owners and Managers only, Gagan, Dec 2026): what the
  * farm spent, by category, and what is still to pay. Rows come from the
- * records copy (the expense sheet's rows too, copied daily); "+ Add" → Expense
+ * records copy (the expense sheet's rows too, copied before the app took over); "+ Add" → Expense
  * adds one with a bill photo. Works offline like Sales.
  */
 export default function ExpensesScreen() {
@@ -48,6 +51,8 @@ export default function ExpensesScreen() {
   };
   const [limit, setLimit] = useState(PAGE);
   const { notify, notice } = useSavedNotice();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const expenses = r.data.expenses;
   const inPeriod = useMemo(() => expensesInPeriod(expenses, period), [expenses, period]);
@@ -76,6 +81,19 @@ export default function ExpensesScreen() {
       });
     }
     setOpen(null);
+  }
+
+  /** All expenses as a spreadsheet, from the server (Gagan, Dec 2026: the app is where they live now). */
+  async function download(farmId: string) {
+    setExporting(true);
+    setExportError(null);
+    try {
+      await saveCsv(`expenses-${todayISO()}.csv`, await api.expensesCsv(await owner.token(), farmId));
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : 'Something went wrong');
+    } finally {
+      setExporting(false);
+    }
   }
 
   function remove(e: ExpenseView) {
@@ -150,6 +168,8 @@ export default function ExpensesScreen() {
           </View>
         ))}
         {inPeriod.length > limit ? <AddButton label={`Show more (${inPeriod.length - limit})`} onPress={() => setLimit(limit + PAGE)} /> : null}
+        <Button label="Download all (spreadsheet)" variant="secondary" busy={exporting} onPress={() => void download(owner.farm!.id)} testID="expenses-download" />
+        {exportError ? <Banner tone="error">{exportError}</Banner> : null}
       </OwnerScroll>
       <EditSheet visible={!!sheet} title={sheet?.title ?? ''} onClose={() => setOpen(null)} onEdit={sheet?.onEdit}>
         {sheet?.body}
@@ -169,7 +189,7 @@ function ExpenseDetails({ expense: e }: { expense: ExpenseView }) {
         ['What for', categoryInfo(e.category).en],
         ['Amount', formatInr(e.amountInr)],
         ['Paid', e.paid ? 'Paid' : 'Still to pay'],
-        ['From', e.fromSheet ? 'Expense sheet (copied daily)' : null],
+        ['From', e.fromSheet ? 'Expense sheet (before Dec 17 2026)' : null],
       ]}
       note={e.notes}
       audit={e}

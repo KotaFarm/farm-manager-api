@@ -6,10 +6,12 @@ import { ownFarmPhotos } from '../../common/utils/photos';
 import { updateOrConflict } from '../../common/http/if-match';
 import { replayed } from '../../common/http/replay';
 import { decodeCursor, pageOf } from '../../common/utils/query.dto';
+import { EXPORT_PAGE, forEachPage } from '../../common/utils/report-sql';
+import { toCsv } from '../activities/csv';
 import { NotificationsService } from '../notifications/notifications.service';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategory } from './expense-categories';
 import { ExpensesRepository, type ExpenseFilter, type ExpenseRecord } from './expenses.repository';
-import type { CreateExpenseDto, ExpenseQueryDto, ExpenseReportQueryDto, UpdateExpenseDto } from './dto/expense.dto';
+import type { CreateExpenseDto, ExpenseExportQueryDto, ExpenseQueryDto, ExpenseReportQueryDto, UpdateExpenseDto } from './dto/expense.dto';
 
 const DEFAULT_LIST_LIMIT = 50;
 
@@ -163,6 +165,34 @@ export class ExpensesService {
       totals: { amountInr: round2(amount), unpaidInr: round2(unpaid), count },
       groups: groups.sort((x, y) => y.amountInr - x.amountInr || x.label.localeCompare(y.label)),
     };
+  }
+
+  /**
+   * Spreadsheet download (Gagan, Dec 2026: expenses live only in the app
+   * now, so they must always be easy to take out): one row per expense,
+   * oldest first, no cap. Bill links are signed on the way out like
+   * every photo (they work about a week); Drive links stay as they are.
+   */
+  async exportCsv(ctx: FarmContext, q: ExpenseExportQueryDto): Promise<string> {
+    const out: (string | number | null)[][] = [
+      ['Date', 'Category', 'Amount (INR)', 'Paid', 'Notes', 'Entered by', 'Edited by', 'From expense sheet', 'Bills', 'Id'],
+    ];
+    await forEachPage((after) => this.repo.exportPage(this.filter(ctx, q), EXPORT_PAGE, after), (row) => {
+      const e = toExpenseView(row);
+      out.push([
+        e.spentOn.toISOString().slice(0, 10),
+        categoryLabel(e.category),
+        e.amountInr,
+        e.paid ? 'yes' : 'no',
+        e.notes,
+        e.enteredByLabel,
+        e.editedByLabel,
+        e.fromSheet ? 'yes' : 'no',
+        e.photos.map((p) => p.url).join(' '),
+        String(e.id),
+      ]);
+    });
+    return toCsv(out);
   }
 
   private filter(ctx: FarmContext, q: { from?: string; to?: string; category?: string }): ExpenseFilter {

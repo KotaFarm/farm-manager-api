@@ -16,6 +16,10 @@ name: AppSheet import
 #             APPSHEET_IMAGES_FOLDER_ID     the Drive folder holding the *_Images folders
 #             EXPENSE_SHEET_ID              the expense Google Sheet's id (tab "Expense"); unset = expenses skipped
 #             EXPENSE_IMAGES_FOLDER_ID      its "Expense_Images" Drive folder (bills); optional
+# Expenses are not part of the daily sync: since Dec 17 2026 they are entered
+# only in the app and the expense sheet is a read-only archive (Gagan). Only a
+# run with what = expenses copies the sheet again, which would also update
+# sheet rows nobody edited in the app and delete ones gone from the sheet.
 # Share the sheets and the folders with the service account's email (Viewer).
 #
 # This repository is public, so the job's log is too: the scripts print
@@ -81,7 +85,7 @@ jobs:
         run: npm run import:fetch -- --sheet "${{ vars.APPSHEET_SHEET_ID }}" --images "${{ vars.APPSHEET_IMAGES_FOLDER_ID }}" --out imports/cloud
 
       - name: Download the expense sheet and bills from Google Drive
-        if: vars.EXPENSE_SHEET_ID != '' && (inputs.what == '' || inputs.what == 'all' || inputs.what == 'expenses')
+        if: vars.EXPENSE_SHEET_ID != '' && inputs.what == 'expenses'
         run: npm run import:fetch -- --sheet "${{ vars.EXPENSE_SHEET_ID }}" ${{ vars.EXPENSE_IMAGES_FOLDER_ID && format('--images "{0}"', vars.EXPENSE_IMAGES_FOLDER_ID) || '' }} --out imports/expenses
 
       - name: Import
@@ -101,7 +105,8 @@ jobs:
             echo "::group::expenses"; npm run --silent import:expenses -- --file imports/expenses/workbook.xlsx --images imports/expenses/images $DRY; echo "::endgroup::"
           }
           case "$WHAT" in
-            all)        run harvests --images "$I"; run daily-work --images "$I"; run sales; run plantings --images "$I"; expenses ;;
+            # Expenses only on request: they live in the app now (see the top).
+            all)        run harvests --images "$I"; run daily-work --images "$I"; run sales; run plantings --images "$I" ;;
             sales)      run sales ;;
             expenses)   expenses ;;
             *)          run "$WHAT" --images "$I" ;;

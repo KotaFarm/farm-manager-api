@@ -1509,7 +1509,14 @@ staging copy of each on a staging Supabase project.
   Viewer, Admin or worker): `POST/GET /v1/expenses`, `PATCH/DELETE
   /v1/expenses/:id` (If-Match, `noteDeletion('expense')`),
   `GET /v1/reports/expenses?groupBy=category|month` (one `GROUP BY`,
-  amount and unpaid). Categories are `EXPENSE_CATEGORIES`
+  amount and unpaid), and `GET /v1/expenses/export.csv[?from&to&category]`
+  (every expense, oldest first, a page at a time with `forEachPage`;
+  English category names, paid yes/no, who entered / edited, bill links
+  signed for a week, the id), so the data can always be taken out (Gagan:
+  "if I have to migrate to another db or export to files"). The nightly
+  database backup (`backup.yml`) has the table like every other; bills in
+  our bucket are in the weekly photo copy except `<farm>/expenses/appsheet/`
+  (copies of the sheet's `Expense_Images` Drive folder). Categories are `EXPENSE_CATEGORIES`
   (`expense-categories.ts`; the app keeps the same keys in
   `worker-app/src/lib/records/expenses.ts`): the first eight are the app's
   tiles, `setup` / `advice` / `land` / `farming` come from the sheet.
@@ -1525,10 +1532,15 @@ staging copy of each on a staging Supabase project.
   read, and the downloaded workbook stays on the runner (no artifact). `npm run import:expenses`
   (`scripts/import-expenses.ts`, plan in `scripts/import/expenses.ts`)
   copies every row as an expense, `clientId = sheet:expense:<row number>`,
-  daily from the "AppSheet import" workflow when the repo variables
-  `EXPENSE_SHEET_ID` and `EXPENSE_IMAGES_FOLDER_ID` are set (`what:
-  expenses` runs it alone; the service account needs Viewer on the sheet
-  and the `Expense_Images` folder). Rules: CANCELLED rows, rows with no
+  from the "AppSheet import" workflow with `what: expenses` (repo
+  variables `EXPENSE_SHEET_ID` and `EXPENSE_IMAGES_FOLDER_ID`; the service
+  account needs Viewer on the sheet and the `Expense_Images` folder).
+  **Not daily any more** (Gagan, Dec 17 2026: "Only in the app from now
+  on"): the first copy ran that day (201 expenses, 16 bills), then the
+  sheet became a read-only archive and the scheduled `all` run left
+  expenses out. Don't put it back in the daily run; running it by hand
+  would update sheet rows nobody edited in the app and delete ones gone
+  from the sheet. Rules: CANCELLED rows, rows with no
   amount and the total row are skipped; amounts like "₹1,200/-" or
   "500+700" are read; a date the sheet doesn't have (or a day/month with
   no year) is taken from the row above and the note says so; the category
