@@ -8,7 +8,7 @@
  *   node scripts/ci/alert.mjs clear <key>                 # it works again
  *
  * Each problem is one section of the issue, keyed (`uptime`, `backup`,
- * `drive-copy`, `renewals`, `supabase-token`…). The owner is emailed only
+ * `drive-copy`, `drive-backup`, `renewals`, `supabase-token`…). The owner is emailed only
  * when the issue opens or a *new* key is added (an @-mention); the same
  * problem seen again only updates its section, silently. When the last
  * section is cleared the issue is closed. So one broken thing is one email,
@@ -45,6 +45,13 @@ function since(text) {
 
 export function render(who, list) {
   return HEAD(who) + list.map((s) => `\n${START(s.key)}\n${s.text}\n${END(s.key)}\n`).join('');
+}
+
+/** `body` with the sections of `other` it lacks added (a duplicate issue folded in). */
+export function merge(body, other, who) {
+  const list = sections(body);
+  for (const s of sections(other)) if (!list.some((x) => x.key === s.key)) list.push(s);
+  return render(who, list);
 }
 
 /** The new body after `open` or `clear`; `added` says whether the key is new. */
@@ -94,10 +101,27 @@ async function main([action, key, file]) {
     : undefined;
   const today = new Date().toISOString().slice(0, 10);
 
-  const open = await gh(`repos/${repo}/issues?state=open&per_page=100`);
-  const issue = open.find((x) => x.title === TITLE && !x.pull_request && x.user?.type === 'Bot');
-  const next = apply(issue?.body, who, action, key, message, { today, runUrl });
-  if (!next.changed) return console.log(`${key}: nothing to clear.`);
+  // GitHub's issue list can lag a just-made issue by a few seconds: look twice
+  // before making one, and fold any duplicate (two jobs at once) into the oldest.
+  const find = async () =>
+    (await gh(`repos/${repo}/issues?state=open&per_page=100&sort=created&direction=asc`)).filter(
+      (x) => x.title === TITLE && !x.pull_request && x.user?.type === 'Bot',
+    );
+  let found = await find();
+  if (!found.length && action === 'open') {
+    await new Promise((r) => setTimeout(r, 5000));
+    found = await find();
+  }
+  const [issue, ...extra] = found;
+  let body = issue?.body;
+  for (const dup of extra) {
+    body = merge(body, dup.body, who);
+    await gh(`repos/${repo}/issues/${dup.number}/comments`, { method: 'POST', body: JSON.stringify({ body: `Merged into #${issue.number}.` }) });
+    await gh(`repos/${repo}/issues/${dup.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });
+  }
+  const next = apply(body, who, action, key, message, { today, runUrl });
+  if (!next.changed && body !== issue?.body) next.body = render(who, next.list);
+  if (!next.changed && body === issue?.body) return console.log(`${key}: nothing to clear.`);
 
   if (!issue) {
     const made = await gh(`repos/${repo}/issues`, { method: 'POST', body: JSON.stringify({ title: TITLE, body: next.body }) });
