@@ -693,8 +693,12 @@ never reused or renamed.
   keyed section; the owner (`ALERT_MENTION`, default `gaganmani90`) is
   @-mentioned, so emailed, only when the issue opens or a new key appears,
   and the same problem seen again only edits its section. The issue closes
-  when its last item is cleared. Keys: `uptime`, `backup`, `drive-copy`
-  (Backup's `report` job), `renewals`, `supabase-token` (Supabase settings).
+  when its last item is cleared. Keys: `uptime`, `backup`, `drive-copy`,
+  `drive-backup` (the monthly database copy in Drive; that step is
+  `continue-on-error`, the dump is safe as an artifact) (all from Backup's
+  `report` job), `renewals`, `supabase-token` (Supabase settings). Two
+  jobs opening it at once can make a second issue; the next call folds it
+  into the oldest.
   Rules for workflows: retry what can flake (curl `--retry`, `docker pull`
   in a loop) before calling anything a failure; a real outage or lost
   backup still fails the run *and* adds its item; something that heals
@@ -741,6 +745,8 @@ never reused or renamed.
   goes through `Code.gs` with `DRIVE_COPY_SECRET` only (never a phone
   ticket; `BACKUP_FOLDER` / `BACKUP_NAME` there; a test checks the names
   match), files are only added, and nothing is ever deleted from Drive.
+  A refused copy (e.g. `Code.gs` not redeployed: "unknown folder") keeps
+  the backup green and adds `drive-backup` to the alerts issue.
   Restore one like an artifact (`gpg --decrypt`, `pg_restore`): it's a
   standard Postgres dump, so it restores into any Postgres. Deploys still back up first too. The photo copy skips the
   AppSheet imports (`…/appsheet/…`, copies of the farm's AppSheet Google

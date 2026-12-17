@@ -55,6 +55,8 @@ concurrency:
 jobs:
   database:
     runs-on: ubuntu-latest
+    outputs:
+      monthly: ${{ steps.monthly.outcome }}
     steps:
       - name: Dump and encrypt the database
         env:
@@ -91,6 +93,11 @@ jobs:
           cache: npm
           cache-dependency-path: repo/package-lock.json
       - name: Keep this month's copy in Google Drive
+        id: monthly
+        # The dump is already safe as an artifact and a missed month is made up
+        # the next night, so a refused Drive copy is an alerts-issue item
+        # ("drive-backup", report job), not a red backup.
+        continue-on-error: true
         env:
           DRIVE_COPY_URL: ${{ secrets.DRIVE_COPY_URL }}
           DRIVE_COPY_SECRET: ${{ secrets.DRIVE_COPY_SECRET }}
@@ -183,6 +190,19 @@ jobs:
             node scripts/ci/alert.mjs open backup alert.md
           elif [ "$db" = success ]; then
             node scripts/ci/alert.mjs clear backup
+          fi
+      - name: Monthly database copy in Google Drive
+        if: needs.database.result == 'success'
+        run: |
+          if [ "${{ needs.database.outputs.monthly }}" = failure ]; then
+            {
+              echo "This month's encrypted database copy could not be saved to the farm's Google Drive (Database_Backups). The nightly backup itself is fine (kept 30 days as an artifact); this is tried again every night."
+              echo
+              echo "Usually the Apps Script is an old version: paste scripts/drive-copy/Code.gs into the Apps Script project and deploy a new version (Deploy → Manage deployments → edit → New version). Open the run below for the exact error."
+            } > alert.md
+            node scripts/ci/alert.mjs open drive-backup alert.md
+          else
+            node scripts/ci/alert.mjs clear drive-backup
           fi
       - name: Photos to Google Drive
         if: needs.photos-to-drive.result != 'skipped' && needs.photos-to-drive.result != 'cancelled'
