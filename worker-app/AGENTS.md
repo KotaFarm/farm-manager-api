@@ -1453,6 +1453,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `expo-audio`'s background playback is off. Each permission says why. Store forms, privacy answers and review notes:
   `../docs/STORE.md`. Changing `app.json` changes the native fingerprint, so
   it needs a new build.
+- **A build for every runtime** (Dec 17 2026: PR 166 added
+  `expo-document-picker`, its Deploy run was cancelled by the next merge,
+  so no build was made and every later update went to a runtime no phone
+  had). Besides the push's own diff, `expo.yml`'s `changes` job asks Expo
+  whether any build (not errored or cancelled) exists for this commit's iOS
+  and Android fingerprints (`eas fingerprint:generate`, `eas build:list
+  --runtime-version`); when one is missing it starts the native builds
+  (TestFlight, Android install file, Play unless `PLAY_AUTO` is off), with
+  a warning. If phones don't get a merged change, compare the runtime in
+  the update's log with the latest build's on expo.dev.
 - Owner Google sign-in on phones opens a browser sheet and returns to
   `farmwork://auth-callback`. That address must be in Supabase → Auth → URL
   Configuration → Redirect URLs, or Google sign-in fails on phones.

@@ -910,7 +910,9 @@ staging copy of each on a staging Supabase project.
   change on main to installed apps as an over-the-air update and starts a
   new Android build on Expo when native parts change (plus a TestFlight
   build, and a Google Play internal-testing upload unless the repo variable
-  `PLAY_AUTO` is `off`). With the pipeline on,
+  `PLAY_AUTO` is `off`); a native change is also caught when no Expo build
+  has the commit's fingerprint yet, so a cancelled run can't skip it
+  (`worker-app/AGENTS.md` → Phone apps). With the pipeline on,
   `deploy.yml` calls it after production, and it sends nothing (warning)
   unless the live API already serves that commit's API code: **phones must
   never get ahead of the API**. Don't add another trigger that publishes
