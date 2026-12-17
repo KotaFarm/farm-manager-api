@@ -61,9 +61,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       app: ${{ steps.diff.outputs.app }}
-      native: ${{ steps.diff.outputs.native }}
-      ios: ${{ steps.diff.outputs.ios }}
-      play: ${{ steps.diff.outputs.play }}
+      native: ${{ steps.runtime.outputs.native || steps.diff.outputs.native }}
+      ios: ${{ steps.runtime.outputs.ios || steps.diff.outputs.ios }}
+      play: ${{ steps.runtime.outputs.play || steps.diff.outputs.play }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -101,6 +101,39 @@ jobs:
             if [ "$PLAY_AUTO" = "true" ]; then echo "play=true" >> "$GITHUB_OUTPUT"; fi
           else
             echo "native=false" >> "$GITHUB_OUTPUT"
+          fi
+      # The diff above only sees this push. When the run for the push that
+      # changed the native part was cancelled (a later merge came in), the
+      # next run saw no native change and no build was made: on Dec 17 2026
+      # PR 166 added expo-document-picker, every update went to a runtime no
+      # installed app had, and nothing reached phones. So also ask Expo
+      # whether a build exists for this commit's runtime (the fingerprint).
+      - uses: actions/setup-node@v4
+        if: steps.diff.outputs.app == 'true' && steps.diff.outputs.native != 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker-app/package-lock.json
+      - id: runtime
+        if: steps.diff.outputs.app == 'true' && steps.diff.outputs.native != 'true'
+        env:
+          PLAY_AUTO: ${{ vars.PLAY_AUTO != 'off' && 'true' || 'false' }}
+        run: |
+          npm ci
+          missing=false
+          for platform in ios android; do
+            hash=$(npx eas-cli@latest fingerprint:generate --platform "$platform" --json --non-interactive | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).hash))')
+            # Any build for that runtime that didn't fail counts (queued too).
+            found=$(npx eas-cli@latest build:list --platform "$platform" --runtime-version "$hash" --limit 20 --json --non-interactive \
+              | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).filter(b=>!["ERRORED","CANCELED"].includes(b.status)).length))')
+            echo "$platform runtime builds: $found"
+            if [ "$found" = "0" ]; then missing=true; fi
+          done
+          if [ "$missing" = true ]; then
+            echo "::warning::No phone build has this commit's native part yet (an earlier run was probably cancelled), so new builds are started."
+            echo "native=true" >> "$GITHUB_OUTPUT"
+            echo "ios=true" >> "$GITHUB_OUTPUT"
+            if [ "$PLAY_AUTO" = "true" ]; then echo "play=true" >> "$GITHUB_OUTPUT"; fi
           fi
 
   update:
