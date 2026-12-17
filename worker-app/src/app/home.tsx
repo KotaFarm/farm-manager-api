@@ -30,6 +30,7 @@ import { workerCan } from '../lib/permissions';
 import type { ActivityView, FarmHarvestView, HarvestFix, HarvestView } from '../lib/types';
 import { workerDay, type DayItem } from '../lib/workerDay';
 import { useTopUpdaters } from '../lib/topUpdaters';
+import { forgetWorkerPush, registerWorkerPush } from '../lib/push';
 import { TopUpdatersCard } from '../components/Trophy';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -57,6 +58,15 @@ export default function HomeScreen() {
   const [showAll, setShowAll] = useState(false);
   // Last week's trophy (the API picks the winners); saved copy first.
   const stars = useTopUpdaters(() => api.topUpdaters((session as NonNullable<typeof session>).token), me && workerCan(session, 'field:read') ? `${KEYS.reads}.topUpdaters.${me}` : null);
+  // The Monday "your week" message: this phone registers once per sign-in (phones only; never during "View as").
+  const signedIn = useRef(session?.token);
+  useEffect(() => {
+    signedIn.current = session?.token;
+  });
+  useEffect(() => {
+    if (!me || previewing()) return;
+    registerWorkerPush(signedIn.current as string).catch(() => undefined); // no signal or refused: next sign-in
+  }, [me]);
   const owner = useOwner();
   const afterSignIn = useAfterSignIn();
   const { notify, notice } = useSavedNotice(bi('Undo', 'वापस'));
@@ -179,6 +189,7 @@ export default function HomeScreen() {
    * this worker, and are sent when they sign in again.
    */
   async function signOut() {
+    await forgetWorkerPush(worker.token);
     await setSession(null);
     await setDevice(null);
     router.replace('/');
@@ -203,7 +214,7 @@ export default function HomeScreen() {
       {/* No "Switch" to the name list (it showed everyone's names to guess PINs at, Gagan); Sign out at the bottom forgets the farm instead. */}
       <Header title={`${getLang() === 'en' ? 'Namaste' : 'नमस्ते'}, ${session.worker.name}`} farm={session.farm.name} speak={SCREEN_HELP.home(session.worker.name, day.hours)} />
       <ScrollView testID="home-scroll" contentContainerStyle={styles.body} refreshControl={pullToRefresh(() => void refresh(), colors.primary)}>
-        <TopUpdatersCard data={stars} mode="worker" who={me} />
+        <TopUpdatersCard data={stars} mode="worker" who={me} name={session.worker.name} />
         <Surface elevation={1} style={styles.today}>
           <Text style={styles.todayLabel}>{bi('Today', 'आज')} · {formatDate(todayISO())}</Text>
           <Text testID="today-hours" style={styles.todayValue}>

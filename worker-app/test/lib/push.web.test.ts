@@ -8,6 +8,8 @@ test('the web app gets no notifications', async () => {
   expect(await push.savedPush()).toBeNull();
   await expect(push.setPushTopic('gtok', 'sales', true)).rejects.toThrow('phone app');
   await expect(push.forgetPush('gtok')).resolves.toBeUndefined();
+  expect(await push.registerWorkerPush('wtok')).toBe(false);
+  await expect(push.forgetWorkerPush('wtok')).resolves.toBeUndefined();
   await expect(push.openPhoneSettings()).resolves.toBeUndefined();
   const stop = push.onNotificationOpen(jest.fn());
   expect(stop()).toBeUndefined();

@@ -84,7 +84,7 @@ can't be shown; tap **Make farm code** there once.
    | `SUPABASE_STORAGE_BUCKET` | `farm-photos` |
    | `ANTHROPIC_API_KEY` | optional: turns on the weekly farm health report (console.anthropic.com → API keys) |
    | `FARM_HEALTH_FARMS` | optional: `kovana` (farms that get the report) |
-   | `CRON_SECRET` | optional: a long random string; Vercel Cron sends it to `/v1/cron/farm-health` |
+   | `CRON_SECRET` | optional: a long random string; Vercel Cron sends it to `/v1/cron/farm-health` (and `/farm-review`, `/weekly-cheer`) |
    | `FARM_HEALTH_MONTHLY_USD` | optional: monthly spend cap in USD (default `2`) |
 
 4. **Deploy**. Then open `https://<api-project>.vercel.app/v1/health`:

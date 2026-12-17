@@ -30,6 +30,14 @@ export interface TopUpdaters {
   managers: Star[];
   /** The caller's own trophy, or null. */
   me: Star | null;
+  /** The caller's own week, trophy or not (null with no entries; missing from older answers). */
+  mine?: Week | null;
+}
+
+/** What one person saved last week (the worker home's "your week" card). */
+export interface Week {
+  total: number;
+  counts: Record<StarKind, number>;
 }
 
 /** Each kind as a picture and a word, in the order they are shown. */
@@ -49,7 +57,7 @@ export const STAR_KINDS: {
 ];
 
 /** The kinds this person saved, with how many (none left out but zeros). */
-export function starItems(star: Star) {
+export function starItems(star: Pick<Star, 'counts'>) {
   return STAR_KINDS.filter((k) => star.counts[k.kind] > 0).map((k) => ({
     ...k,
     n: star.counts[k.kind],
@@ -67,6 +75,14 @@ export function trophySpeech(star: Star): string {
     .map((k) => `${k.hi} ${k.n}`)
     .join(', ');
   return `शाबाश ${star.name}! पिछले हफ़्ते आपने सबसे ज़्यादा काम दर्ज किया। ${items}। ऐसे ही लिखते रहिए।`;
+}
+
+/** What 🔊 says on the "your week" card: about their own week only, never a comparison. */
+export function weekSpeech(name: string, week: Week): string {
+  const items = starItems(week)
+    .map((k) => `${k.hi} ${k.n}`)
+    .join(', ');
+  return `शाबाश ${name}! पिछले हफ़्ते आपने ${week.total} एंट्री दर्ज कीं। ${items}। धन्यवाद।`;
 }
 
 /**

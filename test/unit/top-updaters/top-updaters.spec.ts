@@ -1,13 +1,15 @@
-import { describe, expect, it, type Mock } from 'vitest';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS_KEY } from '../../../src/common/decorators/can.decorator';
 import type { FarmContext } from '../../../src/common/auth/principal';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
-import { TopUpdatersController } from '../../../src/modules/top-updaters/top-updaters.controller';
-import { lastWeek, LATE_SYNC_HOURS, MIN_ENTRIES, toBoard, winners, type CountRow, type Racer } from '../../../src/modules/top-updaters/top-updaters.logic';
+import { TopUpdatersController, WeeklyCheerCronController, WorkerPushController } from '../../../src/modules/top-updaters/top-updaters.controller';
+import { WorkerPushDto } from '../../../src/modules/top-updaters/dto/worker-push.dto';
+import { check } from '../../helpers/validate';
+import { cheerMessage, lastWeek, LATE_SYNC_HOURS, MIN_ENTRIES, toBoard, winners, type CountRow, type Racer } from '../../../src/modules/top-updaters/top-updaters.logic';
 import { TopUpdatersModule } from '../../../src/modules/top-updaters/top-updaters.module';
 import { TopUpdatersRepository } from '../../../src/modules/top-updaters/top-updaters.repository';
-import { racingRoles, TopUpdatersService } from '../../../src/modules/top-updaters/top-updaters.service';
+import { CHEER_URL, racingRoles, TopUpdatersService, WORKERS_ONLY_MESSAGE } from '../../../src/modules/top-updaters/top-updaters.service';
 import { mockPrisma } from '../../helpers/mocks';
 
 // Thursday 17 Dec 2026, 11:45 AM in India.
@@ -115,6 +117,10 @@ describe('TopUpdatersService.lastWeek', () => {
     const raju = await service.lastWeek(worker('w1'), NOW);
     expect(raju.me?.name).toBe('Raju');
     expect(raju).toMatchObject({ workers: [], managers: [] });
+    // Everyone gets their own week, winner or not.
+    expect(raju.mine).toEqual({ total: 8, counts: { work: 0, harvest: 6, sale: 0, photo: 2, tree: 0, planting: 0, task: 0 } });
+    expect((await service.lastWeek(worker('w2'), NOW)).mine?.total).toBe(3);
+    expect((await service.lastWeek(worker('w9'), NOW)).mine).toBeNull();
     expect(await service.lastWeek(worker('w2'), NOW)).toMatchObject({ workers: [], managers: [], me: null });
     expect((await service.lastWeek(manager, NOW)).me?.name).toBe('Suresh Kumar');
     expect((await service.lastWeek(worker('w2'), NOW)).me).toBeNull();
@@ -143,5 +149,90 @@ describe('TopUpdatersController', () => {
     expect(new Reflector().get(PERMISSIONS_KEY, TopUpdatersController.prototype.get)).toEqual(['field:read']);
     expect((await controller.get(owner)).from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(TopUpdatersModule).toBeDefined();
+  });
+});
+
+const TOKEN = 'ExponentPushToken[abc123]';
+
+describe('weekly "your week" message', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.CRON_SECRET;
+  });
+
+  it('says the worker\'s own week in Hindi, never a comparison', () => {
+    expect(cheerMessage('Raju Meena', { total: 20, counts: { work: 14, harvest: 0, sale: 0, photo: 6, tree: 0, planting: 0, task: 0 } })).toEqual({
+      title: 'शाबाश Raju! 🙏',
+      body: 'पिछले हफ़्ते आपने 20 एंट्री दर्ज कीं (काम 14, फ़ोटो 6)। धन्यवाद 🙏',
+    });
+  });
+
+  it('registers and forgets a worker\'s phone; members are sent to /push-devices', async () => {
+    const { prisma, service } = setup([]);
+    prisma.workerPushDevice.upsert.mockResolvedValue({ token: TOKEN, platform: 'android' });
+    const controller = new WorkerPushController(service);
+    expect(await controller.save(worker('w1'), { token: TOKEN, platform: 'android' })).toEqual({ token: TOKEN, platform: 'android' });
+    // An Owner's or Manager's sign-in that had this phone stops; then it is this worker's.
+    expect(prisma.pushDevice.deleteMany).toHaveBeenCalledWith({ where: { token: TOKEN } });
+    expect(prisma.workerPushDevice.upsert).toHaveBeenCalledWith({
+      where: { token: TOKEN },
+      create: { workerId: 'w1', farmId: 'f1', token: TOKEN, platform: 'android' },
+      update: { workerId: 'w1', farmId: 'f1', platform: 'android' },
+      select: { token: true, platform: true },
+    });
+    await controller.remove(worker('w1'), TOKEN);
+    expect(prisma.workerPushDevice.deleteMany).toHaveBeenCalledWith({ where: { workerId: 'w1', token: TOKEN } });
+    await expect(controller.save(manager, { token: TOKEN, platform: 'ios' })).rejects.toThrow(WORKERS_ONLY_MESSAGE);
+    await expect(controller.remove(manager, TOKEN)).rejects.toThrow(WORKERS_ONLY_MESSAGE);
+    expect((await check(WorkerPushDto, { token: 'nope', platform: 'web' })).properties).toEqual(['token', 'platform']);
+  });
+
+  it('on Monday sends each worker their own week, nothing for an empty week, once', async () => {
+    const { prisma, service } = setup(ROWS);
+    prisma.workerPushDevice.findMany.mockResolvedValue([
+      { id: 1n, token: TOKEN, farmId: 'f1', workerId: 'w1', worker: { name: 'Raju' } },
+      { id: 2n, token: 'ExponentPushToken[quiet]', farmId: 'f1', workerId: 'w9', worker: { name: 'Mohan' } },
+      { id: 3n, token: 'ExponentPushToken[gone]', farmId: 'f1', workerId: 'w2', worker: { name: 'Kamla' } },
+    ]);
+    const sent: { to: string; title: string; data: { url: string } }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: { body: string }) => {
+        const batch = JSON.parse(init.body);
+        sent.push(...batch);
+        return { ok: true, status: 200, json: async () => ({ data: batch.map((m: { to: string }) => (m.to.includes('gone') ? { status: 'error', details: { error: 'DeviceNotRegistered' } } : { status: 'ok' })) }) };
+      }),
+    );
+    const r = await service.cheer(NOW);
+    expect(sent.map((m) => [m.to, m.title, m.data.url])).toEqual([
+      [TOKEN, 'शाबाश Raju! 🙏', CHEER_URL],
+      ['ExponentPushToken[gone]', 'शाबाश Kamla! 🙏', CHEER_URL],
+    ]);
+    expect(r).toEqual({ week: '2026-12-07', phones: 3, sent: 1 });
+    const monday = new Date('2026-12-07T00:00:00Z');
+    expect(prisma.workerPushDevice.findMany.mock.calls[0][0].where).toEqual({ OR: [{ cheeredOn: null }, { cheeredOn: { not: monday } }], worker: { active: true } });
+    expect(prisma.workerPushDevice.updateMany).toHaveBeenCalledWith({ where: { id: { in: [1n, 2n, 3n] } }, data: { cheeredOn: monday } });
+    expect(prisma.workerPushDevice.deleteMany).toHaveBeenCalledWith({ where: { token: { in: ['ExponentPushToken[gone]'] } } });
+  });
+
+  it('with no phones, or nobody with entries, sends and marks nothing', async () => {
+    const { prisma, service } = setup([]);
+    prisma.workerPushDevice.findMany.mockResolvedValue([]);
+    expect(await service.cheer(NOW)).toEqual({ week: '2026-12-07', phones: 0, sent: 0 });
+    expect(prisma.workerPushDevice.updateMany).not.toHaveBeenCalled();
+    prisma.workerPushDevice.findMany.mockResolvedValue([{ id: 4n, token: TOKEN, farmId: 'f2', workerId: 'w1', worker: { name: 'Raju' } }]);
+    expect(await service.cheer(NOW)).toEqual({ week: '2026-12-07', phones: 1, sent: 0 });
+    expect(prisma.workerPushDevice.updateMany).toHaveBeenCalledTimes(1);
+    expect(prisma.workerPushDevice.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('runs only for Vercel cron with the secret', async () => {
+    const { prisma, service } = setup([]);
+    prisma.workerPushDevice.findMany.mockResolvedValue([]);
+    const cron = new WeeklyCheerCronController(service);
+    expect(() => cron.run('Bearer x')).toThrow('Not Found');
+    process.env.CRON_SECRET = 'cron-secret';
+    expect(() => cron.run('Bearer wrong')).toThrow('Unauthorized');
+    expect(await cron.run('Bearer cron-secret')).toMatchObject({ phones: 0 });
   });
 });

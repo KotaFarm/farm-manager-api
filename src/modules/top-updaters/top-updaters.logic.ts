@@ -99,3 +99,20 @@ export function winners(board: Star[], kind: Star['kind']): Star[] {
   const top = group[0]?.total ?? 0;
   return top < MIN_ENTRIES ? [] : group.filter((s) => s.total === top);
 }
+
+/** What the Hindi weekly message counts in, in the order said. */
+const HINDI: Record<StarKind, string> = { work: 'काम', harvest: 'तुड़ाई', sale: 'बिक्री', photo: 'फ़ोटो', tree: 'पेड़', planting: 'बुआई', task: 'टास्क' };
+
+/**
+ * The Monday message to a worker about their own week (Gagan, Dec 2026:
+ * encouragement, never a comparison): "शाबाश Raju! 🙏" / "पिछले हफ़्ते आपने
+ * 20 एंट्री दर्ज कीं (काम 14, फ़ोटो 6)। धन्यवाद 🙏". Nothing is sent for a
+ * week with no entries.
+ */
+export function cheerMessage(name: string, star: Pick<Star, 'total' | 'counts'>): { title: string; body: string } {
+  const parts = STAR_KINDS.filter((k) => star.counts[k] > 0).map((k) => `${HINDI[k]} ${star.counts[k]}`);
+  return {
+    title: `शाबाश ${name.split(' ')[0]}! 🙏`,
+    body: `पिछले हफ़्ते आपने ${star.total} एंट्री दर्ज कीं (${parts.join(', ')})। धन्यवाद 🙏`,
+  };
+}

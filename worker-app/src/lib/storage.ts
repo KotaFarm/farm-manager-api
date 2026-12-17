@@ -26,6 +26,10 @@ export const KEYS = {
   attentionSeen: 'farmwork.attentionSeen',
   /** Weeks whose trophy celebration this phone has shown: `${trophySeen}.<farm>.<person>.<Monday>` = true. */
   trophySeen: 'farmwork.trophySeen',
+  /** Weeks whose "your week" card a worker closed: `${weekSeen}.<farm>.<worker>.<Monday>` = true. */
+  weekSeen: 'farmwork.weekSeen',
+  /** The Expo push address this phone registered for the signed-in worker's Monday message. */
+  workerPush: 'farmwork.workerPush',
   /** Screen visits and actions waiting to be sent (`UsageEvent[]`, lib/usage.ts). */
   usage: 'farmwork.usage',
   /** The first-time intro (`IntroState`, lib/intro.ts): waiting after a sign-in, and who has seen it. */

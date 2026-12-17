@@ -73,6 +73,8 @@ export const ERROR_CODES = {
   REPORT_LIMIT: 'REPORT_LIMIT',
   /** 400: no harvests between the report's days. */
   NO_HARVESTS: 'NO_HARVESTS',
+  /** 403: only worker (PIN) logins register a phone for the weekly message; members use /push-devices. */
+  WORKERS_ONLY: 'WORKERS_ONLY',
 } as const;
 export type ErrorCode = keyof typeof ERROR_CODES;
 

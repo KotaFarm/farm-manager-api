@@ -19,8 +19,9 @@ const DEVICE_SELECT = { token: true, harvests: true, sales: true, expenses: true
 export class NotificationsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Add this phone or update it (a phone that changed hands moves to the new person). */
-  upsertDevice(d: PushDeviceInput) {
+  /** Add this phone or update it (a phone that changed hands moves to the new person; a worker who had it stops getting their weekly message). */
+  async upsertDevice(d: PushDeviceInput) {
+    await this.prisma.workerPushDevice.deleteMany({ where: { token: d.token } });
     return this.prisma.pushDevice.upsert({
       where: { token: d.token },
       create: {

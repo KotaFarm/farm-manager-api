@@ -80,4 +80,39 @@ export class TopUpdatersRepository {
       select: { user: { select: { id: true, fullName: true, email: true } } },
     });
   }
+
+  /** Add or move this phone to the worker (a phone that had an Owner or Manager on it stops getting their news). */
+  async saveDevice(d: { workerId: string; farmId: string; token: string; platform: string }) {
+    await this.prisma.pushDevice.deleteMany({ where: { token: d.token } });
+    return this.prisma.workerPushDevice.upsert({
+      where: { token: d.token },
+      create: d,
+      update: { workerId: d.workerId, farmId: d.farmId, platform: d.platform },
+      select: { token: true, platform: true },
+    });
+  }
+
+  /** Forget this worker's phone. */
+  deleteDevice(workerId: string, token: string) {
+    return this.prisma.workerPushDevice.deleteMany({ where: { workerId, token } });
+  }
+
+  /** Forget phones Expo says no longer have the app. */
+  deleteTokens(tokens: string[]) {
+    return this.prisma.workerPushDevice.deleteMany({ where: { token: { in: tokens } } });
+  }
+
+  /** Phones of active workers not yet sent this week's message (`monday`). */
+  devicesToCheer(monday: Date) {
+    return this.prisma.workerPushDevice.findMany({
+      where: { OR: [{ cheeredOn: null }, { cheeredOn: { not: monday } }], worker: { active: true } },
+      select: { id: true, token: true, farmId: true, workerId: true, worker: { select: { name: true } } },
+      orderBy: { id: 'asc' },
+    });
+  }
+
+  /** Mark these phones as sent this week's message. */
+  markCheered(ids: bigint[], monday: Date) {
+    return this.prisma.workerPushDevice.updateMany({ where: { id: { in: ids } }, data: { cheeredOn: monday } });
+  }
 }

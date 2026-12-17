@@ -119,6 +119,16 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[1][1].headers).toEqual({ ...appHeaders(), Authorization: 'Bearer gtok' });
   });
 
+  test('worker push: PUT to register for the Monday message, DELETE by phone address', async () => {
+    fetchMock.mockResolvedValue(reply(200, {}));
+    await api.saveWorkerPush('wtok', { token: 'ExponentPushToken[w]', platform: 'android' });
+    await api.removeWorkerPush('wtok', 'ExponentPushToken[w]');
+    expect(fetchMock.mock.calls.map((c) => [c[0], c[1].method, c[1].body])).toEqual([
+      ['http://localhost:3000/v1/worker-push', 'PUT', JSON.stringify({ token: 'ExponentPushToken[w]', platform: 'android' })],
+      ['http://localhost:3000/v1/worker-push/ExponentPushToken%5Bw%5D', 'DELETE', undefined],
+    ]);
+  });
+
   test('owner record calls: one-trip copy, then create / edit / delete each kind', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     const b = { x: 1 };

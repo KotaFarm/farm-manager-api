@@ -67,6 +67,7 @@ model Farm {
   assistCalls    AssistCall[]
   loginCodes     LoginCode[]
   expenses       Expense[]
+  workerPushDevices WorkerPushDevice[]
 
   @@index([createdById])
   @@map("farms")
@@ -387,6 +388,7 @@ model Worker {
   harvests    Harvest[]
   usageEvents UsageEvent[]
   loginCodes  LoginCode[]
+  pushDevices WorkerPushDevice[]
 
   @@unique([farmId, name])
   @@unique([farmId, email])
@@ -755,6 +757,27 @@ model PushDevice {
 
   @@index([userId])
   @@map("push_devices")
+}
+
+/// A worker's phone for the weekly "your week" message (Gagan, Dec 2026).
+/// Workers sign in with a PIN, not Google, so their phones live here, not in push_devices.
+model WorkerPushDevice {
+  id        BigInt    @id @default(autoincrement())
+  workerId  String    @map("worker_id") @db.Uuid
+  farmId    String    @map("farm_id") @db.Uuid
+  token     String    @unique
+  platform  String
+  /// The Monday of the last week this phone was sent its weekly message (so a second run sends nothing).
+  cheeredOn DateTime? @map("cheered_on") @db.Date
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  worker Worker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  farm   Farm   @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([workerId])
+  @@index([farmId])
+  @@map("worker_push_devices")
 }
 
 // ── Enums (stable, controlled vocabularies) ───────────────

@@ -105,6 +105,28 @@ export async function forgetPush(authToken: string | null): Promise<void> {
   await api.removePushDevice(authToken, saved.token).catch(() => undefined);
 }
 
+/**
+ * Workers (PIN sign-in): register this phone for their Monday "your week"
+ * message (`PUT /worker-push`; Gagan, Dec 2026: about their own week
+ * only). Asks the phone's permission the first time. Returns whether it
+ * registered.
+ */
+export async function registerWorkerPush(authToken: string): Promise<boolean> {
+  if (!(await allowed(true))) return false;
+  const token = await phoneAddress();
+  await api.saveWorkerPush(authToken, { token, platform: Platform.OS as 'ios' | 'android' });
+  await save(KEYS.workerPush, token);
+  return true;
+}
+
+/** Worker sign-out: stop the Monday message to this phone. No signal: forgotten here anyway. */
+export async function forgetWorkerPush(authToken: string): Promise<void> {
+  const token = await load<string>(KEYS.workerPush);
+  await remove(KEYS.workerPush);
+  if (!token) return;
+  await api.removeWorkerPush(authToken, token).catch(() => undefined);
+}
+
 /** Phone Settings, where a refused permission can be turned back on. */
 export function openPhoneSettings(): Promise<void> {
   return Linking.openSettings();

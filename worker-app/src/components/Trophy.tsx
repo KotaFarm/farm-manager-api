@@ -5,7 +5,7 @@ import { Text } from 'react-native-paper';
 import { bi, getLang } from '../lib/lang';
 import { previewing } from '../lib/preview';
 import { KEYS } from '../lib/storage';
-import { starItems, trophySpeech, weekLabel, type Star, type TopUpdaters } from '../lib/topUpdaters';
+import { starItems, trophySpeech, weekLabel, weekSpeech, type Star, type TopUpdaters, type Week } from '../lib/topUpdaters';
 import { SpeakButton } from './SpeakButton';
 import { radius } from './theme';
 import { Tap } from './ui';
@@ -170,11 +170,14 @@ export function TrophyBadge(props: { star: Star; mode: 'worker' | 'owner'; onPre
  * - the winner: the celebration once per week on this phone (never during
  *   "View as"), then the badge until the week's answer changes;
  * - an Owner (the API sends who won only to Owners): one line naming the winners;
+ * - a worker who saved entries last week but has no trophy: their own
+ *   "your week" card (what the Monday message said, with 🔊), until they
+ *   close it for that week;
  * - everyone else: nothing (Gagan, Dec 2026: "no competition", so nobody
  *   else is told who won and there is no ranking).
  * `who` keeps "seen" per person on a shared phone.
  */
-export function TopUpdatersCard(props: { data: TopUpdaters | null; mode: 'worker' | 'owner'; who: string | null }) {
+export function TopUpdatersCard(props: { data: TopUpdaters | null; mode: 'worker' | 'owner'; who: string | null; name?: string }) {
   const { data, who } = props;
   const [open, setOpen] = useState(false);
   const seenKey = data?.me && who ? `${KEYS.trophySeen}.${who}.${data.from}` : null;
@@ -201,6 +204,7 @@ export function TopUpdatersCard(props: { data: TopUpdaters | null; mode: 'worker
       </>
     );
   }
+  if (props.mode === 'worker' && data.mine && who) return <YourWeek week={data.mine} from={data.from} who={who} name={props.name ?? ''} />;
   const won = [...data.workers, ...data.managers];
   if (!won.length) return null;
   return (
@@ -211,6 +215,52 @@ export function TopUpdatersCard(props: { data: TopUpdaters | null; mode: 'worker
         <Text style={styles.badgeSub} numberOfLines={2}>
           {won.map((s) => `${s.name} (${s.kind}, ${s.total})`).join(' · ')}
         </Text>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * A worker's own last week (Gagan, Dec 2026: the Monday message, "no
+ * competition"): the kinds they saved as pictures and numbers, 🔊 reads it
+ * in Hindi, ✕ hides it for that week on this phone.
+ */
+function YourWeek(props: { week: Week; from: string; who: string; name: string }) {
+  const { week } = props;
+  const key = `${KEYS.weekSeen}.${props.who}.${props.from}`;
+  // Hidden until the phone says it wasn't closed (no flash on open).
+  const [closed, setClosed] = useState(true);
+  useEffect(() => {
+    let live = true;
+    void AsyncStorage.getItem(key).then((seen) => {
+      if (live) setClosed(!!seen);
+    });
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  if (closed) return null;
+  const close = () => {
+    setClosed(true);
+    void AsyncStorage.setItem(key, '1');
+  };
+  return (
+    <View style={styles.mine} testID="your-week">
+      <View style={styles.weekTop}>
+        <Text style={styles.weekTitle}>{bi(`Well done! ${week.total} entries last week 🙏`, `शाबाश! पिछले हफ़्ते ${week.total} एंट्री 🙏`)}</Text>
+        <SpeakButton text={weekSpeech(props.name, week)} color="#1F5131" />
+        <Tap accessibilityRole="button" accessibilityLabel={bi('Close', 'बंद करें')} testID="your-week-close" onPress={close} style={styles.weekClose}>
+          <Text style={styles.weekCloseText}>✕</Text>
+        </Tap>
+      </View>
+      <View style={styles.weekItems}>
+        {starItems(week).map((k) => (
+          <View key={k.kind} style={styles.weekItem}>
+            <Text style={styles.weekEmoji}>{k.emoji}</Text>
+            <Text style={styles.weekN}>{k.n}</Text>
+            <Text style={styles.weekWord}>{bi(k.en, k.hi)}</Text>
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -293,6 +343,16 @@ const styles = StyleSheet.create({
   badgeSub: { fontSize: 13, color: '#6D5622' },
   winners: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: radius.md, borderWidth: 1, borderColor: '#E2B33C', backgroundColor: '#FFF7DC' },
   winnersEmoji: { fontSize: 26 },
+  mine: { gap: 8, padding: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: '#BFE0C8', backgroundColor: '#EEF8F1' },
+  weekTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  weekTitle: { flex: 1, fontSize: 16, fontWeight: '800', color: '#1F5131' },
+  weekClose: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+  weekCloseText: { fontSize: 18, color: '#3E6B4C' },
+  weekItems: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  weekItem: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.md, backgroundColor: '#FFFFFF' },
+  weekEmoji: { fontSize: 18 },
+  weekN: { fontSize: 16, fontWeight: '800', color: '#1F5131' },
+  weekWord: { fontSize: 14, color: '#3E6B4C' },
   burstShade: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.08)' },
   burstBox: { width: 96, height: 96, alignItems: 'center', justifyContent: 'center' },
   dot: { position: 'absolute', width: 10, height: 10, borderRadius: 5 },

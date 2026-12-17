@@ -57,7 +57,7 @@ Tracking: **No** (no ads, no cross-app tracking, no data brokers).
 | Precise location (work entries and photos, only while in use) | Yes | Yes | App functionality |
 | Other user content (work, harvest and sales records, farm expenses with bill photos and PDF invoices, notes, the farm's profile: name, area, place, zones, infrastructure, and farm documents Owners upload) | Yes | Yes | App functionality |
 | User ID | Yes | Yes | App functionality |
-| Device ID (push notification address, Owners and Managers who allow notifications) | Yes | Yes | App functionality |
+| Device ID (push notification address, Owners, Managers and workers who allow notifications) | Yes | Yes | App functionality |
 | Crash data | Yes, if `EXPO_PUBLIC_SENTRY_DSN` is set | No | App functionality |
 | Product interaction (screens opened, time on them, saves / edits / deletes; seen only by the farm's Owner, kept a year) | Yes | Yes | Analytics |
 
