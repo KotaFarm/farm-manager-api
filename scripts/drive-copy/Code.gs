@@ -25,7 +25,9 @@
  * After changing this file: Deploy → Manage deployments → edit → New version.
  */
 var FOLDERS = ['Daily Work_Images', 'Harvest_Images', 'Progress_Images', 'Plantings_Images'];
-var NAME = /^Kovana app [\w .-]+\.(jpg|jpeg|png|webp|heic)$/;
+// Photos, and since Dec 2026 short videos and voice notes (the same extensions as `isVideoPath` in
+// src/common/utils/videos.ts). Before that only images matched, so every video was refused with "bad name".
+var NAME = /^Kovana app [\w .-]+\.(jpg|jpeg|png|webp|heic|mp4|mov|m4v|webm|3gp|m4a|aac|weba|ogg)$/;
 var MAX_BYTES = 25 * 1024 * 1024;
 
 function doPost(e) {

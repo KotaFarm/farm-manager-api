@@ -60,7 +60,7 @@ jobs:
             echo "::error::Set the BACKUP_PASSPHRASE and PROD_MIGRATION_DATABASE_URL secrets."
             exit 1
           fi
-          docker run --rm -e DATABASE_URL postgres:${{ vars.PG_MAJOR || '17' }} \
+          docker run --rm -e DATABASE_URL public.ecr.aws/docker/library/postgres:${{ vars.PG_MAJOR || '17' }} \
             sh -c 'pg_dump "$DATABASE_URL" --schema=public --no-owner --format=custom' \
             | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o "db-$(date -u +%F).dump.gpg" 3<<<"$BACKUP_PASSPHRASE"
           ls -lh db-*.dump.gpg | awk '{print "Backup size:", $5}'

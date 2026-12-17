@@ -878,8 +878,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     only; tip `2026-12-harvest-report` under it) opens
     `harvest-report.tsx`: quick picks (This month, Last month, Last 3
     months (default), This year; `rangePresets` on the farm's calendar) or
-    From / To rows that open `CalendarSheet`, "Make report" (disabled once
-    the week's reports are used up), a switch "Add the best harvest
+    From / To rows that open `CalendarSheet`, "Make report" (never
+    disabled, even once the week's reports are used up: the same days with
+    the same records answer the saved report for free; anything new gets the
+    API's "more from Monday"), a switch "Add the best harvest
     photos" (on by default, shown only when `status.ai`: the API has AI
     pick up to 3 good photos, or none, and the screen then says "No photo
     from these days was good enough to add"), "N of 10 reports left this week"

@@ -745,7 +745,12 @@ never reused or renamed.
   web app running as the farm's Google account (`scripts/drive-copy/Code.gs`,
   with its setup steps) because a service account has no Drive storage and
   can't own files in a Gmail Drive; the import's service account stays
-  read-only. Settings: `DRIVE_COPY_URL` + `DRIVE_COPY_SECRET`, GitHub
+  read-only. Its `NAME` pattern must accept every extension the app stores
+  (photos, and the video and voice extensions of `isVideoPath`): until
+  Dec 17 2026 it took images only, so every video was refused ("bad name")
+  and the nightly `photos-to-drive` job failed. A change to `Code.gs` only
+  counts once the owner pastes it into the Apps Script project and deploys
+  a new version (Deploy → Manage deployments → edit → New version). Settings: `DRIVE_COPY_URL` + `DRIVE_COPY_SECRET`, GitHub
   secrets that `deploy.yml` also puts on the API in Vercel; unset = off.
   `/v1/health/ready` says `driveCopy: on|off` (never the values), and when
   those secrets exist the deploy's smoke test (`EXPECT_DRIVE_COPY`) fails
@@ -879,10 +884,12 @@ staging copy of each on a staging Supabase project.
   ("app has the right API address built in") refuses a build without them.
   `preview.yml` does the same for previews (production API and Supabase).
 - `scripts/ci/check-migrations.mjs` fails CI on non-additive SQL or edits to
-  old migrations. CI's Postgres service (`ci.yml`, `e2e.yml`) pulls the
-  official image from `public.ecr.aws/docker/library/postgres`, not Docker
-  Hub, whose anonymous pull limit refused GitHub's runners (429) on
-  Dec 16 2026. Keep `/v1/health/ready` and the smoke checks passing.
+  old migrations. CI's Postgres service (`ci.yml`, `e2e.yml`) and the
+  `pg_dump` of the database backups (`backup.yml`, `deploy-env.yml`) pull
+  the official image from `public.ecr.aws/docker/library/postgres`, not
+  Docker Hub, whose anonymous pull limit refused GitHub's runners (429) on
+  Dec 16 2026 (that evening it also failed a production deploy's backup
+  step: "authentication required"). Keep `/v1/health/ready` and the smoke checks passing.
 - **No ES-module-only packages at runtime.** Vercel's function loader can't
   `require()` an ES module (local Node 22+ can, so it works on your machine
   and crashes every request on Vercel). `overrides` in `package.json` pin

@@ -125,7 +125,8 @@ test('busy, refused and used up', async () => {
   Object.assign(mockData, { busy: false, error: null, status: { perWeek: 10, used: 10, left: 0, resetsAt: '', ai: false } });
   await r.rerender(<HarvestReportScreen />);
   expect(screen.getByTestId('reports-left')).toHaveTextContent('All 10 reports used this week. More from Monday.');
-  expect(screen.getByTestId('make-report')).toBeDisabled();
+  // Still enabled: a saved report for the same days comes back free.
+  expect(screen.getByTestId('make-report')).toBeEnabled();
   // No AI: no photos switch, and none asked for.
   expect(screen.queryByTestId('photos-switch')).toBeNull();
 });
