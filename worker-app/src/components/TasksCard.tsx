@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Chip, Icon, Surface, Text } from "react-native-paper";
 import { todayISO } from "../lib/draft";
@@ -8,6 +8,7 @@ import type { TaskItem } from "../lib/useTasks";
 import { useTasks } from "../lib/useTasks";
 import type { TaskInput, TaskPerson, TasksAnswer } from "../lib/types";
 import { FeatureTip } from "./FeatureTip";
+import { SuccessBurst } from "./Trophy";
 import { PhotoAdd } from "./PhotoAdd";
 import {
   DateField,
@@ -78,6 +79,9 @@ export function TasksCard({ seed, showAll = false }: { seed?: TasksAnswer | null
   const [all, setAll] = useState(showAll);
   const [showDone, setShowDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A little "Done! 👏" once a task is marked done (Gagan, Dec 2026).
+  const [cheer, setCheer] = useState(false);
+  const endCheer = useCallback(() => setCheer(false), []);
 
   if (!t.on) return null;
   const open = t.tasks.filter((x) => !x.done);
@@ -87,10 +91,13 @@ export function TasksCard({ seed, showAll = false }: { seed?: TasksAnswer | null
     setMode(null);
     setError(null);
   };
-  const run = async (step: Promise<string | null>) => {
+  const run = async (step: Promise<string | null>, onDone?: () => void) => {
     const failed = await step;
     if (failed) setError(failed);
-    else close();
+    else {
+      close();
+      onDone?.();
+    }
   };
 
   const row = (x: TaskItem) => (
@@ -223,12 +230,13 @@ export function TasksCard({ seed, showAll = false }: { seed?: TasksAnswer | null
         ) : null}
         {mode?.kind === "done" ? (
           <DoneForm
-            onSave={(d) => void run(t.complete(mode.task, d))}
+            onSave={(d) => void run(t.complete(mode.task, d), () => setCheer(true))}
             onCancel={() => setMode({ kind: "view", task: mode.task })}
           />
         ) : null}
         <Hint text={error} />
       </EditSheet>
+      <SuccessBurst visible={cheer} onEnd={endCheer} />
     </View>
   );
 }

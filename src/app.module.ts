@@ -25,6 +25,7 @@ import { UsageModule } from './modules/usage/usage.module';
 import { AssistModule } from './modules/assist/assist.module';
 import { HarvestShareModule } from './modules/harvest-share/harvest-share.module';
 import { TasksModule } from './modules/tasks/tasks.module';
+import { TopUpdatersModule } from './modules/top-updaters/top-updaters.module';
 import { TodayModule } from './modules/today/today.module';
 
 @Module({
@@ -54,6 +55,7 @@ import { TodayModule } from './modules/today/today.module';
     AssistModule,
     HarvestShareModule,
     TasksModule,
+    TopUpdatersModule,
     TodayModule,
     HealthModule,
   ],
