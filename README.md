@@ -160,7 +160,8 @@ Read-only, no sign-in, any website may call it from a browser (CORS `*`), cached
 | POST | `/workers/join-code` | `team:write` | replace the farm code (the old one stops working) |
 | **Work log** | | | |
 | GET | `/zones`, `/activity-types` | worker, member | pick-lists (`?all=true` includes hidden ones; the older `?includeInactive=true` still works) |
-| POST, PATCH | `/zones`, `/activity-types` | `setup:write` | edit pick-lists (zones take an optional `area` in the farm's unit and a `description`) |
+| POST, PATCH | `/zones`, `/activity-types` | `setup:write` | edit pick-lists (zones take an optional `area` in the farm's unit, a `description` and a Hindi `localName`, written by Claude when left out) |
+| POST | `/zones/hindi` | `setup:write` (members) | Hindi names for every active zone that has none, in one Claude call; answers the zones |
 | **Farm definition** | | | |
 | GET | `/farm-assets/kinds` | worker, member | the infrastructure, water-source, irrigation, document and plant layer / growth kinds with labels |
 | GET | `/farm-assets` | worker, member | infrastructure (tubewells, tanks, drip, shade nets…) with zone and water source (`?all=true` includes hidden ones) |

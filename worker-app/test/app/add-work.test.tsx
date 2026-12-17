@@ -91,7 +91,7 @@ test('one screen: work, field, people and hours, more work, a photo and a note; 
   await user.press(screen.getByRole('button', { name: 'More workers' }));
   await user.press(screen.getByRole('button', { name: 'More hours' }));
   await user.press(screen.getByRole('button', { name: 'More hours' }));
-  expect(screen.getByText(/= 6 labour-hours/)).toBeOnTheScreen();
+  expect(screen.getByText(/= 6 कुल घंटे · labour-hours/)).toBeOnTheScreen();
   await user.press(screen.getByRole('link', { name: /More work/ }));
   expect(screen.getByText('6 h')).toBeOnTheScreen();
   expect(screen.getByRole('button', { name: 'Weeding' })).not.toBeSelected();
@@ -217,13 +217,13 @@ test('opens with the usual field and hours; "Same as yesterday" fills it all in 
   );
   const user = userEvent.setup();
   await render(<AddWorkScreen />);
-  expect(await screen.findByText('Same as yesterday · कल जैसा')).toBeOnTheScreen();
+  expect(await screen.findByText('कल जैसा · Same as yesterday')).toBeOnTheScreen();
   expect(screen.getByText('Weeding · Okra Field, Irrigation')).toBeOnTheScreen();
   await user.press(screen.getByTestId('same-as-last'));
   // The first line fills the form, the rest are listed above it.
   expect(screen.getByRole('button', { name: 'Weeding' })).toBeSelected();
   expect(screen.getByRole('button', { name: 'Okra Field' })).toBeSelected();
-  expect(screen.getByText(/= 12 labour-hours/)).toBeOnTheScreen();
+  expect(screen.getByText(/= 12 कुल घंटे · labour-hours/)).toBeOnTheScreen();
   expect(screen.getByText('2 h')).toBeOnTheScreen();
   expect(screen.queryByTestId('same-as-last')).not.toBeOnTheScreen();
 

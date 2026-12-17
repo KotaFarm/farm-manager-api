@@ -142,23 +142,23 @@ test('player: plays, pauses, starts again from the top once finished, shows its 
   playerStatus.duration = 14;
   const { rerender } = await render(<Screen><VoicePlayer uri="https://api/v1/photos?p=f1%2Fvideos%2Fa.m4a&e=1&s=x" /></Screen>);
   expect(screen.getByText(/0:00 \/ 0:14/)).toBeOnTheScreen();
-  await userEvent.press(screen.getByLabelText('Play voice note · आवाज़ नोट सुनें'));
+  await userEvent.press(screen.getByLabelText('आवाज़ नोट सुनें · Play voice note'));
   expect(setAudioModeAsync).toHaveBeenCalledWith({ playsInSilentMode: true });
   expect(player.seekTo).not.toHaveBeenCalled();
   expect(player.play).toHaveBeenCalled();
   playerStatus.playing = true;
   await rerender(<Screen><VoicePlayer uri="https://x/b.m4a" /></Screen>);
-  await userEvent.press(screen.getByLabelText('Pause voice note · आवाज़ नोट रोकें'));
+  await userEvent.press(screen.getByLabelText('आवाज़ नोट रोकें · Pause voice note'));
   expect(player.pause).toHaveBeenCalled();
   Object.assign(playerStatus, { playing: false, currentTime: 14 });
   await rerender(<Screen><VoicePlayer uri="https://x/c.m4a" /></Screen>);
-  await userEvent.press(screen.getByLabelText('Play voice note · आवाज़ नोट सुनें'));
+  await userEvent.press(screen.getByLabelText('आवाज़ नोट सुनें · Play voice note'));
   expect(player.seekTo).toHaveBeenCalledWith(0);
   player.seekTo.mockClear();
   Object.assign(playerStatus, { currentTime: 3, duration: Infinity, didJustFinish: true });
   await rerender(<Screen><VoicePlayer uri="https://x/d.m4a" /></Screen>);
   expect(screen.queryByText(/ \/ /)).toBeNull();
-  await userEvent.press(screen.getByLabelText('Play voice note · आवाज़ नोट सुनें'));
+  await userEvent.press(screen.getByLabelText('आवाज़ नोट सुनें · Play voice note'));
   expect(player.seekTo).toHaveBeenCalledWith(0);
 });
 

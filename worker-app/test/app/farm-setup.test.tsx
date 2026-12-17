@@ -26,6 +26,7 @@ const mockData: {
   saveProfile: jest.Mock;
   addZone: jest.Mock;
   updateZone: jest.Mock;
+  fillZoneHindi: jest.Mock;
   addType: jest.Mock;
   updateType: jest.Mock;
 } = {
@@ -39,6 +40,7 @@ const mockData: {
   saveProfile: jest.fn(),
   addZone: jest.fn(),
   updateZone: jest.fn(),
+  fillZoneHindi: jest.fn(),
   addType: jest.fn(),
   updateType: jest.fn(),
 };
@@ -191,6 +193,29 @@ describe('Zones', () => {
     expect(screen.getByText('No zones yet. Tap “+ Zone”, e.g. Native forest or Food forest.')).toBeOnTheScreen();
   });
 
+  test('shows each zone\'s Hindi name; types one; fills in the missing ones at once', async () => {
+    mockData.zones = [{ ...orchard, localName: 'बाग़' }, { ...orchard, id: '4', name: 'Okra Field' }, beds];
+    const user = userEvent.setup();
+    await render(<ZonesScreen />);
+    expect(screen.getByRole('button', { name: 'Orchard · बाग़, 1.5 acres' })).toBeOnTheScreen();
+    mockData.fillZoneHindi.mockResolvedValueOnce('The form helper is off for this farm.');
+    await user.press(screen.getByRole('button', { name: 'Fill in Hindi names (1)' }));
+    expect(await screen.findByText('The form helper is off for this farm.')).toBeOnTheScreen();
+    mockData.fillZoneHindi.mockResolvedValueOnce(null);
+    await user.press(screen.getByRole('button', { name: 'Fill in Hindi names (1)' }));
+    expect(await screen.findByText('Hindi names added. Tap a zone to change its Hindi name.')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Orchard · बाग़, 1.5 acres' }));
+    expect(screen.getByLabelText('Zone Hindi name')).toHaveDisplayValue('बाग़');
+    await user.clear(screen.getByLabelText('Zone Hindi name'));
+    await user.type(screen.getByLabelText('Zone Hindi name'), ' फल बाग़ ');
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+    expect(mockData.updateZone).toHaveBeenLastCalledWith('3', { name: 'Orchard', localName: 'फल बाग़', description: '', area: 1.5 });
+    // All named: no button.
+    mockData.zones = [{ ...orchard, localName: 'बाग़' }];
+    await render(<ZonesScreen />);
+    expect(screen.queryByTestId('fill-hindi')).not.toBeOnTheScreen();
+  });
+
   test('adds a zone with its description and size, in the farm unit', async () => {
     mockData.profile = { ...profile, areaUnit: 'hectare' };
     const user = userEvent.setup();
@@ -207,7 +232,7 @@ describe('Zones', () => {
     await user.press(screen.getByRole('button', { name: 'Add zone' }));
     expect(await screen.findByText('A zone with this name already exists')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Add zone' }));
-    expect(mockData.addZone).toHaveBeenLastCalledWith({ name: 'Beds', description: 'Raised beds', area: 0.5 });
+    expect(mockData.addZone).toHaveBeenLastCalledWith({ name: 'Beds', localName: '', description: 'Raised beds', area: 0.5 });
     expect(await screen.findByText('Beds added.')).toBeOnTheScreen();
   });
 
@@ -221,7 +246,7 @@ describe('Zones', () => {
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('A zone with this name already exists')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Save' }));
-    expect(mockData.updateZone).toHaveBeenLastCalledWith('3', { name: 'Orchard North', description: '', area: 1.5 });
+    expect(mockData.updateZone).toHaveBeenLastCalledWith('3', { name: 'Orchard North', localName: '', description: '', area: 1.5 });
     expect(await screen.findByText('Saved.')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Orchard, 1.5 acres' }));
     await user.press(screen.getByRole('button', { name: 'Hide zone' }));

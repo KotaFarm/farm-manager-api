@@ -4,7 +4,8 @@ import { api } from '../../src/lib/api';
 import { discard, enqueue, listPending, syncOutbox } from '../../src/lib/outbox';
 import { router } from '../mocks/expo-router';
 import { session, state } from '../mocks/session';
-import HomeScreen from '../../src/app/home';
+import { setCurrentLang } from '../../src/lib/lang';
+import HomeScreen, { EARLIER_ROWS } from '../../src/app/home';
 import { ownerState } from '../mocks/owner';
 import { markJustSaved } from '../../src/lib/justSaved';
 import { PREVIEW_ONLY, setPreviewing } from '../../src/lib/preview';
@@ -74,21 +75,51 @@ test('needs a login', async () => {
 
 test('greets the worker, adds up today, marks today\'s entries sent, lists earlier ones', async () => {
   await render(<HomeScreen />);
-  expect(screen.getByText('Namaste, Ramesh')).toBeOnTheScreen();
+  expect(screen.getByText('नमस्ते, Ramesh')).toBeOnTheScreen();
   expect(await screen.findByText('Weeding · Okra Field · 2 × 3 h')).toBeOnTheScreen();
   expect(screen.getByTestId('today-hours')).toHaveTextContent('7.5 h');
-  expect(screen.getByText(/Today · आज · 29 Nov/)).toBeOnTheScreen();
+  expect(screen.getByText(/आज · Today · 29 Nov/)).toBeOnTheScreen();
   expect(screen.queryByTestId('today-kg')).not.toBeOnTheScreen();
   expect(screen.getByText('Weeding, Irrigation')).toBeOnTheScreen();
   expect(screen.getByText('Irrigation · 1 × 1.5 h')).toBeOnTheScreen();
   expect(screen.getByText(/Sent ✓/)).toBeOnTheScreen();
   expect(screen.getByLabelText('Work photo')).toBeOnTheScreen();
   // Yesterday's note-only entry is under Earlier, with its date.
-  expect(screen.getByText(/^Earlier/)).toBeOnTheScreen();
+  expect(screen.getByText(/Earlier$/)).toBeOnTheScreen();
   expect(screen.getByText('28 Nov · Note')).toBeOnTheScreen();
   expect(mockSync).toHaveBeenCalledWith('tok', 'w1'); // only this worker's entries go with this login
   expect(mockPending).toHaveBeenCalledWith('w1');
   expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
+});
+
+test('Earlier is one line per entry, the first EARLIER_ROWS until "Show more"; a waiting fix shows its cloud', async () => {
+  const days = Array.from({ length: EARLIER_ROWS + 2 }, (_, i) => ({
+    ...recent[1], id: `e${i}`, activityDate: `2026-11-${String(27 - i).padStart(2, '0')}T00:00:00.000Z`,
+  }));
+  mockApi.recentActivities.mockResolvedValue(days);
+  const old = { id: '9', harvestDate: '2026-11-28T00:00:00.000Z', crop: { id: '17', name: 'Okra', localName: 'भिंडी' }, weightKg: 3, quality: 'LOW', notes: null, clientId: 'h9', enteredByLabel: 'Ramesh', photos: [], createdAt: new Date('2026-11-28T18:00:00').toISOString() };
+  mockApi.recentHarvests.mockResolvedValue([old]);
+  mockPending.mockResolvedValue([{ kind: 'fix-harvest', id: '9', payload: { clientId: 'f', weightKg: 2 }, photos: [], queuedAt: 'x' }]);
+  const user = userEvent.setup();
+  await render(<HomeScreen />);
+  expect(await screen.findByText('28 Nov · भिंडी')).toBeOnTheScreen();
+  expect(screen.getByText('Okra · Low')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: /^28 Nov, भिंडी, 2 kg\./ })).toBeOnTheScreen();
+  expect(screen.getAllByTestId(/^earlier-(work|harvest)/)).toHaveLength(EARLIER_ROWS);
+  await user.press(screen.getByRole('link', { name: /Show more \(3\)/ }));
+  expect(screen.getAllByTestId(/^earlier-(work|harvest)/)).toHaveLength(EARLIER_ROWS + 3);
+  expect(screen.queryByRole('link', { name: /Show more/ })).not.toBeOnTheScreen();
+  // A fix waiting: opened, it can't be fixed again, only closed.
+  await user.press(screen.getByTestId('earlier-harvest:9'));
+  expect(screen.queryByRole('link', { name: /Fix/ })).not.toBeOnTheScreen();
+  expect(screen.getByRole('link', { name: /Close$/ })).toBeOnTheScreen();
+});
+
+test('greets in English on a phone set to English', async () => {
+  setCurrentLang('en');
+  await render(<HomeScreen />);
+  expect(await screen.findByText('Namaste, Ramesh')).toBeOnTheScreen();
+  setCurrentLang('both');
 });
 
 test('says how many entries were sent', async () => {
@@ -111,7 +142,7 @@ test('offline: waiting entries count towards today and say so; Send now retries'
   expect(screen.getByLabelText('Work photo')).toBeOnTheScreen();
   // Only today's waiting entry counts: 2 people × 3 h.
   expect(screen.getByTestId('today-hours')).toHaveTextContent('6 h');
-  expect(screen.queryByText(/^Remove/)).not.toBeOnTheScreen();
+  expect(screen.queryByText(/Remove/)).not.toBeOnTheScreen();
   expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
 
   mockSync.mockResolvedValue({ ...done, sent: 2 });
@@ -139,9 +170,9 @@ test('a waiting photo entry shows each photo\'s state; Try again sends', async (
 test('nothing yet today', async () => {
   mockApi.recentActivities.mockResolvedValue([]);
   await render(<HomeScreen />);
-  expect(await screen.findByText(/^Nothing yet today. Tap “Add work”./)).toBeOnTheScreen();
+  expect(await screen.findByText(/Nothing yet today. Tap “Add work”./)).toBeOnTheScreen();
   expect(screen.getByTestId('today-hours')).toHaveTextContent('0 h');
-  expect(screen.queryByText(/^Earlier/)).not.toBeOnTheScreen();
+  expect(screen.queryByText(/Earlier$/)).not.toBeOnTheScreen();
 });
 
 test('an entry the server already has shows once, as sent', async () => {
@@ -172,18 +203,18 @@ test('a rejected entry can be removed, and does not count', async () => {
     ])
     .mockResolvedValueOnce([]);
   await render(<HomeScreen />);
-  expect(await screen.findByText(/^Not accepted.*: Unknown zone$/)).toBeOnTheScreen();
+  expect(await screen.findByText(/Not accepted.*: Unknown zone$/)).toBeOnTheScreen();
   expect(screen.getByText('Note')).toBeOnTheScreen();
   expect(screen.getByText('Rain all day')).toBeOnTheScreen();
   expect(screen.getByTestId('today-hours')).toHaveTextContent('0 h');
-  await userEvent.setup().press(screen.getByRole('button', { name: /^Remove/ }));
+  await userEvent.setup().press(screen.getByRole('button', { name: /Remove/ }));
   expect(mockDiscard).toHaveBeenCalledWith('bad');
 });
 
 test('an expired login goes back to the PIN screen', async () => {
   mockSync.mockResolvedValue({ ...done, remaining: 1, needsLogin: true });
   await render(<HomeScreen />);
-  await screen.findByText('Namaste, Ramesh');
+  await screen.findByText('नमस्ते, Ramesh');
   await new Promise((r) => setTimeout(r, 0));
   expect(state.setSession).toHaveBeenCalledWith(null);
   expect(router.replace).toHaveBeenCalledWith('/');
@@ -199,7 +230,7 @@ test('harvests: today\'s kg (sent and waiting), grades, notes, photos, earlier o
     { id: '2', harvestDate: '2026-11-26T00:00:00.000Z', crop: { id: '15', name: 'Guava', localName: null }, weightKg: 1.25, quality: null, notes: null, clientId: null, enteredByLabel: 'Ramesh', photos: [] },
   ]);
   await render(<HomeScreen />);
-  expect(await screen.findByText('Okra · भिंडी')).toBeOnTheScreen();
+  expect(await screen.findByText('भिंडी · Okra')).toBeOnTheScreen();
   expect(screen.getByText('3 kg')).toBeOnTheScreen();
   expect(screen.getByText('Grade: High')).toBeOnTheScreen();
   expect(screen.getByText('Tender')).toBeOnTheScreen();
@@ -208,7 +239,7 @@ test('harvests: today\'s kg (sent and waiting), grades, notes, photos, earlier o
   expect(screen.getByText('Small ones')).toBeOnTheScreen();
   expect(screen.getByText('28 Nov · Guava · 1 kg')).toBeOnTheScreen();
   expect(screen.getByText('26 Nov · Guava')).toBeOnTheScreen();
-  expect(screen.getByTestId('today-kg')).toHaveTextContent(/5.5 kg harvested/);
+  expect(screen.getByTestId('today-kg')).toHaveTextContent(/5.5 kg तुड़ाई · harvested/);
   expect(mockApi.recentHarvests).toHaveBeenCalledWith('tok', 10);
 });
 
@@ -228,18 +259,18 @@ test('a worker limited to looking sees their entries but no add buttons; with no
   state.session = { ...session, permissions: ['field:read'] };
   mockApi.recentActivities.mockResolvedValue([]);
   await render(<HomeScreen />);
-  expect(await screen.findByText(/Namaste/)).toBeOnTheScreen();
+  expect(await screen.findByText(/नमस्ते/)).toBeOnTheScreen();
   expect(screen.queryByTestId('add-work')).not.toBeOnTheScreen();
   expect(screen.queryByTestId('add-harvest')).not.toBeOnTheScreen();
   await waitFor(() => expect(mockApi.recentHarvests).toHaveBeenCalled());
   expect(mockApi.recentActivities).toHaveBeenCalled();
-  expect(await screen.findByText(/^Nothing yet today\. ·/)).toBeOnTheScreen();
+  expect(await screen.findByText(/· Nothing yet today\.$/)).toBeOnTheScreen();
 
   mockApi.recentHarvests.mockClear();
   mockApi.recentActivities.mockClear();
   state.session = { ...session, permissions: [] };
   await render(<HomeScreen />);
-  expect(await screen.findByText(/Namaste/)).toBeOnTheScreen();
+  expect(await screen.findByText(/नमस्ते/)).toBeOnTheScreen();
   expect(mockApi.recentHarvests).not.toHaveBeenCalled();
   expect(mockApi.recentActivities).not.toHaveBeenCalled();
 });
@@ -308,7 +339,7 @@ describe('Link Google', () => {
   test('hidden once linked, or when the app has no Google sign-in', async () => {
     state.session = { ...session, google: true };
     const r = await render(<HomeScreen />);
-    await screen.findByText('Namaste, Ramesh');
+    await screen.findByText('नमस्ते, Ramesh');
     expect(screen.queryByTestId('link-google')).not.toBeOnTheScreen();
     state.session = session;
     ownerState.enabled = false;
@@ -340,11 +371,11 @@ describe('fixing my own entries', () => {
     mockApi.recentHarvests.mockResolvedValue([okra]);
     const user = userEvent.setup();
     await render(<HomeScreen />);
-    await user.press(await screen.findByRole('button', { name: /^Okra\. Tap to fix/ }));
+    await user.press(await screen.findByRole('button', { name: /^Okra\. .*Tap to fix/ }));
     expect(screen.getByTestId('edit-sheet')).toBeOnTheScreen();
     await user.clear(screen.getByLabelText('Weight in kg'));
     await user.press(screen.getByTestId('fix-save'));
-    expect(screen.getByText(/^Enter the weight/)).toBeOnTheScreen();
+    expect(screen.getByText(/Enter the weight/)).toBeOnTheScreen();
     await user.type(screen.getByLabelText('Weight in kg'), '2.5');
     await user.press(screen.getByRole('button', { name: 'Grade High' })); // tap again: no grade
     await user.press(screen.getByRole('button', { name: 'Grade Low' }));
@@ -361,9 +392,9 @@ describe('fixing my own entries', () => {
     mockApi.recentHarvests.mockResolvedValue([{ ...okra, quality: null, notes: null }]);
     const user = userEvent.setup();
     await render(<HomeScreen />);
-    await user.press(await screen.findByRole('button', { name: /^Okra\. Tap to fix/ }));
+    await user.press(await screen.findByRole('button', { name: /^Okra\. .*Tap to fix/ }));
     await user.press(screen.getByTestId('fix-delete'));
-    await user.press(screen.getByRole('button', { name: /^Keep it/ }));
+    await user.press(screen.getByRole('button', { name: /Keep it/ }));
     await user.press(screen.getByTestId('fix-delete'));
     await user.press(screen.getByTestId('fix-delete-yes'));
     expect(mockEnqueue).toHaveBeenCalledWith(expect.objectContaining({ kind: 'delete-harvest', id: '1', payload: { clientId: 'fix-1' } }));
@@ -374,7 +405,7 @@ describe('fixing my own entries', () => {
     mockApi.recentActivities.mockResolvedValue([weeding]);
     const user = userEvent.setup();
     await render(<HomeScreen />);
-    await user.press(await screen.findByRole('button', { name: /^Weeding, Irrigation\. Tap to fix/ }));
+    await user.press(await screen.findByRole('button', { name: /^Weeding, Irrigation\. .*Tap to fix/ }));
     expect(screen.getByText('7.5 h · Weeding · Okra Field · 2 × 3 h · Irrigation · 1 × 1.5 h')).toBeOnTheScreen();
     await user.press(screen.getByTestId('fix-readd'));
     expect(mockEnqueue).toHaveBeenCalledWith(expect.objectContaining({ kind: 'delete-work', id: '3' }));
@@ -386,10 +417,10 @@ describe('fixing my own entries', () => {
     mockApi.recentActivities.mockResolvedValue([]);
     const user = userEvent.setup();
     await render(<HomeScreen />);
-    await user.press(await screen.findByRole('button', { name: /^Weeding · Okra Field\. Tap to fix/ }));
+    await user.press(await screen.findByRole('button', { name: /^Weeding · Okra Field\. .*Tap to fix/ }));
     await user.press(screen.getByRole('button', { name: 'Close form' }));
     await waitFor(() => expect(screen.queryByTestId('edit-sheet')).not.toBeOnTheScreen());
-    await user.press(screen.getByRole('button', { name: /^Weeding · Okra Field\. Tap to fix/ }));
+    await user.press(screen.getByRole('button', { name: /^Weeding · Okra Field\. .*Tap to fix/ }));
     await user.press(screen.getByTestId('fix-delete'));
     await user.press(screen.getByTestId('fix-delete-yes'));
     expect(mockDiscard).toHaveBeenCalledWith('a');
@@ -402,10 +433,16 @@ describe('fixing my own entries', () => {
     mockPending.mockResolvedValue([{ kind: 'harvest', label: 'Guava · 2 kg', payload: { harvestDate: '2026-11-29', clientId: 'g', cropId: '15', weightKg: 2 }, photos: [], queuedAt: 'x' }]);
     const user = userEvent.setup();
     await render(<HomeScreen />);
-    await user.press(await screen.findByRole('button', { name: /^Okra\. Tap to fix/ }));
+    // Earlier entries are one line each: tap to open, then Fix.
+    expect(screen.queryByText('Tender')).not.toBeOnTheScreen();
+    await user.press(await screen.findByTestId('earlier-harvest:1'));
+    expect(screen.getByTestId('opened-harvest:1')).toBeOnTheScreen();
+    await user.press(screen.getByRole('link', { name: /Fix/ }));
     expect(screen.getByTestId('fix-save')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Close form' }));
-    await user.press(screen.getByRole('button', { name: /^Guava · 2 kg\. Tap to fix/ }));
+    await user.press(screen.getByRole('link', { name: /Close$/ }));
+    expect(screen.getByTestId('earlier-harvest:1')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: /^Guava · 2 kg\. .*Tap to fix/ }));
     expect(screen.queryByTestId('fix-save')).not.toBeOnTheScreen();
     expect(screen.queryByTestId('fix-readd')).not.toBeOnTheScreen();
     expect(screen.getByTestId('fix-delete')).toBeOnTheScreen();
@@ -427,7 +464,7 @@ describe('Saved · Undo after adding', () => {
     markJustSaved({ clientId: 'p1', label: 'Weeding' });
     mockPending.mockResolvedValue([pendingEntry('p1')]);
     await render(<HomeScreen />);
-    expect(await screen.findByText('Saved: Weeding · सेव हो गया')).toBeOnTheScreen();
+    expect(await screen.findByText('सेव हो गया · Saved: Weeding')).toBeOnTheScreen();
     await userEvent.setup().press(screen.getByLabelText('Undo'));
     await waitFor(() => expect(mockDiscard).toHaveBeenCalledWith('p1'));
     expect(mockEnqueue).not.toHaveBeenCalled();
@@ -478,7 +515,7 @@ test('Sign out asks first, then forgets the login and the farm (no name list for
   expect(screen.queryByTestId('sign-out-confirm')).not.toBeOnTheScreen();
   expect(state.setSession).not.toHaveBeenCalled();
   mockPending.mockResolvedValue([]);
-  await user.press(screen.getByRole('button', { name: 'Send now · अभी भेजें' }));
+  await user.press(screen.getByRole('button', { name: 'अभी भेजें · Send now' }));
   await user.press(screen.getByRole('link', { name: /Sign out/ }));
   expect(await screen.findByText(/Sign out of this phone\?/)).toBeOnTheScreen();
   await user.press(screen.getByTestId('sign-out-yes'));
@@ -499,13 +536,13 @@ describe('an Owner viewing as this worker ("View as")', () => {
     mockPending.mockResolvedValue([pendingEntry('bad', { lastError: 'Unknown zone', stuck: true })]);
     const user = userEvent.setup();
     await render(<HomeScreen />);
-    await user.press(await screen.findByRole('button', { name: /^Okra\. Tap to fix/ }));
+    await user.press(await screen.findByRole('button', { name: /^Okra\. .*Tap to fix/ }));
     await user.press(screen.getByTestId('fix-save'));
     expect(await screen.findByText(PREVIEW_ONLY)).toBeOnTheScreen();
-    await user.press(await screen.findByRole('button', { name: /^Okra\. Tap to fix/ }));
+    await user.press(await screen.findByRole('button', { name: /^Okra\. .*Tap to fix/ }));
     await user.press(screen.getByTestId('fix-delete'));
     await user.press(screen.getByTestId('fix-delete-yes'));
-    await user.press(screen.getByRole('button', { name: /^Remove/ }));
+    await user.press(screen.getByRole('button', { name: /Remove/ }));
     expect(mockEnqueue).not.toHaveBeenCalled();
     expect(mockDiscard).not.toHaveBeenCalled();
     expect(screen.getByText(PREVIEW_ONLY)).toBeOnTheScreen();

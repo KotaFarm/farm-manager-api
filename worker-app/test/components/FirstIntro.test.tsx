@@ -1,7 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { FirstIntro } from '../../src/components/FirstIntro';
-import { introAfterSignIn } from '../../src/lib/intro';
+import * as Speech from 'expo-speech';
+import { introAfterSignIn, WORKER_SLIDES } from '../../src/lib/intro';
+import { resetSpeech } from '../../src/lib/speak';
+import { voices } from '../mocks/expo-speech';
 import { setCurrentLang } from '../../src/lib/lang';
 import { KEYS } from '../../src/lib/storage';
 import { ownerFarm, ownerState } from '../mocks/owner';
@@ -35,15 +38,30 @@ test('a worker sees three cards in English and Hindi, then Start remembers them'
   expect(await screen.findByText('Add your work')).toBeOnTheScreen();
   expect(screen.getByText('अपना काम जोड़ें')).toBeOnTheScreen();
   expect(screen.getByLabelText('1 of 3')).toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Next · आगे' }));
+  await user.press(screen.getByRole('button', { name: 'आगे · Next' }));
   expect(screen.getByText('Send photos')).toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Next · आगे' }));
+  await user.press(screen.getByRole('button', { name: 'आगे · Next' }));
   expect(screen.getByText('No signal? No problem')).toBeOnTheScreen();
   // No Skip on the last card.
-  expect(screen.queryByRole('link', { name: 'Skip · छोड़ें' })).toBeNull();
-  await user.press(screen.getByRole('button', { name: 'Start · शुरू करें' }));
+  expect(screen.queryByRole('link', { name: 'छोड़ें · Skip' })).toBeNull();
+  await user.press(screen.getByRole('button', { name: 'शुरू करें · Start' }));
   await waitFor(() => expect(screen.queryByTestId('first-intro')).toBeNull());
   expect(await saved()).toEqual({ pending: null, seen: ['worker:w1'] });
+});
+
+test('worker cards have a big picture, and 🔊 reads the card in Hindi', async () => {
+  resetSpeech();
+  voices.splice(0, voices.length, { language: 'hi-IN' });
+  const user = userEvent.setup();
+  state.session = session;
+  await introAfterSignIn('worker');
+  await render(<FirstIntro />);
+  expect(await screen.findByTestId('intro-picture')).toHaveTextContent(WORKER_SLIDES[0].picture as string);
+  await user.press(await screen.findByTestId('speak-screen'));
+  expect(Speech.speak).toHaveBeenLastCalledWith(`${WORKER_SLIDES[0].titleHi}। ${WORKER_SLIDES[0].bodyHi}`, expect.objectContaining({ language: 'hi-IN' }));
+  await user.press(screen.getByRole('button', { name: 'आगे · Next' }));
+  expect(screen.getByTestId('intro-picture')).toHaveTextContent('📷');
+  voices.splice(0, voices.length);
 });
 
 test('an owner gets English-only cards for their role and can skip', async () => {
@@ -52,6 +70,9 @@ test('an owner gets English-only cards for their role and can skip', async () =>
   await introAfterSignIn('owner');
   await render(<FirstIntro />);
   expect(await screen.findByText('Today on the farm')).toBeOnTheScreen();
+  // Owner cards keep their icon and have no 🔊.
+  expect(screen.queryByTestId('intro-picture')).toBeNull();
+  expect(screen.queryByTestId('speak-screen')).toBeNull();
   await user.press(screen.getByRole('link', { name: 'Skip' }));
   await waitFor(() => expect(screen.queryByTestId('first-intro')).toBeNull());
   expect(await saved()).toEqual({ pending: null, seen: ['owner:f1'] });

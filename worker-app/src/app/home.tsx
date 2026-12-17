@@ -8,7 +8,7 @@ import { Banner, Button, Header, Heading, Screen, Tap, TextLink, Tile } from '..
 import { TOUCH, colors, radius } from '../components/theme';
 import { whileOpen } from '../lib/liveRefresh';
 import { api } from '../lib/api';
-import { bi, useLang } from '../lib/lang';
+import { bi, getLang, useLang } from '../lib/lang';
 import { LangChooser } from '../components/LangChooser';
 import { MyName } from '../components/MyName';
 import { pullToRefresh, useSavedNotice } from '../components/records';
@@ -52,6 +52,9 @@ export default function HomeScreen() {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [fixing, setFixing] = useState<DayItem | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  // Earlier: one line per entry; the one tapped opens in full (Gagan, Dec 2026 mockups).
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   // Last week's trophy (the API picks the winners); saved copy first.
   const stars = useTopUpdaters(() => api.topUpdaters((session as NonNullable<typeof session>).token), me && workerCan(session, 'field:read') ? `${KEYS.reads}.topUpdaters.${me}` : null);
   const owner = useOwner();
@@ -198,7 +201,7 @@ export default function HomeScreen() {
   return (
     <Screen>
       {/* No "Switch" to the name list (it showed everyone's names to guess PINs at, Gagan); Sign out at the bottom forgets the farm instead. */}
-      <Header title={`Namaste, ${session.worker.name}`} farm={session.farm.name} speak={SCREEN_HELP.home(session.worker.name, day.hours)} />
+      <Header title={`${getLang() === 'en' ? 'Namaste' : 'नमस्ते'}, ${session.worker.name}`} farm={session.farm.name} speak={SCREEN_HELP.home(session.worker.name, day.hours)} />
       <ScrollView testID="home-scroll" contentContainerStyle={styles.body} refreshControl={pullToRefresh(() => void refresh(), colors.primary)}>
         <TopUpdatersCard data={stars} mode="worker" who={me} />
         <Surface elevation={1} style={styles.today}>
@@ -263,9 +266,18 @@ export default function HomeScreen() {
         {day.earlier.length > 0 ? (
           <View style={styles.section}>
             <Heading en="Earlier" hi="पहले" />
-            {day.earlier.map((item) => (
-              <EntryCard key={item.key} item={item} showDate onFix={canFix(item) ? () => setFixing(item) : undefined} />
-            ))}
+            <Surface elevation={0} style={styles.earlier} testID="earlier">
+              {day.earlier.slice(0, showAll ? undefined : EARLIER_ROWS).map((item) =>
+                openKey === item.key ? (
+                  <EntryCard key={item.key} item={item} showDate onFix={canFix(item) ? () => setFixing(item) : undefined} onClose={() => setOpenKey(null)} />
+                ) : (
+                  <EarlierRow key={item.key} item={item} onPress={() => setOpenKey(item.key)} />
+                ),
+              )}
+            </Surface>
+            {!showAll && day.earlier.length > EARLIER_ROWS ? (
+              <TextLink label={bi(`Show more (${day.earlier.length - EARLIER_ROWS})`, `और दिखाएँ (${day.earlier.length - EARLIER_ROWS})`)} icon="chevron-down" onPress={() => setShowAll(true)} />
+            ) : null}
           </View>
         ) : null}
 
@@ -304,6 +316,38 @@ export default function HomeScreen() {
   );
 }
 
+/** Earlier rows shown before "Show more". */
+export const EARLIER_ROWS = 8;
+
+/** "16 Dec · निराई" over "Weeding · Okra Field", hours on the right, ✓ sent. Tap to see it all (and fix it). */
+function EarlierRow({ item, onPress }: { item: DayItem; onPress: () => void }) {
+  // Earlier entries are all sent ones (workerDay), which always carry `short`.
+  const title = item.short as string;
+  return (
+    <Tap
+      accessibilityRole="button"
+      accessibilityLabel={`${formatDate(item.date)}, ${title}, ${item.amount}. ${bi('Tap to see', 'देखने के लिए दबाएँ')}`}
+      onPress={onPress}
+      style={styles.row}
+      testID={`earlier-${item.key}`}
+    >
+      <Icon source={item.kind === 'harvest' ? 'basket' : 'sprout'} size={20} color={colors.primary} />
+      <View style={styles.rowText}>
+        <Text numberOfLines={1} style={styles.rowTitle}>
+          {formatDate(item.date)} · {title}
+        </Text>
+        {item.shortSub ? (
+          <Text numberOfLines={1} style={styles.rowSub}>
+            {item.shortSub}
+          </Text>
+        ) : null}
+      </View>
+      <Text style={styles.cardHours}>{item.amount}</Text>
+      {item.state === 'sent' ? <Icon source="check-circle" size={16} color={colors.primary} /> : <Icon source="cloud-upload-outline" size={16} color={colors.warnText} />}
+    </Tap>
+  );
+}
+
 /** Sent less than 24 hours ago (and no fix waiting), or still waiting on this phone. */
 function canFix(item: DayItem): boolean {
   if (item.state === 'refused' || item.changing) return false;
@@ -311,7 +355,24 @@ function canFix(item: DayItem): boolean {
 }
 
 /** One entry: what, how much, and whether it has reached the farm yet. */
-function EntryCard({ item, showDate, onRemove, onFix, onRetry, busy }: { item: DayItem; showDate: boolean; onRemove?: () => void; onFix?: () => void; onRetry?: () => void; busy?: boolean }) {
+function EntryCard({
+  item,
+  showDate,
+  onRemove,
+  onFix,
+  onRetry,
+  busy,
+  onClose,
+}: {
+  item: DayItem;
+  showDate: boolean;
+  onRemove?: () => void;
+  onFix?: () => void;
+  onRetry?: () => void;
+  busy?: boolean;
+  /** An Earlier entry opened from its one-line row: shows "Close" (and "Fix" when it can be fixed). */
+  onClose?: () => void;
+}) {
   // Still on the phone with photos: each photo shows where it stands (Gagan, Dec 2026: "how to know if they uploaded").
   const uploading = item.state === 'waiting' && !!item.uploads?.length;
   const photoLabel = item.kind === 'harvest' ? 'Harvest photo' : 'Work photo';
@@ -324,7 +385,7 @@ function EntryCard({ item, showDate, onRemove, onFix, onRetry, busy }: { item: D
           {item.title}
         </Text>
         <Text style={styles.cardHours}>{item.amount}</Text>
-        {onFix ? <Icon source="pencil" size={18} color={colors.muted} /> : null}
+        {onFix && !onClose ? <Icon source="pencil" size={18} color={colors.muted} /> : null}
       </View>
       {item.details.map((d) => (
         <Text key={d} style={styles.cardText}>
@@ -358,6 +419,17 @@ function EntryCard({ item, showDate, onRemove, onFix, onRetry, busy }: { item: D
     </>
   );
   const style = [styles.card, item.state !== 'sent' && styles.cardPending];
+  if (onClose) {
+    return (
+      <View style={[style, styles.opened]} testID={`opened-${item.key}`}>
+        {card}
+        <View style={styles.openedActions}>
+          {onFix ? <TextLink label={bi('Fix', 'ठीक करें')} icon="pencil" onPress={onFix} /> : null}
+          <TextLink label={bi('Close', 'बंद करें')} icon="chevron-up" onPress={onClose} />
+        </View>
+      </View>
+    );
+  }
   if (!onFix) return <View style={style}>{card}</View>;
   return (
     <Tap accessibilityRole="button" accessibilityLabel={`${item.title}. ${bi('Tap to fix', 'ठीक करने के लिए दबाएँ')}`} onPress={onFix} style={style}>
@@ -389,5 +461,12 @@ const styles = StyleSheet.create({
   cardError: { fontSize: 13, color: colors.errorText },
   removeText: { fontSize: 14, fontWeight: '700', color: colors.errorText, minHeight: TOUCH, textAlignVertical: 'center', lineHeight: TOUCH },
   empty: { color: colors.muted, fontSize: 14 },
+  earlier: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  rowText: { flex: 1 },
+  rowTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  rowSub: { fontSize: 13, color: colors.muted },
+  opened: { borderWidth: 0, borderRadius: 0, borderBottomWidth: StyleSheet.hairlineWidth, backgroundColor: colors.primaryTint },
+  openedActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   link: { gap: 6, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },
 });

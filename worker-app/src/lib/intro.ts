@@ -24,7 +24,9 @@ export interface IntroSlide {
   icon: IconName;
   title: string;
   body: string;
-  /** Hindi title and text (worker cards). */
+  /** A big picture instead of the icon (worker cards: emoji, Unicode 13 or older). */
+  picture?: string;
+  /** Hindi title and text (worker cards; 🔊 reads them aloud). */
   titleHi?: string;
   bodyHi?: string;
 }
@@ -77,6 +79,7 @@ export function useIntroState(): IntroState {
 export const WORKER_SLIDES: IntroSlide[] = [
   {
     icon: 'shovel',
+    picture: '🌱',
     title: 'Add your work',
     titleHi: 'अपना काम जोड़ें',
     body: 'Tap “Add work”, pick the work, the field and the hours, then Save. “Same as yesterday” fills it in one tap.',
@@ -84,6 +87,7 @@ export const WORKER_SLIDES: IntroSlide[] = [
   },
   {
     icon: 'camera',
+    picture: '📷',
     title: 'Send photos',
     titleHi: 'फ़ोटो भेजें',
     body: '“Photo update” sends a photo of the field or plants. For a harvest, take a photo of the scale.',
@@ -91,6 +95,7 @@ export const WORKER_SLIDES: IntroSlide[] = [
   },
   {
     icon: 'cloud-off-outline',
+    picture: '📶',
     title: 'No signal? No problem',
     titleHi: 'नेटवर्क नहीं? कोई बात नहीं',
     body: 'Entries wait on your phone and send when there is signal. “Sent ✓” means the owner has it. Tap ✏️ to fix an entry for 24 hours.',

@@ -6,6 +6,7 @@ import { bi, biParts, useLang } from '../lib/lang';
 import { useOwner } from '../lib/owner';
 import { useSession } from '../lib/session';
 import { MAX_WIDTH, palettes, radius, type Mode } from './theme';
+import { SpeakButton } from './SpeakButton';
 import { Button, ModeScope, TextLink } from './ui';
 
 /**
@@ -14,6 +15,8 @@ import { Button, ModeScope, TextLink } from './ui';
  * once in `_layout.tsx`. It shows only after a sign-in asked for it, for
  * whoever is signed in now and hasn't seen it on this phone, and never
  * while an Owner uses "View as" (that is the Owner looking, not a new person).
+ * Worker cards have a big picture and 🔊, which reads the card in Hindi
+ * (like every worker screen), for workers who read little.
  */
 export function FirstIntro() {
   useLang();
@@ -51,6 +54,8 @@ function IntroCards({ who, mode, slides }: { who: string; mode: Mode; slides: In
   const title = biParts(slide.title, mode === 'worker' ? slide.titleHi : undefined);
   const body = biParts(slide.body, mode === 'worker' ? slide.bodyHi : undefined);
   const last = index === slides.length - 1;
+  const worker = mode === 'worker';
+  const spoken = worker && slide.titleHi && slide.bodyHi ? `${slide.titleHi}। ${slide.bodyHi}` : null;
   const done = () => void finishIntro(who);
 
   return (
@@ -59,12 +64,21 @@ function IntroCards({ who, mode, slides }: { who: string; mode: Mode; slides: In
         <View style={[styles.page, { backgroundColor: p.ground }]} testID="first-intro">
           <View style={styles.column}>
             <View style={styles.top}>
+              {spoken ? <SpeakButton key={index} text={spoken} color={p.primary} big /> : <View />}
               {last ? null : <TextLink label={t('Skip', 'छोड़ें')} onPress={done} />}
             </View>
             <View style={styles.body}>
-              <View style={[styles.iconCircle, { backgroundColor: p.primaryTint }]}>
-                <Icon source={slide.icon} size={56} color={p.primary} />
-              </View>
+              {worker && slide.picture ? (
+                <View style={[styles.pictureCircle, { backgroundColor: p.primaryTint }]}>
+                  <Text style={styles.picture} accessible={false} importantForAccessibility="no" testID="intro-picture">
+                    {slide.picture}
+                  </Text>
+                </View>
+              ) : (
+                <View style={[styles.iconCircle, { backgroundColor: p.primaryTint }]}>
+                  <Icon source={slide.icon} size={56} color={p.primary} />
+                </View>
+              )}
               <Text accessibilityRole="header" style={[styles.title, { color: p.text }]}>
                 {title.main}
               </Text>
@@ -93,8 +107,10 @@ function IntroCards({ who, mode, slides }: { who: string; mode: Mode; slides: In
 const styles = StyleSheet.create({
   page: { flex: 1, alignItems: 'center' },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, padding: 24, paddingTop: 48, paddingBottom: 40 },
-  top: { minHeight: 48, alignItems: 'flex-end' },
+  top: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   body: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
+  pictureCircle: { width: 180, height: 180, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  picture: { fontSize: 96, lineHeight: 116 },
   iconCircle: { width: 112, height: 112, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 24, fontWeight: '700', textAlign: 'center' },
   second: { fontSize: 20, fontWeight: '600', textAlign: 'center', marginTop: -8 },

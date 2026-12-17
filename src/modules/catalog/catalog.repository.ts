@@ -20,7 +20,7 @@ export class CatalogRepository {
     return this.prisma.zone.findFirst({ where: { id, farmId } });
   }
 
-  createZone(farmId: string, data: { name: string; cropId?: bigint; area?: number; description?: string; sortOrder?: number }) {
+  createZone(farmId: string, data: { name: string; localName?: string; cropId?: bigint; area?: number; description?: string; sortOrder?: number }) {
     return this.prisma.zone.create({
       data: { farmId, ...data },
       include: { crop: { select: { id: true, name: true } } },
@@ -31,6 +31,7 @@ export class CatalogRepository {
     id: bigint,
     data: {
       name?: string;
+      localName?: string | null;
       cropId?: bigint | null;
       area?: number | null;
       description?: string | null;
@@ -43,6 +44,11 @@ export class CatalogRepository {
       data,
       include: { crop: { select: { id: true, name: true } } },
     });
+  }
+
+  /** Saves Hindi names for several zones in one transaction. */
+  setZoneLocalNames(zones: { id: bigint; localName: string }[]) {
+    return this.prisma.$transaction(zones.map((z) => this.prisma.zone.update({ where: { id: z.id }, data: { localName: z.localName } })));
   }
 
   findCrop(farmId: string, id: bigint) {

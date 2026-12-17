@@ -92,3 +92,39 @@ test('a task marked done on the phone is not a work entry of the day', () => {
   const done = { kind: 'task-done', id: '5', label: 'Fix', payload: { clientId: 't1', doneOn: '2026-11-29' }, photos: [], queuedAt: '2026-11-29T09:00:00Z' } as PendingEntry;
   expect(day([done]).today.map((i) => i.key)).toEqual(day([]).today.map((i) => i.key));
 });
+
+test('Earlier rows: Hindi first in one line, English and where small under it', () => {
+  const line = (typeId: string, name: string, localName: string | null, zone: { id: string; name: string; localName?: string | null } | null) => ({
+    id: `l${typeId}${zone?.id}`, activityType: { id: typeId, name, localName }, zone, workerCount: 1, hoursEach: 1, labourHours: 1,
+  });
+  const okraField = { id: 'z1', name: 'Okra Field', localName: 'भिंडी खेत' };
+  const shade = { id: 'z2', name: 'Shade net', localName: null };
+  const one: ActivityView = { ...work('1', fresh), lines: [line('2', 'Weeding', 'निराई', okraField)] };
+  const many: ActivityView = {
+    ...work('2', fresh),
+    lines: [line('1', 'Irrigation', 'सिंचाई', okraField), line('2', 'Weeding', 'निराई', shade), line('3', 'Building', null, { id: 'z3', name: 'Shed' })],
+  };
+  const note: ActivityView = { ...work('3', fresh), lines: [] };
+  const crop = (quality: HarvestView['quality'], localName: string | null): HarvestView => ({ ...harvest('5', fresh), quality, crop: { id: '1', name: 'Palak', localName } });
+  const rows = () => workerDay({ pending: [], work: [one, many, note], harvests: [crop('MEDIUM', 'पालक')], today: '2026-12-01', now }).earlier;
+  const get = (key: string) => rows().find((i) => i.key === key)!;
+
+  expect(get('work:1')).toMatchObject({ short: 'निराई', shortSub: 'Weeding · Okra Field' });
+  expect(get('work:1').details[0]).toBe('Weeding · Okra Field · 1 × 1 h');
+  expect(get('work:2')).toMatchObject({ short: 'सिंचाई, निराई +1', shortSub: '3 kinds of work · 3 fields' });
+  expect(get('work:3')).toMatchObject({ short: 'Note', shortSub: '' });
+  expect(get('harvest:5')).toMatchObject({ title: 'पालक · Palak', short: 'पालक', shortSub: 'Palak · Medium' });
+
+  setCurrentLang('hi');
+  expect(get('work:1')).toMatchObject({ short: 'निराई', shortSub: 'भिंडी खेत' });
+  expect(get('work:1').details[0]).toBe('निराई · भिंडी खेत · 1 × 1 h');
+  expect(get('work:2').shortSub).toBe('3 खेत');
+  expect(get('harvest:5')).toMatchObject({ title: 'पालक', short: 'पालक', shortSub: 'ठीक' });
+
+  setCurrentLang('en');
+  expect(get('work:1')).toMatchObject({ short: 'Weeding', shortSub: 'Okra Field' });
+  expect(get('work:2')).toMatchObject({ short: 'Irrigation, Weeding +1', shortSub: '3 fields' });
+  const plain = workerDay({ pending: [], work: [], harvests: [crop(null, null)], today: '2026-12-01', now }).earlier[0];
+  expect(plain).toMatchObject({ title: 'Palak', short: 'Palak', shortSub: '' });
+  setCurrentLang('both');
+});

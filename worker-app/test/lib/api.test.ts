@@ -245,6 +245,7 @@ describe('api client', () => {
     await api.allZones('gtok', 'f1');
     await api.addZone('gtok', 'f1', { name: 'Orchard', area: 1.5 });
     await api.updateZone('gtok', 'f1', '3', { active: false });
+    await api.fillZoneHindi('gtok', 'f1');
     await api.allActivityTypes('gtok', 'f1');
     await api.addActivityType('gtok', 'f1', { name: 'Mulching' });
     await api.updateActivityType('gtok', 'f1', '4', { localName: 'मल्चिंग' });
@@ -255,6 +256,7 @@ describe('api client', () => {
       'GET http://localhost:3000/v1/zones?includeInactive=true',
       'POST http://localhost:3000/v1/zones',
       'PATCH http://localhost:3000/v1/zones/3',
+      'POST http://localhost:3000/v1/zones/hindi',
       'GET http://localhost:3000/v1/activity-types?includeInactive=true',
       'POST http://localhost:3000/v1/activity-types',
       'PATCH http://localhost:3000/v1/activity-types/4',

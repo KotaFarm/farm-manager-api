@@ -8,6 +8,7 @@ import { assistConfig, type AssistConfig } from './assist.config';
 import { harvestPhotoEstimateUsd, harvestPhotoRequest, toHarvestPhotoRead, type HarvestPhotoRead, type ImageType } from './assist.logic';
 import { AssistRepository } from './assist.repository';
 import { cropHindiEstimateUsd, cropHindiRequest, toCropHindi, type CropHindi, type CropHindiAsk } from './crop-hindi.logic';
+import { toZoneHindi, zoneHindiEstimateUsd, zoneHindiRequest } from './zone-hindi.logic';
 import { tellWorkEstimateUsd, tellWorkRequest, toWorkRead, type WorkRead } from './tell-work.logic';
 
 /** Offset of India time, for "today" in the daily limit. */
@@ -71,6 +72,18 @@ export class AssistService {
     const call = await this.allowed(farm, cfg, 'crop-hindi', cropHindiEstimateUsd, now);
     const msg = await this.ask(call, cropHindiRequest(call.cfg.model, ask));
     return toCropHindi(answerJson(msg), ask);
+  }
+
+  /**
+   * Hindi names for zones (fields) named in English, one per name, in
+   * order (null where Claude gave none). Same switch and limits as the
+   * other help; the caller saves the zones without Hindi when it refuses.
+   */
+  async zoneHindi(farm: FarmContext, names: string[], now = Date.now()): Promise<(string | null)[]> {
+    const cfg = await this.configFor(farm);
+    const call = await this.allowed(farm, cfg, 'zone-hindi', (model) => zoneHindiEstimateUsd(model, names.length), now);
+    const msg = await this.ask(call, zoneHindiRequest(call.cfg.model, names));
+    return toZoneHindi(answerJson(msg), names);
   }
 
   /**

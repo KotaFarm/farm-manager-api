@@ -541,14 +541,19 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   row and **Set PIN** instead of Reset PIN; until then they sign in with
   Google only (a PIN try says so). Such a worker is never a farm member, so
   Google sign-in takes them to their worker home, never to farm setup.
-- **Labels are English · Hindi** for workers. Activity-type names come from
+- **Labels are Hindi · English** for workers (Hindi first since Dec 2026:
+  Gagan agreed workers read Hindi, so Hindi is the big line and English the
+  small one, for whoever helps them). Activity-type and zone names come from
   the API (`name`, `localName`); add both when adding new UI text.
   Each phone picks its language (हिन्दी / English / Both, default Both) with
   `LangChooser` on the name screen and at the bottom of the worker home;
   it's saved under `KEYS.lang` (`src/lib/lang.tsx`). Write worker labels as
-  `bi('Save', 'सेव करें')` (one string) or `biParts(en, hi)` (main + second
-  line), never a hard-coded "English · Hindi" string. `Heading`, `Tile`,
-  `CheckBox` and `ActivityGrid` already follow it; a screen that calls
+  `bi('Save', 'सेव करें')` (one string: "सेव करें · Save" in Both) or
+  `biParts(en, hi)` (main = Hindi, second = English in Both), never a
+  hard-coded "English · Hindi" string. Accessibility labels of tiles keep
+  English first; tests and the e2e script match the English part
+  (`includes`, `aria-label*=`), never the start of a label. `Heading`, `Tile`,
+  `CheckBox`, `ActivityGrid` and `ZoneChips` already follow it; a screen that calls
   `bi()` itself calls `useLang()` so it redraws when the language changes.
   Owner screens stay English only. The worker's day list (`workerDay`)
   shows work-type names, "Photo update", "Note" and the grade in Hindi
@@ -649,8 +654,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   no signal / fixing for 24 h) in their language (`biParts`); owner-side
   cards come from `ownerSlides(farm)` by ability, never role name (Today,
   "+ Add" or "Look around" for a Viewer, More; an Admin gets Workers,
-  Hours, More). Never shown during "View as". The e2e script taps Skip
-  after the PIN login: keep the "Skip" label. Empty lists teach the next
+  Hours, More). Worker cards have a big picture (`IntroSlide.picture`,
+  an emoji in a 180 px circle, Unicode 13 or older) and the header's 🔊
+  (`SpeakButton`), which reads the card's Hindi title and text. Never
+  shown during "View as". The e2e script taps Skip after the PIN login:
+  keep "Skip" in the label (it is "छोड़ें · Skip" in Both). Empty lists teach the next
   step instead ("No harvests yet. Tap “+ Add”, then Harvest…", "No sales yet…",
   "No workers yet… farm code and their PIN"), worded for whether the
   person can add.
@@ -704,7 +712,17 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - **Worker home** (`home.tsx`, logic in `src/lib/workerDay.ts`) shows today's
   hours and kg (sent + waiting), big Add tiles, and each entry marked
   "Sent ✓" or "Waiting for signal". Pull down to send and reload
-  (`pullToRefresh(onRefresh, colors.primary)`).
+  (`pullToRefresh(onRefresh, colors.primary)`). The greeting is
+  "नमस्ते, <name>" ("Namaste" on a phone set to English).
+  **Earlier is one line per entry** (Gagan, Dec 2026 mockups: 4 old
+  entries used to fill more than a screen): `EarlierRow` shows the day,
+  the work or crop Hindi first (`DayItem.short`: at most two work types,
+  then "+N"), under it small the English and where (`shortSub`: "Weeding ·
+  Okra Field", "3 kinds of work · 3 fields", "Palak · Medium"), the hours
+  or kg, and ✓ sent (a cloud while a fix waits). The first `EARLIER_ROWS`
+  (8) show, then "Show more". Tapping a row opens it in place as the full
+  card (lines, note, photos) with **Fix** (when it can still be fixed,
+  opening `FixSheet`) and **Close**. Today's entries stay full cards.
   **Harvests by others today** (Gagan, Dec 2026: "workers should be able to
   view harvest entries so they can avoid duplicates… not update entries
   made by others"): home also fetches `api.farmHarvests` (`GET
@@ -723,7 +741,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   applies waiting ones at once (deleted entries drop out, fixed harvests
   show the new kg as waiting). The API allows the same 24-hour window. **Add work is one screen** (Gagan:
   the old 3-step wizard was too many taps): picture tiles for the work,
-  field chips, people × hours steppers, one photo button, then "Note" and
+  field tiles (`ZoneChips`: each zone's picture from `zonePicture` in
+  `src/lib/zonePicture.ts` (its main crop, a crop word in its name, else a
+  kind of place: forest 🌳, house 🏠, shade net ⛺, boundary 🧱…, else 📍)
+  on its own soft colour (`zoneColor`, by id), Hindi name big and English
+  small; owner screens keep plain English chips), people × hours steppers, one photo button, then "Note" and
   "More work" links and Save at the bottom. It opens on the usual: the
   field and hours of the last entry saved on the phone (`reads.lastWork`,
   read as it loads, until the worker picks) and 1 person; "Same as
@@ -1078,8 +1100,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     to `owner.adopt` so the header follows; a "This farm" list links to
     the rest of the farm's definition with counts), Zones (`fields.tsx`,
     route `/fields`, formerly "Fields": the named areas inside the farm,
-    e.g. Native forest, Food forest; name, description, size in the farm's
-    unit, hide / show again), Infrastructure (`infrastructure.tsx`:
+    e.g. Native forest, Food forest; name, Hindi name for workers (left
+    empty: the API writes one), description, size in the farm's unit,
+    hide / show again; "Fill in Hindi names (N)" asks the API for every
+    zone that has none, `POST /v1/zones/hindi`), Infrastructure (`infrastructure.tsx`:
     tubewells, tanks, drip, shade nets…, kind / name / zone, "Fed by" water
     source for irrigation kinds (`IRRIGATION`, `WATER_SOURCES`), working or
     not, details, hide / show again), Documents (`documents.tsx`, Owners

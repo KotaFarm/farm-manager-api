@@ -30,9 +30,9 @@ test('each photo says where it stands', async () => {
   expect(screen.getByText('42%')).toBeOnTheScreen();
   expect(screen.getByTestId('upload-failed')).toBeOnTheScreen();
   expect(screen.getAllByTestId('upload-done')).toHaveLength(2);
-  expect(screen.getByLabelText(/^Work photo, sending · भेज रहे हैं 42%/)).toBeOnTheScreen();
-  expect(screen.getByLabelText(/^Video, waiting/)).toBeOnTheScreen();
-  expect(screen.getByLabelText(/^Voice note, waiting/)).toBeOnTheScreen();
+  expect(screen.getByLabelText(/^Work photo, भेज रहे हैं · sending 42%/)).toBeOnTheScreen();
+  expect(screen.getByLabelText(/^Video, भेजना बाकी · waiting/)).toBeOnTheScreen();
+  expect(screen.getByLabelText(/^Voice note, भेजना बाकी · waiting/)).toBeOnTheScreen();
   expect(uploadSummary(photos)).toMatchObject({ total: 7, done: 2, sending: 1, failed: 1 });
   expect(uploadSummary([]).progress).toBe(0);
   expect(photoState(ph(9))).toEqual({ state: 'waiting', progress: 0 });

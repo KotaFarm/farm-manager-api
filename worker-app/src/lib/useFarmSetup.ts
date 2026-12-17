@@ -86,6 +86,7 @@ export function useFarmSetup() {
     (id: string, input: ZoneInput) => run((t) => api.updateZone(t, farmId, id, input)),
     [run, farmId],
   );
+  const fillZoneHindi = useCallback(() => run((t) => api.fillZoneHindi(t, farmId)), [run, farmId]);
   const addType = useCallback((input: ActivityTypeInput) => run((t) => api.addActivityType(t, farmId, input)), [run, farmId]);
   const updateType = useCallback(
     (id: string, input: ActivityTypeInput) => run((t) => api.updateActivityType(t, farmId, id, input)),
@@ -108,6 +109,7 @@ export function useFarmSetup() {
     refresh,
     saveProfile,
     addZone,
+    fillZoneHindi,
     updateZone,
     addType,
     updateType,

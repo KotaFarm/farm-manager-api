@@ -133,7 +133,7 @@ describe('who may use what', () => {
       const proto = ctl.prototype as unknown as Record<string, () => void>;
       return Object.getOwnPropertyNames(proto).map((name) => r.get(PERMISSIONS_KEY, proto[name])).filter(Boolean);
     });
-    expect(writes).toHaveLength(4);
+    expect(writes).toHaveLength(5);
     expect(writes.every((w) => w.join() === 'setup:write')).toBe(true);
   });
 });

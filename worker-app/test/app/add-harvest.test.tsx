@@ -150,7 +150,7 @@ test('a weight far above the usual warns and asks with pictures before saving', 
   await user.press(screen.getByRole('button', { name: 'Grade High' }));
   await user.press(screen.getByTestId('save-harvest'));
   expect(screen.getByTestId('entry-check')).toBeOnTheScreen();
-  expect(within(screen.getByTestId('entry-check')).getByText(/^42 kg/)).toBeOnTheScreen();
+  expect(within(screen.getByTestId('entry-check')).getByText(/42 kg$/)).toBeOnTheScreen();
   expect(within(screen.getByTestId('entry-check')).getByText(/High/)).toBeOnTheScreen();
   await user.press(screen.getByTestId('check-change'));
   await pad(user, '<');
@@ -200,7 +200,7 @@ test('without history, more than BIG_KG warns', async () => {
   await user.press(screen.getByTestId('save-harvest'));
   const check = within(screen.getByTestId('entry-check'));
   expect(check.getByText(/^Guava/)).toBeOnTheScreen();
-  expect(check.getByText(/^Today/)).toBeOnTheScreen();
+  expect(check.getByText(/· Today$/)).toBeOnTheScreen();
   expect(check.getByText(/Photos: 2/)).toBeOnTheScreen();
 });
 

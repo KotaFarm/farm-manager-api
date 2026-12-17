@@ -475,6 +475,8 @@ export const api = {
   addZone: (token: string, farmId: string, input: ZoneInput) =>
     request<ManagedZone>('/zones', { method: 'POST', body: { ...input }, token, farmId }),
 
+  /** Hindi names for every zone that has none (Claude, one call); answers the active zones. */
+  fillZoneHindi: (token: string, farmId: string) => request<ManagedZone[]>('/zones/hindi', { method: 'POST', token, farmId }),
   updateZone: (token: string, farmId: string, id: string, input: ZoneInput) =>
     request<ManagedZone>(`/zones/${id}`, { method: 'PATCH', body: { ...input }, token, farmId }),
 
