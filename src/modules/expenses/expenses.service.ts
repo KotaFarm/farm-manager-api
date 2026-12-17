@@ -3,6 +3,7 @@ import type { FarmContext } from '../../common/auth/principal';
 import { editor, personLabel } from '../../common/utils/audit';
 import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { ownFarmPhotos } from '../../common/utils/photos';
+import { isPdfPath } from '../uploads/uploads.service';
 import { updateOrConflict } from '../../common/http/if-match';
 import { replayed } from '../../common/http/replay';
 import { decodeCursor, pageOf } from '../../common/utils/query.dto';
@@ -27,7 +28,7 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-/** API shape of an expense. `fromSheet`: copied from the expense sheet (the daily sync keeps it current until edited here). */
+/** API shape of an expense. Each bill says whether it is a `pdf` (open it; never draw it as an image). `fromSheet`: copied from the expense sheet (the daily sync keeps it current until edited here). */
 export function toExpenseView(e: ExpenseRecord) {
   return {
     id: e.id,
@@ -36,7 +37,7 @@ export function toExpenseView(e: ExpenseRecord) {
     category: e.category,
     notes: e.notes,
     paid: e.paid,
-    photos: e.photos.map((p) => ({ url: p.url, source: p.source, caption: p.caption, takenAt: p.takenAt })),
+    photos: e.photos.map((p) => ({ url: p.url, source: p.source, caption: p.caption, takenAt: p.takenAt, pdf: isPdfPath(p.url) })),
     fromSheet: !!e.clientId?.startsWith(SHEET_PREFIX),
     clientId: e.clientId,
     createdAt: e.createdAt,

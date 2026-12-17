@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BadGatewayException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { UploadsService, VIDEO_LIMIT_MESSAGE, VIEW_SECONDS } from '../../../src/modules/uploads/uploads.service';
+import { UploadsService, VIDEO_LIMIT_MESSAGE, VIEW_SECONDS, isPdfPath } from '../../../src/modules/uploads/uploads.service';
 import { PhotoLinkQueryDto, PhotosController } from '../../../src/modules/uploads/photos.controller';
 import { PhotoSizesService } from '../../../src/modules/uploads/photo-sizes.service';
 import type { FastifyReply } from 'fastify';
@@ -91,6 +91,18 @@ describe('UploadsService documents', () => {
     expect(out.headers['Content-Type']).toBe('application/pdf');
     expect(out.publicUrl).toBe(`https://proj.supabase.co/storage/v1/object/public/farm-photos/${out.path}`);
     expect(String((fetchMock.mock.calls[0] as unknown as [string])[0])).toContain('/upload/sign/farm-photos/f1/documents/');
+  });
+
+  it('signs expense bills (PDF or photo) under the farm expenses folder', async () => {
+    configured();
+    const fetchMock = storageReplies({ ok: true, status: 200, json: async () => ({ url: '/object/upload/sign/x?token=t' }) });
+    const out = await new UploadsService().createExpenseUpload('f1', 'application/pdf');
+    expect(out.path).toMatch(/^f1\/expenses\/\d{4}-\d{2}\/[0-9a-f-]+\.pdf$/);
+    expect(out.headers['Content-Type']).toBe('application/pdf');
+    expect(String((fetchMock.mock.calls[0] as unknown as [string])[0])).toContain('/upload/sign/farm-photos/f1/expenses/');
+    expect((await new UploadsService().createExpenseUpload('f1', 'image/png')).path).toMatch(/\.png$/);
+    expect(isPdfPath('a/b.PDF')).toBe(true);
+    expect(isPdfPath('a/b.jpg')).toBe(false);
   });
 
   it('stores a file the API made and answers its canonical address', async () => {
@@ -314,6 +326,18 @@ describe('PhotosController', () => {
     await ctl.open({ p: PATH, e: String(e), s: signature(cfg, PATH, e), w: '1280' }, reply);
     expect(sizes.sized).toHaveBeenCalledWith(PATH, '1280');
     expect(sent.headers['Content-Type']).toBe('image/webp');
+  });
+
+  it('opens a PDF by redirect, and never shrinks one (404 for a tile, no download)', async () => {
+    const { ctl, uploads, sizes, cfg } = setup(Buffer.from('x'));
+    const PDF = `${FARM}/expenses/2026-12/a.pdf`;
+    const e = linkExpiry(Date.now());
+    const { reply, sent } = fakeReply();
+    await expect(ctl.open({ p: PDF, e: String(e), s: signature(cfg, PDF, e), w: '400' }, reply)).rejects.toBeInstanceOf(NotFoundException);
+    expect(sizes.sized).not.toHaveBeenCalled();
+    await ctl.open({ p: PDF, e: String(e), s: signature(cfg, PDF, e) }, reply);
+    expect(sent.redirect?.[1]).toBe(302);
+    expect(uploads.viewUrl).toHaveBeenCalledWith(PDF);
   });
 
   it('plays a video by redirect, and never shrinks one (404 for a tile, no download)', async () => {

@@ -4,7 +4,7 @@ import { IsIn, IsNumberString, IsOptional, IsString, MaxLength } from 'class-val
 import type { FastifyReply } from 'fastify';
 import { photoLinkConfig, safePath, validSignature } from '../../common/http/photo-links';
 import { PHOTO_SIZES, PhotoSizesService, SIZE_SPECS, type PhotoSize } from './photo-sizes.service';
-import { UploadsService } from './uploads.service';
+import { UploadsService, isPdfPath } from './uploads.service';
 import { isVideoPath } from '../../common/utils/videos';
 
 export class PhotoLinkQueryDto {
@@ -59,6 +59,8 @@ export class PhotosController {
     }
     // A video has no small copy: reading it to shrink would download it whole (egress) for nothing.
     if (q.w && isVideoPath(q.p)) throw new NotFoundException('A video has no small copy. Open it without w to play it.');
+    // A PDF (an expense invoice, a farm document) is never an image: open it as it is.
+    if (q.w && isPdfPath(q.p)) throw new NotFoundException('A PDF has no small copy. Open it without w.');
     const small = q.w ? await this.sizes.sized(q.p, q.w) : null;
     if (small) {
       // The link (and so this address) never shows other content; keep it until it expires.

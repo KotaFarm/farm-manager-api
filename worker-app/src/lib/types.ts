@@ -615,8 +615,8 @@ export interface ExpenseView extends Audit {
   notes: string | null;
   /** false = still to pay. */
   paid: boolean;
-  /** The bill. `source` GOOGLE_DRIVE: a Drive page (older sheet rows), opened in Drive, never shown as an image. */
-  photos: { url: string; source?: string; caption: string | null }[];
+  /** The bill: photos and PDF invoices (`pdf`, missing from older APIs: tell by the address). `source` GOOGLE_DRIVE: a Drive page (older sheet rows), opened in Drive, never shown as an image. */
+  photos: { url: string; source?: string; caption: string | null; pdf?: boolean }[];
   /** Copied from the farm's expense Google Sheet. */
   fromSheet?: boolean;
   clientId: string | null;

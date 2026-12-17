@@ -336,6 +336,10 @@ export const api = {
   signPhotoUpload: (token: string, contentType: string, farmId?: string) =>
     request<SignedUpload>('/uploads/photo', { method: 'POST', body: { contentType }, token, farmId }),
 
+  /** An expense's bill: a PDF invoice or a photo (Owners and Managers). */
+  signExpenseFile: (token: string, contentType: string, farmId?: string) =>
+    request<SignedUpload>('/expenses/upload', { method: 'POST', body: { contentType }, token, farmId }),
+
   driveTicket: (token: string, url: string, contentType: string, farmId?: string) =>
     request<DriveTicket>('/uploads/drive-original', { method: 'POST', body: { url, contentType }, token, farmId }),
 

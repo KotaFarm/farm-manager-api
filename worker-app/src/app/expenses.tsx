@@ -2,6 +2,7 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Text } from 'react-native-paper';
+import { SavedInvoices, isBillPdf } from '../components/Bills';
 import { ExpenseEditor } from '../components/ExpenseEditor';
 import { AddButton, Chips, Details, EditSheet, EntryCard, Muted, SyncBar, pullToRefresh, recordStyles as rs, useSavedNotice } from '../components/records';
 import { AddMenu, OwnerScroll, SectionTabs, SyncDot } from '../components/ownerNav';
@@ -156,8 +157,9 @@ export default function ExpensesScreen() {
               <EntryCard
                 key={e.id}
                 title={`${categoryInfo(e.category).emoji} ${categoryInfo(e.category).en}${e.paid ? '' : ' · to pay'}`}
+                details={[invoiceLabel(e.photos.filter(isBillPdf).length)]}
                 by={e.enteredByLabel}
-                photos={e.photos.length}
+                photos={e.photos.filter((p) => !isBillPdf(p)).length}
                 note={e.notes}
                 value={formatInr(e.amountInr)}
                 pending={r.pending.has(e.id)}
@@ -179,11 +181,17 @@ export default function ExpensesScreen() {
   );
 }
 
-/** One expense, read only: the bill first, then day, what for, amount, paid or not, note, who. */
+/** "PDF invoice" / "2 PDF invoices" on a row, nothing without one. */
+export function invoiceLabel(n: number): string | null {
+  return n ? (n === 1 ? 'PDF invoice' : `${n} PDF invoices`) : null;
+}
+
+/** One expense, read only: bill photos first, then PDF invoices with Open, then day, what for, amount, paid or not, note, who. */
 function ExpenseDetails({ expense: e }: { expense: ExpenseView }) {
   return (
     <Details
-      photos={e.photos.map((p) => p.url)}
+      photos={e.photos.filter((p) => !isBillPdf(p)).map((p) => p.url)}
+      files={<SavedInvoices bills={e.photos} />}
       rows={[
         ['Date', formatDate(e.spentOn)],
         ['What for', categoryInfo(e.category).en],

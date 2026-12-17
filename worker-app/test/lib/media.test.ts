@@ -1,4 +1,4 @@
-import { isAudio, isAudioUri, isVideo, isVideoUri, voiceType } from '../../src/lib/media';
+import { isAudio, isAudioUri, isPdf, isPdfUri, isVideo, isVideoUri, voiceType } from '../../src/lib/media';
 
 test('voice notes by type and by address; never taken for a video, though stored in the videos folder', () => {
   expect(isAudio({ mimeType: 'audio/mp4' })).toBe(true);
@@ -20,4 +20,12 @@ test('the API type and extension of a recording', () => {
   expect(voiceType('')).toEqual({ type: 'audio/mp4', ext: 'm4a' });
   expect(voiceType(undefined)).toEqual({ type: 'audio/mp4', ext: 'm4a' });
   expect(voiceType(null)).toEqual({ type: 'audio/mp4', ext: 'm4a' });
+});
+
+test('PDF invoices by type and by address (also inside a signed link)', () => {
+  expect(isPdf({ mimeType: 'application/pdf' })).toBe(true);
+  expect(isPdf({ mimeType: 'image/jpeg' })).toBe(false);
+  expect(isPdfUri('idb:bill-1.pdf')).toBe(true);
+  expect(isPdfUri('https://api/v1/photos?p=f1%2Fexpenses%2Fa.PDF&e=1')).toBe(true);
+  expect(isPdfUri('https://x/a.jpg')).toBe(false);
 });

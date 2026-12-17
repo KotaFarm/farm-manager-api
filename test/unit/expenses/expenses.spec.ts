@@ -10,6 +10,7 @@ import {
   ExpenseExportQueryDto,
   ExpenseQueryDto,
   ExpenseReportQueryDto,
+  ExpenseUploadDto,
   UpdateExpenseDto,
 } from '../../../src/modules/expenses/dto/expense.dto';
 import { EXPENSE_CATEGORIES } from '../../../src/modules/expenses/expense-categories';
@@ -18,6 +19,7 @@ import type { FarmContext } from '../../../src/common/auth/principal';
 import type { PrismaService } from '../../../src/prisma/prisma.service';
 import { decodeCursor } from '../../../src/common/utils/query.dto';
 import { EXPORT_PAGE } from '../../../src/common/utils/report-sql';
+import type { UploadsService } from '../../../src/modules/uploads/uploads.service';
 import { mockPrisma } from '../../helpers/mocks';
 import { check } from '../../helpers/validate';
 
@@ -240,6 +242,13 @@ describe('ExpensesService reads, fixes and totals', () => {
     expect(row).toMatchObject({ fromSheet: true, enteredByLabel: 'Expense sheet' });
     expect(toExpenseView(expense({ clientId: null, enteredBy: null }))).toMatchObject({ fromSheet: false, enteredByLabel: 'Unknown' });
   });
+
+  it('marks PDF invoices so the app opens them instead of drawing an image', () => {
+    const pdf = { url: 'https://x/storage/v1/object/public/farm-photos/f1/expenses/2026-12/a.PDF', source: PhotoSource.SUPABASE, caption: 'Invoice 1142.pdf', takenAt: null };
+    const view = toExpenseView(expense({ photos: [pdf, { ...pdf, url: 'https://x/f1/expenses/2026-12/b.jpg', caption: null }] }));
+    expect(view.photos.map((p) => p.pdf)).toEqual([true, false]);
+    expect(view.photos[0].caption).toBe('Invoice 1142.pdf');
+  });
 });
 
 describe('ExpensesRepository', () => {
@@ -326,7 +335,10 @@ describe('expenses controllers', () => {
 
   it('delegate to the service', async () => {
     const svc = { create: vi.fn(), list: vi.fn(), update: vi.fn(), remove: vi.fn(), report: vi.fn(), exportCsv: vi.fn() };
-    const c = new ExpensesController(svc as unknown as ExpensesService);
+    const uploads = { createExpenseUpload: vi.fn(async () => 'signed') };
+    const c = new ExpensesController(svc as unknown as ExpensesService, uploads as unknown as UploadsService);
+    expect(await c.upload(ctx, { contentType: 'application/pdf' })).toBe('signed');
+    expect(uploads.createExpenseUpload).toHaveBeenCalledWith('f1', 'application/pdf');
     await c.create(ctx, body);
     expect(svc.create).toHaveBeenCalledWith(ctx, body);
     await c.list(ctx, {});
@@ -358,6 +370,9 @@ describe('expense validation', () => {
     expect((await check(ExpenseQueryDto, { category: 'fuel', paged: 'true' })).errors).toHaveLength(0);
     expect((await check(ExpenseReportQueryDto, { groupBy: 'crop' })).errors).toHaveLength(1);
     expect((await check(ExpenseExportQueryDto, { from: '2026-12-01', category: 'fuel' })).errors).toHaveLength(0);
+    expect((await check(ExpenseUploadDto, { contentType: 'application/pdf' })).errors).toHaveLength(0);
+    expect((await check(ExpenseUploadDto, { contentType: 'image/jpeg' })).errors).toHaveLength(0);
+    expect((await check(ExpenseUploadDto, { contentType: 'text/html' })).errors).toHaveLength(1);
     expect((await check(ExpenseExportQueryDto, { category: 'party' })).errors).toHaveLength(1);
   });
 });

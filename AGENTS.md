@@ -1555,7 +1555,15 @@ staging copy of each on a staging Supabase project.
   manager or owner should have access"). Table `expenses` (`spent_on`
   date, `amount_inr`, `category`, `notes`, `paid` (false = still to pay),
   `client_id`, `created_by` / `updated_by`, `version`); bills are rows of
-  the shared `photos` table with `expense_id`. Every endpoint, reading
+  the shared `photos` table with `expense_id`. **A bill can be a PDF
+  invoice** (Gagan, Dec 2026: "sometimes we have to upload PDF files as
+  invoice"): `POST /v1/expenses/upload` (`ExpenseUploadDto`,
+  `EXPENSE_FILE_TYPES` = PDF or a photo) signs
+  `<farmId>/expenses/<YYYY-MM>/<uuid>.<ext>`; the file's name travels as
+  the photo row's `caption`, and each view's bill carries `pdf`
+  (`isPdfPath`) so the app opens it instead of drawing an image.
+  `/v1/photos` answers 404 for a PDF with `&w=` (sharp never reads one)
+  and redirects without it. No new column. Every endpoint, reading
   too, is `sales:write` + `@MembersOnly` (Owners and Managers; never a
   Viewer, Admin or worker): `POST/GET /v1/expenses`, `PATCH/DELETE
   /v1/expenses/:id` (If-Match, `noteDeletion('expense')`),
@@ -1709,9 +1717,10 @@ staging copy of each on a staging Supabase project.
     1,416 saplings from the Rao Jodha Desert Rock Park nursery (Mehrangarh
     Museum Trust, Jodhpur; gate passes 961 and 962 of 19 Oct 2026, filed in
     Documents with that zone), added Dec 2026.
-  Not done yet: picking a tubewell or irrigation system on Add work; a
-  document picker (PDFs) in the phone apps (needs a native module and a new
-  build), so phones add documents as photos and PDFs go through the web app.
+  Not done yet: picking a tubewell or irrigation system on Add work; PDFs
+  for farm documents on phones (the app has `expo-document-picker` since
+  the expense invoices build, so `documentFile.ts` could use it), so phones
+  add documents as photos and PDFs go through the web app.
 - Invites are per farm (`user_invites.farm_id`), but an email can only be
   invited to one farm at a time (`email` is unique). An invite is deleted
   once it becomes a membership (`POST /v1/auth/login-event`), so another

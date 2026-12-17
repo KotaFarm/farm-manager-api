@@ -4,11 +4,11 @@ import { discard, enqueue, listPending, ownerMark, syncOutbox, uploadPhotos, typ
 
 jest.mock('../../src/lib/api', () => ({
   ...jest.requireActual('../../src/lib/api'),
-  api: { createActivity: jest.fn(), createHarvest: jest.fn(), signPhotoUpload: jest.fn(), updateHarvest: jest.fn(), deleteHarvest: jest.fn(), deleteActivity: jest.fn(), completeTask: jest.fn() },
+  api: { createActivity: jest.fn(), createHarvest: jest.fn(), signPhotoUpload: jest.fn(), signExpenseFile: jest.fn(), updateHarvest: jest.fn(), deleteHarvest: jest.fn(), deleteActivity: jest.fn(), completeTask: jest.fn() },
   uploadPhoto: jest.fn(),
 }));
 const mockApi = api as unknown as {
-  createActivity: jest.Mock; createHarvest: jest.Mock; signPhotoUpload: jest.Mock;
+  createActivity: jest.Mock; createHarvest: jest.Mock; signPhotoUpload: jest.Mock; signExpenseFile: jest.Mock;
   updateHarvest: jest.Mock; deleteHarvest: jest.Mock; deleteActivity: jest.Mock; completeTask: jest.Mock;
 };
 const mockUpload = uploadPhoto as jest.Mock;
@@ -30,7 +30,7 @@ const entry = (clientId: string, photos: PendingEntry['photos'] = []): PendingEn
 beforeEach(async () => {
   await AsyncStorage.clear();
   // Reset only our mocks (resetAllMocks would also wipe the AsyncStorage mock).
-  [mockApi.createActivity, mockApi.createHarvest, mockApi.signPhotoUpload, mockApi.updateHarvest, mockApi.deleteHarvest, mockApi.deleteActivity, mockApi.completeTask, mockUpload].forEach((m) => m.mockReset());
+  [mockApi.createActivity, mockApi.createHarvest, mockApi.signPhotoUpload, mockApi.signExpenseFile, mockApi.updateHarvest, mockApi.deleteHarvest, mockApi.deleteActivity, mockApi.completeTask, mockUpload].forEach((m) => m.mockReset());
 });
 
 test('queue: add, list, discard', async () => {
@@ -81,6 +81,16 @@ test('owners upload photos for their farm', async () => {
     { url: 'https://s/1.jpg', source: 'SUPABASE' },
   ]);
   expect(mockApi.signPhotoUpload).toHaveBeenCalledWith('otok', 'image/png', 'f1');
+});
+
+test('a PDF invoice is signed by the expense upload, keeping its file name', async () => {
+  mockApi.signExpenseFile.mockResolvedValue({ uploadUrl: 'u' });
+  mockUpload.mockResolvedValue('https://s/a.pdf');
+  expect(await uploadPhotos('otok', [{ uri: 'file:///bill.pdf', mimeType: 'application/pdf', caption: 'Invoice.pdf' }], 'f1')).toEqual([
+    { url: 'https://s/a.pdf', source: 'SUPABASE', caption: 'Invoice.pdf' },
+  ]);
+  expect(mockApi.signExpenseFile).toHaveBeenCalledWith('otok', 'application/pdf', 'f1');
+  expect(mockApi.signPhotoUpload).not.toHaveBeenCalled();
 });
 
 test('uploads photos first and sends their URLs; never re-uploads', async () => {

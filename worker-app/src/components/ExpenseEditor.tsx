@@ -5,13 +5,14 @@ import { categoryTiles, expenseBody, expenseForm, expenseProblem, type ExpenseFo
 import type { PendingPhoto } from '../lib/outbox';
 import type { Body } from '../lib/records/ops';
 import type { ExpenseCategory, ExpenseView } from '../lib/types';
-import { PhotoAdd } from './PhotoAdd';
+import { BillAdd, SavedInvoices, isBillPdf } from './Bills';
 import { AuditText, DateField, EditorActions, Field, Hint, Input, Segmented, Thumbs, recordStyles as rs } from './records';
 import { ownerColors as c, radius } from './theme';
 import { Tap } from './ui';
 
 /**
- * Add / fix an expense on one screen (Owners and Managers): the bill photo,
+ * Add / fix an expense on one screen (Owners and Managers): bills (photos
+ * or PDF invoices, `BillAdd`),
  * the amount, what it was for (eight tiles), the day, a note, Paid / To pay.
  */
 export function ExpenseEditor(props: {
@@ -34,8 +35,13 @@ export function ExpenseEditor(props: {
 
   return (
     <View style={rs.editor}>
-      {props.expense ? <Thumbs urls={props.expense.photos.map((p) => p.url)} /> : null}
-      <PhotoAdd photos={photos} onChange={setPhotos} label="Bill photo" en={props.expense ? 'Add a bill photo' : 'Photo of the bill'} />
+      <Field en="Bills and invoices" hi="बिल">
+        <View style={s.bills}>
+          {props.expense ? <Thumbs urls={props.expense.photos.filter((p) => !isBillPdf(p)).map((p) => p.url)} /> : null}
+          {props.expense ? <SavedInvoices bills={props.expense.photos} /> : null}
+          <BillAdd bills={photos} onChange={setPhotos} hasSaved={!!props.expense?.photos.length} />
+        </View>
+      </Field>
       <Field en="Amount" hi="रकम">
         <Input label="Amount in rupees" value={f.amount} onChangeText={(amount) => set({ amount })} keyboardType="decimal-pad" prefix="₹" placeholder="0" big />
       </Field>
@@ -86,6 +92,7 @@ export function ExpenseEditor(props: {
 
 const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  bills: { gap: 10 },
   tile: {
     width: '23.5%',
     minHeight: 72,

@@ -17,6 +17,7 @@ import {
 } from 'class-validator';
 import { DateRangeDto, PagedListDto } from '../../../common/utils/query.dto';
 import { PhotoInput } from '../../plantings/dto/planting.dto';
+import { EXPENSE_FILE_TYPES, type ExpenseFileContentType } from '../../uploads/uploads.service';
 import { EXPENSE_CATEGORIES, type ExpenseCategory } from '../expense-categories';
 
 const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -48,7 +49,7 @@ export class CreateExpenseDto {
   @IsBoolean()
   paid?: boolean;
 
-  /** Photo of the bill (uploaded with POST /uploads/photo). */
+  /** The bill: PDF invoices or photos (POST /expenses/upload; older apps' photos came from POST /uploads/photo). `caption` = the file's name. */
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(5)
@@ -115,4 +116,11 @@ export type ExpenseGroup = (typeof EXPENSE_GROUPS)[number];
 export class ExpenseReportQueryDto extends DateRangeDto {
   @IsIn(EXPENSE_GROUPS)
   groupBy!: ExpenseGroup;
+}
+
+/** Which file is being uploaded as a bill. */
+export class ExpenseUploadDto {
+  /** application/pdf, or a photo (image/jpeg, png, webp, heic). */
+  @IsIn(Object.keys(EXPENSE_FILE_TYPES))
+  contentType!: ExpenseFileContentType;
 }
