@@ -33,7 +33,7 @@
  *   npm run documents:file -- [--dry-run]
  *
  * Uses DATABASE_URL, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY. Prints
- * counts only. GitHub Actions → "File staged documents" runs it.
+ * counts only. GitHub Actions → "Tools (run by hand)" → file-documents runs it.
  */
 import 'dotenv/config';
 import { createDecipheriv, randomUUID } from 'node:crypto';

@@ -7,7 +7,7 @@
  *
  * Without --days it looks at every such photo. Uses DATABASE_URL,
  * SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY. This repository is public:
- * prints counts only. GitHub Actions → "Photo dates" runs it.
+ * prints counts only. GitHub Actions → "Tools (run by hand)" → photo-dates runs it.
  */
 import 'dotenv/config';
 import { PhotoSource, PrismaClient } from '@prisma/client';

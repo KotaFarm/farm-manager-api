@@ -1,5 +1,5 @@
 // Measures the live app and API the way a phone on weak 3G sees them.
-// Run by .github/workflows/perf.yml (needs `puppeteer` installed next to it).
+// Run by .github/workflows/tools.yml (tool "performance") (needs `puppeteer` installed next to it).
 //   node scripts/perf/measure.mjs <app-url> <api-url>
 // Prints a Markdown table to stdout (and to $GITHUB_STEP_SUMMARY in CI).
 import { appendFileSync } from 'node:fs';

@@ -8,7 +8,7 @@
  *   npm run photos:sizes -- [--days 3] [--dry-run]
  *
  * Uses DATABASE_URL, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY. This
- * repository is public: prints counts only. GitHub Actions → "Photo sizes".
+ * repository is public: prints counts only. GitHub Actions → "Tools (run by hand)" → photo-sizes.
  */
 import 'dotenv/config';
 import { PhotoSource, PrismaClient } from '@prisma/client';

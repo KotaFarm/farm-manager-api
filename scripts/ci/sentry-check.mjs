@@ -1,6 +1,6 @@
 /**
  * Sends one test message to each Sentry DSN given, to show that the project
- * receives events. Run by the "Sentry check" workflow.
+ * receives events. Run by the "Tools (run by hand)" workflow, tool sentry-check.
  *
  *   node scripts/ci/sentry-check.mjs <dsn> [<dsn> …]
  *

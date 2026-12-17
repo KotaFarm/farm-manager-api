@@ -13,9 +13,11 @@
  *     npm run photos:to-drive -- [--days 7] [--dry-run]
  *
  * Each copied photo is read from storage once (~0.6 MB of Supabase egress).
- * Public repository: prints counts only. Runs nightly in "Backup".
+ * Public repository: prints counts only. Runs nightly in "Backup". Photos that
+ * fail are a warning (tried again next night); only a broken setup exits 1.
  */
 import 'dotenv/config';
+import { appendFileSync } from 'node:fs';
 import { PhotoSource, PrismaClient } from '@prisma/client';
 import { appPhotoPath, driveCopyFarms, driveName, driveStem, stemOf, type DriveFolder } from '../src/common/utils/drive-copy';
 import { arg, storageConfig } from './import/files';
@@ -56,6 +58,7 @@ async function main() {
   };
 
   const stats = { photos: 0, already: 0, copied: 0, failed: 0 };
+  const reasons = new Map<string, number>();
   const inDrive = new Map<DriveFolder, Set<string>>();
   for (const photo of photos) {
     const path = appPhotoPath(photo.url, bucket);
@@ -80,15 +83,28 @@ async function main() {
       await call({ folder: photo.folder, name, type: res.headers.get('content-type') ?? 'image/jpeg', data: bytes.toString('base64') });
       inDrive.get(photo.folder)!.add(stem);
       stats.copied++;
-    } catch {
+    } catch (e) {
       stats.failed++;
+      // Our own Apps Script's short answers ("bad name"…) or a storage status: never names or data.
+      const why = e instanceof Error ? e.message : String(e);
+      reasons.set(why, (reasons.get(why) ?? 0) + 1);
     }
   }
   console.log(
     `${stats.photos} app photos from the last ${days} days: ${dryRun ? 'would copy' : 'copied'} ${stats.copied} to Drive, ` +
       `${stats.already} already there, ${stats.failed} failed.`,
   );
-  if (stats.failed) process.exitCode = 1;
+  // A photo that failed is tried again every night for --days, and phones send
+  // originals themselves, so failed copies are a warning, not a red run (Gagan,
+  // Dec 2026: too many failure emails). The "Backup" workflow puts them on the
+  // "Kovana app needs attention" issue. Only a broken setup (the folder list
+  // refused, no database) still fails, through the catch below.
+  if (stats.failed) {
+    const list = [...reasons].map(([why, n]) => `${n}× ${why}`).join('; ');
+    console.log(`::warning::${stats.failed} photos could not be copied to Drive (${list}). They are tried again each night.`);
+  }
+  const out = process.env.GITHUB_OUTPUT;
+  if (out) appendFileSync(out, `failed=${stats.failed}\nreasons=${[...reasons.keys()].join('; ').replace(/[\r\n]/g, ' ')}\n`);
 }
 
 main()

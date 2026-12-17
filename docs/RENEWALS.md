@@ -6,9 +6,10 @@ and what only the owner can do. Audited Dec 10 2026.
 **How you hear about it:** GitHub Actions → "Renewals"
 (`.github/workflows/renewals.yml`, `scripts/ci/renewals.mjs`) runs every
 Monday 09:00 India time. When anything is broken or within its warning
-window it opens one issue, **"Renewals needed"**, that mentions
-`@gaganmani90` (so GitHub emails you) with a table of what to do, and closes
-it once all is fine. After fixing something, Actions → Renewals → Run
+window it adds the item "renewals" to the one issue for problems,
+**"Kovana app needs attention"** (`scripts/ci/alert.mjs`), which mentions
+`@gaganmani90` (so GitHub emails you, once, not every week) with a table of
+what to do, and removes it once all is fine. The run itself stays green. After fixing something, Actions → Renewals → Run
 workflow re-checks at once.
 
 ## What the weekly check does by itself
@@ -16,7 +17,7 @@ workflow re-checks at once.
 | Item | How |
 |------|-----|
 | Scheduled jobs staying on | GitHub turns off `schedule:` workflows in a public repo after 60 days with no commit (backup, AppSheet sync, uptime, deploy catch-up, reviewer farm, this check). The job re-enables every workflow through the API, which resets that clock. |
-| Supabase access token | Calls the Management API; 401 = expired or revoked. `supabase-settings.yml` also says so in plain words now instead of a bare `curl: (22) 401`. |
+| Supabase access token | Calls the Management API; 401 = expired or revoked. `supabase-settings.yml` (after every deploy) adds the item "supabase-token" to the same issue at once and skips its checks, instead of failing every run. |
 | Supabase project not paused | Project state must be `ACTIVE_HEALTHY` (free projects pause after 7 days unused; the 15-minute Uptime check reads the database, so it shouldn't happen). |
 | Supabase server key | Reads the `farm-photos` bucket with `PROD_SUPABASE_SERVICE_ROLE_KEY`. |
 | Vercel token | `GET /v5/user/tokens/current`: refused, or its `expiresAt` within 30 days. |

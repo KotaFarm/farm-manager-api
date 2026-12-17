@@ -32,6 +32,7 @@ on:
 
 permissions:
   contents: read
+  issues: write   # the "Kovana app needs attention" issue (expired token)
 
 concurrency:
   group: supabase-settings
@@ -50,7 +51,11 @@ jobs:
     timeout-minutes: 5
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
       - name: Check setup
         id: setup
         run: |
@@ -64,9 +69,16 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
             "https://api.supabase.com/v1/projects/$PROJECT_REF")
           if [ "$code" = "401" ] || [ "$code" = "403" ]; then
-            echo "::error::Supabase refused SUPABASE_ACCESS_TOKEN (HTTP $code): it has expired or was revoked. Make a new one at supabase.com/dashboard/account/tokens with Expires: Never, and save it as the GitHub secret SUPABASE_ACCESS_TOKEN (docs/RENEWALS.md)."
-            exit 1
+            # One item on the "Kovana app needs attention" issue (one email), not a
+            # red run after every deploy (Dec 2026: 14 failure emails for one token).
+            msg="Supabase refused SUPABASE_ACCESS_TOKEN (HTTP $code): it has expired or was revoked. Make a new one at supabase.com/dashboard/account/tokens with Expires: Never, and save it as the GitHub secret SUPABASE_ACCESS_TOKEN (docs/RENEWALS.md). Until then the Supabase settings are not checked."
+            echo "::warning::$msg"
+            echo "$msg" > alert.md
+            node scripts/ci/alert.mjs open supabase-token alert.md
+            echo "ready=no" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          node scripts/ci/alert.mjs clear supabase-token
           echo "ready=yes" >> "$GITHUB_OUTPUT"
 
       - name: Sign-in settings

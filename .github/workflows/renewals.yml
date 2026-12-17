@@ -11,9 +11,10 @@ name: Renewals
 #     project not paused, the Apple certificate and profile on Expo, HTTPS
 #     certificates, the kotaearth.com registration, and the dates in
 #     .github/renewals.json (Apple membership, store rules).
-#  3. Anything that needs a person opens (or updates) one issue,
-#     "Renewals needed", mentioning the owner so GitHub emails him, with
-#     what to do. When all is well again the issue is closed.
+#  3. Anything that needs a person becomes the item "renewals" on the one
+#     issue for problems, "Kovana app needs attention" (scripts/ci/alert.mjs),
+#     which emails the owner once, with what to do. The run stays green: the
+#     issue is the alert. When all is well again the item is removed.
 # Logs print states and dates only, never keys (this repo is public).
 
 on:
@@ -28,7 +29,7 @@ on:
 permissions:
   contents: read
   actions: write   # re-enable scheduled workflows
-  issues: write    # the "Renewals needed" issue
+  issues: write    # the "Kovana app needs attention" issue
 
 concurrency:
   group: renewals
@@ -41,8 +42,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      ISSUE_TITLE: Renewals needed
-      OWNER_LOGIN: gaganmani90
     steps:
       - uses: actions/checkout@v4
 
@@ -81,34 +80,22 @@ jobs:
           echo "needs=$([ "$rc" -eq 0 ] && echo no || echo yes)" >> "$GITHUB_OUTPUT"
           cat report.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Open or update the issue
+      # One item, "renewals", on the "Kovana app needs attention" issue
+      # (scripts/ci/alert.mjs): the owner is emailed when it first appears,
+      # not every week, and the run stays green (the issue is the alert).
+      - name: Add or refresh the item
         if: steps.check.outputs.needs == 'yes'
         run: |
-          set -euo pipefail
           {
-            echo "@$OWNER_LOGIN something needs renewing for the Kovana app to keep working. Checked $(date -u +%F) by the [Renewals workflow]($GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID)."
+            echo "Something needs renewing for the Kovana app to keep working (checked every Monday):"
             echo
             cat report.md
             echo
-            echo "This issue closes by itself at the first weekly check where everything is fine (or run Actions → Renewals → Run workflow after fixing)."
-          } > body.md
-          n=$(gh api "repos/$REPO/issues?state=open&per_page=100" --jq "[.[] | select(.title == \"$ISSUE_TITLE\" and .pull_request == null)][0].number // empty")
-          if [ -n "$n" ]; then
-            gh api -X PATCH "repos/$REPO/issues/$n" -F body=@body.md >/dev/null
-            gh api -X POST "repos/$REPO/issues/$n/comments" -f body="@$OWNER_LOGIN still needed this week, see the list above." >/dev/null
-            echo "Updated issue #$n"
-          else
-            gh api -X POST "repos/$REPO/issues" -f title="$ISSUE_TITLE" -F body=@body.md --jq '"Opened issue #\(.number)"'
-          fi
-          echo "::error::Something needs renewing; see the run summary or the \"$ISSUE_TITLE\" issue."
-          exit 1
+            echo "This item goes away at the first check where everything is fine (or run Actions → Renewals → Run workflow after fixing)."
+          } > alert.md
+          node scripts/ci/alert.mjs open renewals alert.md
+          echo "::warning::Something needs renewing; see the run summary or the \"Kovana app needs attention\" issue."
 
-      - name: Close the issue when all is well
+      - name: Clear the item when all is well
         if: steps.check.outputs.needs == 'no'
-        run: |
-          set -euo pipefail
-          for n in $(gh api "repos/$REPO/issues?state=open&per_page=100" --jq ".[] | select(.title == \"$ISSUE_TITLE\" and .pull_request == null) | .number"); do
-            gh api -X POST "repos/$REPO/issues/$n/comments" -f body="All renewals are fine again ($(date -u +%F))." >/dev/null
-            gh api -X PATCH "repos/$REPO/issues/$n" -f state=closed >/dev/null
-            echo "Closed issue #$n"
-          done
+        run: node scripts/ci/alert.mjs clear renewals

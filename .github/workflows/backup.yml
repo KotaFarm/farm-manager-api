@@ -19,8 +19,11 @@ name: Backup
 #                        (then upload the folder back to the farm-photos bucket)
 #
 # Needs secrets: PROD_MIGRATION_DATABASE_URL, BACKUP_PASSPHRASE, and for
-# photos PROD_SUPABASE_URL + PROD_SUPABASE_SERVICE_ROLE_KEY. A failed run
-# emails the repo admins (GitHub's default for scheduled workflows).
+# photos PROD_SUPABASE_URL + PROD_SUPABASE_SERVICE_ROLE_KEY. Problems go to
+# one place, the "Kovana app needs attention" issue (the last job, "report"):
+# a failed database or photo backup fails the run and adds "backup"; photos
+# that couldn't be copied to Drive only add "drive-copy" (they are tried
+# again each night, so the run stays green). Each item emails the owner once.
 
 on:
   # Schedules need a commit by a person to start (AGENTS.md → Scheduled jobs).
@@ -43,6 +46,7 @@ on:
 
 permissions:
   contents: read
+  issues: write   # the "Kovana app needs attention" issue (report job)
 
 concurrency:
   group: backup
@@ -62,7 +66,10 @@ jobs:
             echo "::error::Set the BACKUP_PASSPHRASE and PROD_MIGRATION_DATABASE_URL secrets."
             exit 1
           fi
-          docker run --rm -e DATABASE_URL public.ecr.aws/docker/library/postgres:${{ vars.PG_MAJOR || '17' }} \
+          # Pull first, with retries: a registry hiccup shouldn't fail the backup.
+          img=public.ecr.aws/docker/library/postgres:${{ vars.PG_MAJOR || '17' }}
+          for i in 1 2 3 4; do docker pull -q "$img" >/dev/null && break; [ "$i" = 4 ] && exit 1; echo "Pull failed, trying again in $((i * 15)) s"; sleep $((i * 15)); done
+          docker run --rm -e DATABASE_URL "$img" \
             sh -c 'pg_dump "$DATABASE_URL" --schema=public --no-owner --format=custom' \
             | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o "db-$(date -u +%F).dump.gpg" 3<<<"$BACKUP_PASSPHRASE"
           ls -lh db-*.dump.gpg | awk '{print "Backup size:", $5}'
@@ -126,6 +133,9 @@ jobs:
           if-no-files-found: error
 
   photos-to-drive:
+    outputs:
+      failed: ${{ steps.drive.outputs.failed }}
+      reasons: ${{ steps.drive.outputs.reasons }}
     # Copies photos taken in the app (last 7 days) into the AppSheet Google
     # Drive folders, next to the AppSheet photos (scripts/copy-photos-to-drive.ts,
     # through the Apps Script in scripts/drive-copy/Code.gs). Skipped until the
@@ -146,4 +156,51 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Copy new app photos to Google Drive
+        id: drive
         run: npm run --silent photos:to-drive -- --days ${{ inputs.drive_days || 7 }}
+
+  report:
+    # One alert instead of a failure email per job: see scripts/ci/alert.mjs.
+    needs: [database, photos, photos-to-drive]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+      - name: Backups
+        run: |
+          db="${{ needs.database.result }}"; ph="${{ needs.photos.result }}"
+          if [ "$db" = failure ] || [ "$ph" = failure ]; then
+            {
+              echo "The nightly backup failed: database **$db**, photos **$ph** (skipped = not a photo night)."
+              echo
+              echo "Open the run below to see the step that failed; run Actions → Backup → Run workflow to try again."
+            } > alert.md
+            node scripts/ci/alert.mjs open backup alert.md
+          elif [ "$db" = success ]; then
+            node scripts/ci/alert.mjs clear backup
+          fi
+      - name: Photos to Google Drive
+        if: needs.photos-to-drive.result != 'skipped' && needs.photos-to-drive.result != 'cancelled'
+        env:
+          RESULT: ${{ needs.photos-to-drive.result }}
+          FAILED: ${{ needs.photos-to-drive.outputs.failed }}
+          REASONS: ${{ needs.photos-to-drive.outputs.reasons }}
+        run: |
+          if [ "$RESULT" = failure ]; then
+            echo "The nightly copy of app photos to Google Drive could not run at all (database, storage or the Drive script refused). Open the run below for the error." > alert.md
+            node scripts/ci/alert.mjs open drive-copy alert.md
+          elif [ "${FAILED:-0}" -gt 0 ]; then
+            {
+              echo "$FAILED app photos from the last week could not be copied to the farm's Google Drive ($REASONS). They are tried again every night."
+              echo
+              echo "\"bad name\" means the Apps Script is an old version: paste scripts/drive-copy/Code.gs into the Apps Script project and deploy a new version (Deploy → Manage deployments → edit → New version)."
+            } > alert.md
+            node scripts/ci/alert.mjs open drive-copy alert.md
+          else
+            node scripts/ci/alert.mjs clear drive-copy
+          fi

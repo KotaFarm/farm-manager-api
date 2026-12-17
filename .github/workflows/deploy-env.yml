@@ -75,7 +75,10 @@ jobs:
             echo "::warning::No BACKUP_PASSPHRASE secret: skipping the database backup (it would be public)."
             exit 0
           fi
-          docker run --rm -e DATABASE_URL public.ecr.aws/docker/library/postgres:${{ vars.PG_MAJOR || '17' }} \
+          # Pull first, with retries: a registry hiccup shouldn't fail the backup.
+          img=public.ecr.aws/docker/library/postgres:${{ vars.PG_MAJOR || '17' }}
+          for i in 1 2 3 4; do docker pull -q "$img" >/dev/null && break; [ "$i" = 4 ] && exit 1; echo "Pull failed, trying again in $((i * 15)) s"; sleep $((i * 15)); done
+          docker run --rm -e DATABASE_URL "$img" \
             sh -c 'pg_dump "$DATABASE_URL" --schema=public --no-owner --format=custom' \
             | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o db-backup.dump.gpg 3<<<"$BACKUP_PASSPHRASE"
           ls -lh db-backup.dump.gpg
