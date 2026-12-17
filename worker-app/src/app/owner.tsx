@@ -20,6 +20,11 @@ import { PlantingChecksCard } from '../components/PlantingChecksCard';
 import { LatestUpdates, TasksPill } from '../components/LatestUpdates';
 import { OwnerUploads } from '../components/UploadStatus';
 import { FarmReviewRow } from '../components/FarmReviewRow';
+import { TopUpdatersCard } from '../components/Trophy';
+import { api } from '../lib/api';
+import { KEYS } from '../lib/storage';
+import { farmCan } from '../lib/permissions';
+import { useTopUpdaters } from '../lib/topUpdaters';
 
 /**
  * Owner / Manager home (the Today tab), one phone screen (Gagan, Dec 2026:
@@ -76,6 +81,9 @@ export default function OwnerHomeScreen() {
   if (due) attention.push({ key: 'due', count: due, text: `${due} tree${due === 1 ? '' : 's'} due for a check`, path: '/trees?due=1' });
 
   const closed = useAttentionDismissal(owner.farm?.id, attention);
+  // Last week's trophy: a Manager who won sees it, an Owner sees who won.
+  const farmId = owner.farm?.id;
+  const stars = useTopUpdaters(async () => api.topUpdaters(await owner.token(), farmId), farmId && farmCan(owner.farm, 'field:read') ? `${KEYS.reads}.topUpdaters.${farmId}` : null);
 
   // Wait for the saved sign-in before deciding (a reload lands here directly).
 
@@ -171,6 +179,9 @@ export default function OwnerHomeScreen() {
             ))}
           </View>
         )}
+
+        {/* Last week's top updaters (winner: badge and the Monday celebration; Owner: who won). */}
+        <TopUpdatersCard data={stars} mode="owner" who={`owner.${farm.id}`} />
 
         {/* Latest updates come with Today's one request; nothing until it is known. */}
         {today ? <LatestUpdates updates={today.updates ?? []} /> : null}

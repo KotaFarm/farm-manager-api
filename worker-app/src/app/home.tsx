@@ -29,6 +29,8 @@ import { useSaved } from '../lib/useSaved';
 import { workerCan } from '../lib/permissions';
 import type { ActivityView, FarmHarvestView, HarvestFix, HarvestView } from '../lib/types';
 import { workerDay, type DayItem } from '../lib/workerDay';
+import { useTopUpdaters } from '../lib/topUpdaters';
+import { TopUpdatersCard } from '../components/Trophy';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -50,6 +52,8 @@ export default function HomeScreen() {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [fixing, setFixing] = useState<DayItem | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  // Last week's trophy (the API picks the winners); saved copy first.
+  const stars = useTopUpdaters(() => api.topUpdaters((session as NonNullable<typeof session>).token), me && workerCan(session, 'field:read') ? `${KEYS.reads}.topUpdaters.${me}` : null);
   const owner = useOwner();
   const afterSignIn = useAfterSignIn();
   const { notify, notice } = useSavedNotice(bi('Undo', 'वापस'));
@@ -196,6 +200,7 @@ export default function HomeScreen() {
       {/* No "Switch" to the name list (it showed everyone's names to guess PINs at, Gagan); Sign out at the bottom forgets the farm instead. */}
       <Header title={`Namaste, ${session.worker.name}`} farm={session.farm.name} speak={SCREEN_HELP.home(session.worker.name, day.hours)} />
       <ScrollView testID="home-scroll" contentContainerStyle={styles.body} refreshControl={pullToRefresh(() => void refresh(), colors.primary)}>
+        <TopUpdatersCard data={stars} mode="worker" who={me} />
         <Surface elevation={1} style={styles.today}>
           <Text style={styles.todayLabel}>{bi('Today', 'आज')} · {formatDate(todayISO())}</Text>
           <Text testID="today-hours" style={styles.todayValue}>

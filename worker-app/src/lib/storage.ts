@@ -24,6 +24,8 @@ export const KEYS = {
   push: 'farmwork.push',
   /** What "Needs attention" showed when the owner closed it, per farm: `${attentionSeen}.${farmId}`. */
   attentionSeen: 'farmwork.attentionSeen',
+  /** Weeks whose trophy celebration this phone has shown: `${trophySeen}.<farm>.<person>.<Monday>` = true. */
+  trophySeen: 'farmwork.trophySeen',
   /** Screen visits and actions waiting to be sent (`UsageEvent[]`, lib/usage.ts). */
   usage: 'farmwork.usage',
   /** The first-time intro (`IntroState`, lib/intro.ts): waiting after a sign-in, and who has seen it. */
