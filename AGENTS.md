@@ -204,7 +204,7 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   `private, no-cache` (`src/common/http/etag.ts`), so an unchanged answer is
   a body-less 304. Responses are compressed by Vercel. The worker app's
   hashed files are `immutable` and a service worker opens it offline
-  (`worker-app/AGENTS.md`). Measure with the "Performance" workflow
+  (`worker-app/AGENTS.md`). Measure with Actions → "Tools (run by hand)" → performance
   (`scripts/perf/measure.mjs`: weak 3G open times, offline open, headers).
 - **Photos load small copies.** Tiles and strips ask for a 400 px copy,
   the full-screen viewer a 1280 px WebP one (`/v1/photos?…&w=`, see Security
@@ -467,7 +467,7 @@ never reused or renamed.
   farm folder, so no signed link can name it; the photo backup skips it);
   making a `400` tile from an original also makes the `1280` copy in the
   background, so it's ready before anyone taps, and `npm run photos:sizes`
-  (Actions → "Photo sizes", on demand, dry run by default) made both for
+  (Actions → "Tools (run by hand)" → photo-sizes, dry run by default) made both for
   photos stored before. Sent with `public, max-age=<until the link
   expires>, s-maxage=…, immutable`, so phones and Vercel's edge keep it (a
   repeat from the same region never reaches Mumbai; the signed address is
@@ -684,7 +684,30 @@ never reused or renamed.
   Vercel projects at each production deploy (`scripts/ci/vercel-env.mjs`;
   repo variables `SENTRY_DSN_API` / `SENTRY_DSN_APP` win), and the app DSN
   is in `worker-app/eas.json` and `expo.yml` for phone builds and updates.
-  "Sentry check" (`sentry-check.yml`) sends a test message to both.
+  Actions → "Tools (run by hand)" → sentry-check (`tools.yml`) sends a test message to both.
+- **Alerts: one issue, not an email per failed run** (Gagan, Dec 2026:
+  "so many jobs… when they fail I keep receiving emails"). Scheduled jobs
+  report problems that need a person to one GitHub issue, **"Kovana app
+  needs attention"**, through `scripts/ci/alert.mjs` (`open <key> <file>` /
+  `clear <key>`; the workflow needs `issues: write`). Each problem is one
+  keyed section; the owner (`ALERT_MENTION`, default `gaganmani90`) is
+  @-mentioned, so emailed, only when the issue opens or a new key appears,
+  and the same problem seen again only edits its section. The issue closes
+  when its last item is cleared. Keys: `uptime`, `backup`, `drive-copy`
+  (Backup's `report` job), `renewals`, `supabase-token` (Supabase settings).
+  Rules for workflows: retry what can flake (curl `--retry`, `docker pull`
+  in a loop) before calling anything a failure; a real outage or lost
+  backup still fails the run *and* adds its item; something that heals
+  itself or only needs the owner some day (a few photos not in Drive, a
+  token Renewals also checks) is a `::warning::` plus an item, never a red
+  run after every deploy. Clear the key on the next good run. Messages are
+  public: say what is wrong and what to do, never values. GitHub's own
+  failure emails can then be turned off by the owner (Settings →
+  Notifications → Actions); PR checks stay visible on the PR. Jobs that
+  only run by hand live in one workflow, "Tools (run by hand)"
+  (`tools.yml`: photo-dates, photo-sizes, shrink-appsheet-photos,
+  file-documents, performance, sentry-check): add a new one-off there as a
+  choice instead of a new workflow file.
 - **Renewals** (Gagan, Dec 2026: "the app should not require any
   maintenance for the next year"; `docs/RENEWALS.md` is the full list of
   what expires and what only the owner can do): `.github/workflows/renewals.yml`
@@ -694,14 +717,16 @@ never reused or renamed.
   Expo and Google keys in GitHub secrets, that the Supabase project isn't
   paused, the Apple certificate and App Store profile on Expo, the HTTPS
   certificates, the `kotaearth.com` registration and the dates in
-  `.github/renewals.json`. Anything broken or near its end opens one issue
-  "Renewals needed" that @-mentions the owner (GitHub emails him), closed
-  by the first clean run. When you add a secret, token or anything else
+  `.github/renewals.json`. Anything broken or near its end becomes the
+  item "renewals" on the alerts issue (below), removed by the first clean
+  run; the run stays green. When you add a secret, token or anything else
   that can expire, add a check there (or a date in `renewals.json`) and a
   line in `docs/RENEWALS.md` in the same change. New tokens are made
   without expiry where the service allows it (Supabase, Vercel, Expo).
 - **Uptime:** `.github/workflows/uptime.yml` checks `/v1/health/ready` and
-  the web app every 15 minutes; a failed run emails the repo admins.
+  the web app every 15 minutes (each retried for about a minute); an
+  outage fails the run and adds "uptime" to the alerts issue, and the first
+  good check removes it.
 - **Backups:** `.github/workflows/backup.yml` dumps the live database every
   night (03:00 India time) and copies every photo on Sundays
   (`scripts/ci/backup-photos.mjs`), encrypted with `BACKUP_PASSPHRASE`, kept
@@ -722,8 +747,8 @@ never reused or renamed.
   `sizes/` 0.29 GB, app photos 3.5 MB); the egress spike was two backfill
   passes on Dec 5.
 - **AppSheet originals are shrunk in our bucket** (Gagan, Dec 2026, to stay
-  on the free plan): `npm run photos:shrink-appsheet` (Actions → "Shrink
-  AppSheet photos", on demand, dry run by default;
+  on the free plan): `npm run photos:shrink-appsheet` (Actions → "Tools
+  (run by hand)" → shrink-appsheet-photos, dry run by default;
   `scripts/shrink-appsheet-photos.ts`, plan in `scripts/import/shrink.ts`)
   writes a 1600 px JPEG (like app photos) over each `…/appsheet/…` original
   bigger than 700 KB, **only when the AppSheet Drive folder has a file with
@@ -748,7 +773,8 @@ never reused or renamed.
   read-only. Its `NAME` pattern must accept every extension the app stores
   (photos, and the video and voice extensions of `isVideoPath`): until
   Dec 17 2026 it took images only, so every video was refused ("bad name")
-  and the nightly `photos-to-drive` job failed. A change to `Code.gs` only
+  and the nightly `photos-to-drive` job reported them ("drive-copy" on the
+  alerts issue; before Dec 17 it failed the run every night). A change to `Code.gs` only
   counts once the owner pastes it into the Apps Script project and deploys
   a new version (Deploy → Manage deployments → edit → New version). Settings: `DRIVE_COPY_URL` + `DRIVE_COPY_SECRET`, GitHub
   secrets that `deploy.yml` also puts on the API in Vercel; unset = off.
@@ -889,7 +915,8 @@ staging copy of each on a staging Supabase project.
   the official image from `public.ecr.aws/docker/library/postgres`, not
   Docker Hub, whose anonymous pull limit refused GitHub's runners (429) on
   Dec 16 2026 (that evening it also failed a production deploy's backup
-  step: "authentication required"). Keep `/v1/health/ready` and the smoke checks passing.
+  step: "authentication required"). The backups pull the image first, up to
+  four tries, so a registry blip doesn't fail a backup or a deploy. Keep `/v1/health/ready` and the smoke checks passing.
 - **No ES-module-only packages at runtime.** Vercel's function loader can't
   `require()` an ES module (local Node 22+ can, so it works on your machine
   and crashes every request on Vercel). `overrides` in `package.json` pin
@@ -1302,7 +1329,7 @@ staging copy of each on a staging Supabase project.
   AppSheet photos are camera originals with EXIF: the imports date each
   photo they upload (`exifFromJpeg`, `scripts/import/exif.ts`, a small
   dependency-free JPEG EXIF reader; a date with no zone is taken as
-  `+05:30`), and `npm run photos:dates` (GitHub Actions → "Photo dates",
+  `+05:30`), and `npm run photos:dates` (GitHub Actions → "Tools (run by hand)" → photo-dates,
   on demand, dry run by default) fills in photos stored before that, reading
   the first 256 KB of each original. It only sets dates still unknown.
 - **Crops** (`src/modules/crops`): harvests, sales, plantings, trees and
@@ -1627,7 +1654,7 @@ staging copy of each on a staging Supabase project.
     items takes `ShowHiddenDto` (`?all=true`).
     **Files given outside the app** (lab reports sent on WhatsApp, a report
     Claude wrote) are filed the same way by `npm run documents:file`
-    (`scripts/file-staged-documents.ts`, Actions → "File staged documents",
+    (`scripts/file-staged-documents.ts`, Actions → "Tools (run by hand)" → file-documents,
     dry run by default): an operator puts each file in a short-lived
     `staged_documents` table with SQL (layout in the script): the bytes, or
     a URL to an AES-256-GCM encrypted copy plus its key (e.g. a throwaway

@@ -1,9 +1,11 @@
 name: Uptime
 
 # Every 15 minutes: is the live API up and can it reach the database, and
-# does the web app open? A failed run emails the repo admins (GitHub's
-# default for scheduled workflows), so you hear about an outage before the
-# farm does. Uses the PROD_API_URL / PROD_APP_URL variables when set.
+# does the web app open? Each check asks again for about a minute before it
+# counts as down, so a blip doesn't alert anyone. A real outage adds the
+# item "uptime" to the "Kovana app needs attention" issue (scripts/ci/alert.mjs),
+# which emails the owner once, and the run fails; the first good run removes
+# it. Uses the PROD_API_URL / PROD_APP_URL variables when set.
 
 on:
   # Schedules need a commit by a person to start (AGENTS.md → Scheduled jobs).
@@ -13,6 +15,11 @@ on:
 
 permissions:
   contents: read
+  issues: write   # the "Kovana app needs attention" issue
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
 
 jobs:
   check:
@@ -21,10 +28,31 @@ jobs:
     env:
       API_URL: ${{ vars.PROD_API_URL || 'https://kovana-farm-api.vercel.app' }}
       APP_URL: ${{ vars.PROD_APP_URL || 'https://kovana-farm-app.vercel.app' }}
+      GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
       - name: API answers and reaches the database
+        id: api
         run: |
           curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 20 -o /dev/null -w 'API ready: %{http_code} in %{time_total}s\n' "$API_URL/v1/health/ready"
       - name: Web app opens
+        id: app
+        if: always()
         run: |
           curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 20 -o /dev/null -w 'App: %{http_code} in %{time_total}s\n' "$APP_URL/"
+      - name: Report the outage
+        if: failure()
+        run: |
+          {
+            echo "The live app is not answering (checked every 15 minutes, each check retried for about a minute):"
+            [ "${{ steps.api.outcome }}" = failure ] && echo "- API \`$API_URL/v1/health/ready\` (the API or its database)"
+            [ "${{ steps.app.outcome }}" = failure ] && echo "- Web app \`$APP_URL\`"
+            echo
+            echo "Check Vercel (kovana-farm-api / kovana-farm-app) and Supabase (project paused?). This item goes away at the first good check."
+          } > alert.md
+          node scripts/ci/alert.mjs open uptime alert.md
+      - name: All up
+        if: success()
+        run: node scripts/ci/alert.mjs clear uptime

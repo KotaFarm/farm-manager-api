@@ -13,7 +13,7 @@
  * database links and the `sizes/` copies stay as they are. Files not in
  * Drive, not JPEG, or already small are left alone and counted. Safe to run
  * again: a replaced file is small and is skipped next time.
- * Public repository: prints counts only. GitHub Actions → "Shrink AppSheet photos".
+ * Public repository: prints counts only. GitHub Actions → "Tools (run by hand)" → shrink-appsheet-photos.
  */
 import { createHash } from 'node:crypto';
 import { Drive, driveToken, type ServiceAccount } from './import/drive';

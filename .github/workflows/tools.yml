@@ -1,0 +1,105 @@
+name: Tools (run by hand)
+
+# Jobs that only ever run when someone starts them: Actions → "Tools (run by
+# hand)" → Run workflow → pick the tool. They used to be six workflows
+# (Dec 2026, merged to keep the Actions list short). Nothing here runs on a
+# schedule or a push, so nothing here sends failure emails on its own.
+#
+#  photo-dates            Fill in when/where stored photos were taken from
+#                         their EXIF (npm run photos:dates). Only unknown dates.
+#  photo-sizes            Make the 400 px / 1280 px copies the app shows for
+#                         photos that lack them (npm run photos:sizes).
+#  shrink-appsheet-photos Replace AppSheet originals in our bucket with
+#                         1600 px copies, only where Drive has the same file
+#                         (npm run photos:shrink-appsheet). Never while the
+#                         AppSheet import runs.
+#  file-documents         File rows staged in `staged_documents` into the
+#                         farm's Documents (npm run documents:file).
+#  performance            Weak-3G open times, offline open, caching and API
+#                         timings of the live app (scripts/perf/measure.mjs).
+#  sentry-check           Send one test message to Sentry's kovana-api and
+#                         kovana-app projects (scripts/ci/sentry-check.mjs).
+#
+# "Dry run" (on by default) counts what would change and writes nothing; it
+# applies to the first four. "Days" limits photo-dates / photo-sizes to
+# photos saved in the last N days (empty = all; mind Supabase egress,
+# AGENTS.md → Supabase free plan). Public repository: tools print counts only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tool:
+        description: Tool to run
+        type: choice
+        options: [photo-dates, photo-sizes, shrink-appsheet-photos, file-documents, performance, sentry-check]
+      dry_run:
+        description: Dry run (count what would change, write nothing)
+        type: boolean
+        default: true
+      days:
+        description: photo-dates / photo-sizes only - photos saved in the last N days (empty = all)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  # The shrink must never overlap the AppSheet import's photo uploads.
+  group: ${{ inputs.tool == 'shrink-appsheet-photos' && 'appsheet-import' || format('tools-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: ${{ inputs.tool }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TOOL: ${{ inputs.tool }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      DAYS: ${{ inputs.days }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        if: contains(fromJSON('["photo-dates","photo-sizes","shrink-appsheet-photos","file-documents"]'), inputs.tool)
+        run: npm ci
+
+      - name: Database and photo tools
+        if: contains(fromJSON('["photo-dates","photo-sizes","shrink-appsheet-photos","file-documents"]'), inputs.tool)
+        env:
+          DATABASE_URL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_STORAGE_BUCKET: farm-photos
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          APPSHEET_IMAGES_FOLDER_ID: ${{ vars.APPSHEET_IMAGES_FOLDER_ID }}
+        run: |
+          set -euo pipefail
+          args=()
+          [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
+          case "$TOOL" in
+            photo-dates|photo-sizes)
+              [[ "$DAYS" =~ ^[0-9]+$ ]] && args+=(--days "$DAYS")
+              npm run "photos:${TOOL#photo-}" -- "${args[@]}" ;;
+            shrink-appsheet-photos)
+              npm run --silent photos:shrink-appsheet -- --images "$APPSHEET_IMAGES_FOLDER_ID" "${args[@]}" ;;
+            file-documents)
+              npm run documents:file -- "${args[@]}" ;;
+          esac
+
+      - name: Performance
+        if: inputs.tool == 'performance'
+        env:
+          APP_URL: ${{ vars.PROD_APP_URL || 'https://kovana-farm-app.vercel.app' }}
+          API_URL: ${{ vars.PROD_API_URL || 'https://kovana-farm-api.vercel.app' }}
+        run: |
+          npm i --no-save --no-package-lock --prefix scripts/perf puppeteer@24
+          node scripts/perf/measure.mjs "$APP_URL" "$API_URL"
+
+      - name: Sentry check
+        if: inputs.tool == 'sentry-check'
+        run: node scripts/ci/sentry-check.mjs "${{ vars.SENTRY_DSN_API || 'https://aeb7cb417445e6943e29efb4329a03dc@o4512530121162752.ingest.us.sentry.io/4512530128896000' }}" "${{ vars.SENTRY_DSN_APP || 'https://6ed7ed02cea29f32b124d0cd36d1f791@o4512530121162752.ingest.us.sentry.io/4512530137546752' }}"

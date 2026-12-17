@@ -1139,7 +1139,7 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   (needs `pip install fonttools`); `test/iconGlyphs.test.ts` names any that
   are missing. Supabase (owners only) is loaded with `import()` on first
   use; keep owner-only libraries out of the startup bundle the same way.
-  `node ../scripts/perf/measure.mjs` (or the "Performance" GitHub workflow)
+  `node ../scripts/perf/measure.mjs` (or GitHub Actions → "Tools (run by hand)" → performance)
   measures open time on weak 3G.
 - **Mobile web:** `Screen` caps the app at `MAX_WIDTH` (640px) and centres it
   on wide screens; `Header` pads for the notch. The house at the top left of every `Header` is
