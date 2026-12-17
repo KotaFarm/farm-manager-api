@@ -1,5 +1,5 @@
 import { awayFromFarm, farmZoneName, setFarmZone } from '../../../src/lib/farmTime';
-import { agoLabel, auditLine, daysSince, formatDate, formatDateTime, formatInr, formatMomentDay, formatKg, parseAmount, parseCount, shiftDate, sinceLabel } from '../../../src/lib/records/format';
+import { agoLabel, auditLine, daysSince, formatDate, formatDateTime, formatInr, perKgLabel, formatMomentDay, formatKg, parseAmount, parseCount, shiftDate, sinceLabel } from '../../../src/lib/records/format';
 import {
   compact, customerBody, customerForm, customerProblem, diff, nextTag, plantingBody, plantingForm, plantingProblem,
   saleBody, saleForm, saleProblem, treeBody, treeForm, treeProblem,
@@ -14,6 +14,7 @@ const now = new Date('2026-12-01T09:00:00');
 
 describe('format', () => {
   test('rupees with Indian grouping', () => {
+    expect(perKgLabel(115.8)).toBe('₹116/kg');
     expect(formatInr(0)).toBe('₹0');
     expect(formatInr(540)).toBe('₹540');
     expect(formatInr(120500)).toBe('₹1,20,500');
@@ -182,6 +183,8 @@ describe('sales summary', () => {
     expect(t).toMatchObject({ amountInr: 550, quantityKg: 12, count: 4 });
     expect(t.byCrop.map((g) => g.label)).toEqual(['Okra', 'Other goods']);
     expect(t.byCrop[0].share).toBeCloseTo(450 / 550);
+    // Price per kg only from sales that have kilograms: Okra ₹450 over 12 kg; Other goods has none.
+    expect(t.byCrop.map((g) => g.perKg)).toEqual([37.5, null]);
     expect(salesTotals([]).byCrop).toEqual([]);
     expect(salesTotals([sale({ amountInr: 0 })]).byCrop[0].share).toBe(0);
     const tie = salesTotals([sale({ crop: { id: '2', name: 'Bean', localName: null }, amountInr: 5 }), sale({ amountInr: 5 })]);

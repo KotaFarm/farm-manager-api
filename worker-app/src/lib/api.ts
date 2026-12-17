@@ -21,6 +21,7 @@ import type {
   FarmKey,
   HarvestGroup,
   HarvestMonths,
+  SalePrices,
   HarvestShare,
   HarvestShareStatus,
   HarvestShareSaved,
@@ -369,6 +370,9 @@ export const api = {
 
   /** Each crop's kilograms per calendar month (all time) and its best months. */
   harvestMonths: (token: string, farmId: string) => request<HarvestMonths>('/reports/harvest-months', { token, farmId }),
+
+  /** Each crop's price per kg by calendar month (all time) and the months that paid best. */
+  salePrices: (token: string, farmId: string) => request<SalePrices>('/reports/sale-prices', { token, farmId }),
 
   /** Shareable harvest reports made and left this week (Owners and Managers). */
   harvestShareStatus: (token: string, farmId: string) => request<HarvestShareStatus>('/reports/harvest-share', { token, farmId }),

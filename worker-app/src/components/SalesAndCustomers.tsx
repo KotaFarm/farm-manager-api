@@ -1,15 +1,16 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { pullToRefresh, AddButton, Chips, Details, EditSheet, EntryCard, GroupCard, Muted, RecordCard, SyncBar, recordStyles as rs, useSavedNotice } from './records';
 import { CustomerEditor, SaleEditor } from './SalesEditors';
 import { FeatureTip } from './FeatureTip';
 import { AddFab, AddMenu, SectionTabs, SyncDot, OwnerScroll } from './ownerNav';
-import { Header, Screen } from './ui';
+import { Header, Screen, Tap, TextLink } from './ui';
+import { ownerColors } from './theme';
 import { PERIODS, formatKgShort, type Period } from '../lib/harvest';
 import { useOwner } from '../lib/owner';
-import { formatDate, formatInr, formatKg } from '../lib/records/format';
+import { formatDate, formatInr, formatKg, perKgLabel } from '../lib/records/format';
 import { compact, diff, saleBody, saleForm, customerBody, customerForm } from '../lib/records/forms';
 import { localId } from '../lib/records/ops';
 import { buyerLabel, byDay, customerStats, mostUsed, regulars, salesInPeriod, salesTotals } from '../lib/records/summary';
@@ -204,16 +205,38 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
                 {totals.count} sale{totals.count === 1 ? '' : 's'}
                 {totals.quantityKg ? ` · ${formatKgShort(totals.quantityKg)}` : ''}
               </Text>
-              {totals.byCrop.slice(0, 4).map((g) => (
-                <View key={g.key} style={{ gap: 4 }}>
-                  <View style={rs.summaryRow}>
-                    <Text style={rs.summaryRowLabel}>{g.label}</Text>
-                    <Text style={rs.summaryRowValue}>{formatInr(g.amountInr)}</Text>
+              {totals.byCrop.slice(0, 4).map((g) => {
+                const row = (
+                  <View style={{ gap: 4 }}>
+                    <View style={rs.summaryRow}>
+                      <Text style={rs.summaryRowLabel}>{g.label}</Text>
+                      {g.perKg !== null ? <Text style={styles.perKg}>{perKgLabel(g.perKg)}</Text> : null}
+                      <Text style={rs.summaryRowValue}>
+                        {formatInr(g.amountInr)}
+                        {g.key !== 'other' ? ' ›' : ''}
+                      </Text>
+                    </View>
+                    <View style={[rs.bar, { width: `${Math.max(4, Math.round(g.share * 100))}%` }]} />
                   </View>
-                  <View style={[rs.bar, { width: `${Math.max(4, Math.round(g.share * 100))}%` }]} />
-                </View>
-              ))}
+                );
+                // A crop opens its price by month; "Other goods" has none.
+                return g.key === 'other' ? (
+                  <View key={g.key}>{row}</View>
+                ) : (
+                  <Tap
+                    key={g.key}
+                    onPress={() => router.push(`/sale-prices?crop=${g.key}`)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${g.label}: price by month`}
+                    testID={`sales-crop-${g.key}`}
+                  >
+                    {row}
+                  </Tap>
+                );
+              })}
+              {totals.byCrop.length ? <TextLink label="Prices by month" icon="calendar" onPress={() => router.push('/sale-prices')} /> : null}
             </View>
+            <FeatureTip id="2026-12-crop-prices" />
 
             {r.can.sales ? null : (
               <Muted>You can look, not change. Adding sales needs Write on Sales (ask the Owner).</Muted>
@@ -295,3 +318,7 @@ function SaleDetails({ sale: s, customers }: { sale: SaleView; customers: Custom
     />
   );
 }
+
+const styles = StyleSheet.create({
+  perKg: { fontSize: 13, color: ownerColors.muted },
+});

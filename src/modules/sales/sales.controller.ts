@@ -109,4 +109,10 @@ export class SalesReportsController {
   report(@CurrentFarm() farm: FarmContext, @Query() q: SaleReportQueryDto) {
     return this.sales.report(farm, q);
   }
+
+  /** Each crop's price per kg by calendar month (all time) and the months that paid best. */
+  @Get('sale-prices')
+  prices(@CurrentFarm() farm: FarmContext) {
+    return this.sales.prices(farm);
+  }
 }
