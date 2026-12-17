@@ -48,6 +48,13 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ Authorization: 'Bearer gtok', 'X-Farm-Id': 'f1' });
   });
 
+  test('an expense bill (PDF) is signed by the expense upload', async () => {
+    fetchMock.mockResolvedValue(reply(200, { uploadUrl: 'u' }));
+    await api.signExpenseFile('gtok', 'application/pdf', 'f1');
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3000/v1/expenses/upload');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ contentType: 'application/pdf' });
+  });
+
   test('owner calls send the Google token and the farm id', async () => {
     fetchMock.mockResolvedValue(reply(200, {}));
     await api.recordLogin('gtok');

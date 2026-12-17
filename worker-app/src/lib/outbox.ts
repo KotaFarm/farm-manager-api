@@ -1,6 +1,6 @@
 import { ApiError, PhotoMissingError, api, uploadPhoto } from './api';
 import { queueOriginals, sendOriginals } from './driveOriginals';
-import { isAudio, isVideo } from './media';
+import { isAudio, isPdf, isVideo } from './media';
 import { forgetPhoto } from './photoFiles';
 import { PREVIEW_ONLY, previewing } from './preview';
 import { KEYS, load, save } from './storage';
@@ -342,7 +342,8 @@ async function uploadOne(token: string, photo: PendingPhoto, farmId: string | un
   if (!photo.uploadedUrl) {
     try {
       setPhotoUpload(photo.uri, { state: 'sending', progress: 0 });
-      const signed = await api.signPhotoUpload(token, photo.mimeType, farmId);
+      // A PDF is an expense's invoice: it has its own upload (the photo one takes pictures and recordings only).
+      const signed = isPdf(photo) ? await api.signExpenseFile(token, photo.mimeType, farmId) : await api.signPhotoUpload(token, photo.mimeType, farmId);
       photo.uploadedUrl = await uploadPhoto(signed, photo.uri, (progress) => setPhotoUpload(photo.uri, { state: 'sending', progress }));
       setPhotoUpload(photo.uri, { state: 'done' });
       if (clientId) await rememberUpload(clientId, photo.uri, photo.uploadedUrl);

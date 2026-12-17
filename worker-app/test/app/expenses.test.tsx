@@ -1,5 +1,6 @@
 import { render, screen, userEvent, within } from '@testing-library/react-native';
-import ExpensesScreen, { PAGE } from '../../src/app/expenses';
+import { Linking } from 'react-native';
+import ExpensesScreen, { PAGE, invoiceLabel } from '../../src/app/expenses';
 import SalesScreen from '../../src/app/sales';
 import { pickPhoto } from '../../src/lib/device';
 import { todayISO } from '../../src/lib/draft';
@@ -16,6 +17,9 @@ jest.mock('../../src/lib/device', () => {
   return { newClientId: () => 'c', pickPhoto: jest.fn(), pickFromGallery: g, pickMedia: jest.fn(async () => ({ picked: (await g()) ?? [], skipped: 0 })), recordVideo: jest.fn(async () => ({ picked: [], skipped: 0 })) };
 });
 const mockPick = pickPhoto as jest.Mock;
+const mockPickBill = jest.fn();
+jest.mock('../../src/lib/billFile', () => ({ pickBillFile: (...a: unknown[]) => mockPickBill(...a) }));
+jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
 const mockSaveCsv = jest.fn();
 jest.mock('../../src/lib/download', () => ({ saveCsv: (...a: unknown[]) => mockSaveCsv(...a) }));
 jest.mock('../../src/lib/api', () => ({ ...jest.requireActual('../../src/lib/api'), api: { expensesCsv: jest.fn(async () => 'Date\r\n') } }));
@@ -122,8 +126,8 @@ test('add: the bill photo, amount and category are what it needs; Undo deletes i
   await user.press(sheet.getByRole('button', { name: 'Day before' }));
   await user.press(sheet.getByRole('button', { name: 'Today' }));
   mockPick.mockResolvedValueOnce({ uri: 'file://bill.jpg', mimeType: 'image/jpeg' });
-  await user.press(sheet.getByRole('button', { name: 'Add photo' }));
-  await user.press(screen.getByTestId('take-photo'));
+  await user.press(sheet.getByRole('button', { name: 'Add bill or invoice' }));
+  await user.press(screen.getByTestId('bill-camera'));
   await user.press(sheet.getByRole('button', { name: 'Save' }));
   expect(recordsState.change).toHaveBeenLastCalledWith({
     type: 'create', kind: 'expense', clientId: 'cid-1',
@@ -193,6 +197,39 @@ test('a reload of "?add=1" opens the form once the saved sign-in is read', async
   expect(screen.getByText('Add expense')).toBeOnTheScreen();
 });
 
+test('PDF invoices: picked as a file, saved with the expense, shown as cards that open, counted on the row', async () => {
+  const user = userEvent.setup();
+  mockPickBill.mockResolvedValueOnce({ bill: { uri: 'file://docs/bill-1.pdf', mimeType: 'application/pdf', caption: 'Invoice 1142.pdf' } });
+  await render(<ExpensesScreen />);
+  await user.press(screen.getByTestId('add-menu'));
+  await user.press(screen.getByTestId('add-expense'));
+  const sheet = within(screen.getByTestId('edit-sheet'));
+  await user.type(sheet.getByLabelText('Amount in rupees'), '18500');
+  await user.press(sheet.getByRole('button', { name: 'Seeds/plants' }));
+  await user.press(sheet.getByRole('button', { name: 'Add bill or invoice' }));
+  await user.press(screen.getByTestId('bill-file'));
+  expect(sheet.getByText('Invoice 1142.pdf')).toBeOnTheScreen();
+  await user.press(sheet.getByRole('button', { name: 'Save' }));
+  expect(recordsState.change).toHaveBeenLastCalledWith(expect.objectContaining({
+    type: 'create', photos: [{ uri: 'file://docs/bill-1.pdf', mimeType: 'application/pdf', caption: 'Invoice 1142.pdf' }],
+  }));
+
+  const pdf = { url: 'https://api/v1/photos?p=f1%2Fexpenses%2F2026-12%2Fa.pdf&e=1&s=x', caption: 'Invoice 1142.pdf', pdf: true };
+  recordsState.data = base({ expenses: [expense({ spentOn: today, photos: [pdf, { url: 'https://api/v1/photos?p=f1%2Fexpenses%2Fb.pdf', caption: null }, { url: 'https://api/p.jpg', caption: null }] })] });
+  await render(<ExpensesScreen />);
+  expect(screen.getByText(/2 PDF invoices/)).toBeOnTheScreen();
+  expect(screen.getByText(/1 photo/)).toBeOnTheScreen();
+  await user.press(screen.getByText('⛽ Fuel'));
+  const open = within(screen.getByTestId('edit-sheet'));
+  expect(open.getByText('Invoice 1142.pdf')).toBeOnTheScreen();
+  expect(open.getByText('Invoice 2 (PDF)')).toBeOnTheScreen();
+  await user.press(open.getByRole('link', { name: 'Open Invoice 1142.pdf' }));
+  expect(Linking.openURL).toHaveBeenCalledWith(pdf.url);
+  await user.press(open.getByRole('button', { name: 'Edit' }));
+  expect(screen.getByRole('button', { name: 'Add another bill or invoice' })).toBeOnTheScreen();
+  expect(invoiceLabel(1)).toBe('PDF invoice');
+});
+
 test('open read only (bill, sheet row), edit only what changed, add a bill, delete with Undo', async () => {
   const user = userEvent.setup();
   recordsState.data = base({
@@ -222,8 +259,8 @@ test('open read only (bill, sheet row), edit only what changed, add a bill, dele
   await user.press(screen.getByText('📜 Land · to pay'));
   await user.press(screen.getByRole('button', { name: 'Edit' }));
   mockPick.mockResolvedValueOnce({ uri: 'file://late.jpg', mimeType: 'image/jpeg' });
-  await user.press(screen.getByRole('button', { name: 'Add photo' }));
-  await user.press(screen.getByTestId('take-photo'));
+  await user.press(screen.getByRole('button', { name: 'Add another bill or invoice' }));
+  await user.press(screen.getByTestId('bill-camera'));
   await user.press(screen.getByRole('button', { name: 'Save' }));
   expect(recordsState.change).toHaveBeenLastCalledWith({ type: 'update', kind: 'expense', id: '21', body: {}, photos: [{ uri: 'file://late.jpg', mimeType: 'image/jpeg' }] });
   // Delete, then Undo adds it again.

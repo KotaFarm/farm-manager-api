@@ -177,7 +177,7 @@ function customerRef(d: Collections, id: unknown) {
 function addedPhotos(row: object, photos: PendingPhoto[] | undefined): { photos?: unknown[] } {
   if (!photos?.length) return {};
   const had = (row as { photos?: unknown[] }).photos ?? [];
-  return { photos: [...had, ...photos.map((p) => ({ url: p.uploadedUrl ?? p.uri, caption: null }))] };
+  return { photos: [...had, ...photos.map((p) => ({ url: p.uploadedUrl ?? p.uri, caption: p.caption ?? null }))] };
 }
 
 /** Copy the sent fields onto a record, turning ids into the names it shows. */
@@ -195,7 +195,7 @@ function patch<T extends object>(row: T, body: Body, d: Collections): T {
 
 function template(op: CreateOp): Record<string, unknown> {
   const audit = { id: localId(op.clientId), clientId: op.clientId, createdAt: op.at, updatedAt: op.at, enteredByLabel: op.by, editedByLabel: null };
-  const photos = (op.photos ?? []).map((p) => ({ url: p.uploadedUrl ?? p.uri, caption: null }));
+  const photos = (op.photos ?? []).map((p) => ({ url: p.uploadedUrl ?? p.uri, caption: p.caption ?? null }));
   switch (op.kind) {
     case 'sale':
       return { ...audit, crop: null, quantityKg: null, customer: null, notes: null };

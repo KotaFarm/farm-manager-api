@@ -932,8 +932,22 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     a tapped row opens read only (bill first: a Drive-only bill is a "Photo
     in Google Drive" button; "Expense sheet (before Dec 17 2026)" for sheet rows),
     the pencil edits. "+ Expense" (and `/expenses?add=1`) opens
-    `ExpenseEditor` (`src/components/ExpenseEditor.tsx`), one screen: bill
-    photo (`PhotoAdd`), big ₹ amount, eight category tiles (a sheet-only
+    `ExpenseEditor` (`src/components/ExpenseEditor.tsx`), one screen:
+    "Bills and invoices" (`BillAdd`, `src/components/Bills.tsx`; Gagan,
+    Dec 2026: "allow to upload file, not just photo… PDF… make it look
+    professional"): waiting bills as rows (photo or red PDF tile, file
+    name, ✕), then "Add bill or invoice", a sheet with Take a photo ·
+    Choose from photos · Upload PDF or file (`pickBillFile`,
+    `src/lib/billFile.ts`: `expo-document-picker`, one PDF or photo up to
+    15 MB, kept with the waiting photos, its name as `caption`; the outbox
+    signs a PDF with `api.signExpenseFile` → `POST /expenses/upload`).
+    `expo-document-picker` is a native module: it came with a new store
+    build (fingerprint changed), so updates from then on reach only that
+    build. Saved PDFs show as invoice cards with "Open"
+    (`SavedInvoices`, the phone's viewer or a new tab), photos stay in the
+    strip; a row says "PDF invoice" (`invoiceLabel`) and counts only
+    photos as photos (`isBillPdf`: the API's `pdf`, else the address).
+    Then big ₹ amount, eight category tiles (a sheet-only
     category joins them when fixing such a row), date, note, Paid / To pay.
     Saved through the records queue (`kind: 'expense'`, bills ride on the
     create / update like planting photos), so it works offline. Added from
@@ -1012,8 +1026,8 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
     I should just see summary of doc"); Edit opens the form and Delete;
     `useFarmDocuments`, never saved on the phone because it carries signed
     links; files picked with `documentFile.ts` (phones: a photo, camera or
-    gallery) / `documentFile.web.ts` (web: PDF or photo; a phone document
-    picker would need a native module and a new build)) and Work types
+    gallery) / `documentFile.web.ts` (web: PDF or photo; phones could now
+    use `expo-document-picker` as expense bills do)) and Work types
     (`work-types.tsx`: English + Hindi name, hide / show again), all but
     Documents from `useFarmSetup` (profile, zones, work types and
     infrastructure in one `Promise.all`, saved copy first, straight to the

@@ -41,3 +41,13 @@ export function voiceType(mimeType: string | undefined | null): { type: string; 
   // iPhones, Android and Safari record AAC in an MPEG-4 file.
   return { type: 'audio/mp4', ext: 'm4a' };
 }
+
+/** A PDF (an expense invoice, Gagan, Dec 2026), by its type. */
+export function isPdf(photo: { mimeType: string }): boolean {
+  return photo.mimeType === 'application/pdf';
+}
+
+/** A PDF, by its address (`….pdf`, before any query string; a signed link names it in `p=`). */
+export function isPdfUri(uri: string): boolean {
+  return /\.pdf($|[?&#])/i.test(uri);
+}

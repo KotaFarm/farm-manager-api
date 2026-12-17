@@ -67,8 +67,8 @@ describe('coalesce', () => {
     // A create without photos takes an edit's photos.
     expect(coalesce([create({ kind: 'planting', clientId: 'p2', body: {} })], { ...update('planting', 'local:p2', {}), photos: [b] } as Op)[0]).toMatchObject({ photos: [b] });
     // Waiting photos show after the record's own.
-    const shown = applyOps(base({ plantings: [planting({ photos: [{ url: 'https://p/1.jpg', caption: null }] })] }), [{ ...update('planting', '3', {}), photos: [{ ...a, uploadedUrl: 'https://u/a' }, b] } as Op]);
-    expect(shown.data.plantings[0].photos).toEqual([{ url: 'https://p/1.jpg', caption: null }, { url: 'https://u/a', caption: null }, { url: 'file://b', caption: null }]);
+    const shown = applyOps(base({ plantings: [planting({ photos: [{ url: 'https://p/1.jpg', caption: null }] })] }), [{ ...update('planting', '3', {}), photos: [{ ...a, uploadedUrl: 'https://u/a' }, { ...b, caption: 'Bill.pdf' }] } as Op]);
+    expect(shown.data.plantings[0].photos).toEqual([{ url: 'https://p/1.jpg', caption: null }, { url: 'https://u/a', caption: null }, { url: 'file://b', caption: 'Bill.pdf' }]);
     const bare = applyOps(base({ customers: [customer()] }), [{ ...update('customer', '7', {}), photos: [a] } as Op]);
     expect((bare.data.customers[0] as unknown as { photos: unknown[] }).photos).toEqual([{ url: 'file://a', caption: null }]);
   });
@@ -132,14 +132,14 @@ describe('applyOps: what the screens show', () => {
 
   test('unknown crop, zone or buyer shows a dash; null clears', () => {
     const shown = applyOps(base(), [
-      create({ kind: 'planting', clientId: 'p1', body: { sowDate: '2026-12-01', cropId: '99', zoneId: '98' }, photos: [{ uri: 'file://a', mimeType: 'image/jpeg' }, { uri: 'file://b', mimeType: 'image/jpeg', uploadedUrl: 'https://u/b' }] }),
+      create({ kind: 'planting', clientId: 'p1', body: { sowDate: '2026-12-01', cropId: '99', zoneId: '98' }, photos: [{ uri: 'file://a', mimeType: 'image/jpeg' }, { uri: 'file://b', mimeType: 'image/jpeg', uploadedUrl: 'https://u/b', caption: 'Full' }] }),
       update('sale', '5', { customerId: '55', cropId: null, quantityKg: undefined }),
       update('planting', '3', { zoneId: null }),
     ]);
     expect(applyOps(base(), [update('sale', '5', { customerId: null })]).data.sales[0].customer).toBeNull();
     const p = shown.data.plantings.find((x) => x.id === 'local:p1');
     expect(p).toMatchObject({ crop: { name: '—', localName: null }, zone: { name: '—' }, status: null });
-    expect(p?.photos).toEqual([{ url: 'file://a', caption: null }, { url: 'https://u/b', caption: null }]);
+    expect(p?.photos).toEqual([{ url: 'file://a', caption: null }, { url: 'https://u/b', caption: 'Full' }]);
     expect(shown.data.sales[0]).toMatchObject({ customer: { id: '55', name: '—' }, crop: null, quantityKg: 4, editedByLabel: 'Asha' });
     expect(shown.data.plantings.find((x) => x.id === '3')?.zone).toBeNull();
   });

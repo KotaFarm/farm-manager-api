@@ -27,6 +27,15 @@ export const VIDEO_LIMIT_MESSAGE = "This month's space for videos and voice note
 export const DOCUMENT_TYPES = { 'application/pdf': 'pdf', ...PHOTO_TYPES } as const;
 export type DocumentContentType = keyof typeof DOCUMENT_TYPES;
 
+/** An expense's bill: a PDF invoice or a photo of the paper (Gagan, Dec 2026). */
+export const EXPENSE_FILE_TYPES = DOCUMENT_TYPES;
+export type ExpenseFileContentType = DocumentContentType;
+
+/** A PDF, by its address (an expense invoice or a farm document): never shrunk or shown as an image. */
+export function isPdfPath(pathOrUrl: string): boolean {
+  return /\.pdf$/i.test(pathOrUrl);
+}
+
 /** Files per storage list call. */
 const LIST_PAGE = 1000;
 
@@ -93,6 +102,16 @@ export class UploadsService {
   /** The same for a farm document (Owners): kept under `<farmId>/documents/`. */
   createDocumentUpload(farmId: string, contentType: DocumentContentType) {
     return this.signUpload(`${farmId}/documents/${randomUUID()}.${DOCUMENT_TYPES[contentType]}`, contentType);
+  }
+
+  /**
+   * The same for an expense's bill (Owners and Managers): a PDF invoice or
+   * a photo, under `<farmId>/expenses/<month>/`, which never goes to the
+   * farm's Drive photo folders.
+   */
+  createExpenseUpload(farmId: string, contentType: ExpenseFileContentType) {
+    const month = new Date().toISOString().slice(0, 7);
+    return this.signUpload(`${farmId}/expenses/${month}/${randomUUID()}.${EXPENSE_FILE_TYPES[contentType]}`, contentType);
   }
 
   private async signUpload(path: string, contentType: string) {

@@ -535,10 +535,13 @@ export function Details(props: {
   audit?: Parameters<typeof auditLine>[0];
   /** Shown instead of the audit line when a row has none (harvests: "By Ramesh"). */
   by?: string;
+  /** Under the photos, e.g. an expense's PDF invoices. */
+  files?: ReactNode;
 }) {
   return (
     <View style={recordStyles.editor} testID="record-details">
       {props.photos?.length ? <DetailPhotos urls={props.photos} /> : null}
+      {props.files}
       <View style={styles.details}>
         {props.rows
           .filter(([, v]) => v)

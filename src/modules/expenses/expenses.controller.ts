@@ -7,8 +7,9 @@ import { IdParamPipe } from '../../common/utils/id-param.pipe';
 import { FARM_HEADER } from '../../common/http/farm-header';
 import { IF_MATCH_HEADER, parseIfMatch } from '../../common/http/if-match';
 import { FarmAccessGuard } from '../access/farm-access.guard';
+import { UploadsService } from '../uploads/uploads.service';
 import { ExpensesService } from './expenses.service';
-import { CreateExpenseDto, ExpenseExportQueryDto, ExpenseQueryDto, ExpenseReportQueryDto, UpdateExpenseDto } from './dto/expense.dto';
+import { CreateExpenseDto, ExpenseExportQueryDto, ExpenseUploadDto, ExpenseQueryDto, ExpenseReportQueryDto, UpdateExpenseDto } from './dto/expense.dto';
 
 /**
  * Farm expenses. Owners and Managers only, for reading too (Gagan, Dec
@@ -23,11 +24,25 @@ import { CreateExpenseDto, ExpenseExportQueryDto, ExpenseQueryDto, ExpenseReport
 @MembersOnly()
 @Controller('expenses')
 export class ExpensesController {
-  constructor(private readonly expenses: ExpensesService) {}
+  constructor(
+    private readonly expenses: ExpensesService,
+    private readonly uploads: UploadsService,
+  ) {}
 
   @Post()
   create(@CurrentFarm() farm: FarmContext, @Body() dto: CreateExpenseDto) {
     return this.expenses.create(farm, dto);
+  }
+
+  /**
+   * A signed address to upload one bill: a PDF invoice or a photo (PUT the
+   * file there, then send its `publicUrl` in the expense's `photos`, with
+   * the file's name as `caption`).
+   */
+  @Post('upload')
+  @HttpCode(200)
+  upload(@CurrentFarm() farm: FarmContext, @Body() dto: ExpenseUploadDto) {
+    return this.uploads.createExpenseUpload(farm.farmId, dto.contentType);
   }
 
   /** Newest first. */
