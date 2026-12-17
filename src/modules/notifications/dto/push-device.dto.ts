@@ -22,4 +22,9 @@ export class PushDeviceDto {
   @IsOptional()
   @IsBoolean()
   sales?: boolean;
+
+  /** Tell this phone when an expense is added, changed or deleted (Owners and Managers). Left out: unchanged (on for a new phone). */
+  @IsOptional()
+  @IsBoolean()
+  expenses?: boolean;
 }

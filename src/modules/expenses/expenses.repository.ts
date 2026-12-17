@@ -74,7 +74,7 @@ export class ExpensesRepository {
 
   /** With how many photos it has, so photos added later go after them. */
   findById(farmId: string, id: bigint) {
-    return this.prisma.expense.findFirst({ where: { id, farmId }, select: { id: true, _count: { select: { photos: true } } } });
+    return this.prisma.expense.findFirst({ where: { id, farmId }, select: { id: true, amountInr: true, category: true, notes: true, paid: true, _count: { select: { photos: true } } } });
   }
 
   /** `expected`: apply only if the row still has this version (else Prisma's P2025). */

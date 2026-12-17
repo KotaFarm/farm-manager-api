@@ -1152,15 +1152,18 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   bundle). `PushSetup` (`src/components/Notifications.tsx`, mounted in
   `_layout.tsx`) registers the phone once an owner with `field:write` or
   `sales:write` is signed in (`getsNotifications`), asking the phone's
-  permission the first time, and saves the answer `{ token, harvests, sales }`
+  permission the first time, and saves the answer `{ token, harvests, sales, expenses }`
   under `KEYS.push`; offline it just tries again next open. More →
   Notifications (`NotificationSwitches`): a switch per kind ("New harvests",
-  "New sales", each only with that ability), "Turn on notifications" if not
+  "New sales", "Expenses" (added, changed or deleted; `sales:write`), each
+  only with that ability; a phone saved before `expenses` existed shows it
+  on, as the server does), "Turn on notifications" if not
   asked yet, or "Open phone settings" if refused. Switches are per phone
   (`PUT /push-devices`, straight to the API). Sign-out calls `forgetPush`
   (DELETE on the server while the Google sign-in still works; the phone copy
   is dropped even with no signal). A tapped notification opens its
-  `data.url` (`/harvests`, `/sales?sale=<id>`) through
+  `data.url` (`/harvests`, `/sales?sale=<id>`, `/expenses?expense=<id>`, which
+  opens that expense) through
   `useOpenFromNotification`; only paths starting with `/` are followed.
   Tests use `test/mocks/expo-notifications.ts` (set in `test/setup.ts`).
   **Credentials (once, on Expo):** iOS needs an Apple Push Notifications key

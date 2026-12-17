@@ -677,6 +677,8 @@ export interface PushPrefs {
   token: string;
   harvests: boolean;
   sales: boolean;
+  /** Missing on a phone that registered before expense news (Dec 2026): on, like the server's default. */
+  expenses?: boolean;
 }
 
 /** What the app sends to register a phone or change its switches. */
@@ -685,6 +687,7 @@ export interface PushDeviceInput {
   platform: 'ios' | 'android';
   harvests?: boolean;
   sales?: boolean;
+  expenses?: boolean;
 }
 
 // ── Farm setup (Owners) ──
