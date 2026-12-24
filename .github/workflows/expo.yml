@@ -13,7 +13,9 @@ name: Phone apps
 #
 # New store builds start only when no build has this commit's native part
 # (fingerprint) yet, and never past the month's build limit:
-# scripts/ci/phone-builds.mjs decides, for the boxes below too. The Android
+# scripts/ci/phone-builds.mjs decides, for the boxes below too. Android
+# builds start by themselves only with the repo variable ANDROID_BUILDS = on;
+# without it, use the boxes. The Android
 # install file (profile "preview") has a page on expo.dev with a QR code /
 # link anyone can open on a phone. Updates only reach builds with the same
 # native fingerprint, so a phone on an old build keeps working and gets new
@@ -111,6 +113,9 @@ jobs:
           FORCE_IOS: ${{ inputs.ios_build }}
           FORCE_ANDROID: ${{ inputs.android_build }}
           FORCE_PLAY: ${{ inputs.play_build }}
+          # Android has no users yet (Gagan, Dec 2026), so its builds start only
+          # from the boxes; repo variable ANDROID_BUILDS = on starts them again.
+          ANDROID_AUTO: ${{ vars.ANDROID_BUILDS == 'on' }}
           # Google Play internal testing: on since the Play service account key
           # went on Expo (Dec 11 2026); repo variable PLAY_AUTO = off stops it.
           PLAY_AUTO: ${{ vars.PLAY_AUTO != 'off' }}
@@ -192,7 +197,7 @@ jobs:
 
   # Google Play: the release file (.aab, profile "production", channel
   # production). Runs by hand with "Also build the Google Play file", and for
-  # a native part without one unless the repo variable PLAY_AUTO is "off". The
+  # a native part without one while ANDROID_BUILDS is "on" and PLAY_AUTO isn't "off". The
   # finished build is sent to Play's internal testing track
   # (--auto-submit, submit.production.android in eas.json) with the Google
   # service account key stored on Expo; no Google key in GitHub. With

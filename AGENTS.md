@@ -908,8 +908,9 @@ staging copy of each on a staging Supabase project.
 - Phone apps (iOS / Android): GitHub Actions "Phone apps" (`expo.yml`,
   secret `EXPO_TOKEN`, Expo account `gaganmani90`) sends every `worker-app/`
   change on main to installed apps as an over-the-air update. It starts
-  store builds (TestFlight, Android install file, Google Play internal
-  testing unless the repo variable `PLAY_AUTO` is `off`) only when no Expo
+  store builds (TestFlight; the Android install file and Google Play
+  internal testing only while the repo variable `ANDROID_BUILDS` is `on`)
+  only when no Expo
   build has the commit's native part yet, and never past the month's build
   limit (`scripts/ci/phone-builds.mjs`; `worker-app/AGENTS.md` → Build
   limit). **Never start a build any other way.** With the pipeline on,

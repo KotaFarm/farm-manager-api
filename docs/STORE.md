@@ -148,7 +148,8 @@ click in Play Console ("Promote release"). Set up once:
    `com.kotafarm.farmwork` → Service credentials → "Google service account
    key for Expo Submit" → Add → upload the `.json`. Then delete the file
    from the computer.
-Done Dec 11 2026, so it is on by default. From then on: native change on
+Done Dec 11 2026. Off since Dec 24 2026 (no Android users yet): set the repo
+variable `ANDROID_BUILDS` = `on` to start it again. While it is on: native change on
 main (or "Phone apps" → Run workflow → "Also build the Google Play file") →
 build on Expo → upload to Internal testing. To stop it, add the repo
 variable `PLAY_AUTO` = `off` (GitHub → Settings → Secrets and variables →
