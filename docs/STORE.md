@@ -125,8 +125,8 @@ Later releases: every change on main reaches installed apps over the air
 ### Automatic internal testing (Dec 2026)
 
 After the first release has been uploaded by hand (Google refuses API
-uploads before that), every native change on main builds a new `.aab` and
-sends it to Play's **Internal testing** track, rolled out at once
+uploads before that), a native change on main builds a new `.aab` (within
+the month's build limit, `worker-app/AGENTS.md` → Build limit) and sends it to Play's **Internal testing** track, rolled out at once
 (`submit.production.android` in `worker-app/eas.json`: track `internal`,
 release status `completed`; the `play` job in `expo.yml` with
 `--auto-submit`). Internal testers get it from Play in minutes, with no

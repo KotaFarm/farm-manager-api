@@ -11,11 +11,13 @@ name: Phone apps
 # directly. A daily Deploy run that puts a waiting web app live sends the
 # waiting phone update too.
 #
-# When the native part changes (app.json, packages, icons…), a new Android
-# install file is built on Expo (profile "preview"); its page on expo.dev has
-# a QR code / link anyone can open on a phone. Updates only reach builds with
-# the same native fingerprint, so a phone on an old build keeps working and
-# gets new changes after installing the new build.
+# New store builds start only when no build has this commit's native part
+# (fingerprint) yet, and never past the month's build limit:
+# scripts/ci/phone-builds.mjs decides, for the boxes below too. The Android
+# install file (profile "preview") has a page on expo.dev with a QR code /
+# link anyone can open on a phone. Updates only reach builds with the same
+# native fingerprint, so a phone on an old build keeps working and gets new
+# changes after installing the new build.
 #
 # Needs the repo secret EXPO_TOKEN (Expo account gaganmani90). The repo is
 # public: nothing secret is printed.
@@ -33,6 +35,10 @@ on:
         default: false
       play_build:
         description: Also build the Google Play file (.aab) for the Play Console
+        type: boolean
+        default: false
+      check_only:
+        description: Only say which builds would start (sends and builds nothing)
         type: boolean
         default: false
   push:
@@ -61,23 +67,15 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       app: ${{ steps.diff.outputs.app }}
-      native: ${{ steps.runtime.outputs.native || steps.diff.outputs.native }}
-      ios: ${{ steps.runtime.outputs.ios || steps.diff.outputs.ios }}
-      play: ${{ steps.runtime.outputs.play || steps.diff.outputs.play }}
+      native: ${{ steps.builds.outputs.native }}   # Android install file
+      ios: ${{ steps.builds.outputs.ios }}
+      play: ${{ steps.builds.outputs.play }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
       - id: diff
-        env:
-          IOS_AUTO: 'true'  # iPhone credentials are stored on Expo (made 2026-12-02)
-          # Google Play internal testing: on since the Play service account key
-          # went on Expo (Dec 11 2026); repo variable PLAY_AUTO = off stops it.
-          PLAY_AUTO: ${{ vars.PLAY_AUTO != 'off' && 'true' || 'false' }}
         run: |
-          if [ "${{ inputs.ios_build }}" = "true" ]; then echo "ios=true" >> "$GITHUB_OUTPUT"; fi
-          if [ "${{ inputs.play_build }}" = "true" ]; then echo "play=true" >> "$GITHUB_OUTPUT"; fi
-          if [ "${{ inputs.android_build }}" = "true" ]; then echo "native=true" >> "$GITHUB_OUTPUT"; echo "app=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" 2>/dev/null || git diff --name-only HEAD~1 HEAD)
           # Send an update: run by hand, a direct push (paths-filtered), a
           # deploy push that changed the app or put the web app live, or a
@@ -93,52 +91,35 @@ jobs:
           elif echo "$files" | grep -qE '^(worker-app/|\.github/workflows/expo\.yml)'; then app=true
           else app=false; fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
-          if echo "$files" | grep -qE '^worker-app/(app\.json|eas\.json|package\.json|assets/)'; then
-            echo "native=true" >> "$GITHUB_OUTPUT"
-            # A new iPhone build too, once IOS_AUTO is true.
-            if [ "$IOS_AUTO" = "true" ]; then echo "ios=true" >> "$GITHUB_OUTPUT"; fi
-            # And a Google Play file sent to internal testing, unless PLAY_AUTO is off.
-            if [ "$PLAY_AUTO" = "true" ]; then echo "play=true" >> "$GITHUB_OUTPUT"; fi
-          else
-            echo "native=false" >> "$GITHUB_OUTPUT"
-          fi
-      # The diff above only sees this push. When the run for the push that
-      # changed the native part was cancelled (a later merge came in), the
-      # next run saw no native change and no build was made: on Dec 17 2026
-      # PR 166 added expo-document-picker, every update went to a runtime no
-      # installed app had, and nothing reached phones. So also ask Expo
-      # whether a build exists for this commit's runtime (the fingerprint).
+      # Asks Expo rather than this push's diff. A diff missed native changes
+      # whose run was cancelled by a later merge (Dec 17 2026: PR 166 added
+      # expo-document-picker, every update went to a runtime no installed app
+      # had, and nothing reached phones), and built again when nothing native
+      # had changed.
       - uses: actions/setup-node@v4
-        if: steps.diff.outputs.app == 'true' && steps.diff.outputs.native != 'true'
+        if: steps.diff.outputs.app == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: worker-app/package-lock.json
-      - id: runtime
-        if: steps.diff.outputs.app == 'true' && steps.diff.outputs.native != 'true'
+      - run: npm ci
+        if: steps.diff.outputs.app == 'true'
+      - id: builds
+        name: Which builds may start
+        if: steps.diff.outputs.app == 'true'
         env:
-          PLAY_AUTO: ${{ vars.PLAY_AUTO != 'off' && 'true' || 'false' }}
-        run: |
-          npm ci
-          missing=false
-          for platform in ios android; do
-            hash=$(npx eas-cli@latest fingerprint:generate --platform "$platform" --json --non-interactive | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).hash))')
-            # Any build for that runtime that didn't fail counts (queued too).
-            found=$(npx eas-cli@latest build:list --platform "$platform" --runtime-version "$hash" --limit 20 --json --non-interactive \
-              | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).filter(b=>!["ERRORED","CANCELED"].includes(b.status)).length))')
-            echo "$platform runtime builds: $found"
-            if [ "$found" = "0" ]; then missing=true; fi
-          done
-          if [ "$missing" = true ]; then
-            echo "::warning::No phone build has this commit's native part yet (an earlier run was probably cancelled), so new builds are started."
-            echo "native=true" >> "$GITHUB_OUTPUT"
-            echo "ios=true" >> "$GITHUB_OUTPUT"
-            if [ "$PLAY_AUTO" = "true" ]; then echo "play=true" >> "$GITHUB_OUTPUT"; fi
-          fi
+          FORCE_IOS: ${{ inputs.ios_build }}
+          FORCE_ANDROID: ${{ inputs.android_build }}
+          FORCE_PLAY: ${{ inputs.play_build }}
+          # Google Play internal testing: on since the Play service account key
+          # went on Expo (Dec 11 2026); repo variable PLAY_AUTO = off stops it.
+          PLAY_AUTO: ${{ vars.PLAY_AUTO != 'off' }}
+          BUILD_UNITS: ${{ vars.BUILD_UNITS }}
+        run: node ../scripts/ci/phone-builds.mjs
 
   update:
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.app == 'true' && !inputs.check_only
     runs-on: ubuntu-latest
     # A stuck `eas update` once held the deploy queue for hours (every later
     # Deploy waits on it), so give up and fail instead.
@@ -210,8 +191,8 @@ jobs:
       - run: npx eas-cli@latest build --platform android --profile preview --non-interactive --no-wait
 
   # Google Play: the release file (.aab, profile "production", channel
-  # production). Runs by hand with "Also build the Google Play file", and on
-  # every native change unless the repo variable PLAY_AUTO is "off". The
+  # production). Runs by hand with "Also build the Google Play file", and for
+  # a native part without one unless the repo variable PLAY_AUTO is "off". The
   # finished build is sent to Play's internal testing track
   # (--auto-submit, submit.production.android in eas.json) with the Google
   # service account key stored on Expo; no Google key in GitHub. With

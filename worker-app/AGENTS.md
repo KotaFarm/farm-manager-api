@@ -1416,17 +1416,16 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   "Installed version" before any update) with "Check for updates", so
   anyone can tell whether a fix has reached their phone. All of this is off
   on the web app (its service worker updates it) and in development
-  (`updatesOn`); tests use `test/mocks/expo-updates.ts`. When `app.json`, `eas.json`, `package.json` or `assets/`
-  change it also starts `eas build -p android --profile preview`; the build
-  page on expo.dev has the install link. An update reaches only builds with
+  (`updatesOn`); tests use `test/mocks/expo-updates.ts`. When no build has
+  the commit's native part it also starts `eas build -p android --profile
+  preview`; the build page on expo.dev has the install link. An update reaches only builds with
   the same native fingerprint, so native changes need a new build.
 - **Google Play:** "Phone apps" → Run workflow → "Also build the Google
   Play file" builds the `.aab` (profile `production`) for the Play Console;
   the first upload and the closed test are by hand (`../docs/STORE.md` →
   Google Play setup). Unless the repo variable `PLAY_AUTO` is `off` (the
   Play service account key went on Expo Dec 11 2026, `../docs/STORE.md` →
-  Automatic internal testing), every native change also builds the `.aab` and sends
-  it to Play's internal testing track (`--auto-submit`,
+  Automatic internal testing), a native part without one also gets an `.aab`, sent to Play's internal testing track (`--auto-submit`,
   `submit.production.android`: track `internal`, `releaseStatus`
   `completed`). Like the Apple key, the Google key lives only on Expo,
   never in GitHub.
@@ -1442,9 +1441,9 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   (made once on a computer with that same command and an Apple sign-in;
   Gagan chose not to keep Apple keys in GitHub). App Store Connect app
   6841772529 is `submit.production.ios.ascAppId` in `eas.json`. It runs from
-  "Run workflow" with "Also build for iPhone", and on every native change
-  (`IOS_AUTO` in the workflow; credentials made 2026-12-02, App Store
-  Connect key role App Manager). Over-the-air updates go to both
+  "Run workflow" with "Also build for iPhone", and when no build has the
+  commit's native part (credentials made 2026-12-02, App Store Connect key
+  role App Manager). Over-the-air updates go to both
   channels, `preview` and `production`. Testers are added in App Store
   Connect → TestFlight (each build lasts 90 days).
 - Store settings: iPhone only (`supportsTablet: false`); the microphone
@@ -1456,13 +1455,29 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - **A build for every runtime** (Dec 17 2026: PR 166 added
   `expo-document-picker`, its Deploy run was cancelled by the next merge,
   so no build was made and every later update went to a runtime no phone
-  had). Besides the push's own diff, `expo.yml`'s `changes` job asks Expo
-  whether any build (not errored or cancelled) exists for this commit's iOS
+  had). So `expo.yml`'s `changes` job asks Expo, not the push's diff,
+  whether a build (not errored or cancelled) exists for this commit's iOS
   and Android fingerprints (`eas fingerprint:generate`, `eas build:list
-  --runtime-version`); when one is missing it starts the native builds
-  (TestFlight, Android install file, Play unless `PLAY_AUTO` is off), with
-  a warning. If phones don't get a merged change, compare the runtime in
-  the update's log with the latest build's on expo.dev.
+  --runtime-version`), per platform and profile, and starts the missing
+  ones. If phones don't get a merged change, compare the runtime in the
+  update's log with the latest build's on expo.dev.
+- **Build limit** (Gagan, Dec 2026: releases must fit the Expo plan).
+  Updates are free, store builds are not, and Expo only emails when the
+  month's credit runs out; it doesn't stop. `scripts/ci/phone-builds.mjs`
+  stops instead: `MONTH_UNITS` a billing period (Android 1, iPhone 2, large
+  worker double; repo variable `BUILD_UNITS` wins), counting every app on
+  the Expo account and failed builds. Past it, or if the usage can't be
+  read, no build starts, by hand or not; updates still go out, and the first
+  run after the month resets builds what is missing. Release rules:
+  - Ship JavaScript changes as updates. Don't build just to refresh.
+  - Put native changes (packages with native code, `app.json`, icons, SDK
+    or Dependabot bumps of native packages) together in one planned
+    release: each costs 4 units for the three builds.
+  - After two failed builds of the same native part it stops: read the
+    log and fix the cause before building again.
+  - Start builds only with "Phone apps" → Run workflow, never `eas build`
+    on a computer: that skips the limit. "Only say which builds would
+    start" on a branch shows what merging would cost.
 - Owner Google sign-in on phones opens a browser sheet and returns to
   `farmwork://auth-callback`. That address must be in Supabase → Auth → URL
   Configuration → Redirect URLs, or Google sign-in fails on phones.
