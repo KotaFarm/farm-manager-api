@@ -907,12 +907,12 @@ staging copy of each on a staging Supabase project.
   only Vercel value GitHub needs.
 - Phone apps (iOS / Android): GitHub Actions "Phone apps" (`expo.yml`,
   secret `EXPO_TOKEN`, Expo account `gaganmani90`) sends every `worker-app/`
-  change on main to installed apps as an over-the-air update and starts a
-  new Android build on Expo when native parts change (plus a TestFlight
-  build, and a Google Play internal-testing upload unless the repo variable
-  `PLAY_AUTO` is `off`); a native change is also caught when no Expo build
-  has the commit's fingerprint yet, so a cancelled run can't skip it
-  (`worker-app/AGENTS.md` → Phone apps). With the pipeline on,
+  change on main to installed apps as an over-the-air update. It starts
+  store builds (TestFlight, Android install file, Google Play internal
+  testing unless the repo variable `PLAY_AUTO` is `off`) only when no Expo
+  build has the commit's native part yet, and never past the month's build
+  limit (`scripts/ci/phone-builds.mjs`; `worker-app/AGENTS.md` → Build
+  limit). **Never start a build any other way.** With the pipeline on,
   `deploy.yml` calls it after production, and it sends nothing (warning)
   unless the live API already serves that commit's API code: **phones must
   never get ahead of the API**. Don't add another trigger that publishes
