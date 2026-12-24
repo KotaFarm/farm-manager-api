@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain script for CI, no types
-import { TARGETS, needsBuild, thatFit, units, unitsUsed } from '../../../scripts/ci/phone-builds.mjs';
+import { TARGETS, needsBuild, startsItself, thatFit, units, unitsUsed } from '../../../scripts/ci/phone-builds.mjs';
 
 const medium = () => 'medium';
 const usage = (byPlatformAndSize: unknown) => ({
@@ -13,6 +13,14 @@ const outputs = (list: { output: string }[]) => list.map((t) => t.output);
 describe('phone build limit', () => {
   it('weighs builds like the price list', () => {
     expect([units('ANDROID'), units('ios'), units('android', 'large'), units('IOS', 'large')]).toEqual([1, 2, 2, 4]);
+  });
+
+  it('starts only the iPhone build by itself while Android is off', () => {
+    const auto = (env: Record<string, string>) => outputs(TARGETS.filter((t: { output: string }) => startsItself(t, env)));
+    expect(auto({ PLAY_AUTO: 'true' })).toEqual(['ios']);
+    expect(auto({ ANDROID_AUTO: 'false', PLAY_AUTO: 'true' })).toEqual(['ios']);
+    expect(auto({ ANDROID_AUTO: 'true', PLAY_AUTO: 'true' })).toEqual(['ios', 'play', 'native']);
+    expect(auto({ ANDROID_AUTO: 'true', PLAY_AUTO: 'false' })).toEqual(['ios', 'native']);
   });
 
   it('builds a native part once, and stops after two failures', () => {

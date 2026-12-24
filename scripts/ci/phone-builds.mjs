@@ -16,7 +16,8 @@
  *   cd worker-app && node ../scripts/ci/phone-builds.mjs
  *
  * Env: EXPO_TOKEN, FORCE_IOS / FORCE_ANDROID / FORCE_PLAY ("true" = the
- * by-hand boxes), PLAY_AUTO ("false" = no automatic Google Play build),
+ * by-hand boxes), ANDROID_AUTO ("true" = Android builds start by themselves
+ * too), PLAY_AUTO ("false" = no automatic Google Play build),
  * BUILD_UNITS (repo variable, wins over MONTH_UNITS).
  * Writes ios, native (Android install file) and play = true|false to
  * $GITHUB_OUTPUT. The repo is public, so the log never shows usage numbers.
@@ -42,6 +43,12 @@ const COUNTED = ['FINISHED', 'ERRORED']; // what Expo's usage report counts
 
 export function units(platform, size = 'medium') {
   return (platform.toLowerCase() === 'ios' ? 2 : 1) * (size === 'large' ? 2 : 1);
+}
+
+/** Targets that may build without a by-hand box. Android waits for ANDROID_AUTO: it has no users yet. */
+export function startsItself(target, env) {
+  if (target.platform === 'android' && env.ANDROID_AUTO !== 'true') return false;
+  return target.output !== 'play' || env.PLAY_AUTO !== 'false';
 }
 
 /** Does this native part need a build, given its builds so far? */
@@ -97,7 +104,7 @@ function main() {
   const runtimes = {};
   const wanted = TARGETS.filter((t) => {
     if (forced[t.output] === 'true') return true;
-    if (t.output === 'play' && process.env.PLAY_AUTO === 'false') return false;
+    if (!startsItself(t, process.env)) return false;
     runtimes[t.platform] ??= eas('fingerprint:generate', '--platform', t.platform).hash;
     if (!runtimes[t.platform]) throw new Error(`no ${t.platform} fingerprint`);
     const answer = needsBuild(

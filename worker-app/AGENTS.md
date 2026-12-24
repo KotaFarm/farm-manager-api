@@ -1473,6 +1473,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   - Put native changes (packages with native code, `app.json`, icons, SDK
     or Dependabot bumps of native packages) together in one planned
     release: each costs 4 units for the three builds.
+  - **Android builds are off** (Gagan, Dec 2026: no Android users yet).
+    Only the iPhone build starts by itself. Repo variable `ANDROID_BUILDS`
+    = `on` turns both Android builds back on; the "Run workflow" boxes
+    build one by hand.
   - After two failed builds of the same native part it stops: read the
     log and fix the cause before building again.
   - Start builds only with "Phone apps" → Run workflow, never `eas build`
