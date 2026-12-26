@@ -39,6 +39,9 @@ function corsFor(url: string): Record<string, unknown> {
   return out;
 }
 
+/** The function main.ts hands over to write the public API's document. */
+const publicDocs = () => (nest.setup.mock.calls.find((c) => c[0] === 'public/docs')![2] as () => unknown)();
+
 async function boot() {
   vi.resetModules();
   Object.values(nest.app).forEach((fn) => (fn as { mockClear?: () => void }).mockClear?.());
@@ -62,7 +65,11 @@ describe('main.ts bootstrap', () => {
     // The public API is open to any website, whatever CORS_ORIGIN says.
     expect(corsFor('/v1/public/farms/kovana')).toEqual(expect.objectContaining({ origin: '*' }));
     expect(nest.setup).toHaveBeenCalledWith('docs', nest.app, {});
-    expect(nest.setup).toHaveBeenCalledWith('public/docs', nest.app, {}, { useGlobalPrefix: true });
+    // The public document is written when first asked for, not at every start.
+    expect(nest.setup).toHaveBeenCalledWith('public/docs', nest.app, expect.any(Function), { useGlobalPrefix: true });
+    const written = nest.createDocument.mock.calls.length;
+    expect(publicDocs()).toEqual({});
+    expect(nest.createDocument).toHaveBeenCalledTimes(written + 1);
     // main.ts is re-imported after resetModules, so compare the hook by name.
     expect(nest.app.addHook).toHaveBeenCalledWith('onSend', expect.objectContaining({ name: etagHook.name }));
     expect(nest.app.addHook).toHaveBeenCalledWith('onSend', expect.objectContaining({ name: securityHeadersHook.name }));
@@ -80,12 +87,15 @@ describe('main.ts bootstrap', () => {
   it('on the live API: only the app may call from a browser, and /docs is hidden', async () => {
     delete process.env.CORS_ORIGIN;
     vi.stubEnv('VERCEL_ENV', 'production');
+    nest.setup.mockClear();
+    nest.createDocument.mockClear();
     await boot();
     expect(corsFor('/v1/farms')).toEqual(expect.objectContaining({ origin: [APP_ORIGIN] }));
     expect(corsFor('/v1/public/farms/kovana/harvests')).toEqual(expect.objectContaining({ origin: '*' }));
     // Only the public API's own docs are served.
     expect(nest.setup).toHaveBeenCalledTimes(1);
-    expect(nest.setup).toHaveBeenCalledWith('public/docs', nest.app, {}, { useGlobalPrefix: true });
+    expect(nest.setup).toHaveBeenCalledWith('public/docs', nest.app, expect.any(Function), { useGlobalPrefix: true });
+    expect(nest.createDocument).not.toHaveBeenCalled(); // a start does no docs work
     vi.stubEnv('API_DOCS', 'on'); // a developer can turn them back on
     nest.setup.mockClear();
     await boot();
