@@ -1,5 +1,5 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
-import WorkLogScreen, { dayLine, lineText } from '../../src/app/work';
+import { fireEvent, render, screen, userEvent } from '@testing-library/react-native';
+import WorkLogScreen, { WORK_PAGE, dayLine, lineText } from '../../src/app/work';
 import { useWorkLog } from '../../src/lib/useWorkLog';
 import { ownerFarm, ownerState } from '../mocks/owner';
 
@@ -62,6 +62,22 @@ test('more pages: the last day waits for its totals; "Show earlier work"', async
   expect(screen.queryByText(/8 Dec(?: 2026)? · 2 people$/)).toBeNull();
   await userEvent.press(screen.getByTestId('show-earlier'));
   expect(l.showEarlier).toHaveBeenCalled();
+});
+
+test('draws a page of entries at first, more when scrolled or asked, then the server\'s next page', async () => {
+  const many = Array.from({ length: WORK_PAGE * 2 + 1 }, (_, i) => entry(`e${i}`, '2026-12-09'));
+  const l = log({ entries: many, more: true });
+  mockLog.mockReturnValue(l);
+  await render(<WorkLogScreen />);
+  expect(mockLog).toHaveBeenCalledWith(false);
+  expect(screen.getAllByTestId(/^work-e\d+$/)).toHaveLength(WORK_PAGE);
+  await fireEvent.scroll(screen.getByTestId('work-scroll'), { nativeEvent: { contentOffset: { y: 1700 }, contentSize: { height: 3000, width: 300 }, layoutMeasurement: { height: 800, width: 300 } } });
+  expect(screen.getAllByTestId(/^work-e\d+$/)).toHaveLength(WORK_PAGE * 2);
+  await userEvent.press(screen.getByTestId('show-earlier'));
+  expect(l.showEarlier).not.toHaveBeenCalled();
+  expect(screen.getAllByTestId(/^work-e\d+$/)).toHaveLength(many.length);
+  await userEvent.press(screen.getByTestId('show-earlier'));
+  expect(l.showEarlier).toHaveBeenCalledTimes(1);
 });
 
 test('loading, offline, empty and error states', async () => {

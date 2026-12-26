@@ -1,6 +1,6 @@
 import { Redirect, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 import { AddMenu, OwnerScroll, SectionTabs } from '../components/ownerNav';
 import { PhotoImage, PhotoViewer, prefetchFull, useBrokenPhotos } from '../components/Photos';
@@ -14,6 +14,7 @@ import { fieldSections } from '../lib/ownerNav';
 import { modeBadge } from '../lib/records/access';
 import { formatDate, formatDateTime } from '../lib/records/format';
 import { byDay } from '../lib/records/summary';
+import { useDrawMore } from '../lib/useDrawMore';
 import { usePhotoFeed } from '../lib/usePhotoFeed';
 import type { PhotoFeedItem, PhotoFeedKind } from '../lib/types';
 
@@ -43,16 +44,12 @@ export function photoCaption(p: PhotoFeedItem): string {
 export default function PhotosScreen() {
   const owner = useOwner();
   const [kind, setKind] = useState<PhotoFeedKind | 'all'>('all');
-  const feed = usePhotoFeed(kind === 'all' ? null : kind);
+  const feed = usePhotoFeed(kind === 'all' ? null : kind, false);
   const [open, setOpen] = useState<number | null>(null);
   // A photo that can't be shown is left out, never a blank tile.
   const [broken, markBroken] = useBrokenPhotos();
-  const [shown, setShown] = useState(PHOTO_PAGE);
+  const { shown, onScroll } = useDrawMore(PHOTO_PAGE);
   const { refresh } = feed;
-  const nearEnd = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-    if (contentOffset.y + layoutMeasurement.height > contentSize.height - 600) setShown((n) => n + PHOTO_PAGE);
-  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -70,7 +67,7 @@ export default function PhotosScreen() {
   return (
     <Screen mode="owner" tab="field" fab={<AddMenu />}>
       <Header badge={modeBadge(owner.farm.role)} title="Field" />
-      <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} onScroll={nearEnd} testID="photos-scroll">
+      <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} onScroll={onScroll} testID="photos-scroll">
         <SectionTabs sections={fieldSections(owner.farm)} current="photos" />
         <OwnerUploads farmId={owner.farm.id} token={owner.token} onSent={refresh} />
         {feed.error ? <Banner tone="error">{feed.error}</Banner> : null}

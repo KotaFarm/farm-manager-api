@@ -14,9 +14,10 @@ const iso = (t: number) => todayISO(new Date(t));
 /**
  * The owner's Latest photos. The last 30 days show from the saved copy at
  * once, then refresh; "Show older" adds the 30 days before. `kind` narrows
- * it to work, harvests, plantings or tree checks.
+ * it to work, harvests, plantings or tree checks. Pass `autoLoad` false when
+ * the screen refreshes on focus itself (or each opening asks twice).
  */
-export function usePhotoFeed(kind: PhotoFeedKind | null = null) {
+export function usePhotoFeed(kind: PhotoFeedKind | null = null, autoLoad = true) {
   const { farm, token } = useOwner();
   const farmId = farm?.id;
   const allowed = farmCan(farm, 'field:read');
@@ -41,10 +42,11 @@ export function usePhotoFeed(kind: PhotoFeedKind | null = null) {
   useRetryWhileOffline(offline, refresh);
 
   useEffect(() => {
+    if (!autoLoad) return;
     void (async () => {
       await refresh();
     })();
-  }, [refresh]);
+  }, [autoLoad, refresh]);
 
   const mine = older?.kind === kind ? older : null;
   const from = mine?.from ?? latest?.from;

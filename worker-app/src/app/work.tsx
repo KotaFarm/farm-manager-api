@@ -13,8 +13,12 @@ import { modeBadge } from '../lib/records/access';
 import { formatDate } from '../lib/records/format';
 import { byDay } from '../lib/records/summary';
 import { formatHours } from '../lib/useLabourReport';
+import { useDrawMore } from '../lib/useDrawMore';
 import { useWorkLog } from '../lib/useWorkLog';
 import type { ActivityLineView, ActivityView } from '../lib/types';
+
+/** Entries drawn at first; scrolling near the end draws this many more (each brings its photos). */
+export const WORK_PAGE = 10;
 
 /** "Weeding · Okra Field · 3 people × 2 h" */
 export function lineText(l: ActivityLineView): string {
@@ -40,7 +44,8 @@ export function dayLine(day: string, rows: ActivityView[], complete: boolean): s
  */
 export default function WorkLogScreen() {
   const owner = useOwner();
-  const log = useWorkLog();
+  const log = useWorkLog(false);
+  const { shown, drawMore, onScroll } = useDrawMore(WORK_PAGE);
   const { refresh } = log;
 
   useFocusEffect(
@@ -52,12 +57,16 @@ export default function WorkLogScreen() {
 
   if (!owner.ready) return null;
   if (!owner.farm) return <Redirect href="/" />;
-  const days = byDay(log.entries ?? [], (a) => a.activityDate);
+  const entries = log.entries ?? [];
+  const days = byDay(entries.slice(0, shown), (a) => a.activityDate);
+  // Entries already here but not drawn yet, or on the server's next page.
+  const undrawn = shown < entries.length;
+  const more = undrawn || log.more;
 
   return (
     <Screen mode="owner" tab="field" fab={<AddMenu />}>
       <Header badge={modeBadge(owner.farm.role)} title="Field" />
-      <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} testID="work-scroll">
+      <OwnerScroll contentContainerStyle={rs.body} refreshControl={pullToRefresh(() => void refresh())} onScroll={onScroll} testID="work-scroll">
         <SectionTabs sections={fieldSections(owner.farm)} current="work" />
         {log.error ? <Banner tone="error">{log.error}</Banner> : null}
         {log.offline ? <OfflineLine saved={!!log.entries} onPress={() => void refresh()} /> : null}
@@ -66,14 +75,14 @@ export default function WorkLogScreen() {
         {days.map((g, i) => (
           <View key={g.day} style={styles.day} testID={`work-day-${g.day}`}>
             {/* The last day shown may go on in the next page: its totals would be short, so they wait. */}
-            <Text style={rs.dayHeader}>{dayLine(g.day, g.rows, !(log.more && i === days.length - 1))}</Text>
+            <Text style={rs.dayHeader}>{dayLine(g.day, g.rows, !(more && i === days.length - 1))}</Text>
             {g.rows.map((a) => (
               <WorkEntry key={a.id} entry={a} />
             ))}
           </View>
         ))}
-        {log.more && log.entries?.length ? (
-          <Button label="Show earlier work" variant="secondary" icon="history" onPress={() => void log.showEarlier()} busy={log.loadingMore} testID="show-earlier" />
+        {more && entries.length ? (
+          <Button label="Show earlier work" variant="secondary" icon="history" onPress={() => (undrawn ? drawMore() : void log.showEarlier())} busy={log.loadingMore} testID="show-earlier" />
         ) : null}
       </OwnerScroll>
     </Screen>
