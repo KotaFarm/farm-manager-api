@@ -57,8 +57,9 @@ async function bootstrap() {
   }
 
   // The public API's own docs are always served (/v1/public/docs, JSON at
-  // /v1/public/docs-json): they list only the /v1/public endpoints.
-  SwaggerModule.setup('public/docs', app, publicDocument(app), { useGlobalPrefix: true });
+  // /v1/public/docs-json): they list only the /v1/public endpoints. Written
+  // when first asked for, not at every start: a start costs free CPU time.
+  SwaggerModule.setup('public/docs', app, () => publicDocument(app), { useGlobalPrefix: true });
 
   const port = Number(process.env.PORT ?? 3000);
   await app.listen(port, '0.0.0.0');

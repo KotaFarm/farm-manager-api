@@ -208,8 +208,10 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   (`scripts/perf/measure.mjs`: weak 3G open times, offline open, headers).
 - **Photos load small copies.** Tiles and strips ask for a 400 px copy,
   the full-screen viewer a 1280 px WebP one (`/v1/photos?…&w=`, see Security
-  rules → Farm photos); the Photos grid draws 36 tiles and more as you
-  scroll. Never show an original photo in a list. Opening a photo must
+  rules → Farm photos); the Photos grid draws 36 tiles and Field → Work 10
+  entries, and more as you scroll (`useDrawMore`): every tile is its own
+  request to the API function, so never draw a whole list of photos at
+  once. Never show an original photo in a list. Opening a photo must
   feel instant (Gagan, Dec 2026: it took 3-8 s from the US): the viewer
   copy is made ahead of time, cached at Vercel's edge, fetched on
   finger-down, and the tile on the phone shows underneath until it lands

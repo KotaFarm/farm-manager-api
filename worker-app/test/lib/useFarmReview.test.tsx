@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { ApiError, api } from '../../src/lib/api';
-import { useFarmReview, useReviewSeen } from '../../src/lib/useFarmReview';
+import { REVIEW_KEEP_MS, reviewGotAt, useFarmReview, useReviewSeen } from '../../src/lib/useFarmReview';
 import { managerFarm, ownerFarm, ownerState } from '../mocks/owner';
 
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
@@ -12,6 +12,7 @@ const view = { on: true, review: null };
 
 beforeEach(async () => {
   await AsyncStorage.clear();
+  reviewGotAt.clear();
   mockApi.farmReview.mockReset().mockResolvedValue(view);
   ownerState.token.mockReset().mockResolvedValue('gtok');
   ownerState.farm = ownerFarm;
@@ -25,6 +26,22 @@ test('Owners and Managers load the latest review', async () => {
   ownerState.farm = managerFarm;
   const manager = await renderHook(() => useFarmReview());
   expect(manager.result.current.allowed).toBe(true);
+});
+
+test('opening again within the hour uses the copy; later, or with no copy left, it asks again', async () => {
+  const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000_000_000);
+  const first = await renderHook(() => useFarmReview());
+  await waitFor(() => expect(first.result.current.view).toEqual(view));
+  const again = await renderHook(() => useFarmReview());
+  await waitFor(() => expect(again.result.current.view).toEqual(view));
+  expect(mockApi.farmReview).toHaveBeenCalledTimes(1);
+  now.mockReturnValue(1_000_000_000_000 + REVIEW_KEEP_MS);
+  await renderHook(() => useFarmReview());
+  await waitFor(() => expect(mockApi.farmReview).toHaveBeenCalledTimes(2));
+  await AsyncStorage.clear(); // signed out and in again
+  await renderHook(() => useFarmReview());
+  await waitFor(() => expect(mockApi.farmReview).toHaveBeenCalledTimes(3));
+  now.mockRestore();
 });
 
 test('no signal: offline, then a good retry clears it; a refused read is an error', async () => {

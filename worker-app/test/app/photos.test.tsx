@@ -43,9 +43,9 @@ test('photos by day; tap one for full screen with who, what and where; filter by
   expect(screen.getByText('2 / 3')).toBeOnTheScreen();
   await userEvent.press(screen.getByLabelText('Close photo'));
   await userEvent.press(screen.getByText('Tree check'));
-  expect(mockFeed).toHaveBeenLastCalledWith('tree');
+  expect(mockFeed).toHaveBeenLastCalledWith('tree', false);
   await userEvent.press(screen.getByText('All'));
-  expect(mockFeed).toHaveBeenLastCalledWith(null);
+  expect(mockFeed).toHaveBeenLastCalledWith(null, false);
   await userEvent.press(screen.getByTestId('show-older'));
   expect(f.showOlder).toHaveBeenCalled();
 });

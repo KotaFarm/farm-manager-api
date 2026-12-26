@@ -11,8 +11,10 @@ import type { ActivityView, WorkLogPage } from './types';
  * The owner's Work log (`/work`): every work entry on the farm, newest
  * first (`GET /activities?paged=true`). The first page shows from the saved
  * copy at once, then refreshes; "Show earlier" adds the next page.
+ * Pass `autoLoad` false when the screen refreshes on focus itself (or each
+ * opening asks twice).
  */
-export function useWorkLog() {
+export function useWorkLog(autoLoad = true) {
   const { farm, token } = useOwner();
   const farmId = farm?.id;
   const allowed = farmCan(farm, 'field:read');
@@ -37,10 +39,11 @@ export function useWorkLog() {
   useRetryWhileOffline(offline, refresh);
 
   useEffect(() => {
+    if (!autoLoad) return;
     void (async () => {
       await refresh();
     })();
-  }, [refresh]);
+  }, [autoLoad, refresh]);
 
   const cursor = more ? more.nextCursor : (first?.nextCursor ?? null);
 
