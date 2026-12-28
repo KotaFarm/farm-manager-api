@@ -693,7 +693,56 @@ export interface PhotoFeedItem {
   where: string | null;
   note: string | null;
   entryId: string;
+  /** Labels (Gagan, Dec 2026: find a photo quickly). Missing on copies an older app saved. */
+  crop?: LabelName | null;
+  /** Who named the crop: the entry itself, Claude ("ai") or a person. */
+  cropBy?: 'entry' | 'ai' | 'person' | null;
+  places?: LabelName[];
+  starred?: boolean;
 }
+
+/** A crop or place as a photo's label. */
+export interface LabelName {
+  id: string;
+  name: string;
+  localName: string | null;
+}
+
+/** What to look for (GET /photo-feed/search); everything given must match. */
+export interface PhotoQuery {
+  q?: string;
+  cropId?: string;
+  zoneId?: string;
+  /** YYYY-MM */
+  month?: string;
+  starred?: boolean;
+}
+
+export interface PhotoSearchPage {
+  items: PhotoFeedItem[];
+  /** All matches; only on the first page. */
+  total: number | null;
+  nextCursor: string | null;
+}
+
+export type PhotoAlbum = LabelName & { count: number; cover: string | null };
+
+/** What there is to browse (GET /photo-feed/albums), most photos first. */
+export interface PhotoAlbums {
+  crops: PhotoAlbum[];
+  places: PhotoAlbum[];
+  months: { month: string; count: number }[];
+  starred: { count: number; covers: string[] };
+}
+
+/** Changes to a photo's labels (PATCH /photo-feed/:id/labels); only what is sent changes. */
+export interface PhotoLabelChange {
+  cropId?: string | null;
+  zoneId?: string | null;
+  starred?: boolean;
+}
+
+export type PhotoLabels = Required<Pick<PhotoFeedItem, 'crop' | 'cropBy' | 'places' | 'starred'>>;
 
 export interface PhotoFeed {
   from: string;

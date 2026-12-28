@@ -4,6 +4,7 @@ import type { FarmContext } from '../../../src/common/auth/principal';
 import { PhotoFeedController } from '../../../src/modules/photo-feed/photo-feed.controller';
 import { PhotoFeedRepository } from '../../../src/modules/photo-feed/photo-feed.repository';
 import { FEED_LIMIT, PhotoFeedService } from '../../../src/modules/photo-feed/photo-feed.service';
+import type { PhotoLabelsService } from '../../../src/modules/photo-feed/photo-labels.service';
 import { check } from '../../helpers/validate';
 import { PhotoFeedQueryDto } from '../../../src/modules/photo-feed/dto/photo-feed.dto';
 import { mockPrisma } from '../../helpers/mocks';
@@ -39,6 +40,12 @@ function repoMock() {
   };
 }
 
+const NO_LABELS = { crop: null, cropBy: null, places: [], starred: false };
+const labels = {
+  decorate: vi.fn(async (_farm: string, items: object[]) => items.map((i) => ({ ...i, ...NO_LABELS }))),
+  find: vi.fn(),
+};
+
 describe('PhotoFeedService', () => {
   let repo: ReturnType<typeof repoMock>;
   let svc: PhotoFeedService;
@@ -46,7 +53,7 @@ describe('PhotoFeedService', () => {
     vi.useFakeTimers();
     vi.setSystemTime(t('2026-12-02T15:00:00Z'));
     repo = repoMock();
-    svc = new PhotoFeedService(repo as unknown as PhotoFeedRepository);
+    svc = new PhotoFeedService(repo as unknown as PhotoFeedRepository, labels as unknown as PhotoLabelsService);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -64,6 +71,26 @@ describe('PhotoFeedService', () => {
     const f = repo.workPhotos.mock.calls[0][0];
     expect(f).toEqual({ farmId: 'f1', from: t('2026-11-03T00:00:00Z'), to: t('2026-12-02T00:00:00Z'), zoneId: undefined, workerId: undefined });
     expect(repo.recordPhotos).toHaveBeenCalledWith(f, FEED_LIMIT + 1, { planting: true, tree: true });
+  });
+
+  it('every photo in the feed carries its labels', async () => {
+    const out = await svc.feed(owner, { kind: 'harvest' });
+    expect(labels.decorate).toHaveBeenLastCalledWith('f1', [expect.objectContaining({ id: 'harvest:2' })]);
+    expect(out.items[0]).toMatchObject(NO_LABELS);
+  });
+
+  it('search: the matches in their order, with details and labels; one deleted meanwhile is left out', async () => {
+    const okra = { ...NO_LABELS, crop: { id: '5', name: 'Okra', localName: null } };
+    const rows = [{ kind: 'record', photoId: 4n }, { kind: 'work', photoId: 1n }, { kind: 'work', photoId: 99n }, { kind: 'harvest', photoId: 2n }];
+    labels.find.mockResolvedValueOnce({ rows, total: 4, nextCursor: 'abc', labels: () => okra });
+    const byIds = vi.fn(async () => [[workPhoto()], [harvestPhoto], [treePhoto]]);
+    svc = new PhotoFeedService({ byIds } as unknown as PhotoFeedRepository, labels as unknown as PhotoLabelsService);
+    const out = await svc.search(owner, { q: 'okra' });
+    expect(labels.find).toHaveBeenCalledWith('f1', { q: 'okra' });
+    expect(byIds).toHaveBeenCalledWith('f1', { work: [1n, 99n], harvest: [2n], record: [4n] });
+    expect(out.items.map((i) => i.id)).toEqual(['tree:4', 'work:1', 'harvest:2']);
+    expect(out.items[1]).toMatchObject({ title: 'Weeding, Watering', ...okra });
+    expect(out).toMatchObject({ total: 4, nextCursor: 'abc' });
   });
 
   it('ends on the farm\'s today (India), not the UTC day', async () => {
@@ -169,11 +196,27 @@ describe('PhotoFeedRepository', () => {
   });
 });
 
+it('search results are read by id, from this farm only', async () => {
+  const prisma = mockPrisma();
+  await new PhotoFeedRepository(prisma as never).byIds('f1', { work: [1n], harvest: [2n], record: [3n] });
+  expect(prisma.activityPhoto.findMany.mock.calls[0][0].where).toEqual({ id: { in: [1n] }, activity: { farmId: 'f1' } });
+  expect(prisma.harvestPhoto.findMany.mock.calls[0][0].where).toEqual({ id: { in: [2n] }, harvest: { farmId: 'f1' } });
+  expect(prisma.photo.findMany.mock.calls[0][0].where).toEqual({ id: { in: [3n] }, farmId: 'f1' });
+});
+
 describe('PhotoFeedController + query', () => {
-  it('passes the farm and query to the service', async () => {
-    const svc = { feed: vi.fn(async () => ({ items: [] })) };
-    await new PhotoFeedController(svc as never).list(owner, { kind: 'work' });
+  it('passes the farm and query to the services', async () => {
+    const svc = { feed: vi.fn(async () => ({ items: [] })), search: vi.fn() };
+    const lab = { albums: vi.fn(), update: vi.fn() };
+    const c = new PhotoFeedController(svc as never, lab as never);
+    await c.list(owner, { kind: 'work' });
     expect(svc.feed).toHaveBeenCalledWith(owner, { kind: 'work' });
+    c.search(owner, { q: 'okra' });
+    expect(svc.search).toHaveBeenCalledWith(owner, { q: 'okra' });
+    c.albums(owner);
+    expect(lab.albums).toHaveBeenCalledWith(owner);
+    c.label(owner, 'work:1', { starred: true });
+    expect(lab.update).toHaveBeenCalledWith(owner, 'work:1', { starred: true });
   });
 
   it('validates the query', async () => {

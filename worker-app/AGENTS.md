@@ -306,12 +306,34 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - **Latest photos** for owners: Field → Photos (`photos.tsx`, the second
   Field section) and a strip on Today; data from
   `usePhotoFeed` (`GET /photo-feed`, saved copy first, "Show photos before…"
-  adds 30 days; Today's row comes with `GET /today` instead). Tapping a photo opens `PhotoViewer` with title · field ·
-  who · day and the note. The grid draws `PHOTO_PAGE` (36) tiles and 36
+  adds 30 days; Today's row comes with `GET /today` instead). The grid draws `PHOTO_PAGE` (36) tiles and 36
   more each time the scroll nears the end (`OwnerScroll` passes a
   screen's own `onScroll` on too). A photo that fails to load (`PhotoImage` `onError`,
   `useBrokenPhotos`) is dropped from the grid and from every `PhotoStrip`,
   never left as a blank tile.
+- **Finding a photo quickly** (Gagan, Dec 2026: "easy to search when I
+  show"; same screen, tip `2026-12-photo-search`). Every photo has labels
+  the API works out (`crop`, `places`, `starred`; root `AGENTS.md` → Photo
+  labels), so nobody types any. Top to bottom: search box · "To show" (the
+  starred ones) · Crops, a picture each · Places · the newest photos by
+  day. Any of them (or tapping a label under an open photo) sets one
+  `PhotoQuery` and the list becomes photos of any age by month, with chips
+  to narrow it by crop, place and month and a **Show** button that plays them
+  (`PhotoViewer` `play`, `SHOW_MS` 4 s each, until a finger takes over).
+  - `src/lib/usePhotoSearch.ts`: `usePhotoSearch` (asks 300 ms after the
+    last letter; each search and album is saved, so one opened before works
+    with no signal; next pages with `more`, also near the end of the
+    viewer), `usePhotoAlbums`, `usePhotoLabels` (stars and fixes show at
+    once and go back with a message when not saved; they are **not** in the
+    outbox: nothing is lost by trying again).
+  - `src/components/PhotoLabels.tsx`: tiles' `tileLabel`, `StarButton`,
+    `PhotoFooter` (labels, who, "Fix label") and `FixLabelSheet` ("What is
+    in this photo?": crop and place, no typing). The star and Fix label only
+    with `field:write`. The sheet is drawn inside the viewer's `Modal`: iOS
+    shows no second modal beside an open one.
+  - Starred photos' full copies are fetched as soon as "To show" opens.
+  - The old kind chips (Work / Harvest / …) are gone: those words work in
+    the search box.
 - **Add harvest is one screen** (`HarvestForm`, worker and owner): crop
   tiles with a "Recent" row first (`suggestCrops` in `src/lib/cropSuggest.ts`:
   each use counts, a week-old one half; from crops picked on this phone,

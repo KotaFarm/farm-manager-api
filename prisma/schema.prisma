@@ -58,6 +58,7 @@ model Farm {
   documents      FarmDocument[]
   deletions      Deletion[]
   photoNotes     PhotoNote[]
+  photoLabels    PhotoLabel[]
   healthReports  FarmHealthReport[]
   soilTests      SoilTest[]
   zonePlants     ZonePlant[]
@@ -100,6 +101,7 @@ model Profile {
   pushDevices       PushDevice[]
   usageEvents       UsageEvent[]
   assistCalls       AssistCall[]
+  photoLabels       PhotoLabel[]     @relation("photoLabelEditor")
   tasksCreated      Task[]           @relation("TaskCreatedBy")
   tasksEdited       Task[]           @relation("TaskEditedBy")
   tasksDone         Task[]           @relation("TaskDoneBy")
@@ -183,6 +185,7 @@ model Crop {
 
   farm      Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
   aliases   CropAlias[]
+  photoLabels PhotoLabel[]
   harvests  Harvest[]
   zones     Zone[]
   sales     Sale[]
@@ -285,6 +288,7 @@ model Zone {
   active      Boolean  @default(true)
   sortOrder   Int      @default(0) @map("sort_order")
   createdAt   DateTime @default(now()) @map("created_at")
+  photoLabels PhotoLabel[]
 
   farm      Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
   crop      Crop?          @relation(fields: [cropId], references: [id], onDelete: SetNull)
@@ -946,6 +950,41 @@ model PhotoNote {
   @@index([farmId, weekStart])
   @@index([status])
   @@map("photo_notes")
+}
+
+// ── Photo labels (Gagan, Dec 2026: find a photo quickly while showing the farm) ──
+// Most labels come from the entry itself (its crop, field, day) and are
+// never copied here. A row holds only what the entry can't say: the crop
+// Claude saw in a work photo, a crop or place a person fixed, and the star
+// ("To show"). kind + photoId name the photo, like photo_notes.
+model PhotoLabel {
+  id        BigInt    @id @default(autoincrement())
+  farmId    String    @map("farm_id") @db.Uuid
+  kind      String // "work" | "harvest" | "record"
+  photoId   BigInt    @map("photo_id")
+  cropId    BigInt?   @map("crop_id")
+  // Who named the crop: "ai" or "person" (with crop_id null: "no crop here"). Null = nobody: the entry's own crop counts.
+  cropBy    String?   @map("crop_by")
+  zoneId    BigInt?   @map("zone_id") // a place a person picked; null = the entry's own
+  starred   Boolean   @default(false)
+  // When Claude looked at it (once per photo, whatever it saw) and its share of the cost.
+  lookedAt  DateTime? @map("looked_at")
+  costUsd   Decimal   @default(0) @map("cost_usd") @db.Decimal(10, 5)
+  updatedBy String?   @map("updated_by") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  farm   Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  crop   Crop?    @relation(fields: [cropId], references: [id], onDelete: SetNull)
+  zone   Zone?    @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  editor Profile? @relation("photoLabelEditor", fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  @@unique([farmId, kind, photoId])
+  @@index([cropId])
+  @@index([zoneId])
+  @@index([updatedBy])
+  @@index([lookedAt])
+  @@map("photo_labels")
 }
 
 // Claude's reports, one table for both kinds: the weekly photo report (one per

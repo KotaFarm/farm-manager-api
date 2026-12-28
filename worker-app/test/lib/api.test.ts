@@ -203,6 +203,19 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[0][1]).toEqual({ method: 'GET', headers: { ...appHeaders(), Authorization: 'Bearer tok' }, body: undefined, signal: expect.any(AbortSignal) });
   });
 
+  test('photo search, albums and labels', async () => {
+    fetchMock.mockResolvedValue(reply(200, {}));
+    await api.photoSearch('gtok', 'f1', { q: 'okra oct', cropId: '5', month: '', starred: true, cursor: undefined });
+    await api.photoAlbums('gtok', 'f1');
+    await api.labelPhoto('gtok', 'f1', 'work:12', { cropId: null });
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+      'http://localhost:3000/v1/photo-feed/search?q=okra+oct&cropId=5&starred=true',
+      'http://localhost:3000/v1/photo-feed/albums',
+      'http://localhost:3000/v1/photo-feed/work:12/labels',
+    ]);
+    expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: 'PATCH', body: '{"cropId":null}' });
+  });
+
   test('photo feed: farm, and only the filters given', async () => {
     fetchMock.mockResolvedValue(reply(200, { items: [] }));
     await api.photoFeed('gtok', 'f1');
