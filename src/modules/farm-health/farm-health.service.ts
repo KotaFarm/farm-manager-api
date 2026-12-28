@@ -266,10 +266,10 @@ export class FarmHealthService {
   }
 }
 
-/** Our signed link to the 1024 px copy, or null for a photo not in our storage. */
-export function signedImageUrl(url: string, links: PhotoLinkConfig, origin: string, now: number): string | null {
+/** Our signed link to a small copy (default 1024 px), or null for a photo not in our storage. */
+export function signedImageUrl(url: string, links: PhotoLinkConfig, origin: string, now: number, width = CLAUDE_PHOTO_WIDTH): string | null {
   const signed = toSignedLinks(url, links, origin, now);
-  return signed === url ? null : `${signed}&w=${CLAUDE_PHOTO_WIDTH}`;
+  return signed === url ? null : `${signed}&w=${width}`;
 }
 
 function clip(s: string | null | undefined, n = 200): string | null {

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, userEvent } from '@testing-library/react-native';
 import { Dimensions, FlatList } from 'react-native';
-import { PhotoImage, PhotoStrip, PhotoViewer, prefetchFull, sizedUri, useBrokenPhotos } from '../../src/components/Photos';
+import { PhotoImage, PhotoStrip, PhotoViewer, SHOW_MS, prefetchFull, sizedUri, useBrokenPhotos } from '../../src/components/Photos';
 import { useShownUri } from '../../src/lib/photoFiles';
 import { saveAhead, savedUri, useSavedPhoto } from '../../src/lib/savedPhotos';
 
@@ -183,4 +183,51 @@ test('voice notes on an entry show as players above its photos; a voice note alo
   await render(<PhotoStrip uris={['idb:b.weba']} />);
   expect(screen.queryByLabelText(/open/)).toBeNull();
   expect(screen.getAllByTestId('voice-note').length).toBeGreaterThan(0);
+});
+
+describe('showing photos to someone', () => {
+  const uris = Array.from({ length: 12 }, (_, n) => `https://p/${n}.jpg`);
+  let scroll: jest.SpyInstance;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    scroll = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    scroll.mockRestore();
+  });
+
+  test('"Show" moves on by itself, stops at the last photo, and asks for more near the end', async () => {
+    const more = jest.fn();
+    const { width } = Dimensions.get('window');
+    await render(<PhotoViewer uris={uris} start={0} onClose={() => undefined} play onNearEnd={more} />);
+    expect(more).not.toHaveBeenCalled();
+    await act(() => jest.advanceTimersByTime(SHOW_MS));
+    expect(scroll).toHaveBeenCalledWith({ offset: width, animated: true });
+    await slideTo(11);
+    expect(more).toHaveBeenCalled();
+    scroll.mockClear();
+    await act(() => jest.advanceTimersByTime(SHOW_MS * 2));
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  test('a finger or an arrow takes over', async () => {
+    const a = await render(<PhotoViewer uris={uris} start={0} onClose={() => undefined} play />);
+    await fireEvent(screen.getByTestId('photo-pages'), 'scrollBeginDrag');
+    await act(() => jest.advanceTimersByTime(SHOW_MS * 2));
+    expect(scroll).not.toHaveBeenCalled();
+    await a.unmount();
+    await render(<PhotoViewer uris={uris} start={0} onClose={() => undefined} play />);
+    await fireEvent.press(screen.getByLabelText('Next photo'));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    await act(() => jest.advanceTimersByTime(SHOW_MS * 2));
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+});
+
+test('a list that gets shorter while open stays on a photo; captions still show', async () => {
+  const { rerender } = await render(<PhotoViewer uris={['https://p/1.jpg', 'https://p/2.jpg']} captions={['one', 'two']} start={1} onClose={() => undefined} />);
+  expect(screen.getByText('two')).toBeOnTheScreen();
+  await rerender(<PhotoViewer uris={['https://p/1.jpg']} captions={['one']} start={1} onClose={() => undefined} />);
+  expect(screen.getByText('one')).toBeOnTheScreen();
 });

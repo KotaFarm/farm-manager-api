@@ -23,6 +23,25 @@ const WHO = { worker: { select: { name: true } }, enteredBy: PERSON } as const;
  */
 const SHOWABLE = { source: { not: PhotoSource.GOOGLE_DRIVE }, ...NOT_VOICE } as const;
 
+const WORK_SELECT = {
+  id: true, url: true, caption: true, createdAt: true, takenAt: true, latitude: true, longitude: true,
+  activity: {
+    select: {
+      id: true, activityDate: true, description: true, ...WHO,
+      lines: { orderBy: { sortOrder: 'asc' }, select: { zone: { select: { name: true } }, activityType: { select: { name: true } } } },
+    },
+  },
+} as const;
+const HARVEST_SELECT = {
+  id: true, url: true, caption: true, createdAt: true, takenAt: true, latitude: true, longitude: true,
+  harvest: { select: { id: true, harvestDate: true, notes: true, weightKg: true, crop: { select: { name: true } }, ...WHO } },
+} as const;
+const RECORD_SELECT = {
+  id: true, url: true, caption: true, createdAt: true, takenAt: true, latitude: true, longitude: true,
+  planting: { select: { id: true, sowDate: true, notes: true, crop: { select: { name: true } }, zone: { select: { name: true } }, ...WHO } },
+  treeCheck: { select: { id: true, checkDate: true, notes: true, tree: { select: { tag: true, crop: { select: { name: true } } } }, ...WHO } },
+} as const;
+
 /** Photos from every kind of entry, newest day first. Prisma calls only. */
 @Injectable()
 export class PhotoFeedRepository {
@@ -41,15 +60,7 @@ export class PhotoFeedRepository {
       },
       orderBy: [{ activity: { activityDate: 'desc' } }, { id: 'desc' }],
       take,
-      select: {
-        id: true, url: true, caption: true, createdAt: true, takenAt: true, latitude: true, longitude: true,
-        activity: {
-          select: {
-            id: true, activityDate: true, description: true, ...WHO,
-            lines: { orderBy: { sortOrder: 'asc' }, select: { zone: { select: { name: true } }, activityType: { select: { name: true } } } },
-          },
-        },
-      },
+      select: WORK_SELECT,
     });
   }
 
@@ -65,10 +76,7 @@ export class PhotoFeedRepository {
       },
       orderBy: [{ harvest: { harvestDate: 'desc' } }, { id: 'desc' }],
       take,
-      select: {
-        id: true, url: true, caption: true, createdAt: true, takenAt: true, latitude: true, longitude: true,
-        harvest: { select: { id: true, harvestDate: true, notes: true, weightKg: true, crop: { select: { name: true } }, ...WHO } },
-      },
+      select: HARVEST_SELECT,
     });
   }
 
@@ -83,11 +91,16 @@ export class PhotoFeedRepository {
       where: { farmId: f.farmId, ...SHOWABLE, OR: or },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take,
-      select: {
-        id: true, url: true, caption: true, createdAt: true, takenAt: true, latitude: true, longitude: true,
-        planting: { select: { id: true, sowDate: true, notes: true, crop: { select: { name: true } }, zone: { select: { name: true } }, ...WHO } },
-        treeCheck: { select: { id: true, checkDate: true, notes: true, tree: { select: { tag: true, crop: { select: { name: true } } } }, ...WHO } },
-      },
+      select: RECORD_SELECT,
     });
+  }
+
+  /** These photos (search results), with the same details as the feed. */
+  byIds(farmId: string, ids: { work: bigint[]; harvest: bigint[]; record: bigint[] }) {
+    return Promise.all([
+      this.prisma.activityPhoto.findMany({ where: { id: { in: ids.work }, activity: { farmId } }, select: WORK_SELECT }),
+      this.prisma.harvestPhoto.findMany({ where: { id: { in: ids.harvest }, harvest: { farmId } }, select: HARVEST_SELECT }),
+      this.prisma.photo.findMany({ where: { id: { in: ids.record }, farmId }, select: RECORD_SELECT }),
+    ]);
   }
 }

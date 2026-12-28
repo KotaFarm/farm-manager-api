@@ -4,7 +4,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 /*
  * One cap on all Claude spending (Gagan, Dec 2026: "do we have a cap on
  * overall AI spending?"). Each feature keeps its own monthly cap
- * (ASSIST_MONTHLY_USD, FARM_HEALTH_MONTHLY_USD, FARM_REVIEW_MONTHLY_USD);
+ * (ASSIST_MONTHLY_USD, FARM_HEALTH_MONTHLY_USD, FARM_REVIEW_MONTHLY_USD,
+ * PHOTO_LABEL_MONTHLY_USD);
  * on top, every call checks this one before it is sent:
  *
  *   AI_MONTHLY_USD  all Claude features together, per calendar month (default 5)
@@ -20,6 +21,7 @@ const FEATURE_DEFAULTS: [string, number][] = [
   ['ASSIST_MONTHLY_USD', 3],
   ['FARM_HEALTH_MONTHLY_USD', 2],
   ['FARM_REVIEW_MONTHLY_USD', 1.5],
+  ['PHOTO_LABEL_MONTHLY_USD', 2],
 ];
 
 export const AI_DEFAULT_MONTHLY_USD = 5;
@@ -41,12 +43,13 @@ export class AiSpend {
   constructor(private readonly prisma: PrismaService) {}
 
   async since(from: Date): Promise<number> {
-    const [assist, notes, reports] = await Promise.all([
+    const [assist, notes, reports, labels] = await Promise.all([
       this.prisma.assistCall.aggregate({ where: { createdAt: { gte: from } }, _sum: { costUsd: true } }),
       this.prisma.photoNote.aggregate({ where: { createdAt: { gte: from } }, _sum: { costUsd: true } }),
       this.prisma.farmHealthReport.aggregate({ where: { createdAt: { gte: from } }, _sum: { costUsd: true } }),
+      this.prisma.photoLabel.aggregate({ where: { lookedAt: { gte: from } }, _sum: { costUsd: true } }),
     ]);
-    return Number(assist._sum.costUsd ?? 0) + Number(notes._sum.costUsd ?? 0) + Number(reports._sum.costUsd ?? 0);
+    return [assist, notes, reports, labels].reduce((sum, r) => sum + Number(r._sum.costUsd ?? 0), 0);
   }
 
   /** Dollars left this month under the overall cap (never below 0). */

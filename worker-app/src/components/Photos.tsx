@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, StyleSheet, View, useWindowDimensions, type ImageStyle, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp } from 'react-native';
 import { Icon, IconButton, Text, TouchableRipple } from 'react-native-paper';
 import { isAudioUri, isVideoUri } from '../lib/media';
@@ -119,18 +119,34 @@ export function PhotoStrip(props: { uris: string[]; size?: number; label?: strin
 /** The viewer fetches this many photos after the one shown, and this many before it. */
 export const AHEAD = 8;
 export const BEHIND = 3;
+/** "Show" moves on by itself after this long (ms). */
+export const SHOW_MS = 4_000;
 
 /**
  * Full-screen photos: swipe left or right like the phone's own gallery (or
  * use the arrows). The next `AHEAD` and previous `BEHIND` photos are fetched
  * onto the phone while one is being looked at, so sliding on never waits.
+ * `footer` draws under the photo instead of a caption (labels) and `corner`
+ * at the top left (the star). With `play` the photos move on by themselves
+ * until a finger or an arrow takes over. `onNearEnd` asks for more photos.
  */
-export function PhotoViewer(props: { uris: string[]; start: number; onClose: () => void; captions?: string[] }) {
+export function PhotoViewer(props: {
+  uris: string[];
+  start: number;
+  onClose: () => void;
+  captions?: string[];
+  footer?: (index: number) => ReactNode;
+  corner?: (index: number) => ReactNode;
+  play?: boolean;
+  onNearEnd?: () => void;
+}) {
   const { uris } = props;
-  const [i, setI] = useState(props.start);
+  const [at, setI] = useState(props.start);
+  // The list can get shorter while open (a photo that can't be shown drops out).
+  const i = Math.min(at, uris.length - 1);
   const { width, height: tall } = useWindowDimensions();
   // Pages need a height of their own: inside a sideways list, "100%" is nothing (all black).
-  const height = Math.round(tall * 0.8);
+  const height = Math.round(tall * (props.footer ? 0.7 : 0.8));
   const pages = useRef<FlatList<string>>(null);
   // Where the pages open. Not `i`: a list whose start moves with the finger jumps. A new width
   // (the browser window resized) lays the pages out again, starting at the photo being looked at.
@@ -142,10 +158,28 @@ export function PhotoViewer(props: { uris: string[]; start: number; onClose: () 
   }, [uris, i]);
 
   function onScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
-    const at = Math.round(e.nativeEvent.contentOffset.x / width);
-    setI(Math.min(uris.length - 1, Math.max(0, at)));
+    const page = Math.round(e.nativeEvent.contentOffset.x / width);
+    setI(Math.min(uris.length - 1, Math.max(0, page)));
   }
-  const go = (to: number) => pages.current?.scrollToOffset({ offset: to * width, animated: true });
+  const go = useCallback((to: number) => pages.current?.scrollToOffset({ offset: to * width, animated: true }), [width]);
+  const step = (to: number) => {
+    setPlaying(false);
+    go(to);
+  };
+
+  const [playing, setPlaying] = useState(!!props.play);
+  const last = i >= uris.length - 1;
+  useEffect(() => {
+    if (!playing || last) return;
+    const timer = setTimeout(() => go(i + 1), SHOW_MS);
+    return () => clearTimeout(timer);
+  }, [playing, last, i, go]);
+
+  const { onNearEnd } = props;
+  const nearEnd = i + AHEAD >= uris.length;
+  useEffect(() => {
+    if (nearEnd) onNearEnd?.();
+  }, [nearEnd, onNearEnd]);
 
   return (
     <Modal visible transparent={false} animationType="fade" onRequestClose={props.onClose}>
@@ -167,16 +201,19 @@ export function PhotoViewer(props: { uris: string[]; start: number; onClose: () 
             pagingEnabled
             showsHorizontalScrollIndicator={false}
             onScroll={onScroll}
+            onScrollBeginDrag={() => setPlaying(false)}
             scrollEventThrottle={16}
           />
         </View>
+        {props.footer?.(i)}
         {props.captions?.[i] ? <Text style={styles.caption}>{props.captions[i]}</Text> : null}
         <View style={styles.bar}>
-          {many ? <IconButton icon="chevron-left" iconColor="#fff" size={32} accessibilityLabel="Previous photo" disabled={i === 0} onPress={() => go(i - 1)} /> : <View />}
+          {many ? <IconButton icon="chevron-left" iconColor="#fff" size={32} accessibilityLabel="Previous photo" disabled={i === 0} onPress={() => step(i - 1)} /> : <View />}
           {many ? <Text style={styles.count}>{`${i + 1} / ${uris.length}`}</Text> : null}
-          {many ? <IconButton icon="chevron-right" iconColor="#fff" size={32} accessibilityLabel="Next photo" disabled={i === uris.length - 1} onPress={() => go(i + 1)} /> : <View />}
+          {many ? <IconButton icon="chevron-right" iconColor="#fff" size={32} accessibilityLabel="Next photo" disabled={i === uris.length - 1} onPress={() => step(i + 1)} /> : <View />}
         </View>
         <IconButton icon="close" iconColor="#fff" size={30} accessibilityLabel="Close photo" onPress={props.onClose} style={styles.close} />
+        {props.corner ? <View style={styles.corner}>{props.corner(i)}</View> : null}
       </View>
     </Modal>
   );
@@ -220,4 +257,5 @@ const styles = StyleSheet.create({
   count: { color: '#fff', fontSize: 16 },
   caption: { color: '#fff', fontSize: 15, paddingHorizontal: 16, paddingTop: 8, textAlign: 'center' },
   close: { position: 'absolute', top: 40, right: 8 },
+  corner: { position: 'absolute', top: 40, left: 8 },
 });

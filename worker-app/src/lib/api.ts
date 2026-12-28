@@ -47,6 +47,11 @@ import type {
   RecordsSnapshot,
   PhotoFeed,
   PhotoFeedKind,
+  PhotoAlbums,
+  PhotoLabelChange,
+  PhotoLabels,
+  PhotoQuery,
+  PhotoSearchPage,
   SaleView,
   ExpenseView,
   CustomerView,
@@ -637,6 +642,16 @@ export const api = {
     const qs = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1])).toString();
     return request<PhotoFeed>(`/photo-feed${qs ? `?${qs}` : ''}`, { token, farmId });
   },
+  /** Photos of any age by label; `cursor` for the next page. */
+  photoSearch: (token: string, farmId: string, q: PhotoQuery & { cursor?: string }) => {
+    const qs = new URLSearchParams(Object.entries(q).flatMap(([k, v]) => (v ? [[k, String(v)]] : []))).toString();
+    return request<PhotoSearchPage>(`/photo-feed/search?${qs}`, { token, farmId });
+  },
+  /** Crops, places and months with photos, and the starred ones. */
+  photoAlbums: (token: string, farmId: string) => request<PhotoAlbums>('/photo-feed/albums', { token, farmId }),
+  /** Fix a photo's crop or place, or star it. */
+  labelPhoto: (token: string, farmId: string, photoId: string, body: PhotoLabelChange) =>
+    request<PhotoLabels & { id: string }>(`/photo-feed/${photoId}/labels`, { method: 'PATCH', body, token, farmId }),
 
   createTreeCheck: (token: string, farmId: string, treeId: string, body: Body) =>
     request<TreeCheckView>(`/trees/${treeId}/checks`, { method: 'POST', body, token, farmId }),

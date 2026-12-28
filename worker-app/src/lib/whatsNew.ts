@@ -50,6 +50,16 @@ export interface FeatureNews {
  */
 export const WHATS_NEW: FeatureNews[] = [
   {
+    id: '2026-12-photo-search',
+    announce: true,
+    applies: readsField,
+    icon: 'magnify',
+    title: 'New: search photos',
+    titleHi: 'नया: फ़ोटो खोजें',
+    bodyHi: 'फ़सल, जगह या महीना लिखें, जैसे “okra oct” या “भिंडी”। किसी फ़ोटो पर तारा लगाएँ, तो वह “To show” में एक टैप पर मिलेगी।',
+    body: 'Type a crop, a place or a month, like “okra oct” or “भिंडी”. Star your best photos and they wait under “To show”, one tap away.',
+  },
+  {
     id: '2026-12-harvest-report',
     announce: true,
     applies: (farm) => farmCan(farm, 'field:write'),

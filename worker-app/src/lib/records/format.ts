@@ -41,6 +41,12 @@ export function formatDate(iso: string, now: Date = new Date()): string {
   return String(y) === todayISO(now).slice(0, 4) ? label : `${label} ${y}`;
 }
 
+/** "Oct 2026" for "2026-10". */
+export function formatMonth(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return `${MONTHS[m - 1]} ${y}`;
+}
+
 /** The farm's day of a moment ("2026-12-09T20:00:00Z" → "10 Dec" in India). */
 export function formatMomentDay(iso: string, now: Date = new Date()): string {
   return formatDate(todayISO(new Date(iso)), now);

@@ -1212,7 +1212,8 @@ staging copy of each on a staging Supabase project.
   up like any harvest photo.
 - **One cap on all Claude spending** (`src/common/ai/ai-spend.ts`, Gagan,
   Dec 2026): `AI_MONTHLY_USD` (default 5) covers every feature together
-  (`assist_calls` + `photo_notes` + `farm_health_reports` costs this month).
+  (`assist_calls` + `photo_notes` + `farm_health_reports` + `photo_labels`
+  costs this month).
   Every Claude call checks it before it is sent, on top of the feature's
   own cap: the assist endpoints, the weekly health batch and the farm
   review (even a by-hand `maxUsd` run). Raising one feature's own cap above
@@ -1400,6 +1401,42 @@ staging copy of each on a staging Supabase project.
   caption, shown as "where" in the feed. Each item has `takenAt` (when the
   photo was taken, null when unknown), `savedAt`, `latitude` / `longitude`;
   a day's photos are ordered by `takenAt ?? savedAt`.
+- **Photo labels and search** (same module, Gagan, Dec 2026: "should we
+  label them? so it's easy to search when I show"; they picked labels that
+  fill themselves in, search, stars, "Fix label" and AI crop names). Every
+  feed item carries `crop`, `cropBy` (`entry` | `ai` | `person`), `places`,
+  `starred`. **The rules live in one SQL fragment**, `labelled(farmId)` in
+  `photo-labels.repository.ts`, used by the feed, search, albums and the AI
+  run, so they can't disagree. Crop: a person's fix (also "no crop"), else the
+  entry's own (harvest, planting, tree), else Claude's, else the zone's main
+  crop (`cropBy` `entry`). Places: a person's pick, else the entry's zones,
+  else the zone its caption names.
+  - Table `photo_labels` holds only what the entry can't say: a person's or
+    Claude's crop, a picked place, the star, `looked_at` / `cost_usd`. Key
+    `(farm_id, kind, photo_id)`, `kind` = the photo's table (`work`
+    `activity_photos`, `harvest` `harvest_photos`, `record` `photos`), like
+    `photo_notes`: no foreign key to the photo, so a deleted photo's row is
+    just never joined. Never copy an entry's crop into it, and fixing a
+    label never changes the entry.
+  - `GET /v1/photo-feed/search` (`toTerms`, `photo-search.logic.ts`): each
+    word must match (starts-with) a crop (English, Hindi, alias), a place, a
+    month / year, or the entry's words (type, note, who, "harvest"…). Keyset
+    cursor. `GET …/albums` and `PATCH …/:id/labels`: see `README.md`. All
+    three members only (`PATCH` with `field:write`).
+  - **Claude names the crop in work photos** (`PhotoAiService`; the other
+    kinds already know theirs): Vercel Cron `GET /v1/cron/photo-labels` at
+    06:15 and 09:15 India time. Each photo is looked at once
+    (`looked_at`), up to `PHOTOS_PER_RUN` (400) and `RUN_MS` (45 s) a run,
+    `PHOTOS_PER_ASK` (8) per request with the 1280 px copy (already made, so
+    no originals are read) and the crop list; saved after every request, so
+    a cut-off run resumes. Only a crop on the list and only when sure (null
+    otherwise). A person's fix always wins and is never overwritten. Sent:
+    date, work type, place, note (200 characters) and crop names; never who
+    took it. Skips videos, voice notes and photos whose crop is known.
+    Off unless `ANTHROPIC_API_KEY` and the farm in `PHOTO_LABEL_FARMS`
+    (unset = `ASSIST_FARMS`, else `FARM_HEALTH_FARMS`); caps
+    `PHOTO_LABEL_MONTHLY_USD` (default 2) and the overall one. About $0.005
+    a photo.
 - **When and where each photo was taken** (the owner measures plant growth
   by photo date): the three photo tables have `taken_at`, `latitude`,
   `longitude` (null = unknown). Every photo input extends `PhotoMetaInput`

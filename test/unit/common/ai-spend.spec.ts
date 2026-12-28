@@ -28,12 +28,14 @@ describe('AiSpend', () => {
     prisma.assistCall.aggregate.mockResolvedValue({ _sum: { costUsd: '0.5' } });
     prisma.photoNote.aggregate.mockResolvedValue({ _sum: { costUsd: '3.6' } });
     prisma.farmHealthReport.aggregate.mockResolvedValue({ _sum: { costUsd: null } });
+    prisma.photoLabel.aggregate.mockResolvedValue({ _sum: { costUsd: '0' } });
     const ai = new AiSpend(prisma as unknown as PrismaService);
     const from = new Date('2026-12-01T00:00:00Z');
     expect(await ai.since(from)).toBeCloseTo(4.1);
     for (const m of [prisma.assistCall.aggregate, prisma.photoNote.aggregate, prisma.farmHealthReport.aggregate]) {
       expect(m).toHaveBeenCalledWith({ where: { createdAt: { gte: from } }, _sum: { costUsd: true } });
     }
+    expect(prisma.photoLabel.aggregate).toHaveBeenCalledWith({ where: { lookedAt: { gte: from } }, _sum: { costUsd: true } });
     expect(await ai.leftSince(from, {})).toBeCloseTo(0.9);
     expect(await ai.leftSince(from, { AI_MONTHLY_USD: '1' })).toBe(0);
     vi.stubEnv('AI_MONTHLY_USD', '10');
