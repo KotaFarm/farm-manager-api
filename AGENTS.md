@@ -213,9 +213,10 @@ Local database: `docker compose up -d` (or any Postgres), `cp .env.example .env`
   request to the API function, so never draw a whole list of photos at
   once. Never show an original photo in a list. Opening a photo must
   feel instant (Gagan, Dec 2026: it took 3-8 s from the US): the viewer
-  copy is made ahead of time, cached at Vercel's edge, fetched on
-  finger-down, and the tile on the phone shows underneath until it lands
-  (`worker-app/AGENTS.md`). Don't make the viewer copy bigger without
+  copy is made ahead of time, cached at Vercel's edge, and phones keep every
+  photo they have shown as a file, named by path and size because links
+  change weekly; the viewer slides and fetches the next ones ahead
+  (`savedPhotos.ts`, `worker-app/AGENTS.md`). Don't make the viewer copy bigger without
   measuring it from the US.
 - **Phones never wait on the network to save.** Writes go to the outbox
   first (owner forms wait at most 1.5 s for a quick refusal, then close);
