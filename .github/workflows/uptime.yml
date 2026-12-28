@@ -30,7 +30,7 @@ jobs:
       APP_URL: ${{ vars.PROD_APP_URL || 'https://kovana-farm-app.vercel.app' }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: scripts/ci
       - name: API answers and reaches the database
