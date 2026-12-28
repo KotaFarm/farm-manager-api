@@ -934,13 +934,14 @@ staging copy of each on a staging Supabase project.
   ("app has the right API address built in") refuses a build without them.
   `preview.yml` does the same for previews (production API and Supabase).
 - `scripts/ci/check-migrations.mjs` fails CI on non-additive SQL or edits to
-  old migrations. CI's Postgres service (`ci.yml`, `e2e.yml`) and the
-  `pg_dump` of the database backups (`backup.yml`, `deploy-env.yml`) pull
-  the official image from `public.ecr.aws/docker/library/postgres`, not
-  Docker Hub, whose anonymous pull limit refused GitHub's runners (429) on
-  Dec 16 2026 (that evening it also failed a production deploy's backup
-  step: "authentication required"). The backups pull the image first, up to
-  four tries, so a registry blip doesn't fail a backup or a deploy. Keep `/v1/health/ready` and the smoke checks passing.
+  old migrations. CI's Postgres (`ci.yml`, `e2e.yml`,
+  through `scripts/ci/start-postgres.sh`) and the `pg_dump` of the database
+  backups (`backup.yml`, `deploy-env.yml`) get the official image from
+  `scripts/ci/pull-postgres.sh`, which tries Amazon's, Google's and Docker
+  Hub's registries in turn, three rounds: each refuses GitHub's shared
+  runners at times (Docker Hub 429 on Dec 16 2026, Amazon "Data limit
+  exceeded" on Dec 28, which stopped a deploy). Don't go back to a workflow
+  `services:` container: it can name only one registry. Keep `/v1/health/ready` and the smoke checks passing.
 - **No ES-module-only packages at runtime.** Vercel's function loader can't
   `require()` an ES module (local Node 22+ can, so it works on your machine
   and crashes every request on Vercel). `overrides` in `package.json` pin

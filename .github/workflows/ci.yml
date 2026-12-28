@@ -38,14 +38,6 @@ jobs:
   # schema.prisma, is additive, and that old migrations were not edited.
   migrations:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17  # not Docker Hub: it refuses shared runners with 429 at times
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/farm
       SHADOW_URL: postgresql://postgres:postgres@localhost:5432/shadow
@@ -62,6 +54,7 @@ jobs:
         run: node scripts/ci/check-migrations.mjs "${{ github.event.pull_request.base.sha || github.event.before }}"
       - name: Apply all migrations to an empty database
         run: |
+          scripts/ci/start-postgres.sh
           psql "postgresql://postgres:postgres@localhost:5432/postgres" -c 'CREATE DATABASE farm' -c 'CREATE DATABASE shadow'
           npx prisma migrate deploy
       - name: Every table has row level security on (deny by default)

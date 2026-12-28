@@ -58,6 +58,9 @@ jobs:
     outputs:
       monthly: ${{ steps.monthly.outcome }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
       - name: Dump and encrypt the database
         env:
           DATABASE_URL: ${{ secrets.PROD_MIGRATION_DATABASE_URL }}
@@ -68,9 +71,8 @@ jobs:
             echo "::error::Set the BACKUP_PASSPHRASE and PROD_MIGRATION_DATABASE_URL secrets."
             exit 1
           fi
-          # Pull first, with retries: a registry hiccup shouldn't fail the backup.
-          img=public.ecr.aws/docker/library/postgres:${{ vars.PG_MAJOR || '17' }}
-          for i in 1 2 3 4; do docker pull -q "$img" >/dev/null && break; [ "$i" = 4 ] && exit 1; echo "Pull failed, trying again in $((i * 15)) s"; sleep $((i * 15)); done
+          # Several registries, with retries: one refusing us shouldn't fail the backup.
+          img=$(repo/scripts/ci/pull-postgres.sh "${{ vars.PG_MAJOR || '17' }}")
           docker run --rm -e DATABASE_URL "$img" \
             sh -c 'pg_dump "$DATABASE_URL" --schema=public --no-owner --format=custom' \
             | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 -o "db-$(date -u +%F).dump.gpg" 3<<<"$BACKUP_PASSPHRASE"
@@ -84,9 +86,6 @@ jobs:
       # Artifacts go after 30 days: once a month the same encrypted dump also goes to the
       # farm's Google Drive (Database_Backups) and stays there (scripts/db-to-drive.ts).
       # A month that already has a copy is skipped, so a missed night is made up the next.
-      - uses: actions/checkout@v4
-        with:
-          path: repo
       - uses: actions/setup-node@v4
         with:
           node-version: 22
