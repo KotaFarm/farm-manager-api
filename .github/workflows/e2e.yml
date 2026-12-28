@@ -19,15 +19,6 @@ jobs:
   worker-adds-work:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17  # not Docker Hub: it refuses shared runners with 429 at times
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: farm
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/farm
       WORKER_JWT_SECRET: e2e-only-secret-not-used-anywhere-else-0123456789
@@ -48,6 +39,7 @@ jobs:
       - run: npm ci
       - name: Database with the seed farm and a test worker
         run: |
+          scripts/ci/start-postgres.sh
           npx prisma migrate deploy
           npm run prisma:seed
           out=$(npm run -s worker:add -- --name E2E --pin 135790)
