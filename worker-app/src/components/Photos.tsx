@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Modal, StyleSheet, View, type ImageStyle, type StyleProp } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Image, Modal, StyleSheet, View, useWindowDimensions, type ImageStyle, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp } from 'react-native';
 import { Icon, IconButton, Text, TouchableRipple } from 'react-native-paper';
 import { isAudioUri, isVideoUri } from '../lib/media';
 import { useShownUri } from '../lib/photoFiles';
+import { saveAhead, savedUri, useSavedPhoto } from '../lib/savedPhotos';
 import { radius } from './theme';
 import { VideoPlayer } from './VideoPlayer';
 import { VoicePlayer } from './VoicePlayer';
@@ -25,8 +26,10 @@ export function sizedUri(uri: string, size: PhotoSize): string {
 
 /**
  * One photo: a server link, or a photo still waiting on the phone (shown
- * from the phone's copy). `onError` fires when it can't be shown (e.g. an
- * old link that isn't an image), so lists can leave it out.
+ * from the phone's copy). A server photo is kept on the phone the first time
+ * it is shown (lib/savedPhotos.ts) and comes from there ever after.
+ * `onError` fires when it can't be shown (e.g. an old link that isn't an
+ * image), so lists can leave it out.
  */
 export function PhotoImage(props: {
   uri: string;
@@ -40,31 +43,37 @@ export function PhotoImage(props: {
   /** A video (default: known from its address). Shown as a tile with ▶; it never downloads the video. */
   video?: boolean;
 }) {
+  const video = props.video ?? isVideoUri(props.uri);
   const shown = useShownUri(props.uri);
-  if (props.video ?? isVideoUri(props.uri)) {
+  // A video's tile never downloads anything.
+  const { uri, failed } = useSavedPhoto(shown && !video ? sizedUri(shown, props.size ?? 'tile') : undefined);
+  if (video) {
     return (
       <View style={[props.style, styles.video]} accessibilityLabel={`${props.label}, video`} testID="video-tile">
         <Icon source="play-circle" size={32} color="#fff" />
       </View>
     );
   }
-  if (!shown) return <View style={[props.style, styles.missing]} accessibilityLabel={props.label} />;
+  if (!uri) return <View style={[props.style, props.contain ? null : styles.missing]} accessibilityLabel={props.label} />;
   return (
     <Image
-      source={{ uri: sizedUri(shown, props.size ?? 'tile') }}
+      source={{ uri }}
       style={props.style}
       accessibilityLabel={props.label}
       resizeMode={props.contain ? 'contain' : 'cover'}
       blurRadius={props.blur}
-      onError={props.onError}
+      fadeDuration={0}
+      onError={() => {
+        if (!failed()) props.onError?.();
+      }}
       onLoad={props.onLoad}
     />
   );
 }
 
-/** Start fetching a photo's full-screen copy (on finger-down, before the tap ends). */
-export function prefetchFull(uri: string): void {
-  if (/\/v1\/photos\?/.test(uri) && !isVideoUri(uri)) Promise.resolve(Image.prefetch(sizedUri(uri, 'full'))).catch(() => undefined);
+/** Fetch these photos' full-screen copies onto the phone ahead of time, in this order (videos and unsent photos are skipped). */
+export function prefetchFull(...uris: string[]): void {
+  saveAhead(uris.filter((u) => !isVideoUri(u) && !isAudioUri(u)).map((u) => sizedUri(u, 'full')));
 }
 
 /** Photos that failed to show, so a list can leave them out instead of a blank tile. */
@@ -107,44 +116,95 @@ export function PhotoStrip(props: { uris: string[]; size?: number; label?: strin
   );
 }
 
+/** The viewer fetches this many photos after the one shown, and this many before it. */
+export const AHEAD = 8;
+export const BEHIND = 3;
+
 /**
- * Full-screen photos with previous / next. The tile already on the phone
- * shows at once (softened) while the sharp copy loads on top of it, so a tap
- * never opens onto a black screen.
+ * Full-screen photos: swipe left or right like the phone's own gallery (or
+ * use the arrows). The next `AHEAD` and previous `BEHIND` photos are fetched
+ * onto the phone while one is being looked at, so sliding on never waits.
  */
 export function PhotoViewer(props: { uris: string[]; start: number; onClose: () => void; captions?: string[] }) {
-  const [i, setI] = useState(props.start);
-  const [sharp, setSharp] = useState<string | null>(null);
-  const many = props.uris.length > 1;
   const { uris } = props;
-  const uri = uris[i];
-  const video = isVideoUri(uri);
-  // Fetch the photos either side, so "next" shows at once.
+  const [i, setI] = useState(props.start);
+  const { width, height: tall } = useWindowDimensions();
+  // Pages need a height of their own: inside a sideways list, "100%" is nothing (all black).
+  const height = Math.round(tall * 0.8);
+  const pages = useRef<FlatList<string>>(null);
+  // Where the pages open. Not `i`: a list whose start moves with the finger jumps. A new width
+  // (the browser window resized) lays the pages out again, starting at the photo being looked at.
+  const [opened, setOpened] = useState({ width, at: props.start });
+  if (opened.width !== width) setOpened({ width, at: i });
+  const many = uris.length > 1;
   useEffect(() => {
-    for (const u of [uris[i - 1], uris[i + 1]]) if (u) prefetchFull(u);
+    prefetchFull(...uris.slice(i, i + AHEAD + 1), ...uris.slice(Math.max(0, i - BEHIND), i).reverse());
   }, [uris, i]);
+
+  function onScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    const at = Math.round(e.nativeEvent.contentOffset.x / width);
+    setI(Math.min(uris.length - 1, Math.max(0, at)));
+  }
+  const go = (to: number) => pages.current?.scrollToOffset({ offset: to * width, animated: true });
+
   return (
     <Modal visible transparent={false} animationType="fade" onRequestClose={props.onClose}>
       <View style={styles.viewer} testID="photo-viewer">
-        <View style={styles.full}>
-          {video ? <VideoPlayer key={uri} uri={uri} label={`Video ${i + 1} of ${uris.length}`} /> : null}
-          {!video && sharp !== uri ? (
-            <>
-              <PhotoImage key={`tile:${uri}`} uri={uri} label="Loading photo" style={StyleSheet.absoluteFill} contain blur={2} />
-              <ActivityIndicator color="#fff" style={styles.loading} accessibilityLabel="Loading the sharp photo" />
-            </>
-          ) : null}
-          {video ? null : <PhotoImage key={uri} uri={uri} label={`Photo ${i + 1} of ${uris.length}`} style={StyleSheet.absoluteFill} contain size="full" onLoad={() => setSharp(uri)} />}
+        <View style={{ height }}>
+          <FlatList
+            key={opened.width}
+            ref={pages}
+            testID="photo-pages"
+            data={uris}
+            extraData={i}
+            keyExtractor={(u, n) => `${n}:${u}`}
+            renderItem={({ item, index }) => <PhotoPage uri={item} label={`${index + 1} of ${uris.length}`} width={width} height={height} active={index === i} />}
+            getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+            initialScrollIndex={opened.at}
+            initialNumToRender={1}
+            windowSize={5}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+          />
         </View>
         {props.captions?.[i] ? <Text style={styles.caption}>{props.captions[i]}</Text> : null}
         <View style={styles.bar}>
-          {many ? <IconButton icon="chevron-left" iconColor="#fff" size={32} accessibilityLabel="Previous photo" disabled={i === 0} onPress={() => setI(i - 1)} /> : <View />}
-          {many ? <Text style={styles.count}>{`${i + 1} / ${props.uris.length}`}</Text> : null}
-          {many ? <IconButton icon="chevron-right" iconColor="#fff" size={32} accessibilityLabel="Next photo" disabled={i === props.uris.length - 1} onPress={() => setI(i + 1)} /> : <View />}
+          {many ? <IconButton icon="chevron-left" iconColor="#fff" size={32} accessibilityLabel="Previous photo" disabled={i === 0} onPress={() => go(i - 1)} /> : <View />}
+          {many ? <Text style={styles.count}>{`${i + 1} / ${uris.length}`}</Text> : null}
+          {many ? <IconButton icon="chevron-right" iconColor="#fff" size={32} accessibilityLabel="Next photo" disabled={i === uris.length - 1} onPress={() => go(i + 1)} /> : <View />}
         </View>
         <IconButton icon="close" iconColor="#fff" size={30} accessibilityLabel="Close photo" onPress={props.onClose} style={styles.close} />
       </View>
     </Modal>
+  );
+}
+
+/**
+ * One page of the viewer. A photo not on the phone yet shows its tile at
+ * once (softened) while the sharp copy loads on top, never a black screen.
+ * A video's player is there only while its page is the one shown.
+ */
+function PhotoPage(props: { uri: string; label: string; width: number; height: number; active: boolean }) {
+  const { uri } = props;
+  const [loading, setLoading] = useState(() => !savedUri(sizedUri(uri, 'full')));
+  const done = () => setLoading(false);
+  const page = { width: props.width, height: props.height };
+  if (isVideoUri(uri)) {
+    return <View style={page}>{props.active ? <VideoPlayer uri={uri} label={`Video ${props.label}`} /> : null}</View>;
+  }
+  return (
+    <View style={page}>
+      {loading ? (
+        <>
+          <PhotoImage uri={uri} label="Loading photo" style={StyleSheet.absoluteFill} contain blur={2} />
+          <ActivityIndicator color="#fff" style={styles.loading} accessibilityLabel="Loading the sharp photo" />
+        </>
+      ) : null}
+      <PhotoImage uri={uri} label={`Photo ${props.label}`} style={StyleSheet.absoluteFill} contain size="full" onLoad={done} />
+    </View>
   );
 }
 
@@ -155,7 +215,6 @@ const styles = StyleSheet.create({
   missing: { backgroundColor: '#E5E7E1' },
   video: { backgroundColor: '#2B2F2A', alignItems: 'center', justifyContent: 'center' },
   viewer: { flex: 1, backgroundColor: '#000', justifyContent: 'center' },
-  full: { width: '100%', height: '80%' },
   loading: { position: 'absolute', alignSelf: 'center', top: '48%' },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12 },
   count: { color: '#fff', fontSize: 16 },

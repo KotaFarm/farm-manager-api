@@ -1,5 +1,5 @@
 import { Redirect, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 import { AddMenu, OwnerScroll, SectionTabs } from '../components/ownerNav';
@@ -20,6 +20,8 @@ import type { PhotoFeedItem, PhotoFeedKind } from '../lib/types';
 
 /** Tiles drawn at first; scrolling near the end draws this many more (so a month of photos isn't fetched at once). */
 export const PHOTO_PAGE = 36;
+/** Newest photos whose full-screen copies are fetched onto the phone as soon as the screen opens (about 200 KB each, once). */
+export const SAVE_NEWEST = 60;
 
 const KINDS: { value: PhotoFeedKind | 'all'; en: string }[] = [
   { value: 'all', en: 'All' },
@@ -57,6 +59,12 @@ export default function PhotosScreen() {
       return whileOpen(refresh);
     }, [refresh]),
   );
+
+  // Ready to show people before the first tap, even where the signal is weak.
+  const newest = (feed.items ?? []).slice(0, SAVE_NEWEST).map((p) => p.url).join('\n');
+  useEffect(() => {
+    if (newest) prefetchFull(...newest.split('\n'));
+  }, [newest]);
 
   if (!owner.ready) return null;
   if (!owner.farm) return <Redirect href="/" />;

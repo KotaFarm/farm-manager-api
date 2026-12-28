@@ -47,7 +47,8 @@ beforeEach(async () => {
     online: true,
     syncing: false,
     syncedAt: null,
-    data: base({ sales: [sale({ saleDate: today })] }),
+    // Checked today, or the fixture's tree comes due 30 days after its fixed date and shows in Needs attention.
+    data: base({ sales: [sale({ saleDate: today })], trees: [tree({ lastCheckDate: today })] }),
   });
 });
 

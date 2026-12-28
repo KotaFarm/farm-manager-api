@@ -169,15 +169,31 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   `PhotoViewer`. Never put a local photo address in an `<Image>` directly.
   `PhotoImage` asks the API for a smaller copy of server photos
   (`sizedUri`: adds `&w=400` for tiles, `size="full"` → `&w=1280`, a
-  WebP made ahead of time, in the viewer). Opening a photo must feel
-  instant: thumbnails start the full copy on finger-down (`onPressIn` →
-  `prefetchFull`, in `PhotoStrip` and the Photos grid), the viewer shows
-  the tile already on the phone (softened, `blur`, with a spinner) under
-  the sharp copy until its `onLoad`, and prefetches the photos either side.
-  Server photos are 3-7 MB as originals, so never show one without
-  `sizedUri`. The answer has a stable address all week and a long cache
-  time, so the phone's image cache (and Vercel's edge) keeps it. (`expo-image` with a path-based `cacheKey`
-  would keep it across days too, but it is a native module: needs a new build.)
+  WebP made ahead of time, in the viewer). Server photos are 3-7 MB as
+  originals, so never show one without `sizedUri`.
+  **Server photos are kept in the phone's own storage**
+  (`src/lib/savedPhotos.ts`, Gagan, Dec 2026: "why don't you use iPhone
+  storage to load the pictures?"): `PhotoImage` downloads a photo once into
+  the app's cache folder (`farm-photos/`, `expo-file-system`) and shows that
+  file from then on, also with no signal. The file is named by the photo's
+  path and size (`savedName`), never the link: signed links change every
+  Monday, and relying on the phone's image cache (keyed by link) downloaded
+  every photo again each week. At most `MAX_FILES` (3000, ~400 MB; oldest go
+  first), not in backups, the phone may empty it, and signing out as an
+  owner deletes it (`clear` in `owner.tsx`). A copy that can't be drawn is
+  dropped and the server's shown (`failed`). `saveAhead` (through
+  `prefetchFull`) fetches three at a time, the latest ask first; a photo
+  being looked at never waits for them. The web app leaves this to the
+  browser's cache (`savedPhotos.web.ts`). No `expo-image`: not needed, and
+  it would need a new store build.
+  **`PhotoViewer` slides like the phone's gallery**: a horizontal paging
+  `FlatList` (one page per photo, arrows still there), a new page's tile
+  shows softened with a spinner until the sharp copy lands, and the next
+  `AHEAD` (8) and previous `BEHIND` (3) photos are fetched while one is
+  looked at. Thumbnails start the full copy on finger-down, and Field →
+  Photos fetches the newest `SAVE_NEWEST` (60) full copies when it opens
+  (~12 MB the first time, then only new ones). `initialScrollIndex` must not
+  follow the photo shown, or the list jumps.
 - **When and where a photo was taken** go with it (owners measure growth
   by photo date). `pickPhoto` / `pickFromGallery` ask the picker for
   `exif: true`; `photoMeta` in `device.ts` reads it with `exifMeta`

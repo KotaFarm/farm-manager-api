@@ -5,6 +5,7 @@ import { setFarmZone } from './farmTime';
 import { farmCan } from './permissions';
 import { PREVIEW_ONLY, PreviewSessionContext, previewing, setPeekingAs, setPreviewing } from './preview';
 import { forgetPush } from './push';
+import { forgetSavedPhotos } from './savedPhotos';
 import { KEYS, load, remove, removeAll, save } from './storage';
 import {
   autoRefresh,
@@ -129,6 +130,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     // Farm data stays on the phone only while someone is signed in.
     await removeAll(KEYS.reads);
     await removeAll(KEYS.today);
+    forgetSavedPhotos();
     setFarm(null);
     setName(null);
   }, [preview]);
