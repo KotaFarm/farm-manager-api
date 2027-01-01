@@ -4,6 +4,7 @@ import type { PlantingChecks } from '../../src/lib/types';
 import { router } from '../mocks/expo-router';
 import { recordsState } from '../mocks/records';
 import { base, planting } from '../lib/records/fixtures';
+import { pinToday } from '../mocks/clock';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/components/FeatureTip', () => ({ FeatureTip: () => null }));
@@ -24,6 +25,10 @@ const checks: PlantingChecks = {
     { id: '21', crop: coriander, zone: { id: '10', name: 'Vegetable Beds' }, sowDate: '2026-09-26', lastHarvest: '2026-11-07', reason: 'HARVESTS_STOPPED' },
   ],
 };
+
+// Rows show this year's days without the year: keep "today" in 2026.
+beforeEach(() => pinToday());
+afterEach(() => jest.useRealTimers());
 
 beforeEach(() => {
   jest.clearAllMocks();

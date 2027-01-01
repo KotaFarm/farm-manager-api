@@ -5,6 +5,7 @@ import { todayISO } from '../../src/lib/draft';
 import { formatDate, shiftDate } from '../../src/lib/records/format';
 import type { TaskItem } from '../../src/lib/useTasks';
 import type { TaskView } from '../../src/lib/types';
+import { pinToday } from '../mocks/clock';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/components/FeatureTip', () => ({ FeatureTip: () => null }));
@@ -61,6 +62,7 @@ describe('helpers', () => {
   });
 
   test('due choices keep a day that is none of the usual ones', () => {
+    pinToday();
     expect(dueOptions(null, '2026-12-05').map((o) => o.en)).toEqual(['No date', 'Today', 'Tomorrow', 'In a week']);
     expect(dueOptions('2026-12-06', '2026-12-05')).toHaveLength(4);
     expect(dueOptions('2026-12-20', '2026-12-05').at(-1)).toEqual({ value: '2026-12-20', en: '20 Dec' });
@@ -264,3 +266,6 @@ describe('TasksCard', () => {
 
 // Keep Text imported for the PhotoAdd stand-in's JSX.
 void Text;
+
+// pinToday() fakes Date for one test; put the real clock back after each.
+afterEach(() => jest.useRealTimers());
