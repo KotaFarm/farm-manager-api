@@ -75,6 +75,30 @@ test('totals for the period, sales by day, back and refresh', async () => {
   expect(screen.queryByRole('button', { name: 'Back' })).toBeNull(); // a tab: no Back
 });
 
+test('"By month": months with sales, newest first, opens on the last finished one', async () => {
+  const user = userEvent.setup();
+  recordsState.data = base({
+    sales: [sale({ saleDate: today }), sale({ id: '6', saleDate: '2020-03-31', amountInr: 100 }), sale({ id: '7', saleDate: '2020-03-01', amountInr: 50 }), sale({ id: '8', saleDate: '2020-02-29', amountInr: 7 })],
+  });
+  const { rerender } = await render(<SalesScreen />);
+  expect(screen.queryByLabelText('Month')).toBeNull();
+  await user.press(screen.getByRole('button', { name: 'By month' }));
+  expect(within(screen.getByLabelText('Month')).getAllByRole('button')).toHaveLength(3);
+  expect(screen.getByRole('button', { name: 'Mar 2020', selected: true })).toBeOnTheScreen();
+  expect(screen.getByTestId('sales-total')).toHaveTextContent('₹150');
+  await user.press(screen.getByRole('button', { name: 'Feb 2020' }));
+  expect(screen.getByTestId('sales-total')).toHaveTextContent('₹7');
+  // Its only sale is gone: back to the latest finished month.
+  recordsState.data = base({ sales: recordsState.data.sales.slice(0, 3) });
+  await rerender(<SalesScreen />);
+  expect(screen.getByTestId('sales-total')).toHaveTextContent('₹150');
+  recordsState.data = base({ sales: [] });
+  await rerender(<SalesScreen />);
+  expect(screen.queryByLabelText('Month')).toBeNull();
+  expect(screen.getByText(/^No sales yet/)).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'This year' }));
+});
+
 test('opened from "+ Add" on Today: the new-sale form is already open', async () => {
   params.add = '1';
   await render(<SalesScreen />);

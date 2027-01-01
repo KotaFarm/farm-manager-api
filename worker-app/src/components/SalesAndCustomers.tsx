@@ -10,10 +10,10 @@ import { Header, Screen, Tap, TextLink } from './ui';
 import { ownerColors } from './theme';
 import { PERIODS, formatKgShort, type Period } from '../lib/harvest';
 import { useOwner } from '../lib/owner';
-import { formatDate, formatInr, formatKg, perKgLabel } from '../lib/records/format';
+import { formatDate, formatInr, formatKg, formatMonth, perKgLabel } from '../lib/records/format';
 import { compact, diff, saleBody, saleForm, customerBody, customerForm } from '../lib/records/forms';
 import { localId } from '../lib/records/ops';
-import { buyerLabel, byDay, customerStats, mostUsed, regulars, salesInPeriod, salesTotals } from '../lib/records/summary';
+import { buyerLabel, byDay, customerStats, firstMonth, mostUsed, regulars, salesInMonth, salesInPeriod, salesMonths, salesTotals } from '../lib/records/summary';
 import { canSeeSales, modeBadge } from '../lib/records/access';
 import { salesSections } from '../lib/records/expenses';
 import { useRecords } from '../lib/records/useRecords';
@@ -21,6 +21,10 @@ import type { CustomerView, SaleView } from '../lib/types';
 
 /** Sales shown at first; "Show more" adds this many. */
 export const PAGE = 40;
+
+/** The period chips plus "By month", which opens a row of months (Gagan, Jan 2027). */
+const [THIS_MONTH, ...LONGER] = PERIODS;
+const SALES_PERIODS: { value: Period | 'pick'; en: string }[] = [THIS_MONTH, { value: 'pick', en: 'By month' }, ...LONGER];
 
 /**
  * Owner screens for sales (the Sales tab, daily) and customers (More → Farm
@@ -40,7 +44,8 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
   const r = useRecords();
   // From "+ Add" → Sale: open the new-sale form at once. From Today's latest sales (?sale=<id>): open that sale.
   const { add, sale } = useLocalSearchParams<{ add?: string; sale?: string }>();
-  const [period, setPeriod] = useState<Period>('month');
+  const [period, setPeriod] = useState<Period | 'pick'>('month');
+  const [pickedMonth, setPickedMonth] = useState<string | null>(null);
   const [open, setOpenKey] = useState<string | null>(add && r.can.sales ? 'new-sale' : sale ? `sale:${sale}` : null);
   // A reload or link lands here before the saved sign-in is read: open the form once the role allows it.
   const [addSeen, setAddSeen] = useState(!!add && r.can.sales);
@@ -58,7 +63,10 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
   const { notify, notice } = useSavedNotice();
 
   const { sales, customers, crops } = r.data;
-  const inPeriod = useMemo(() => salesInPeriod(sales, period), [sales, period]);
+  const months = useMemo(() => salesMonths(sales), [sales]);
+  // A month whose last sale was deleted or moved is no longer listed: fall back.
+  const month = pickedMonth && months.includes(pickedMonth) ? pickedMonth : firstMonth(months);
+  const inPeriod = useMemo(() => (period === 'pick' ? salesInMonth(sales, month) : salesInPeriod(sales, period)), [sales, period, month]);
   const totals = useMemo(() => salesTotals(inPeriod), [inPeriod]);
   const stats = useMemo(() => customerStats(sales), [sales]);
   const regularIds = useMemo(() => regulars(sales), [sales]);
@@ -195,7 +203,10 @@ export function SalesAndCustomers({ view: tab }: { view: 'sales' | 'customers' }
             <SectionTabs sections={salesSections(owner.farm)} current="sales" />
             {/* Announced under the switch, where Expenses is (Owners and Managers). */}
             <FeatureTip id="2026-12-expenses" />
-            <Chips row label="Period" options={PERIODS.map((p) => ({ value: p.value, en: p.en }))} value={period} onChange={(v) => v && setPeriod(v as Period)} />
+            <Chips row label="Period" options={SALES_PERIODS} value={period} onChange={(v) => setPeriod(v as Period | 'pick')} />
+            {period === 'pick' && months.length ? (
+              <Chips row label="Month" options={months.map((m) => ({ value: m, en: formatMonth(m) }))} value={month} onChange={setPickedMonth} />
+            ) : null}
             <View style={rs.summary} testID="sales-summary">
               <Text style={rs.summaryLabel}>Received</Text>
               <Text testID="sales-total" style={rs.summaryValue}>

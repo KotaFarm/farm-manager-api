@@ -7,7 +7,7 @@ import {
 import { HEALTH, METHODS, label } from '../../../src/lib/records/labels';
 import { canSeePlantings, canSeeSales, canSeeTrees, modeBadge, recordsAccess } from '../../../src/lib/records/access';
 import type { MemberFarm } from '../../../src/lib/types';
-import { byDay, customerStats, mostUsed, regulars, salesInPeriod, salesTotals } from '../../../src/lib/records/summary';
+import { byDay, customerStats, firstMonth, mostUsed, regulars, salesInMonth, salesInPeriod, salesMonths, salesTotals } from '../../../src/lib/records/summary';
 import { customer, planting, sale, tree } from './fixtures';
 
 const now = new Date('2026-12-01T09:00:00');
@@ -175,6 +175,15 @@ describe('sales summary', () => {
     sale({ id: 'c', saleDate: '2025-05-01', amountInr: 50, customer: null }),
     sale({ id: 'd', saleDate: '2026-12-01', amountInr: 100 }),
   ];
+
+  test('month filter: months with sales, newest first; opens on the last finished one', () => {
+    const sales = ['2025-12-31', '2026-11-30T00:00:00.000Z', '2026-12-01', '2026-11-01'].map((saleDate, i) => sale({ id: String(i), saleDate }));
+    expect(salesMonths(sales)).toEqual(['2026-12', '2026-11', '2025-12']);
+    expect(salesInMonth(sales, '2026-11').map((s) => s.id)).toEqual(['1', '3']);
+    expect(firstMonth(salesMonths(sales), now)).toBe('2026-11');
+    expect(firstMonth(['2026-12'], now)).toBe('2026-12');
+    expect(firstMonth([])).toBeNull();
+  });
 
   test('period filter and totals by crop', () => {
     expect(salesInPeriod(list, 'month', now).map((s) => s.id)).toEqual(['a', 'd']);

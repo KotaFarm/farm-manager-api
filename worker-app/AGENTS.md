@@ -1041,6 +1041,13 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
   - **Money** (`sales.tsx`, sales only; the tab and header say "Sales" for
     someone who can't see expenses, e.g. a Viewer; key and route stay `sales`). `/sales?sale=<id>` opens that sale;
     each "Latest sales" row on Today and notifications link there.
+    **By month** (Gagan, Jan 2027: "may be a filter"): the period chips on
+    Sales are This month · By month · This year · All time; "By month"
+    (`SALES_PERIODS` in `SalesAndCustomers.tsx`, not in the shared
+    `PERIODS`) shows a second row with every month that has sales, newest
+    first (`salesMonths`), opening on the latest one before this month
+    (`firstMonth`). The total card, crops and list follow the month. All
+    from the records copy, so it works offline.
     **Crop prices** (Gagan, Dec 2026; API in root `AGENTS.md` → Crop
     prices by month): each crop row in the Sales total card shows its ₹/kg
     for the period (`perKg` in `salesTotals`, from sales with kilograms

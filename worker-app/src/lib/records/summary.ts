@@ -14,6 +14,21 @@ export function salesInPeriod(sales: SaleView[], period: Period, now: Date = new
   return from ? sales.filter((s) => s.saleDate.slice(0, 10) >= from) : sales;
 }
 
+/** Months with any sale ("2026-12"), newest first: the Sales month filter. */
+export function salesMonths(sales: SaleView[]): string[] {
+  return [...new Set(sales.map((s) => s.saleDate.slice(0, 7)))].sort().reverse();
+}
+
+/** The month "By month" opens on: the latest one before this month ("This month" has its own chip), else the newest. */
+export function firstMonth(months: string[], now: Date = new Date()): string | null {
+  const current = todayISO(now).slice(0, 7);
+  return months.find((m) => m < current) ?? months[0] ?? null;
+}
+
+export function salesInMonth(sales: SaleView[], month: string | null): SaleView[] {
+  return sales.filter((s) => s.saleDate.slice(0, 7) === month);
+}
+
 export interface SalesTotals {
   amountInr: number;
   quantityKg: number;
