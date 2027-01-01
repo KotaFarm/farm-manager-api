@@ -11,6 +11,7 @@ import { params, router } from '../mocks/expo-router';
 import { ownerFarm, ownerState } from '../mocks/owner';
 import { recordsState } from '../mocks/records';
 import { base, beds, check, neem, okra, planting, tree } from '../lib/records/fixtures';
+import { pinToday } from '../mocks/clock';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
@@ -65,6 +66,7 @@ describe('Plantings', () => {
   });
 
   test('one card per crop, plants added up; each row names its field and day', () => {
+    pinToday();
     const groups = byCrop([planting({ saplings: 57 }), planting({ id: '5', crop: { id: '2', name: 'Garlic', localName: null } }), planting({ id: '6', saplings: 18 })]);
     expect(groups.map((g) => [g.title, g.note, g.rows.length])).toEqual([
       ['Okra · 2 plantings', '75 plants', 2],
@@ -661,3 +663,6 @@ test('tagging with no suggested tag starts blank', async () => {
   await render(<TreeEditor trees={[]} crops={[]} zones={[]} onSave={jest.fn()} onCancel={jest.fn()} />);
   expect(screen.getByLabelText('Tree tag')).toHaveDisplayValue('');
 });
+
+// pinToday() fakes Date for one test; put the real clock back after each.
+afterEach(() => jest.useRealTimers());

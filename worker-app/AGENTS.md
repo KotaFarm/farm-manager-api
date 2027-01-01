@@ -1397,6 +1397,11 @@ EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web
 - `<Modal>` in tests (`test/mocks/modal.tsx`, set in `test/setup.ts`)
   shows nothing while closed and calls `onDismiss` once it closes, like
   iOS; `modalDismiss.auto = false` acts as if that never came.
+- **Dates that show without a year** ("20 Nov": the app drops the year for
+  this year's days) depend on today: a test that expects one calls
+  `pinToday()` (`test/mocks/clock.ts`, fakes only `Date`) and puts the
+  clock back with `afterEach(() => jest.useRealTimers())`. On Jan 1 2027
+  four such tests failed and blocked the deploy.
 - Tests in `test/**`, `*.test.ts(x)`. `test/mocks/expo-router.tsx` and
   `test/mocks/session.ts` stand in for navigation and the logged-in session;
   mock `src/lib/api` with `jest.mock` and define the mock functions inside

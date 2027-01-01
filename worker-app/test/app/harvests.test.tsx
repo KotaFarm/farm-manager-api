@@ -9,6 +9,7 @@ import { ownerFarm, ownerState } from '../mocks/owner';
 import type { Crop, HarvestReport, HarvestView } from '../../src/lib/types';
 import { todayISO } from '../../src/lib/draft';
 import { formatDate, shiftDate } from '../../src/lib/records/format';
+import { pinToday } from '../mocks/clock';
 
 jest.mock('expo-router', () => require('../mocks/expo-router'));
 jest.mock('../../src/lib/owner', () => require('../mocks/owner'));
@@ -64,6 +65,7 @@ describe('Harvests screen', () => {
   });
 
   test('loading, then totals by crop and recent harvests', async () => {
+    pinToday();
     const { rerender } = await render(<HarvestsScreen />);
     expect(screen.getByText('Loading…')).toBeOnTheScreen();
     expect(mockData.refresh).toHaveBeenCalled();
@@ -542,3 +544,6 @@ describe('Owner Add Harvest: likely duplicates', () => {
     expect(mockData.add).not.toHaveBeenCalled();
   });
 });
+
+// pinToday() fakes Date for one test; put the real clock back after each.
+afterEach(() => jest.useRealTimers());
